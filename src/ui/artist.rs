@@ -31,10 +31,11 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, id: &str) {
             // The same overview supplies both play counts and the upcoming release.
             app.actions
                 .push(Action::RequestPlayCounts(artist.uri.clone()));
-            // Popular. Vacuum hides what ranks songs by how much they are
-            // played; the releases below stay, in their own order.
+            // Popular. Vacuum's Hide popularity hides what ranks songs by
+            // how much they are played; the releases below stay, in their
+            // own order.
             let not_shown = Loadable::NotLoaded;
-            let popular = if crate::vacuum::gate::on() {
+            let popular = if crate::vacuum::gate::hide_counts() {
                 &not_shown
             } else {
                 theme::section_title(ui, &palette, &gettext(locale, "Popular"));
@@ -52,7 +53,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, id: &str) {
                     let items: Vec<PlayableItem> =
                         tracks.iter().cloned().map(PlayableItem::Track).collect();
                     let limit = if page.show_all_top { items.len() } else { 5 };
-                    let show_plays = app.has_play_counts(&artist.uri);
+                    let show_plays =
+                        app.has_play_counts(&artist.uri) && !crate::vacuum::gate::hide_counts();
                     let render_top = |ui: &mut egui::Ui, app: &mut App| {
                         for (index, item) in items.iter().take(limit).enumerate() {
                             widgets::track_row(
@@ -111,7 +113,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, id: &str) {
                     theme::subtle(ui, &palette, &gettext(locale, "No popular songs to show."));
                 }
                 Loadable::Loading | Loadable::NotLoaded => {
-                    if !crate::vacuum::gate::on() {
+                    if !crate::vacuum::gate::hide_counts() {
                         widgets::skeleton_rows(ui, &palette, app.locale, 5)
                     }
                 }
@@ -120,7 +122,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, id: &str) {
                     widgets::error_row(ui, app, &error, None);
                 }
             }
-            if !crate::vacuum::gate::on() {
+            if !crate::vacuum::gate::hide_counts() {
                 ui.add_space(20.0);
             }
 

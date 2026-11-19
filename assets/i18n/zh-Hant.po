@@ -5345,3 +5345,12 @@ msgstr "各自佔比"
 #, rust-format
 msgid "Reading songs: {read} of {total} playlists"
 msgstr "正在讀取歌曲：{total} 個播放清單中的 {read} 個"
+
+#. Translators: A Vacuum setting: also hide play counts, follower counts, monthly listeners and an artist's Popular songs.
+#: src/ui/settings.rs
+msgid "Hide popularity (play and follower counts, monthly listeners)"
+msgstr "隱藏熱度（播放次數、追蹤者數、每月聽眾）"
+
+#: src/ui/settings.rs
+msgid "Also hides how often songs were played, follower counts, monthly listeners and an artist's Popular songs. Off, they show with Vacuum on."
+msgstr "也會隱藏歌曲播放次數、追蹤者數、每月聽眾和藝人的熱門歌曲。關閉時，開啟 Vacuum 也會顯示它們。"

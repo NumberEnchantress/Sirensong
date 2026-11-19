@@ -55,6 +55,9 @@ pub struct Options {
     pub replace_own_playlists: bool,
     /// Pages about a person or popularity show a notice instead.
     pub hide_pages: bool,
+    /// Counts of plays and followers, monthly listeners and an artist's
+    /// Popular songs are hidden too.
+    pub hide_popularity: bool,
     pub pictures: Pictures,
 }
 
@@ -67,6 +70,7 @@ impl Default for Options {
             replace_own_profile: false,
             replace_own_playlists: false,
             hide_pages: true,
+            hide_popularity: false,
             pictures: Pictures::Museums,
         }
     }
@@ -654,9 +658,11 @@ pub fn text(text: &str) -> Cow<'_, str> {
 }
 
 /// Whether counts that measure people and popularity (followers, monthly
-/// listeners, saves, plays) are hidden.
+/// listeners, saves, plays), and an artist's Popular songs, are hidden:
+/// with Vacuum's Hide popularity on, or in a blanked game round, where
+/// they would give the answer away.
 pub fn hide_counts() -> bool {
-    on()
+    current().is_some_and(|gate| gate.level == Level::Blanked || gate.options.hide_popularity)
 }
 
 /// Whether a playlist may appear in lists and shelves.

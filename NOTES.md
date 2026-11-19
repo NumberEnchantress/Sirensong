@@ -547,6 +547,18 @@ record its own decisions and three rounds of adversarial grading.
   again each run; the on-disk playlist caches are not used for it yet.
 - With five views the narrowest sidebar's views went missing: the check for a line of their own measured the header's leftover width. It now measures the sidebar's (`line_width`).
 
+### Vacuum's Hide popularity, 19 November 2026 (mod 50)
+
+- **Changed at the user's request, departing from the extension:** with
+  Vacuum on, popularity counts (plays, followers, saves, monthly
+  listeners) and an artist's Popular songs now show, unless
+  `VacuumSettings::hide_popularity` (Options too) is on; it is off by
+  default. `gate::hide_counts` reads it, and stays true in a blanked game
+  round, where a count would give the answer away. The artist page's
+  Popular section and its counts check `hide_counts`, as album pages
+  already did. Fans also like, Home's top artists and songs, and friends'
+  activity stay hidden with Vacuum on: they are about whom you listen to.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

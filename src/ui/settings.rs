@@ -1594,6 +1594,11 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let own_profile = gettext(locale, "Replace my own name and picture");
     let own_playlists = gettext(locale, "Replace my own playlists");
     let hide_pages = gettext(locale, "Hide pages about a person or popularity");
+    // Translators: A Vacuum setting: also hide play counts, follower counts, monthly listeners and an artist's Popular songs.
+    let hide_popularity = gettext(
+        locale,
+        "Hide popularity (play and follower counts, monthly listeners)",
+    );
     let pictures_title = gettext(locale, "Pictures");
     let seed_title = gettext(locale, "Seed");
     let mut vacuum_rows = [
@@ -1655,6 +1660,13 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             gettext(
                 locale,
                 "Stand-ins come from a seed. Everyone shares one by default, so the same name has the same stand-in for everyone, here and in the Unfamiliar Sounds extension.",
+            ),
+        ),
+        RowText::new(
+            hide_popularity.clone(),
+            gettext(
+                locale,
+                "Also hides how often songs were played, follower counts, monthly listeners and an artist's Popular songs. Off, they show with Vacuum on.",
             ),
         ),
     ];
@@ -3503,6 +3515,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 (4, own_profile.clone()),
                 (5, own_playlists.clone()),
                 (6, hide_pages.clone()),
+                (9, hide_popularity.clone()),
             ];
             for (index, label) in switches {
                 filtered_row(ui, &palette, &needle, &vacuum, &vacuum_rows[index], |ui| {
@@ -3514,6 +3527,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                         3 => &mut settings.show_theme_titles,
                         4 => &mut settings.replace_own_profile,
                         5 => &mut settings.replace_own_playlists,
+                        9 => &mut settings.hide_popularity,
                         _ => &mut settings.hide_pages,
                     };
                     if widgets::switch(ui, &palette, &label, value).changed() {

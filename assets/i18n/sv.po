@@ -5465,3 +5465,12 @@ msgstr "Andel av var och en"
 #, rust-format
 msgid "Reading songs: {read} of {total} playlists"
 msgstr "Läser låtar: {read} av {total} spellistor"
+
+#. Translators: A Vacuum setting: also hide play counts, follower counts, monthly listeners and an artist's Popular songs.
+#: src/ui/settings.rs
+msgid "Hide popularity (play and follower counts, monthly listeners)"
+msgstr "Dölj popularitet (antal spelningar, följare, lyssnare per månad)"
+
+#: src/ui/settings.rs
+msgid "Also hides how often songs were played, follower counts, monthly listeners and an artist's Popular songs. Off, they show with Vacuum on."
+msgstr "Döljer också hur ofta låtar har spelats, följare, lyssnare per månad och en artists populära låtar. När den är av syns de med Vacuum på."

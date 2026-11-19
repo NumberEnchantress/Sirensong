@@ -973,10 +973,10 @@ use your own Client ID, authorize it again in Settings as well.
 ## This fork's version
 
 The window title, and the taskbar's, end with Sirensong's version and the
-Spotifast release it is built on, such as `Sirensong mod 49 · Spotifast 0.17.1`,
+Spotifast release it is built on, such as `Sirensong mod 50 · Spotifast 0.17.1`,
 after the playing song. With
 **Custom title bar** on the window has no title, so **Show version**, in
-Settings → Appearance, puts `0.17.1 · mod 49` in the top bar instead, beside
+Settings → Appearance, puts `0.17.1 · mod 50` in the top bar instead, beside
 the update button; in a narrow window it gives way before anything else
 there.
 
@@ -1018,9 +1018,11 @@ While it is on:
   Museum of Art, or, with Pictures set to Shapes, squares of shapes and rings
   drawn from the stand-in. Until a museum's picture arrives, the shapes show.
   A list of picture addresses of your own works too.
-- Counts that measure people and popularity are hidden: followers, saves
-  and play counts. So are an artist's Popular songs, Fans also like, your
-  top artists and top songs on Home, and what your friends play.
+- An artist's Fans also like, your top artists and top songs on Home, and
+  what your friends play are hidden. Counts that measure popularity
+  (followers, saves, play counts and monthly listeners) and an artist's
+  Popular songs still show, unless **Hide popularity (play and follower
+  counts, monthly listeners)** is on; it is off by default.
 - A playlist about one artist or a chart, your Top Songs and radio stations
   show a notice instead of the page, with **Show anyway**. Playlists are
   judged by the same rules as the extension's, from their titles,

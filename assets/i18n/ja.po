@@ -5462,3 +5462,12 @@ msgstr "それぞれに占める割合"
 #, rust-format
 msgid "Reading songs: {read} of {total} playlists"
 msgstr "曲を読み込み中：{total} 件中 {read} 件のプレイリスト"
+
+#. Translators: A Vacuum setting: also hide play counts, follower counts, monthly listeners and an artist's Popular songs.
+#: src/ui/settings.rs
+msgid "Hide popularity (play and follower counts, monthly listeners)"
+msgstr "人気を隠す（再生回数、フォロワー数、月間リスナー）"
+
+#: src/ui/settings.rs
+msgid "Also hides how often songs were played, follower counts, monthly listeners and an artist's Popular songs. Off, they show with Vacuum on."
+msgstr "曲の再生回数、フォロワー数、月間リスナー、アーティストの人気曲も隠します。オフにすると、Vacuum がオンでも表示されます。"

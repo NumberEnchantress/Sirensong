@@ -171,6 +171,9 @@ pub struct VacuumSettings {
     pub replace_own_playlists: bool,
     /// Pages about a person or popularity show a notice instead.
     pub hide_pages: bool,
+    /// Play and follower counts, monthly listeners and an artist's Popular
+    /// songs are hidden too; off, they show with Vacuum on.
+    pub hide_popularity: bool,
     /// Where pictures come from.
     pub pictures: crate::vacuum::gate::Pictures,
     /// A seed of your own; none uses the seed everyone shares.
@@ -187,6 +190,7 @@ impl Default for VacuumSettings {
             replace_own_profile: false,
             replace_own_playlists: false,
             hide_pages: true,
+            hide_popularity: false,
             pictures: crate::vacuum::gate::Pictures::Museums,
             seed: None,
         }
@@ -202,6 +206,7 @@ impl VacuumSettings {
             replace_own_profile: self.replace_own_profile,
             replace_own_playlists: self.replace_own_playlists,
             hide_pages: self.hide_pages,
+            hide_popularity: self.hide_popularity,
             pictures: self.pictures,
         }
     }

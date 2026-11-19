@@ -5493,3 +5493,12 @@ msgstr "Her birindeki pay"
 #, rust-format
 msgid "Reading songs: {read} of {total} playlists"
 msgstr "Şarkılar okunuyor: {total} çalma listesinden {read}"
+
+#. Translators: A Vacuum setting: also hide play counts, follower counts, monthly listeners and an artist's Popular songs.
+#: src/ui/settings.rs
+msgid "Hide popularity (play and follower counts, monthly listeners)"
+msgstr "Popülerliği gizle (dinlenme ve takipçi sayıları, aylık dinleyiciler)"
+
+#: src/ui/settings.rs
+msgid "Also hides how often songs were played, follower counts, monthly listeners and an artist's Popular songs. Off, they show with Vacuum on."
+msgstr "Şarkıların kaç kez dinlendiğini, takipçi sayılarını, aylık dinleyicileri ve bir sanatçının popüler şarkılarını da gizler. Kapalıyken Vacuum açıkken de görünürler."

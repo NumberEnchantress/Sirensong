@@ -5422,3 +5422,12 @@ msgstr "각각에서의 비율"
 #, rust-format
 msgid "Reading songs: {read} of {total} playlists"
 msgstr "곡을 읽는 중: 플레이리스트 {total}개 중 {read}개"
+
+#. Translators: A Vacuum setting: also hide play counts, follower counts, monthly listeners and an artist's Popular songs.
+#: src/ui/settings.rs
+msgid "Hide popularity (play and follower counts, monthly listeners)"
+msgstr "인기 숨기기(재생 횟수, 팔로워 수, 월간 청취자)"
+
+#: src/ui/settings.rs
+msgid "Also hides how often songs were played, follower counts, monthly listeners and an artist's Popular songs. Off, they show with Vacuum on."
+msgstr "곡 재생 횟수, 팔로워 수, 월간 청취자, 아티스트의 인기 곡도 숨깁니다. 끄면 Vacuum이 켜져 있어도 표시됩니다."

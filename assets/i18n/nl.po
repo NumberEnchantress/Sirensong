@@ -5496,3 +5496,12 @@ msgstr "Aandeel van elk"
 #, rust-format
 msgid "Reading songs: {read} of {total} playlists"
 msgstr "Nummers lezen: {read} van {total} playlists"
+
+#. Translators: A Vacuum setting: also hide play counts, follower counts, monthly listeners and an artist's Popular songs.
+#: src/ui/settings.rs
+msgid "Hide popularity (play and follower counts, monthly listeners)"
+msgstr "Populariteit verbergen (aantal keer afgespeeld, volgers, maandelijkse luisteraars)"
+
+#: src/ui/settings.rs
+msgid "Also hides how often songs were played, follower counts, monthly listeners and an artist's Popular songs. Off, they show with Vacuum on."
+msgstr "Verbergt ook hoe vaak nummers zijn afgespeeld, volgers, maandelijkse luisteraars en de populaire nummers van een artiest. Staat dit uit, dan blijven ze zichtbaar met Vacuum aan."

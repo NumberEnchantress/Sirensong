@@ -5505,3 +5505,12 @@ msgstr "Quota di ciascuna"
 #, rust-format
 msgid "Reading songs: {read} of {total} playlists"
 msgstr "Lettura dei brani: {read} di {total} playlist"
+
+#. Translators: A Vacuum setting: also hide play counts, follower counts, monthly listeners and an artist's Popular songs.
+#: src/ui/settings.rs
+msgid "Hide popularity (play and follower counts, monthly listeners)"
+msgstr "Nascondi la popolarità (ascolti, follower e ascoltatori mensili)"
+
+#: src/ui/settings.rs
+msgid "Also hides how often songs were played, follower counts, monthly listeners and an artist's Popular songs. Off, they show with Vacuum on."
+msgstr "Nasconde anche quante volte sono stati ascoltati i brani, i follower, gli ascoltatori mensili e i brani popolari di un artista. Disattivato, restano visibili con Vacuum attivo."

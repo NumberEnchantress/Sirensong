@@ -2914,6 +2914,48 @@ mod tests {
         app.backend.shutdown();
     }
 
+    /// With Vacuum on, an artist's Popular songs and their play counts still
+    /// show, and an album's Plays; Hide popularity, off by default, hides
+    /// them all.
+    #[test]
+    fn vacuums_hide_popularity_hides_every_count() {
+        let (ctx, mut app) = accessible_app("vacuum-popularity");
+        assert!(!app.settings.vacuum.hide_popularity, "off by default");
+        let older: crate::settings::Settings = serde_json::from_str("{}").unwrap();
+        assert!(!older.vacuum.hide_popularity);
+        let mut painted_on = |app: &mut App, page: Page| {
+            // Vacuum lets the pages go when it changes; read them again.
+            vacuum_frame(&ctx, app);
+            populate(app);
+            app.open(page);
+            vacuum_frame(&ctx, app);
+            let counts: Vec<String> = app
+                .play_counts
+                .values()
+                .map(|count| crate::util::format_count(*count))
+                .collect();
+            let painted = vacuum_frame(&ctx, app);
+            (
+                painted.iter().any(|text| counts.contains(text)),
+                painted.iter().any(|text| text == "Popular"),
+            )
+        };
+        app.settings.vacuum.on = true;
+        let (counts, popular) = painted_on(&mut app, Page::Artist("art0".into()));
+        assert!(popular, "Vacuum on, Popular stays");
+        assert!(counts, "and its play counts");
+        let (counts, _) = painted_on(&mut app, Page::Album("alb0".into()));
+        assert!(counts, "an album's Plays stay too");
+
+        app.settings.vacuum.hide_popularity = true;
+        let (counts, popular) = painted_on(&mut app, Page::Artist("art0".into()));
+        assert!(!popular, "Hide popularity hides Popular");
+        assert!(!counts, "and every count");
+        let (counts, _) = painted_on(&mut app, Page::Album("alb0".into()));
+        assert!(!counts, "an album's Plays too");
+        app.backend.shutdown();
+    }
+
     /// With Vacuum on, the search box holds the stand-in of what was typed;
     /// a blanked game round never turns it back into the real name, and
     /// switching Vacuum off afterwards does.
