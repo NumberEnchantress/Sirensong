@@ -533,6 +533,12 @@ In the grid, a folder is a card that opens the same way.
 A playlist, album, artist or podcast in your Library offers **Move to folder**
 and **Pin to top** from every menu it has, its page's **More** and its cards
 on Home and in search as well as its row in the Library.
+**Move to folder** and **Add to playlist** each have a search box above their
+choices, and under them **Show in a window:** opens the choices in a window
+of their own, as a **List** or on the map as **Tree**, **Circles** or, for
+playlists, **Relations**. Click a folder or playlist on the map to choose it;
+what cannot be chosen is dimmed. The window has the same search box, which
+marks what it finds on the map, and the views to switch between below.
 To have the Library open inside one folder whenever Sirensong starts, turn on
 **Start in a folder** in **Settings > Library & Home > Library** and choose the
 folder under it. If that folder is later removed, the Library starts at the
@@ -976,10 +982,10 @@ use your own Client ID, authorize it again in Settings as well.
 ## This fork's version
 
 The window title, and the taskbar's, end with Sirensong's version and the
-Spotifast release it is built on, such as `Sirensong mod 51 · Spotifast 0.17.1`,
+Spotifast release it is built on, such as `Sirensong mod 52 · Spotifast 0.17.1`,
 after the playing song. With
 **Custom title bar** on the window has no title, so **Show version**, in
-Settings → Appearance, puts `0.17.1 · mod 51` in the top bar instead, beside
+Settings → Appearance, puts `0.17.1 · mod 52` in the top bar instead, beside
 the update button; in a narrow window it gives way before anything else
 there.
 

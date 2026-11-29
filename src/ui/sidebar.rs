@@ -3912,7 +3912,7 @@ fn new_folder(place: Place, adopt: Option<String>, local: bool) -> Dialog {
 /// it, when it is in one, and into each folder by id, name and depth. A
 /// folder is never offered itself, a folder inside it, or the folder it is
 /// already in. `None` when the row is not in the tree.
-fn folder_targets(
+pub(crate) fn folder_targets(
     rows: &[RootlistEntry],
     row: &Row,
 ) -> Option<(Option<Place>, Vec<crate::folders::Folder>)> {
@@ -3985,14 +3985,36 @@ fn move_to_folder_menu(app: &mut App, ui: &mut egui::Ui, row: &Row) {
     let palette = app.palette;
     let locale = app.locale;
     let mut chosen = None;
-    super::widgets::menu_submenu(
+    let query_id = ui.make_persistent_id("move-to-folder-query");
+    let opened = super::widgets::menu_submenu_with_field(
         ui,
         &palette,
         Some(Icon::Library),
         &gettext(locale, "Move to folder"),
         |ui| {
-            ui.set_min_width(200.0);
+            ui.set_min_width(220.0);
             ui.set_max_width(300.0);
+            // A search box over the folders, as Add to playlist has.
+            let frame = ui.ctx().cumulative_frame_nr();
+            let previous = ui
+                .data(|data| data.get_temp::<(u64, String)>(query_id))
+                .filter(|(last_frame, _)| frame.saturating_sub(*last_frame) <= 1);
+            let fresh = previous.is_none();
+            let mut query = previous.map(|(_, query)| query).unwrap_or_default();
+            let field = super::widgets::search_field(
+                ui,
+                &palette,
+                locale,
+                ui.make_persistent_id("move-to-folder-field"),
+                &mut query,
+                &gettext(locale, "Search folders"),
+                ui.available_width(),
+            );
+            if fresh {
+                field.request_focus();
+            }
+            ui.data_mut(|data| data.insert_temp(query_id, (frame, query.clone())));
+            let needle = query.trim().to_lowercase();
             if let Row::Playlist(uri) = row
                 && super::widgets::menu_item(
                     ui,
@@ -4026,14 +4048,27 @@ fn move_to_folder_menu(app: &mut App, ui: &mut egui::Ui, row: &Row) {
                         } else {
                             name.clone()
                         };
-                        let label = format!("{}{name}", "\u{2003}".repeat(*depth));
+                        if !needle.is_empty() && !name.to_lowercase().contains(&needle) {
+                            continue;
+                        }
+                        let depth = if needle.is_empty() { *depth } else { 0 };
+                        let label = format!("{}{name}", "\u{2003}".repeat(depth));
                         if super::widgets::menu_item(ui, &palette, None, &label) {
                             chosen = Some(tree_action(app, edit(Place::InFolder(id.clone()))));
                         }
                     }
                 });
+            super::widgets::picker_views(ui, app, || crate::model::PickTarget::Folder(row.clone()));
+            // The search box keeps the menu open while typing; a choice
+            // closes it.
+            if chosen.is_some() {
+                ui.close();
+            }
         },
     );
+    if opened.is_none() {
+        ui.data_mut(|data| data.remove::<(u64, String)>(query_id));
+    }
     if let Some(action) = chosen {
         app.actions.push(action);
     }

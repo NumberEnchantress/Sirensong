@@ -4699,6 +4699,154 @@ mod tests {
         app.backend.shutdown();
     }
 
+    /// The picker window chooses as a list or on the map: Move to folder
+    /// moves a playlist into the folder clicked, in the list or on the map
+    /// in any layout; on the map what cannot take it does nothing.
+    #[test]
+    fn the_picker_window_moves_a_playlist_from_the_list_or_the_map() {
+        use crate::folders::Row;
+        use crate::model::{PickTarget, PickView};
+        use crate::settings::MapLayout;
+        use egui::accesskit::{Action as AccessibleAction, Role};
+        let ready = || {
+            let (ctx, mut app) = accessible_app("picker-window");
+            apply_flags(&mut app, None, Some("folders"));
+            app.local_ready = true;
+            app.auth = AuthStatus::Connected {
+                username: "demo".into(),
+            };
+            let rows = app.rootlist.clone();
+            app.adopt_rootlist_offline(rows);
+            assert!(app.folders_editable());
+            (ctx, app)
+        };
+        let release = "spotify:playlist:pl4".to_string();
+        let row = Row::Playlist(release.clone());
+        // In the window, which stands clear of the sidebar's rows.
+        let named = |tree: &egui::accesskit::TreeUpdate, start: &str| {
+            tree.nodes
+                .iter()
+                .filter(|(_, node)| node.role() == Role::Button)
+                .filter(|(_, node)| node.bounds().is_some_and(|bounds| bounds.x0 > 276.0))
+                .filter(|(_, node)| {
+                    node.label().is_some_and(|label| {
+                        label.trim_start() == start || label.starts_with(&format!("{start}, "))
+                    })
+                })
+                .map(|(id, _)| *id)
+                .last()
+        };
+        for view in [
+            PickView::List,
+            PickView::Map(MapLayout::Tree),
+            PickView::Map(MapLayout::Circles),
+        ] {
+            let (ctx, mut app) = ready();
+            assert_eq!(
+                crate::folders::parent(&app.rootlist, &row),
+                None,
+                "{view:?}: at the top"
+            );
+            app.apply(
+                Action::OpenPicker(PickTarget::Folder(row.clone()), view),
+                &ctx,
+            );
+            for _ in 0..60 {
+                accessible_frame(&ctx, &mut app, vec![]);
+            }
+            let tree = accessible_frame(&ctx, &mut app, vec![]);
+            if let PickView::Map(_) = view {
+                // Another playlist cannot take it: nothing happens.
+                let other = named(&tree, "Sunday morning").expect("a playlist on the map");
+                accessible_frame(
+                    &ctx,
+                    &mut app,
+                    vec![accessible_action(other, AccessibleAction::Click, None)],
+                );
+                accessible_frame(&ctx, &mut app, vec![]);
+                assert!(app.picker.is_some(), "{view:?}: still open");
+            }
+            let tree = accessible_frame(&ctx, &mut app, vec![]);
+            let focus = named(&tree, "Focus").unwrap_or_else(|| panic!("{view:?}: the folder"));
+            accessible_frame(
+                &ctx,
+                &mut app,
+                vec![accessible_action(focus, AccessibleAction::Click, None)],
+            );
+            accessible_frame(&ctx, &mut app, vec![]);
+            assert!(app.picker.is_none(), "{view:?}: a choice closes it");
+            assert_eq!(
+                crate::folders::parent(&app.rootlist, &row).as_deref(),
+                Some("f1"),
+                "{view:?}: moved into Focus"
+            );
+            app.backend.shutdown();
+        }
+    }
+
+    /// Add to playlist on the map: a playlist that cannot take songs does
+    /// nothing, one that can takes them and closes the window.
+    #[test]
+    fn the_picker_window_adds_to_a_playlist_picked_on_the_map() {
+        use crate::model::{PickTarget, PickView};
+        use crate::settings::MapLayout;
+        use egui::accesskit::{Action as AccessibleAction, Role};
+        let (ctx, mut app) = accessible_app("picker-add");
+        // A page with no playlist cards, so their names are the window's.
+        app.open(Page::Settings);
+        let editable = app.editable_playlists();
+        let (_, target) = editable
+            .iter()
+            .find(|(id, _)| id != "pl1")
+            .cloned()
+            .expect("a playlist of one's own");
+        let named = |tree: &egui::accesskit::TreeUpdate, start: &str| {
+            tree.nodes
+                .iter()
+                .filter(|(_, node)| node.role() == Role::Button)
+                .filter(|(_, node)| node.bounds().is_some_and(|bounds| bounds.x0 > 276.0))
+                .filter(|(_, node)| {
+                    node.label().is_some_and(|label| {
+                        label == start || label.starts_with(&format!("{start}, "))
+                    })
+                })
+                .map(|(id, _)| *id)
+                .last()
+        };
+        for layout in [MapLayout::Circles, MapLayout::Graph] {
+            app.apply(
+                Action::OpenPicker(PickTarget::AddPlaylist("pl1".into()), PickView::Map(layout)),
+                &ctx,
+            );
+            for _ in 0..60 {
+                accessible_frame(&ctx, &mut app, vec![]);
+            }
+            let tree = accessible_frame(&ctx, &mut app, vec![]);
+            if let Some(spotify) = named(&tree, "Discover Weekly") {
+                accessible_frame(
+                    &ctx,
+                    &mut app,
+                    vec![accessible_action(spotify, AccessibleAction::Click, None)],
+                );
+                accessible_frame(&ctx, &mut app, vec![]);
+                assert!(
+                    app.picker.is_some(),
+                    "{layout:?}: Spotify's own takes nothing"
+                );
+            }
+            let tree = accessible_frame(&ctx, &mut app, vec![]);
+            let own = named(&tree, &target).unwrap_or_else(|| panic!("{layout:?}: {target}"));
+            accessible_frame(
+                &ctx,
+                &mut app,
+                vec![accessible_action(own, AccessibleAction::Click, None)],
+            );
+            accessible_frame(&ctx, &mut app, vec![]);
+            assert!(app.picker.is_none(), "{layout:?}: added, and closed");
+        }
+        app.backend.shutdown();
+    }
+
     #[test]
     fn the_liked_songs_menu_is_as_narrow_as_the_other_menus() {
         use egui::accesskit::Role;

@@ -5514,3 +5514,28 @@ msgstr "Ocultar popularidad (reproducciones, seguidores y oyentes mensuales)"
 #: src/ui/settings.rs
 msgid "Also hides how often songs were played, follower counts, monthly listeners and an artist's Popular songs. Off, they show with Vacuum on."
 msgstr "También oculta cuántas veces se reprodujeron las canciones, los seguidores, los oyentes mensuales y las canciones populares de un artista. Desactivado, se muestran con Vacuum activado."
+
+#. Translators: The search box of the picker that moves a playlist or folder into a folder.
+#: src/ui/picker.rs
+msgid "Search folders"
+msgstr "Buscar carpetas"
+
+#. Translators: The search box of the picker that adds songs to a playlist.
+#: src/ui/picker.rs
+msgid "Search playlists"
+msgstr "Buscar playlists"
+
+#. Translators: A picker window's view: the choices as a list.
+#: src/ui/picker.rs
+msgid "List"
+msgstr "Lista"
+
+#. Translators: A picker menu's foot: show its choices in a window, as a list or on the map.
+#: src/ui/widgets.rs
+msgid "Show in a window:"
+msgstr "Mostrar en una ventana:"
+
+#. Translators: A picker's list when its search finds nothing.
+#: src/ui/picker.rs
+msgid "Nothing matches"
+msgstr "No hay coincidencias"

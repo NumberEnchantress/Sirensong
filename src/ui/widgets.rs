@@ -531,7 +531,7 @@ pub fn menu_submenu<R>(
 /// A submenu that holds a field to type in. A click inside it focuses the
 /// field or scrolls its list instead of closing the menu; its entries still
 /// close the menu when chosen.
-fn menu_submenu_with_field<R>(
+pub(crate) fn menu_submenu_with_field<R>(
     ui: &mut Ui,
     palette: &Palette,
     icon: Option<Icon>,
@@ -799,10 +799,74 @@ fn add_to_playlist_menu_for(ui: &mut Ui, app: &mut App, adding: Adding<'_>) {
                 field.request_focus();
             }
             ui.data_mut(|data| data.insert_temp(query_id, (frame, query)));
+            picker_views(ui, app, || match adding {
+                Adding::Items(items) => crate::model::PickTarget::AddItems(items.to_vec()),
+                Adding::Playlist(from) => crate::model::PickTarget::AddPlaylist(from.to_string()),
+            });
         },
     );
     if opened.is_none() {
         ui.data_mut(|data| data.remove::<(u64, String)>(query_id));
+    }
+}
+
+/// The foot of a picker menu: its choices in a window of their own, as a
+/// list or on the map in any of its layouts, one click each. `target`
+/// names what they are chosen for.
+pub(crate) fn picker_views(
+    ui: &mut Ui,
+    app: &mut App,
+    target: impl FnOnce() -> crate::model::PickTarget,
+) {
+    use crate::model::PickView;
+    use crate::settings::MapLayout;
+    let palette = app.palette;
+    let locale = app.locale;
+    let target = target();
+    // Relations places playlists alone, so it has no folder to move into.
+    let folders = matches!(target, crate::model::PickTarget::Folder(_));
+    menu_separator(ui, &palette);
+    let mut opened = None;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 2.0;
+        // Translators: A picker menu's foot: show its choices in a window, as a list or on the map.
+        theme::text(
+            ui,
+            gettext(locale, "Show in a window:"),
+            theme::regular(12.0),
+            palette.dim,
+        );
+        for (view, icon, label) in [
+            // Translators: A picker window's view: the choices as a list.
+            (PickView::List, Icon::LayoutList, gettext(locale, "List")),
+            (
+                PickView::Map(MapLayout::Tree),
+                Icon::MapTree,
+                gettext(locale, "Tree"),
+            ),
+            (
+                PickView::Map(MapLayout::Circles),
+                Icon::MapCircles,
+                gettext(locale, "Circles"),
+            ),
+            (
+                PickView::Map(MapLayout::Graph),
+                Icon::Network,
+                gettext(locale, "Relations"),
+            ),
+        ] {
+            if folders && view == PickView::Map(MapLayout::Graph) {
+                continue;
+            }
+            if theme::icon_button(ui, icon, 16.0, palette.secondary, palette.text, &label).clicked()
+            {
+                opened = Some(view);
+            }
+        }
+    });
+    if let Some(view) = opened {
+        app.actions.push(Action::OpenPicker(target, view));
+        ui.close();
     }
 }
 
@@ -816,7 +880,7 @@ pub(crate) enum Adding<'a> {
 
 impl Adding<'_> {
     /// The action that adds them to the playlist chosen.
-    fn action(self, playlist_id: &str, playlist_name: &str) -> Action {
+    pub(crate) fn action(self, playlist_id: &str, playlist_name: &str) -> Action {
         match self {
             Self::Items(items) => Action::AddToPlaylist {
                 playlist_id: playlist_id.to_string(),

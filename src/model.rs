@@ -1461,6 +1461,12 @@ pub enum Action {
     /// The relation graph shows these playlists, each with its song
     /// count: read the songs of any not yet read.
     WantRelationSongs(Vec<(String, u32)>),
+    /// Open the picker window for `PickTarget`, showing `PickView`.
+    OpenPicker(PickTarget, PickView),
+    /// Show the open picker's choices another way.
+    SetPickerView(PickView),
+    /// Close the picker window.
+    ClosePicker,
     /// How the relation graph measures relations.
     SetMapRelation(crate::settings::RelationMode),
     /// The lyrics' words at this share of their usual size.
@@ -1821,4 +1827,32 @@ mod finite_scroll_tests {
         list.fail("offline".into());
         assert_eq!(list.window_at(150, 50), None);
     }
+}
+
+/// What a picker window chooses a place for.
+#[derive(Clone, Debug)]
+pub enum PickTarget {
+    /// A playlist or folder to move into a folder, by its row.
+    Folder(crate::folders::Row),
+    /// Songs in hand, to add to a playlist.
+    AddItems(Vec<crate::api::models::PlayableItem>),
+    /// Every song of the playlist with this id, to add to another.
+    AddPlaylist(String),
+}
+
+/// How a picker window shows what can be chosen: a list, or the map in
+/// one of its layouts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PickView {
+    List,
+    Map(crate::settings::MapLayout),
+}
+
+/// The picker window open over the page: what it chooses for, how it shows
+/// the choices, and what its search box holds.
+#[derive(Clone, Debug)]
+pub struct Picker {
+    pub target: PickTarget,
+    pub view: PickView,
+    pub query: String,
 }

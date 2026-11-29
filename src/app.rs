@@ -856,6 +856,9 @@ pub struct App {
     pub playlist_map: crate::ui::playlist_map::MapState,
     /// The same for the map standing in for the Library in the sidebar.
     pub sidebar_map: crate::ui::playlist_map::MapState,
+    /// The picker window, while one is open, and its map's own view.
+    pub picker: Option<crate::model::Picker>,
+    pub picker_map: crate::ui::playlist_map::MapState,
     /// Requested shuffle mode, applied to every context until changed.
     shuffle_wanted: bool,
     /// The repeat mode saved by the last run, which the first local load
@@ -1596,6 +1599,8 @@ impl App {
             theme_save_undo: None,
             playlist_map: Default::default(),
             sidebar_map: Default::default(),
+            picker: None,
+            picker_map: Default::default(),
             shuffle_wanted: session.shuffle_on,
             repeat_wanted: RepeatMode::from_api(&session.repeat),
             shuffle_set_at: None,
@@ -14895,6 +14900,20 @@ impl App {
                     self.refresh_friends();
                 }
             }
+            Action::OpenPicker(target, view) => {
+                self.picker_map = Default::default();
+                self.picker = Some(crate::model::Picker {
+                    target,
+                    view,
+                    query: String::new(),
+                });
+            }
+            Action::SetPickerView(view) => {
+                if let Some(picker) = &mut self.picker {
+                    picker.view = view;
+                }
+            }
+            Action::ClosePicker => self.picker = None,
             Action::SetMapRelation(mode) => {
                 self.settings.home.map_relation = mode;
                 self.settings_dirty = true;
@@ -17499,7 +17518,7 @@ fn increase_playlist_total(playlist: &mut Playlist, added: u32) {
 
 /// This fork's own version, after Spotifast's: one more each round of
 /// changes it ships.
-pub const FORK_VERSION: &str = "mod 51";
+pub const FORK_VERSION: &str = "mod 52";
 
 /// What `vacuum_built` holds while Vacuum is off.
 const VACUUM_OFF: u64 = 0;

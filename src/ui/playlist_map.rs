@@ -1451,14 +1451,38 @@ pub(super) fn landing(
 }
 
 /// The map, filling what is left of the page, or of the sidebar.
+/// The map in a picker window: `layout`, every node in view, those
+/// `eligible` allows picked with a click and the rest dimmed, and those
+/// whose name holds `query` marked.
+pub(crate) struct Pick<'a> {
+    pub layout: MapLayout,
+    pub eligible: &'a dyn Fn(&Kind) -> bool,
+    pub query: &'a str,
+}
+
+/// The map drawn for picking in `ui`: what a click picked, if anything.
+/// Nothing on it opens, moves or takes songs; its view is its own.
+pub(crate) fn pick(app: &mut App, ui: &mut egui::Ui, pick: Pick<'_>) -> Option<Kind> {
+    draw_map(app, ui, false, Some(pick))
+}
+
 fn draw(app: &mut App, ui: &mut egui::Ui, side: bool) {
+    draw_map(app, ui, side, None);
+}
+
+fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>) -> Option<Kind> {
     let palette = app.palette;
     let locale = app.locale;
+    let picking = pick.is_some();
+    let mut picked: Option<Kind> = None;
     // In the sidebar the map's choices sit under it, out of the way of the
     // Library's own controls above; on Home, above it with the search box.
-    toolbar(app, ui, side, true, !side);
-    ui.add_space(4.0);
-    if !side {
+    // A picker has its own search box and choices around the map.
+    if !picking {
+        toolbar(app, ui, side, true, !side);
+        ui.add_space(4.0);
+    }
+    if !side && !picking {
         theme::text(
             ui,
             gettext(
@@ -1473,7 +1497,9 @@ fn draw(app: &mut App, ui: &mut egui::Ui, side: bool) {
     // The page's view less what stands above the map, which scrolling
     // does not change; in the sidebar, the rest of it.
     let choices_id = egui::Id::new("sidebar-map-choices-height");
-    let height = if side {
+    let height = if picking {
+        ui.available_height().max(200.0)
+    } else if side {
         // Room under the map for its choices, as tall as they last drew.
         let below = ui
             .data(|data| data.get_temp::<f32>(choices_id))
@@ -1495,14 +1521,29 @@ fn draw(app: &mut App, ui: &mut egui::Ui, side: bool) {
     ui.painter()
         .rect_filled(rect, egui::CornerRadius::same(10), palette.panel);
 
-    let layout = app.map_layout(side);
+    let layout = pick
+        .as_ref()
+        .map_or_else(|| app.map_layout(side), |pick| pick.layout);
     let circles = layout == MapLayout::Circles;
     let tree = layout == MapLayout::Tree;
     let relating = layout == MapLayout::Graph;
+    // A picker shows the whole Library in view, and marks what its own
+    // search finds rather than the Library's.
+    let whole = |mut nodes: Vec<Node>| {
+        if let Some(pick) = &pick {
+            let needle = pick.query.trim().to_lowercase();
+            for node in &mut nodes {
+                node.focus = true;
+                node.away = false;
+                node.matched = !needle.is_empty() && node.name.to_lowercase().contains(&needle);
+            }
+        }
+        nodes
+    };
     let nodes = if relating {
-        relation_nodes(graph(app, side))
+        relation_nodes(whole(graph(app, side)))
     } else {
-        graph(app, side)
+        whole(graph(app, side))
     };
     // The relation graph reads the songs of what it shows, a page at a
     // time, until it has them all.
@@ -1530,7 +1571,9 @@ fn draw(app: &mut App, ui: &mut egui::Ui, side: bool) {
     {
         app.actions.push(Action::WantRelationSongs(wanted.clone()));
     }
-    let mut state = std::mem::take(if side {
+    let mut state = std::mem::take(if picking {
+        &mut app.picker_map
+    } else if side {
         &mut app.sidebar_map
     } else {
         &mut app.playlist_map
@@ -1569,7 +1612,12 @@ fn draw(app: &mut App, ui: &mut egui::Ui, side: bool) {
         .unwrap_or_default();
 
     // The view fits the focus whenever it changes, and on a double-click.
-    let focus = focus_of(app, side);
+    let focus = if picking {
+        // A picker fits the whole map once, and again for each layout.
+        layout as u64
+    } else {
+        focus_of(app, side)
+    };
     let first = state.camera.zoom == 0.0;
     if state.fitted != Some(focus) {
         state.fitted = Some(focus);
@@ -1940,7 +1988,8 @@ fn draw(app: &mut App, ui: &mut egui::Ui, side: bool) {
         if !area.intersects(rect) || drawn.shown < 0.02 {
             continue;
         }
-        let presence = drawn.shown * if node.focus { 1.0 } else { 0.35 };
+        let can_pick = pick.as_ref().is_none_or(|pick| (pick.eligible)(&node.kind));
+        let presence = drawn.shown * if node.focus && can_pick { 1.0 } else { 0.35 };
         child.set_opacity(presence);
         let painter = child.painter().clone();
         let mut label = match node.songs {
@@ -1969,7 +2018,7 @@ fn draw(app: &mut App, ui: &mut egui::Ui, side: bool) {
         let on_it = |at: Pos2| container || at.distance(centre) <= radius + 2.0;
         // A playlist or folder can be dragged somewhere else, and in
         // Sirensong custom order anything.
-        let movable = editable && row_of(node, custom).is_some();
+        let movable = !picking && editable && row_of(node, custom).is_some();
         let sense = if movable {
             Sense::click_and_drag()
         } else {
@@ -2133,6 +2182,12 @@ fn draw(app: &mut App, ui: &mut egui::Ui, side: bool) {
         };
         if movable && response.drag_started_by(egui::PointerButton::Primary) {
             drag_started = Some(node.key.clone());
+        }
+        if picking {
+            if can_pick && response.clicked() && response.interact_pointer_pos().is_none_or(on_it) {
+                picked = Some(node.kind.clone());
+            }
+            continue;
         }
         // The menu its row in the Library has; the Library's own makes a
         // playlist or folder.
@@ -2305,7 +2360,7 @@ fn draw(app: &mut App, ui: &mut egui::Ui, side: bool) {
     );
     let pivot_icon = ui.interact(
         corner,
-        ui.id().with(("map-turn-icon", side)),
+        ui.id().with(("map-turn-icon", side, picking)),
         Sense::hover(),
     );
     let colour = if pivot_icon.hovered() {
@@ -2329,7 +2384,9 @@ fn draw(app: &mut App, ui: &mut egui::Ui, side: bool) {
     if moving {
         ui.ctx().request_repaint();
     }
-    if side {
+    if picking {
+        app.picker_map = state;
+    } else if side {
         app.sidebar_map = state;
         ui.add_space(6.0);
         let top = ui.cursor().top();
@@ -2346,6 +2403,7 @@ fn draw(app: &mut App, ui: &mut egui::Ui, side: bool) {
             relation_bar(app, ui, &wanted);
         }
     }
+    picked
 }
 
 /// The room the relation graph's choices take under the map on Home.

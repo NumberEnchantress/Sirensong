@@ -572,6 +572,23 @@ record its own decisions and three rounds of adversarial grading.
   `menu_items_for` without it and add their own, keyed by their ordering
   key. Songs have no folder to move to, so their menus are unchanged.
 
+### Pickers with a search and the map, 29 November 2026 (mod 52)
+
+- **Requested by the user:** Move to folder gets a search box over its
+  folders, as Add to playlist had. Both submenus end in `picker_views`,
+  whose icons open `ui::picker`, a window (`App::picker`,
+  `model::Picker`) with the same search box, the choices as a list or on
+  the map, and the views below: List, Tree, Circles, and Relations for
+  playlists only (it places playlists alone, so there is no folder to
+  move into).
+- On the map, `playlist_map::pick` draws `draw_map` in a picking mode with
+  its own view (`App::picker_map`): every node in view, what cannot be
+  chosen dimmed, the search marking matches, and a click on one that can
+  returning its `Kind`. Nothing on it opens, moves or takes songs.
+  `Choices` (folder targets from `sidebar::folder_targets`, or
+  `editable_playlists`) decides what can be chosen and the action, the
+  same as the submenus'.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

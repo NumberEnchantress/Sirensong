@@ -14,6 +14,7 @@ pub mod library;
 pub mod login;
 mod lyrics;
 pub mod new_releases;
+mod picker;
 pub mod player_bar;
 pub mod playlist_map;
 mod prerelease;
@@ -80,6 +81,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         lyrics::immersive_click(app, ui);
         devices::popup(app, ctx);
         dialogs::show(app, ctx);
+        picker::show(app, ctx);
         toasts(app, ctx, theme::PLAYER_BAR_HEIGHT + 16.0);
         return;
     }
@@ -117,6 +119,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     keep_room_for_panels(app, ctx);
     devices::popup(app, ctx);
     dialogs::show(app, ctx);
+    picker::show(app, ctx);
     update::show(app, ctx);
     widgets::drag_ghost(ctx, &app.palette, app.locale);
     toasts(app, ctx, theme::PLAYER_BAR_HEIGHT + 16.0);
