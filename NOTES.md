@@ -559,6 +559,19 @@ record its own decisions and three rounds of adversarial grading.
   already did. Fans also like, Home's top artists and songs, and friends'
   activity stay hidden with Vacuum on: they are about whom you listen to.
 
+### The same menu everywhere, 29 November 2026 (mod 51)
+
+- **Requested by the user:** an audit of the item menus. Folders, Liked
+  Songs, Local Files and the Library's rows already had what applies.
+  The gap was Move to folder and Pin: only a Library row offered them, so
+  a playlist's page More, and Home's and search's cards, did not.
+  `context_menu_items` now goes through `menu_items_for`, which for an item
+  `sidebar::in_library` finds (a playlist in the shown tree, an album,
+  artist or show saved) adds `sidebar::library_row_items`, the same Move to
+  folder and Pin block a row's menu uses; the Library's rows call
+  `menu_items_for` without it and add their own, keyed by their ordering
+  key. Songs have no folder to move to, so their menus are unchanged.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

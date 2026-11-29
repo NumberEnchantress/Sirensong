@@ -4645,6 +4645,60 @@ mod tests {
         app.backend.shutdown();
     }
 
+    /// A playlist in the Library offers Move to folder and Pin from its own
+    /// page's More menu too, as its row in the Library does; one not in the
+    /// Library does not.
+    #[test]
+    fn a_library_playlists_page_menu_offers_move_to_folder_and_pin() {
+        use egui::accesskit::{Action as AccessibleAction, Role};
+        let (ctx, mut app) = accessible_app("page-menu-library-items");
+        apply_flags(&mut app, None, Some("folders"));
+        // Folders change over a playback session, signed in.
+        app.local_ready = true;
+        app.auth = AuthStatus::Connected {
+            username: "demo".into(),
+        };
+        let rows = app.rootlist.clone();
+        app.adopt_rootlist_offline(rows);
+        assert!(app.folders_editable());
+        let offered = |app: &mut App, page: Page| {
+            app.open(page);
+            accessible_frame(&ctx, app, vec![]);
+            let tree = accessible_frame(&ctx, app, vec![]);
+            // The page's own More, above its songs' More buttons.
+            let more = tree
+                .nodes
+                .iter()
+                .filter(|(_, node)| node.role() == Role::Button && node.label() == Some("More"))
+                .min_by(|a, b| {
+                    let y = |node: &egui::accesskit::Node| node.bounds().map_or(f64::MAX, |b| b.y0);
+                    y(&a.1).total_cmp(&y(&b.1))
+                })
+                .map(|(id, _)| *id)
+                .expect("the page's More");
+            accessible_frame(
+                &ctx,
+                app,
+                vec![accessible_action(more, AccessibleAction::Click, None)],
+            );
+            let tree = accessible_frame(&ctx, app, vec![]);
+            let has = |label: &str| {
+                tree.nodes
+                    .iter()
+                    .any(|(_, node)| node.label() == Some(label))
+            };
+            (has("Move to folder"), has("Pin to top") || has("Unpin"))
+        };
+        assert!(
+            crate::ui::sidebar::in_library(&app, "spotify:playlist:pl1"),
+            "the demo's playlist is in the Library"
+        );
+        let (moves, pins) = offered(&mut app, Page::Playlist("pl1".into()));
+        assert!(moves, "Move to folder on the playlist's page");
+        assert!(pins, "Pin on the playlist's page");
+        app.backend.shutdown();
+    }
+
     #[test]
     fn the_liked_songs_menu_is_as_narrow_as_the_other_menus() {
         use egui::accesskit::Role;

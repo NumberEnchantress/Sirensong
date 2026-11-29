@@ -3723,26 +3723,15 @@ fn entry_menu(app: &mut App, response: &egui::Response, entry: &Entry, custom_or
         egui::Popup::context_menu(response)
             .frame(super::widgets::menu_frame(&app.palette))
             .show(|ui| {
-                super::widgets::context_menu_items(
+                super::widgets::menu_items_for(
                     ui,
                     app,
                     &entry.uri,
                     &entry.name,
                     owned_playlist.as_ref(),
+                    false,
                 );
-                move_to_folder_menu(app, ui, &Row::Playlist(entry.ordering_key().to_string()));
-                // Spotify pins nothing inside a folder; one already pinned
-                // can still be unpinned.
-                let in_folder = app.pins_synced()
-                    && crate::folders::parent(&app.rootlist, &Row::Playlist(entry.uri.clone()))
-                        .is_some();
-                let pinned = app
-                    .library_pins()
-                    .iter()
-                    .any(|key| key == entry.ordering_key());
-                if !in_folder || pinned {
-                    pin_menu(app, ui, entry.ordering_key());
-                }
+                library_row_items(app, ui, &entry.uri, entry.ordering_key());
                 if custom_order
                     && super::widgets::menu_item(
                         ui,
@@ -3947,6 +3936,32 @@ fn folder_targets(
         })
         .collect();
     Some((out, targets))
+}
+
+/// Whether `uri` is in the Library, as a row it shows: a playlist in its
+/// tree, or an album, artist or show saved there.
+pub(crate) fn in_library(app: &App, uri: &str) -> bool {
+    if uri.starts_with("spotify:playlist:") {
+        app.shown_tree()
+            .iter()
+            .any(|row| matches!(row, crate::player::RootlistEntry::Playlist(held) if held == uri))
+    } else {
+        app.is_saved(uri) == Some(true)
+    }
+}
+
+/// What a Library row's menu offers about its place in the Library, for
+/// `uri`, whose row is ordered and pinned by `key`: Move to folder, and Pin,
+/// which Spotify allows nothing inside a folder (one already pinned can
+/// still be unpinned).
+pub(crate) fn library_row_items(app: &mut App, ui: &mut egui::Ui, uri: &str, key: &str) {
+    move_to_folder_menu(app, ui, &Row::Playlist(key.to_string()));
+    let in_folder = app.pins_synced()
+        && crate::folders::parent(&app.rootlist, &Row::Playlist(uri.to_string())).is_some();
+    let pinned = app.library_pins().iter().any(|held| held == key);
+    if !in_folder || pinned {
+        pin_menu(app, ui, key);
+    }
 }
 
 fn move_to_folder_menu(app: &mut App, ui: &mut egui::Ui, row: &Row) {

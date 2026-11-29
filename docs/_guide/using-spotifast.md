@@ -530,6 +530,9 @@ A folder's arrow opens or closes it in place; selecting the rest of the row
 opens the folder on its own, as in Spotify, listing only what it holds, with
 **Back** above it to return to the folder around it or to your whole library.
 In the grid, a folder is a card that opens the same way.
+A playlist, album, artist or podcast in your Library offers **Move to folder**
+and **Pin to top** from every menu it has, its page's **More** and its cards
+on Home and in search as well as its row in the Library.
 To have the Library open inside one folder whenever Sirensong starts, turn on
 **Start in a folder** in **Settings > Library & Home > Library** and choose the
 folder under it. If that folder is later removed, the Library starts at the
@@ -973,10 +976,10 @@ use your own Client ID, authorize it again in Settings as well.
 ## This fork's version
 
 The window title, and the taskbar's, end with Sirensong's version and the
-Spotifast release it is built on, such as `Sirensong mod 50 · Spotifast 0.17.1`,
+Spotifast release it is built on, such as `Sirensong mod 51 · Spotifast 0.17.1`,
 after the playing song. With
 **Custom title bar** on the window has no title, so **Show version**, in
-Settings → Appearance, puts `0.17.1 · mod 50` in the top bar instead, beside
+Settings → Appearance, puts `0.17.1 · mod 51` in the top bar instead, beside
 the update button; in a narrow window it gives way before anything else
 there.
 

@@ -1286,6 +1286,20 @@ pub fn context_menu_items(
     name: &str,
     owned_playlist: Option<&Playlist>,
 ) {
+    menu_items_for(ui, app, uri, name, owned_playlist, true);
+}
+
+/// The menu of a playlist, album, artist or show. With `library_rows`, one
+/// in the Library also offers what its row there does: Move to folder and
+/// Pin; the Library's own rows add those themselves.
+pub(crate) fn menu_items_for(
+    ui: &mut Ui,
+    app: &mut App,
+    uri: &str,
+    name: &str,
+    owned_playlist: Option<&Playlist>,
+    library_rows: bool,
+) {
     let palette = app.palette;
     let locale = app.locale;
     ui.set_min_width(200.0);
@@ -1387,6 +1401,9 @@ pub fn context_menu_items(
         && menu_item(ui, &palette, Some(Icon::Radio), &label)
     {
         app.actions.push(Action::Open(Page::Radio(uri.to_string())));
+    }
+    if library_rows && super::sidebar::in_library(app, uri) {
+        super::sidebar::library_row_items(app, ui, uri, uri);
     }
     if menu_item(
         ui,
