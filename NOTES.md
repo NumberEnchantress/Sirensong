@@ -715,6 +715,17 @@ record its own decisions and three rounds of adversarial grading.
 - A new personal Client ID still inherits a running personal hold; signing
   in with another app during a hold is rare enough to leave.
 
+### Playback checked by push while the built-in player plays, 29 November 2026 (mod 62)
+
+- **Requested by the user, near-zero Web API in normal use:** `LOCAL_POLL`
+  and `QUEUE_POLL_LOCAL` go from two minutes to half an hour. While the
+  built-in player has a song, what shows is its own state; a cluster push
+  that changes another device's playback (`EngineEvent::RemoteChanged`)
+  still polls at once, and another device taking over stops the player.
+  The half-hour poll only checks that pushes still arrive. The queue is
+  still read on every song change; reading it from the player itself is
+  next (see the quota plan).
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

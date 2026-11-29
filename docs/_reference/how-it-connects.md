@@ -166,13 +166,13 @@ signing in again.
 Each personal app has its own Development Mode quota; a shared grant shares
 its app's quota with everyone still signed in through it. Playback state is
 checked every 15
-seconds, every two minutes while this computer's player has a song (its own
+seconds, every half hour while this computer's player has a song (its own
 state shows, and Spotify pushes changes made elsewhere), every 30 while
 another window has focus or the window cannot be seen and nothing plays, every 4 while the window is visible
 for ten seconds after a command or a switch to another device, once more
 just after a song on another device should end, and as soon as this computer's
 player stops. An open queue is read again whenever the song changes, and
-otherwise every 20 seconds, every minute out of focus, and every two minutes
+otherwise every 20 seconds, every minute out of focus, and every half hour
 while this computer's player has a song. See
 [Make It Even Faster](/make-it-even-faster/#api-rate-limits).
 

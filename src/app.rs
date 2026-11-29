@@ -42,9 +42,10 @@ const REMOTE_COMMAND_WINDOW: Duration = Duration::from_secs(10);
 /// With nobody able to see the window and nothing playing anywhere.
 const REMOTE_POLL_UNSEEN: Duration = Duration::from_secs(30);
 /// While the built-in player has a song here: what shows is its own state,
-/// Spotify pushes a change made on another device, and the player hears
-/// when another device takes over, so a poll is only a check.
-const LOCAL_POLL: Duration = Duration::from_secs(120);
+/// Spotify pushes a change made on another device (which polls at once),
+/// and the player hears when another device takes over, so a poll is only
+/// a rare check that the push is still arriving.
+const LOCAL_POLL: Duration = Duration::from_secs(30 * 60);
 /// While another window has focus, playing elsewhere: a song's end still
 /// gets its own early poll, and pushes still count.
 const REMOTE_POLL_UNFOCUSED: Duration = Duration::from_secs(30);
@@ -53,8 +54,9 @@ const REMOTE_POLL_UNFOCUSED: Duration = Duration::from_secs(30);
 const QUEUE_POLL: Duration = Duration::from_secs(20);
 /// The same with another window in focus.
 const QUEUE_POLL_UNFOCUSED: Duration = Duration::from_secs(60);
-/// The same while the built-in player has a song here.
-const QUEUE_POLL_LOCAL: Duration = Duration::from_secs(120);
+/// The same while the built-in player has a song here: it is read again on
+/// every song change, and after anything Sirensong adds to it.
+const QUEUE_POLL_LOCAL: Duration = Duration::from_secs(30 * 60);
 const REMOTE_FRESH: Duration = Duration::from_secs(60);
 /// How often the open Friend activity panel asks for news.
 const FRIENDS_POLL: Duration = Duration::from_secs(15);
@@ -17616,7 +17618,7 @@ fn increase_playlist_total(playlist: &mut Playlist, added: u32) {
 
 /// This fork's own version, after Spotifast's: one more each round of
 /// changes it ships.
-pub const FORK_VERSION: &str = "mod 61";
+pub const FORK_VERSION: &str = "mod 62";
 
 /// What `vacuum_built` holds while Vacuum is off.
 const VACUUM_OFF: u64 = 0;
@@ -30912,7 +30914,7 @@ mod tests {
     }
 
     /// While the built-in player has a song, playback and the open queue
-    /// are read every two minutes, not every 20 seconds: its own state shows
+    /// are read every half hour, not every 20 seconds: its own state shows
     /// and Spotify pushes changes. Out of focus, playing elsewhere, both
     /// slow down too.
     #[test]
