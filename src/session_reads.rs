@@ -516,6 +516,59 @@ fn pathfinder_count(count: &serde_json::Value) -> Option<u64> {
     }
 }
 
+/// The collection set that says whether `uri` is in the library, for the
+/// kinds the session can check: songs and albums, and artists.
+fn collection_set(uri: &str) -> Option<&'static str> {
+    if uri.starts_with("spotify:track:") || uri.starts_with("spotify:album:") {
+        Some("collection")
+    } else if uri.starts_with("spotify:artist:") {
+        Some("artist")
+    } else {
+        None
+    }
+}
+
+/// Whether the session can answer whether each of `uris` is in the library.
+pub fn can_check_library(uris: &[String]) -> bool {
+    !uris.is_empty() && uris.iter().all(|uri| collection_set(uri).is_some())
+}
+
+/// Whether each of `uris` is in the library, in order, from the session's
+/// collection, which spends none of the Web API quota: one request a set.
+pub async fn library_contains(session: &Session, uris: &[String]) -> Result<Vec<bool>, Failure> {
+    let mut answers = vec![false; uris.len()];
+    for set in ["collection", "artist"] {
+        let asked: Vec<(usize, &str)> = uris
+            .iter()
+            .enumerate()
+            .filter(|(_, uri)| collection_set(uri) == Some(set))
+            .map(|(index, uri)| (index, uri.as_str()))
+            .collect();
+        if asked.is_empty() {
+            continue;
+        }
+        let items: Vec<&str> = asked.iter().map(|(_, uri)| *uri).collect();
+        let body = crate::prerelease::contains_many_request(&session.username(), set, &items)
+            .map_err(Failure::Retry)?;
+        let bytes = session
+            .spclient()
+            .request(
+                &reqwest::Method::POST,
+                "/collection/v2/contains",
+                Some(collection_headers()),
+                Some(&body),
+            )
+            .await
+            .map_err(|error| Failure::Retry(error.into()))?;
+        let found = crate::prerelease::contains_many_response(&bytes, items.len())
+            .map_err(Failure::Retry)?;
+        for ((index, _), held) in asked.iter().zip(found) {
+            answers[*index] = held;
+        }
+    }
+    Ok(answers)
+}
+
 /// Whether this account has already pre-saved the album resolved from the countdown page.
 pub async fn prerelease_saved(session: &Session, uri: &str) -> anyhow::Result<bool> {
     let body = crate::prerelease::contains_request(&session.username(), uri)?;

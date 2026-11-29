@@ -743,6 +743,19 @@ record its own decisions and three rounds of adversarial grading.
 - The like checks after a queue still go to the Web API; moving them to
   the session's collection is next in the quota plan.
 
+### Library checks over the session, 29 November 2026 (mod 64)
+
+- **Requested by the user, near-zero Web API in normal use:** whether a
+  song, album or artist is in the library was asked of `/me/library/
+  contains` on every song change and after every queue. `ApiRequest::
+  Contains` of songs, albums and artists (`session_reads::
+  can_check_library`) now goes to the session first:
+  `session_reads::library_contains` asks `/collection/v2/contains` over
+  spclient, as the pre-save check already did, with every item in one
+  request a set (`collection` for songs and albums, `artist` for artists;
+  `prerelease::contains_many_request` and `contains_many_response`). Any
+  other kind, or a session that cannot answer, falls back to the Web API.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the
