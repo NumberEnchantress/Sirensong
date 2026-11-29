@@ -6161,7 +6161,8 @@ async fn handle(
     // a read the session truly cannot make falls back to the Web API below.
     // Library checks of songs, albums and artists go to the session's
     // collection, which spends none of the Web API quota.
-    let library_check = matches!(&request, ApiRequest::Contains { uris } if session_reads::can_check_library(uris));
+    let library_check = matches!(&request, ApiRequest::Contains { uris } if session_reads::can_check_library(uris))
+        || matches!(request, ApiRequest::Track { .. });
     if (api.session_serves(operation) || library_check || library_over_session(api, operation).await)
         && let Some(engine) = engine
             .filter(|engine| same_account(&engine.session().username(), api.account().as_ref()))
@@ -6862,6 +6863,9 @@ async fn over_session(
             SessionRead::Contains { uris } => SessionAnswer::Contains(settle(
                 session_reads::library_contains(session, uris).await,
             )?),
+            SessionRead::Track { id } => SessionAnswer::Track(Box::new(settle(
+                session_reads::one_track(session, id).await,
+            )?)),
         })
     };
     let Ok(answer) = tokio::time::timeout(SESSION_READ_TIMEOUT, read).await else {
@@ -6900,6 +6904,10 @@ enum SessionRead<'a> {
     Contains {
         uris: &'a [String],
     },
+    /// One song's details.
+    Track {
+        id: &'a str,
+    },
 }
 
 fn session_read(request: &ApiRequest) -> Option<SessionRead<'_>> {
@@ -6920,6 +6928,7 @@ fn session_read(request: &ApiRequest) -> Option<SessionRead<'_>> {
         ApiRequest::Contains { uris } if session_reads::can_check_library(uris) => {
             SessionRead::Contains { uris }
         }
+        ApiRequest::Track { id } => SessionRead::Track { id },
         _ => return None,
     })
 }
@@ -6933,6 +6942,7 @@ enum SessionAnswer {
     Rows(ApiResult<Page<PlaylistItem>>),
     Library(ApiResult<Vec<Playlist>>),
     Contains(ApiResult<Vec<bool>>),
+    Track(Box<ApiResult<Track>>),
 }
 
 /// The response a session answer becomes, carrying the request's own id,
@@ -6942,6 +6952,10 @@ fn session_response(request: &ApiRequest, answer: SessionAnswer) -> Option<ApiRe
         (ApiRequest::Contains { uris }, SessionAnswer::Contains(result)) => ApiResponse::Contains {
             uris: uris.clone(),
             result,
+        },
+        (ApiRequest::Track { id }, SessionAnswer::Track(result)) => ApiResponse::Track {
+            id: id.clone(),
+            result: *result,
         },
         (ApiRequest::RelatedArtists { id }, SessionAnswer::RelatedArtists(result)) => {
             ApiResponse::RelatedArtists {

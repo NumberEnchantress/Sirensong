@@ -756,6 +756,17 @@ record its own decisions and three rounds of adversarial grading.
   `prerelease::contains_many_request` and `contains_many_response`). Any
   other kind, or a session that cannot answer, falls back to the Web API.
 
+### Song details over the session, 29 November 2026 (mod 65)
+
+- **Requested by the user, near-zero Web API in normal use:** a song's
+  details (`ApiRequest::Track`, `/tracks/:id`) were read from the Web API
+  on every song change not already in `track_cache`, and for recording
+  candidates. They now come from the session first
+  (`session_reads::one_track`, an extended-metadata read), with the ISRC
+  now carried over from librespot's `external_ids`, because
+  `recording_key` needs it. A song the session has no details for still
+  asks the Web API. Keeping `track_cache` on disk is still to do.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the
