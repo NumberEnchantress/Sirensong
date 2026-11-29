@@ -1,4 +1,4 @@
-package org.example.sirensong;
+package io.github.numberenchantress.sirensong;
 
 import android.app.NativeActivity;
 import android.os.Bundle;

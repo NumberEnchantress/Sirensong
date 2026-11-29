@@ -55,7 +55,7 @@ cargo, so build the library again after a Rust change.
 
 ```
 adb install -r android/app/build/outputs/apk/debug/app-x86_64-debug.apk
-adb shell am start -n org.example.sirensong/.MainActivity
+adb shell am start -n io.github.numberenchantress.sirensong/.MainActivity
 adb logcat -s sirensong RustStdoutStderr
 ```
 
@@ -82,7 +82,7 @@ The library logs under the tag `sirensong`, panics included.
 
 ## Open items
 
-- The application id `org.example.sirensong` is a placeholder; it cannot
+- The application id is `io.github.numberenchantress.sirensong`; it cannot
   change once an APK is shared.
 - No icon: Android's default.
 - No safe-area handling yet: the window keeps a fixed gap at the top for the

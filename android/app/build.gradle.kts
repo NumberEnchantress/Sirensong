@@ -5,12 +5,12 @@ plugins {
 android {
     // A placeholder: the id is permanent once an APK is shared, so it waits
     // for the maintainer's choice.
-    namespace = "org.example.sirensong"
+    namespace = "io.github.numberenchantress.sirensong"
     compileSdk = 36
     ndkVersion = "29.0.14206865"
 
     defaultConfig {
-        applicationId = "org.example.sirensong"
+        applicationId = "io.github.numberenchantress.sirensong"
         // Android 14 or newer.
         minSdk = 34
         targetSdk = 36
