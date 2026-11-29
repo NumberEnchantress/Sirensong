@@ -188,8 +188,6 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 rustls-webpki = { version = "0.103", default-features = false, features = ["ring", "std"] }
 ring = "0.17"
 base64 = "0.22"
-# Native asynchronous file selection on macOS, Windows and Linux desktop portals.
-rfd = "0.17.2"
 rand = "0.9"
 open = "5"
 percent-encoding = "2"
@@ -221,6 +219,9 @@ ctr = "0.9"
 # egui itself always builds its AccessKit tree, so the code naming controls
 # compiles either way.
 eframe = { version = "0.36.2", default-features = false, features = ["accesskit"] }
+# Native asynchronous file selection on macOS, Windows and Linux desktop portals.
+# rfd has no Android backend; there `backend.rs` uses a stand-in instead.
+rfd = "0.17.2"
 
 [target.'cfg(unix)'.dependencies]
 # Tells a Soloist that has fully exited from one still dying (`soloist/mod.rs`).

@@ -32,6 +32,62 @@ use crate::player::{
 use crate::session_reads;
 use crate::settings::ProxyConfig;
 
+/// rfd has no Android backend. This stand-in keeps the dialog code
+/// unchanged there: every dialog answers as if it was cancelled.
+#[cfg(target_os = "android")]
+mod rfd {
+    use std::future::{Ready, ready};
+    use std::path::{Path, PathBuf};
+
+    // Never made: every dialog here answers None.
+    #[allow(dead_code)]
+    pub struct FileHandle(PathBuf);
+
+    #[allow(dead_code)]
+    impl FileHandle {
+        pub fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    #[derive(Default)]
+    pub struct AsyncFileDialog;
+
+    impl AsyncFileDialog {
+        pub fn new() -> Self {
+            Self
+        }
+
+        pub fn set_title(self, _title: impl Into<String>) -> Self {
+            self
+        }
+
+        pub fn set_file_name(self, _name: impl Into<String>) -> Self {
+            self
+        }
+
+        pub fn add_filter(self, _name: impl Into<String>, _extensions: &[impl ToString]) -> Self {
+            self
+        }
+
+        pub fn pick_file(self) -> Ready<Option<FileHandle>> {
+            ready(None)
+        }
+
+        pub fn pick_files(self) -> Ready<Option<Vec<FileHandle>>> {
+            ready(None)
+        }
+
+        pub fn pick_folder(self) -> Ready<Option<FileHandle>> {
+            ready(None)
+        }
+
+        pub fn save_file(self) -> Ready<Option<FileHandle>> {
+            ready(None)
+        }
+    }
+}
+
 pub type ApiResult<T> = Result<T, ApiError>;
 
 const PREMIUM_NEEDED: &str = "Local playback needs Spotify Premium.";
