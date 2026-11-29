@@ -684,6 +684,24 @@ record its own decisions and three rounds of adversarial grading.
   back to the Web API. Nothing else reads the Library whole: library pages
   load as they always have.
 
+### Fewer playback polls, 29 November 2026 (mod 60)
+
+- **Fix 4, first cut, from the per-endpoint counts:** the first count, 96
+  requests in the seven minutes before the quota ran out, had
+  `/me/player/queue` 22 and `/me/player` 21 of the 57 on the personal app;
+  shared `/me/playlists` 39 was the library read, on the shared grant. So
+  playback polling was the largest personal spender.
+- While the built-in player has a song (`built_in_player_has_song`), the
+  playback poll is `LOCAL_POLL` (two minutes) and the open queue
+  `QUEUE_POLL_LOCAL` (two minutes): the player's own state shows, Spotify
+  pushes changes from other devices (`Event::RemoteChanged`), another device
+  taking over stops the player, and the queue is read again on every song
+  change anyway. Out of focus, playing elsewhere, the poll is at least
+  `REMOTE_POLL_UNFOCUSED` (30 s) and the queue `QUEUE_POLL_UNFOCUSED` (60 s).
+- Left for a full day of counts: the library read, per-song `/tracks/:id`
+  and `/me/library/contains`, and keeping a quota hold across a restart
+  (each restart spent requests finding the quota gone again).
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

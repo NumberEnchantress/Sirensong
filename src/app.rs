@@ -41,6 +41,20 @@ const REMOTE_POLL_MIN: Duration = Duration::from_secs(15);
 const REMOTE_COMMAND_WINDOW: Duration = Duration::from_secs(10);
 /// With nobody able to see the window and nothing playing anywhere.
 const REMOTE_POLL_UNSEEN: Duration = Duration::from_secs(30);
+/// While the built-in player has a song here: what shows is its own state,
+/// Spotify pushes a change made on another device, and the player hears
+/// when another device takes over, so a poll is only a check.
+const LOCAL_POLL: Duration = Duration::from_secs(120);
+/// While another window has focus, playing elsewhere: a song's end still
+/// gets its own early poll, and pushes still count.
+const REMOTE_POLL_UNFOCUSED: Duration = Duration::from_secs(30);
+/// How often an open queue is read again; it is also read whenever the
+/// song changes.
+const QUEUE_POLL: Duration = Duration::from_secs(20);
+/// The same with another window in focus.
+const QUEUE_POLL_UNFOCUSED: Duration = Duration::from_secs(60);
+/// The same while the built-in player has a song here.
+const QUEUE_POLL_LOCAL: Duration = Duration::from_secs(120);
 const REMOTE_FRESH: Duration = Duration::from_secs(60);
 /// How often the open Friend activity panel asks for news.
 const FRIENDS_POLL: Duration = Duration::from_secs(15);
@@ -5088,7 +5102,7 @@ impl App {
                 && !self.queue.is_loading()
                 && self
                     .queue_fetched_at
-                    .is_none_or(|at| at.elapsed() > Duration::from_secs(20))
+                    .is_none_or(|at| at.elapsed() > self.queue_poll_interval())
             {
                 self.refresh_queue(false);
             }
@@ -17238,7 +17252,30 @@ impl App {
         } else {
             REMOTE_POLL_MIN
         };
-        self.connected_repaint_interval().max(floor)
+        let base = if self.built_in_player_has_song() {
+            LOCAL_POLL
+        } else if !self.window_focused {
+            self.connected_repaint_interval().max(REMOTE_POLL_UNFOCUSED)
+        } else {
+            self.connected_repaint_interval()
+        };
+        base.max(floor)
+    }
+
+    /// The built-in player is the one playing here, with a song loaded.
+    fn built_in_player_has_song(&self) -> bool {
+        matches!(self.target(), Target::Local) && self.local.is_active()
+    }
+
+    /// How long after the last read an open queue is read again.
+    fn queue_poll_interval(&self) -> Duration {
+        if self.built_in_player_has_song() {
+            QUEUE_POLL_LOCAL
+        } else if !self.window_focused {
+            QUEUE_POLL_UNFOCUSED
+        } else {
+            QUEUE_POLL
+        }
     }
 
     /// How long after the last playback poll the next one is due, and
@@ -17579,7 +17616,7 @@ fn increase_playlist_total(playlist: &mut Playlist, added: u32) {
 
 /// This fork's own version, after Spotifast's: one more each round of
 /// changes it ships.
-pub const FORK_VERSION: &str = "mod 59";
+pub const FORK_VERSION: &str = "mod 60";
 
 /// What `vacuum_built` holds while Vacuum is off.
 const VACUUM_OFF: u64 = 0;
@@ -30874,6 +30911,32 @@ mod tests {
         assert_eq!(app.connected_repaint_interval(), REMOTE_POLL_ACTIVE);
     }
 
+    /// While the built-in player has a song, playback and the open queue
+    /// are read every two minutes, not every 20 seconds: its own state shows
+    /// and Spotify pushes changes. Out of focus, playing elsewhere, both
+    /// slow down too.
+    #[test]
+    fn polls_slow_down_while_the_built_in_player_plays_or_out_of_focus() {
+        let mut app = headless_app();
+        assert_eq!(app.regular_poll_interval(), REMOTE_POLL_MIN);
+        assert_eq!(app.queue_poll_interval(), QUEUE_POLL);
+        app.window_focused = false;
+        assert_eq!(app.regular_poll_interval(), REMOTE_POLL_UNFOCUSED);
+        assert_eq!(app.queue_poll_interval(), QUEUE_POLL_UNFOCUSED);
+        app.window_focused = true;
+        app.local.track = Some(crate::player::LocalTrack {
+            uri: "spotify:track:a".into(),
+            ..Default::default()
+        });
+        app.local.playback = Playback::Playing;
+        assert!(matches!(app.target(), Target::Local));
+        assert_eq!(app.regular_poll_interval(), LOCAL_POLL);
+        assert_eq!(app.queue_poll_interval(), QUEUE_POLL_LOCAL);
+        // Another device taking over stops the built-in player.
+        app.local.playback = Playback::Stopped;
+        assert_eq!(app.regular_poll_interval(), REMOTE_POLL_MIN);
+    }
+
     /// A poll asked for soon, after a transfer or a remote command, stays
     /// soon while nobody can see the window.
     #[test]
@@ -30914,7 +30977,11 @@ mod tests {
             ..Default::default()
         });
         app.local.playback = Playback::Paused;
-        assert_eq!(app.remote_poll_interval(), (REMOTE_POLL_IDLE, false));
+        assert_eq!(
+            app.remote_poll_interval(),
+            (LOCAL_POLL, false),
+            "the built-in player's own state shows"
+        );
     }
 
     /// A command or switch another device accepted keeps the usual pace for a
