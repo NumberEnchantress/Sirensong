@@ -156,6 +156,20 @@ pub extern "system" fn Java_io_github_numberenchantress_sirensong_MainActivity_n
     }
 }
 
+/// `MainActivity.nativeSave()`, on Android's UI thread: the process is about
+/// to end, so what the app remembers goes to disk first.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_numberenchantress_sirensong_MainActivity_nativeSave(
+    _env: JNIEnv,
+    _class: JClass,
+) {
+    if let Some(runner) = RUNNER.get() {
+        let mut core = lock(&runner.core);
+        core.app.save_state();
+        core.app.flush_files();
+    }
+}
+
 fn run(core: &Shared, ctx: &egui::Context) {
     loop {
         {

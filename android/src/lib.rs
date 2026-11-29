@@ -18,6 +18,8 @@ mod bridge;
 #[cfg(all(target_os = "android", feature = "demo"))]
 mod demo_engine;
 #[cfg(target_os = "android")]
+mod lifecycle;
+#[cfg(target_os = "android")]
 mod logcat;
 #[cfg(target_os = "android")]
 mod media;

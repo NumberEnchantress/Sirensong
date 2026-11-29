@@ -189,7 +189,8 @@ fn strayed(sent: &Sent, position_ms: u32) -> bool {
 
 /// The cover's file for the notification and the lock screen: the large
 /// one, which the player bar does not download, so it is fetched here,
-/// the one request the media controls add, as on the desktop.
+/// the one request the media controls add. Unlike the desktop's, on metered
+/// connections too: telling needs a permission the app does not ask for.
 fn art_file(app: &App, ctx: &egui::Context, now: &NowPlaying) -> Option<PathBuf> {
     let art = app.backend.art();
     if let Some(url) = &now.art_url {

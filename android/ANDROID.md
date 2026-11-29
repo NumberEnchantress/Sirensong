@@ -71,10 +71,11 @@ adb shell am start -n io.github.numberenchantress.sirensong/.MainActivity
 adb logcat -s sirensong RustStdoutStderr
 ```
 
-The library logs under the tag `sirensong`, panics included. librespot's
-crates log only warnings and errors there, and every line has its Spotify
-URIs and the paths of its web addresses cut out (`src/logcat.rs`): logcat
-never shows what is playing, the account, or a token.
+The library logs under the tag `sirensong`, panics included. For
+librespot's crates it shows only that a warning or error came, and from
+where; every other line has its Spotify URIs and the paths of its web
+addresses cut out (`src/logcat.rs`). It cannot recognise a song title or a
+name in free text, so do not log one.
 
 ## Lifecycle
 
@@ -89,13 +90,17 @@ never shows what is playing, the account, or a token.
 - Back moves the app to the background, as Android does for a root
   activity, rather than finishing the activity (`MainActivity`).
 - winit 0.30 ignores the activity's destruction, so `android_main` never
-  returns and `NativeActivity`'s `onDestroy`, which waits for it, would hang
-  and leave the next launch stuck on the splash screen. `MainActivity` ends
-  the process in `onDestroy` instead. If a new activity starts in the old
-  process first, eframe fails to make a second event loop and
-  `android_main` ends the process; Android then starts the activity again
-  in a fresh one. Music playing ends with the process: swiping the app
-  away from the recent apps stops it (Playback, below).
+  returns, and android-activity's `onDestroy` would wait for it on Android's
+  UI thread for ever. The manifest names `sirensong_on_create`
+  (`src/lifecycle.rs`) as NativeActivity's entry point; it starts
+  android-activity and replaces that one callback with one that returns.
+- When the activity is destroyed while a song plays (swiped away from the
+  recent apps, say), the process and the music go on without it. With
+  nothing playing, `MainActivity` saves and ends the process.
+- winit allows one event loop per process, so a process that has lost its
+  activity cannot show a window again. The next launch saves, ends it, and
+  Android starts the activity in a fresh process: music playing then stops,
+  with the song shown paused.
 
 ## Playback
 
@@ -111,10 +116,11 @@ Music plays on with the app in the background or the screen off:
   process, its network and its audio. After ten minutes paused, when
   playback moves to another device, or when the notification is swiped
   away while paused, it ends. Nothing restarts it, and it runs only in a
-  process the activity started.
+  process the activity started. Dismissing the notification, audio focus
+  and unplugged headphones are not tested yet.
 - A `MediaSession` and a `Notification.MediaStyle` notification show the
   song's title, artist and cover (from `App::now_playing_shown`, the large
-  cover fetched once per song as on the desktop) in the notification shade,
+  cover fetched once per song, on metered connections too) in the notification shade,
   on the lock screen and in the system's media controls. Their Play, Pause,
   Next, Previous and seek bar, and a headset's buttons, become the player
   bar's own actions (`src/media.rs`).
@@ -130,12 +136,8 @@ Music plays on with the app in the background or the screen off:
   `MainActivity` reports the surface going (after eframe let it go) and
   coming back (before eframe gets it), and the app sits behind one lock,
   so eframe and the ticks never run it at the same time.
-- No wake lock: Android keeps the CPU awake while an audio stream plays,
-  and a foreground service keeps its network in Doze.
-- The activity's destruction still ends the process (Lifecycle, above):
-  winit allows one event loop per process, so the app could not show a
-  window again in it. Swiping the app away from the recent apps therefore
-  stops the music, and the next launch starts afresh.
+- No wake lock. Ten minutes with the screen off played through on an
+  emulator, which does not sleep as a phone does: check on a phone.
 - Notifications are asked for once, at the first song played. Refused,
   the music plays all the same, and Android still shows the media controls
   in the shade and on the lock screen.
@@ -143,8 +145,9 @@ Music plays on with the app in the background or the screen off:
 The demo build has no Spotify session, so `src/demo_engine.rs` plays the
 demo playlist's songs in place of librespot, and `src/tone.rs` plays a
 quiet beep each second through the app's sink while one plays. That tries
-the notification, the lock screen, background playback and the audio path
-without an account.
+the notification, the lock screen, background playback and the output
+without an account, but not librespot's player, the equalizer or the
+volume.
 
 ## Soft keyboard
 
@@ -200,17 +203,18 @@ completes.
   `Notification.MediaStyle`), not AndroidX. The Android Gradle Plugin puts
   the Kotlin standard library on the runtime classpath.
 - logcat: see Install and run.
-- What librespot tells Spotify about the phone: the client-token request
-  (`clienttoken.spotify.com`) names Android, the Android release (from
-  `ro.build.version.release`), and librespot's fixed stand-ins for the rest:
-  API level 31, device "Pixel", model "GF5KQ", vendor "Google". No screen
-  size, real model, brand or installer. The user agent names Android and
-  its release; the access point login says Linux, the CPU family and
-  librespot's version. The device id is a hash of the device name, which
-  stays "Sirensong".
+- What librespot tells Spotify about the phone, read from its source and
+  not yet captured: the client-token request (`clienttoken.spotify.com`)
+  carries the device id, the Android release (`ro.build.version.release`)
+  and fixed stand-ins (API level 31, "Pixel", "GF5KQ", "Google"). Its user
+  agent names the release too. The access point hello says Linux; the login
+  after it says Android, with the CPU family, librespot's build and the
+  device id. No screen, real model, brand or installer. The device id is a
+  hash of the device name, "Sirensong" unless changed.
 - Spotify Connect discovery: the app never announces itself on the local
   network (librespot's zeroconf is not built). It looks for Cast, Sonos
-  and Connect receivers by mDNS only when the device list is opened.
+  and Connect receivers by mDNS when the device list is opened or refreshed, with no setting to
+  turn that off.
 
 ## Open items
 

@@ -135,6 +135,11 @@ public class PlaybackService extends Service {
         return art;
     }
 
+    /** Whether a song plays here, which keeps the process without its activity. */
+    static boolean keepsProcess() {
+        return running != null && song.active && song.playing;
+    }
+
     /** On Android's UI thread. */
     private static void apply(MainActivity activity, Song next) {
         Song last = song;
@@ -448,6 +453,10 @@ public class PlaybackService extends Service {
         stopForeground(STOP_FOREGROUND_REMOVE);
         Log.i(TAG, "playback service ended");
         super.onDestroy();
+        if (MainActivity.gone) {
+            // Nothing is left to show or play.
+            MainActivity.endProcess(getApplicationContext());
+        }
     }
 
     @Override

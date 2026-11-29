@@ -70,10 +70,21 @@ public class MainActivity extends NativeActivity {
 
     private boolean resumed;
 
+    /** Saves what the app remembers, before the process ends. */
+    private static native void nativeSave();
+
+    /** This process's activity was destroyed while music played on. */
+    static boolean gone;
+
     private KeyboardView keyboardView;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        if (gone) {
+            // winit allows one event loop per process, so this one can show
+            // no window again: Android starts the activity in a fresh one.
+            endProcess(this);
+        }
         super.onCreate(savedInstanceState);
         // Back leaves the app running in the background, as Android does
         // for a root activity, instead of finishing the activity.
@@ -190,18 +201,23 @@ public class MainActivity extends NativeActivity {
 
     @Override
     protected void onDestroy() {
-        // Destroyed anyway (configuration changes do not recreate it, see the
-        // manifest, and Back only moves it to the background): end the
-        // process so the next launch starts a fresh one. winit allows one
-        // event loop per process, so a later activity could not show the
-        // app again in this one. Music playing here ends with it, as when
-        // the app is swiped away from the recent apps.
-        Log.i(TAG, "activity destroyed, ending the process");
-        // Stopped first, or Android starts the service again in a new
-        // process, with no app behind it.
-        stopService(new Intent(this, PlaybackService.class));
-        Process.killProcess(Process.myPid());
+        if (!PlaybackService.keepsProcess()) {
+            endProcess(this);
+        }
+        // Music plays: the process and the app go on without an activity.
+        // The library's onDestroy does not wait (lifecycle.rs).
+        Log.i(TAG, "activity destroyed, the music plays on");
+        gone = true;
         super.onDestroy();
+        nativeWindow(false);
+    }
+
+    /** Saves and ends the process, the service first so it is not restarted. */
+    static void endProcess(Context context) {
+        Log.i(TAG, "ending the process");
+        nativeSave();
+        context.stopService(new Intent(context, PlaybackService.class));
+        Process.killProcess(Process.myPid());
     }
 
     /**

@@ -34,6 +34,11 @@
             <meta-data
                 android:name="android.app.lib_name"
                 android:value="sirensong_android" />
+            <!-- android-activity's entry point, with an onDestroy that does
+                 not wait for the library (src/lifecycle.rs). -->
+            <meta-data
+                android:name="android.app.func_name"
+                android:value="sirensong_on_create" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
