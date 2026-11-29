@@ -3731,6 +3731,8 @@ impl Worker {
         let gateway = Arc::clone(&self.api);
         let commands = self.commands.clone();
         let attempt = self.authorization_attempt;
+        let known_file = self.dirs.state.join("verified-accounts.json");
+        let session_file = self.dirs.session_file();
         tokio::spawn(async move {
             let mut wait = Duration::from_secs(2);
             let error = loop {
@@ -3739,7 +3741,29 @@ impl Worker {
                     return;
                 }
                 match crate::api::client::unseen(client.me()).await {
+                    // Spotify holds this sign-in's requests back (its quota is
+                    // spent, or it asked for a long wait), so it cannot be
+                    // asked who it is. The token was verified before: start
+                    // as the account it was verified for, sending nothing,
+                    // so the app opens, plays and shows what it kept.
+                    Err(ApiError::QuotaExhausted | ApiError::RateLimited)
+                        if let Some(user) =
+                            known_account(&known_file, &session_file, &token.client_id) =>
+                    {
+                        log::info!(
+                            "Spotify sign-in held back by the quota; starting as the account verified before"
+                        );
+                        let _ = commands.send(Command::WebVerified {
+                            source,
+                            token: Box::new(token),
+                            user: Box::new(user),
+                            lease: lease.clone(),
+                            attempt,
+                        });
+                        return;
+                    }
                     Ok(user) => {
+                        remember_account(&known_file, &token.client_id, &user);
                         let _ = commands.send(Command::WebVerified {
                             source,
                             token: Box::new(token),
@@ -7063,6 +7087,56 @@ where
 /// view of a playlist is not this one's.
 fn same_account(username: &str, account: Option<&AccountId>) -> bool {
     account.is_some_and(|account| account.as_str() == username)
+}
+
+/// Keeps the account `client_id`'s sign-in was last verified as, so a
+/// start while Spotify holds requests back can open as it.
+fn remember_account(file: &std::path::Path, client_id: &str, user: &User) {
+    let mut known: serde_json::Map<String, serde_json::Value> = std::fs::read_to_string(file)
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+    known.insert(
+        client_id.to_string(),
+        serde_json::json!({ "id": user.id, "product": user.product }),
+    );
+    if let Some(parent) = file.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::write(file, serde_json::Value::Object(known).to_string());
+}
+
+/// The account `client_id`'s sign-in was verified as before: as kept by
+/// [`remember_account`], or else the account the last session's saved
+/// state belongs to.
+fn known_account(file: &std::path::Path, session: &std::path::Path, client_id: &str) -> Option<User> {
+    let read = |path: &std::path::Path| {
+        std::fs::read_to_string(path)
+            .ok()
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+    };
+    if let Some(known) = read(file).and_then(|known| known.get(client_id).cloned())
+        && let Some(id) = known.get("id").and_then(|id| id.as_str())
+        && !id.is_empty()
+    {
+        return Some(User {
+            id: id.to_string(),
+            product: known
+                .get("product")
+                .and_then(|product| product.as_str())
+                .map(str::to_string),
+            ..Default::default()
+        });
+    }
+    let saved = read(session)?;
+    let id = ["rootlist", "spotify_pins", "device_history"]
+        .iter()
+        .find_map(|part| saved.get(*part)?.get("account_id")?.as_str())
+        .filter(|id| !id.is_empty())?;
+    Some(User {
+        id: id.to_string(),
+        ..Default::default()
+    })
 }
 
 /// How long a session read may take before the Web API is asked instead:
@@ -10629,6 +10703,31 @@ mod session_tests {
             .is_none(),
             "a transient session error must retain Web API fallback"
         );
+    }
+
+    /// A sign-in Spotify holds back starts as the account it was verified
+    /// as before, or, before any was kept, the last session's account.
+    #[test]
+    fn a_held_sign_in_starts_as_the_account_verified_before() {
+        let dir = std::env::temp_dir().join(format!("sirensong-known-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let known = dir.join("verified-accounts.json");
+        let session = dir.join("session.json");
+        assert!(known_account(&known, &session, "app").is_none(), "nothing known");
+        std::fs::write(&session, r#"{"rootlist":{"account_id":"listener"}}"#).unwrap();
+        assert_eq!(known_account(&known, &session, "app").unwrap().id, "listener");
+        let user = User {
+            id: "verified".into(),
+            product: Some("premium".into()),
+            ..Default::default()
+        };
+        remember_account(&known, "app", &user);
+        let found = known_account(&known, &session, "app").unwrap();
+        assert_eq!(found.id, "verified");
+        assert_eq!(found.product.as_deref(), Some("premium"));
+        assert_eq!(known_account(&known, &session, "other").unwrap().id, "listener");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Popular-track responses retain artist identity and the existing fallback/error policy.
