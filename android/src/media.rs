@@ -169,6 +169,12 @@ impl Media {
             at: Instant::now(),
         });
     }
+
+    /// Whether this phone plays a song now, as last told to the service.
+    #[cfg(feature = "demo")]
+    pub fn playing(&self) -> bool {
+        self.sent.as_ref().is_some_and(|sent| sent.playing)
+    }
 }
 
 /// Whether `position_ms` is not where the notification's clock has got to.

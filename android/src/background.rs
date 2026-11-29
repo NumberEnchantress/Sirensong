@@ -35,6 +35,11 @@ use crate::media::{self, Media};
 pub struct Core {
     pub app: App,
     pub media: Media,
+    /// The demo build's stand-ins for librespot and the music.
+    #[cfg(feature = "demo")]
+    pub demo: crate::demo_engine::Engine,
+    #[cfg(feature = "demo")]
+    pub tone: crate::tone::Tone,
 }
 
 impl Core {
@@ -42,8 +47,12 @@ impl Core {
     /// `run`, then what the notification shows.
     pub fn frame<T>(&mut self, ctx: &egui::Context, run: impl FnOnce(&mut App) -> T) -> T {
         media::take_commands(&mut self.app);
+        #[cfg(feature = "demo")]
+        self.demo.run(&mut self.app);
         let answer = run(&mut self.app);
         self.media.sync(&self.app, ctx);
+        #[cfg(feature = "demo")]
+        self.tone.sync(self.media.playing());
         answer
     }
 }

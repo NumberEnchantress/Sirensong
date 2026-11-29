@@ -6087,6 +6087,7 @@ dependencies = [
  "eframe",
  "fastframe-shell",
  "jni 0.21.1",
+ "librespot-playback",
  "log",
  "ndk-context",
  "spotifast",

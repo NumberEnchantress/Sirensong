@@ -40,8 +40,11 @@ ndk-context = "0.1"
 # activity is in the background and music plays (src/background.rs). The
 # same revision the desktop app builds.
 fastframe-shell = { git = "https://github.com/crmne/fastframe", tag = "v0.17.2" }
+# The demo build's test tone goes through the app's own audio sink
+# (src/tone.rs), which takes librespot's packets. Already in the tree.
+librespot-playback = { version = "0.8", default-features = false, optional = true }
 
 [features]
 # Starts signed in to the desktop app's invented demo data, in a folder of
 # its own, to try the views without an account. Never for a release.
-demo = ["spotifast/demo"]
+demo = ["spotifast/demo", "dep:librespot-playback"]

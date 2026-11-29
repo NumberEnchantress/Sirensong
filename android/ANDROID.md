@@ -140,6 +140,12 @@ Music plays on with the app in the background or the screen off:
   the music plays all the same, and Android still shows the media controls
   in the shade and on the lock screen.
 
+The demo build has no Spotify session, so `src/demo_engine.rs` plays the
+demo playlist's songs in place of librespot, and `src/tone.rs` plays a
+quiet beep each second through the app's sink while one plays. That tries
+the notification, the lock screen, background playback and the audio path
+without an account.
+
 ## Soft keyboard
 
 winit's NativeActivity backend shows the keyboard but delivers no text from

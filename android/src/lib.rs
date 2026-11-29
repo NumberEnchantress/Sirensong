@@ -15,10 +15,14 @@
 mod background;
 #[cfg(target_os = "android")]
 mod bridge;
+#[cfg(all(target_os = "android", feature = "demo"))]
+mod demo_engine;
 #[cfg(target_os = "android")]
 mod logcat;
 #[cfg(target_os = "android")]
 mod media;
+#[cfg(all(target_os = "android", feature = "demo"))]
+mod tone;
 
 #[cfg(target_os = "android")]
 mod android {
@@ -73,10 +77,15 @@ mod android {
         {
             spotifast::demo::populate(&mut app);
             spotifast::demo::apply_flags(&mut app, None, None);
+            crate::demo_engine::start(&mut app);
         }
         let core: Shared = Arc::new(Mutex::new(Core {
             app,
             media: Media::default(),
+            #[cfg(feature = "demo")]
+            demo: crate::demo_engine::Engine::default(),
+            #[cfg(feature = "demo")]
+            tone: crate::tone::Tone::default(),
         }));
         background::start(Arc::clone(&core), waker.clone());
         let shell = Shell {
