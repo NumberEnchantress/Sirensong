@@ -3911,7 +3911,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 }
             });
             // An Android build can't install desktop releases: no update rows.
-            if !cfg!(target_os = "android") {
+            if crate::updates::OFFERS_UPDATES && !cfg!(target_os = "android") {
                 filtered_row(ui, &palette, &needle, &system, &system_rows[5], |ui| {
                     if widgets::switch(
                         ui,
@@ -4101,7 +4101,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = Vec2::splat(8.0);
                 // An Android build can't install desktop releases.
-                if !cfg!(target_os = "android") {
+                if crate::updates::OFFERS_UPDATES && !cfg!(target_os = "android") {
                     let check_label = if app.update_checking {
                         &checking
                     } else {

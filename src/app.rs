@@ -16543,7 +16543,8 @@ impl App {
     }
 
     fn check_for_updates(&mut self, manual: bool) {
-        if self.update_checking
+        if !crate::updates::OFFERS_UPDATES
+            || self.update_checking
             || (self.offline && self.update_source.is_github())
             || !matches!(
                 self.update_download,
@@ -18262,7 +18263,7 @@ fn increase_playlist_total(playlist: &mut Playlist, added: u32) {
 
 /// This fork's own version, after Spotifast's: one more each round of
 /// changes it ships.
-pub const FORK_VERSION: &str = "mod 69";
+pub const FORK_VERSION: &str = "mod 70";
 
 /// What `vacuum_built` holds while Vacuum is off.
 const VACUUM_OFF: u64 = 0;
@@ -30789,7 +30790,12 @@ mod tests {
                 app.background_frame(ui.ctx());
             });
             output.textures_delta.clear();
-            assert_eq!(app.last_update_check.is_some(), checked, "{why}");
+            // Sirensong offers no updates: no check ever starts.
+            assert_eq!(
+                app.last_update_check.is_some(),
+                checked && crate::updates::OFFERS_UPDATES,
+                "{why}"
+            );
         }
     }
 

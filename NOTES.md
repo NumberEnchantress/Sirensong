@@ -846,6 +846,16 @@ record its own decisions and three rounds of adversarial grading.
   ends it asks `/me` once and keeps the answer (the user: keep the splash,
   respect the hold, verify once after it).
 
+### No Spotifast updates, 29 November 2026 (mod 70)
+
+- **Requested by the user:** the top bar's update button offered upstream
+  Spotifast's releases, which would replace Sirensong with plain Spotifast,
+  and the daily check asked GitHub's `crmne/spotifast` (found in the
+  privacy audit). `updates::OFFERS_UPDATES` is false: `updater()` makes no
+  updater, `App::check_for_updates` sends nothing, the update badge never
+  shows, and the update settings are hidden, as Android's already were.
+  Sirensong is updated by installing a new build of the fork.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

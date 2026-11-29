@@ -478,7 +478,7 @@ main fields are:
 | `tray_icon` | `colour` | Linux and Windows: the tray icon in `colour`, or in `white` or `black` to match the panel or taskbar. macOS ignores it: the menu bar draws its icon black or white to match itself |
 | `mac_notch_widget` | `false` | Show interactive Now Playing widget when hovering over the MacBook notch (macOS only) |
 | `mac_show_in_dock` | `true` | macOS only: show Sirensong in the Dock and Cmd+Tab. `false` keeps it in the menu bar only; the menu-bar icon always stays |
-| `check_for_updates` | `true` | Ask GitHub once a day for a newer upstream Spotifast release |
+| `check_for_updates` | `true` | Not read by Sirensong, which never asks GitHub for Spotifast's releases |
 | `update_automatically` | `true` | Upstream Spotifast's switch to download a newer release on the same major version in the background and install it at the next start. Sirensong never installs an upstream release over itself, so its own builds only tell you of one. Replaces `download_updates_automatically` (off by default, downloads only), which is no longer read |
 | `newest_run` | none | The newest version that ran on this computer, so a person who went back to an older one is not updated past it on its own. Kept by the app, not a preference |
 | `web_client_id` | none | The Client ID you got by registering Sirensong, which it signs in with |

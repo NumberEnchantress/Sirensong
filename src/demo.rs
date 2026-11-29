@@ -6136,7 +6136,6 @@ mod tests {
             ("without a cover", "Compact track list"),
             ("Ctrl+0", "Interface zoom"),
             ("Rust", "About"),
-            ("installs them the next time", "Update automatically"),
             ("another window has focus", "Full frame rate when unfocused"),
             ("reads many pages", "Ask before reading a lot from Spotify"),
         ] {
@@ -12541,8 +12540,6 @@ mod tests {
             for title in [
                 "Keep music playing when the window closes",
                 "Start with your computer",
-                "Automatic update checks",
-                "Update automatically",
             ] {
                 let text = settings_text(&ctx, &mut app, title);
                 assert!(

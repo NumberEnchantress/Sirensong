@@ -60,13 +60,20 @@ pub const CONFIG: UpdateConfig = UpdateConfig {
     )
 };
 
+/// Whether this build looks for and offers updates. Sirensong does not:
+/// the releases this updater knows are upstream Spotifast's, which would
+/// replace Sirensong with plain Spotifast, and asking for them every day
+/// would only tell GitHub that this copy runs. Sirensong is updated by
+/// installing a new build of the fork.
+pub const OFFERS_UPDATES: bool = false;
+
 /// An updater on Spotifast's HTTP client, through the configured proxy.
 ///
-/// None on Android: an APK is updated by installing a new one, and the
-/// releases are the desktop's, so the app does not ask GitHub at all.
+/// None in Sirensong ([`OFFERS_UPDATES`]), and on Android, where an APK is
+/// updated by installing a new one: the app does not ask GitHub at all.
 pub fn updater(proxy: &crate::settings::ProxyConfig) -> anyhow::Result<Updater> {
-    if cfg!(target_os = "android") {
-        anyhow::bail!("updates are installed as a new APK on Android");
+    if !OFFERS_UPDATES || cfg!(target_os = "android") {
+        anyhow::bail!("Sirensong does not install Spotifast releases");
     }
     cached_updater(&UPDATER, proxy, || {
         let builder = crate::http::blocking_builder(proxy).map_err(anyhow::Error::msg)?;
@@ -370,6 +377,14 @@ fn shell_path(path: &Path, home: Option<&Path>) -> String {
 
 #[cfg(test)]
 mod tests {
+    /// Sirensong never asks GitHub for Spotifast's releases: no updater is
+    /// made, so nothing is checked, downloaded or installed.
+    #[test]
+    fn sirensong_offers_no_spotifast_updates() {
+        assert!(!super::OFFERS_UPDATES);
+        assert!(super::updater(&crate::settings::ProxyConfig::default()).is_err());
+    }
+
     use super::*;
 
     struct NoNetwork;

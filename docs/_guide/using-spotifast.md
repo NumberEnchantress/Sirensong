@@ -457,20 +457,10 @@ random token). Use the command rather than the channel itself.
 
 ## Updates
 
-Sirensong is a fork of Spotifast, and on Windows and Linux it does not
-install updates itself (a Mac build still would; see the notes). It
-still tells you when upstream Spotifast has a new release: the green update
-button, or **Check for updates** in Settings, shows that release with a
-**Download from GitHub** link. Installing it would put Spotifast beside
-Sirensong, with folders of its own, so new Sirensong builds come from this
-fork's repository instead. **Release notes** in **Settings > About** opens
-the GitHub release page of the Spotifast version Sirensong is built on.
-
-Package-managed installations of Spotifast update through their package
-manager. Portable archives identify themselves with `sirensong-portable.txt`.
-On Windows, a portable copy keeps its settings, state and caches in the
-`sirensong-data` folder next to it (see
-[portable copies](/settings-and-files/#portable-copies)).
+Sirensong is a fork of Spotifast and is updated by installing a new build of the
+fork. It does not look for upstream Spotifast's releases, which would replace
+it with plain Spotifast, and it never asks GitHub whether a new one is out, so
+there is no update button and no update settings.
 
 ## Library order
 
@@ -989,10 +979,10 @@ use your own Client ID, authorize it again in Settings as well.
 ## This fork's version
 
 The window title, and the taskbar's, end with Sirensong's version and the
-Spotifast release it is built on, such as `Sirensong mod 69 · Spotifast 0.17.3`,
+Spotifast release it is built on, such as `Sirensong mod 70 · Spotifast 0.17.3`,
 after the playing song. With
 **Custom title bar** on the window has no title, so **Show version**, in
-Settings → Appearance, puts `0.17.3 · mod 69` in the top bar instead, beside
+Settings → Appearance, puts `0.17.3 · mod 70` in the top bar instead, beside
 the update button; in a narrow window it gives way before anything else
 there.
 
