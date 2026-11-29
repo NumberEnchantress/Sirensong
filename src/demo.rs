@@ -4696,6 +4696,21 @@ mod tests {
         let (moves, pins) = offered(&mut app, Page::Playlist("pl1".into()));
         assert!(moves, "Move to folder on the playlist's page");
         assert!(pins, "Pin on the playlist's page");
+        // Pin in menus, off, leaves it out.
+        app.settings.menu_items.pin = false;
+        accessible_frame(
+            &ctx,
+            &mut app,
+            vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+        );
+        let (moves, pins) = offered(&mut app, Page::Playlist("pl1".into()));
+        assert!(moves && !pins, "Pin left out, Move to folder kept");
         app.backend.shutdown();
     }
 
@@ -4844,6 +4859,72 @@ mod tests {
             accessible_frame(&ctx, &mut app, vec![]);
             assert!(app.picker.is_none(), "{layout:?}: added, and closed");
         }
+        app.backend.shutdown();
+    }
+
+    /// Pin, Radio and Open in Spotify show in menus by default, and each
+    /// setting leaves its item out.
+    #[test]
+    fn menu_settings_leave_out_pin_radio_and_open_in_spotify() {
+        use egui::accesskit::{Action as AccessibleAction, Role};
+        let (ctx, mut app) = accessible_app("menu-items-settings");
+        apply_flags(&mut app, None, Some("folders"));
+        let older: crate::settings::Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(older.menu_items, crate::settings::MenuItems::default());
+        let offered = |app: &mut App| {
+            app.open(Page::Playlist("pl1".into()));
+            accessible_frame(&ctx, app, vec![]);
+            let tree = accessible_frame(&ctx, app, vec![]);
+            let more = tree
+                .nodes
+                .iter()
+                .filter(|(_, node)| node.role() == Role::Button && node.label() == Some("More"))
+                .min_by(|a, b| {
+                    let y = |node: &egui::accesskit::Node| node.bounds().map_or(f64::MAX, |b| b.y0);
+                    y(&a.1).total_cmp(&y(&b.1))
+                })
+                .map(|(id, _)| *id)
+                .expect("the page's More");
+            accessible_frame(
+                &ctx,
+                app,
+                vec![accessible_action(more, AccessibleAction::Click, None)],
+            );
+            let tree = accessible_frame(&ctx, app, vec![]);
+            let has = |label: &str| {
+                tree.nodes
+                    .iter()
+                    .any(|(_, node)| node.label() == Some(label))
+            };
+            let shown = (
+                has("Pin to top") || has("Unpin"),
+                has("Go to playlist radio"),
+                has("Open in Spotify"),
+            );
+            // Close the menu for the next look.
+            accessible_frame(
+                &ctx,
+                app,
+                vec![egui::Event::Key {
+                    key: egui::Key::Escape,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+            );
+            accessible_frame(&ctx, app, vec![]);
+            shown
+        };
+        let (_, radio, open) = offered(&mut app);
+        assert!(radio && open, "shown by default");
+        app.settings.menu_items.radio = false;
+        app.settings.menu_items.open_in_spotify = false;
+        let (_, radio, open) = offered(&mut app);
+        assert!(!radio && !open, "left out");
+        app.settings.menu_items.pin = false;
+        let (pin, _, _) = offered(&mut app);
+        assert!(!pin, "Pin left out");
         app.backend.shutdown();
     }
 

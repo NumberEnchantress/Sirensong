@@ -4075,8 +4075,9 @@ fn move_to_folder_menu(app: &mut App, ui: &mut egui::Ui, row: &Row) {
 }
 
 fn pin_menu(app: &mut App, ui: &mut egui::Ui, key: &str) {
-    // Pinning means nothing in an order that shows no pins.
-    if !pins_apply_here(app) {
+    // Pinning means nothing in an order that shows no pins, and the menus
+    // can leave it out.
+    if !pins_apply_here(app) || !app.settings.menu_items.pin {
         return;
     }
     let mut pins = app.library_pins();

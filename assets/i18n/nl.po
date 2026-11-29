@@ -5530,3 +5530,30 @@ msgstr "In een venster tonen:"
 #: src/ui/picker.rs
 msgid "Nothing matches"
 msgstr "Geen overeenkomsten"
+
+#. Translators: A setting: whether menus offer Pin to top and Unpin.
+#: src/ui/settings.rs
+msgid "Pin in menus"
+msgstr "Vastzetten in menu's"
+
+#: src/ui/settings.rs
+msgid "Menus offer Pin to top and Unpin. Off, they leave them out."
+msgstr "Menu's bieden Bovenaan vastzetten en Losmaken aan. Staat dit uit, dan laten ze die weg."
+
+#. Translators: A setting: whether menus offer to go to a song's, playlist's, album's or artist's radio.
+#: src/ui/settings.rs
+msgid "Radio in menus"
+msgstr "Radio in menu's"
+
+#: src/ui/settings.rs
+msgid "Menus offer to go to a song's, playlist's, album's or artist's radio. Off, they leave it out."
+msgstr "Menu's bieden de radio van een nummer, playlist, album of artiest aan. Staat dit uit, dan laten ze die weg."
+
+#. Translators: A setting: whether menus offer Open in Spotify.
+#: src/ui/settings.rs
+msgid "Open in Spotify in menus"
+msgstr "Openen in Spotify in menu's"
+
+#: src/ui/settings.rs
+msgid "Menus offer Open in Spotify. Off, they leave it out."
+msgstr "Menu's bieden Openen in Spotify aan. Staat dit uit, dan laten ze het weg."

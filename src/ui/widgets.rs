@@ -1220,12 +1220,14 @@ fn item_menu_at(
     menu_separator(ui, &palette);
     match item {
         PlayableItem::Track(track) => {
-            if menu_item(
-                ui,
-                &palette,
-                Some(Icon::Radio),
-                &gettext(locale, "Go to song radio"),
-            ) {
+            if app.settings.menu_items.radio
+                && menu_item(
+                    ui,
+                    &palette,
+                    Some(Icon::Radio),
+                    &gettext(locale, "Go to song radio"),
+                )
+            {
                 app.actions.push(Action::OpenSongRadio {
                     uri: uri.clone(),
                     track: Box::new(track.clone()),
@@ -1332,12 +1334,14 @@ fn item_menu_at(
             );
         }
     }
-    if menu_item(
-        ui,
-        &palette,
-        Some(Icon::ExternalLink),
-        &gettext(locale, "Open in Spotify"),
-    ) {
+    if app.settings.menu_items.open_in_spotify
+        && menu_item(
+            ui,
+            &palette,
+            Some(Icon::ExternalLink),
+            &gettext(locale, "Open in Spotify"),
+        )
+    {
         app.actions.push(Action::OpenInSpotify(uri));
     }
 }
@@ -1461,6 +1465,7 @@ pub(crate) fn menu_items_for(
         _ => None,
     };
     if let Some(label) = radio
+        && app.settings.menu_items.radio
         && util::station_uri(uri).is_some()
         && menu_item(ui, &palette, Some(Icon::Radio), &label)
     {
@@ -1477,12 +1482,14 @@ pub(crate) fn menu_items_for(
     ) {
         app.actions.push(Action::CopyLink(uri.to_string()));
     }
-    if menu_item(
-        ui,
-        &palette,
-        Some(Icon::ExternalLink),
-        &gettext(locale, "Open in Spotify"),
-    ) {
+    if app.settings.menu_items.open_in_spotify
+        && menu_item(
+            ui,
+            &palette,
+            Some(Icon::ExternalLink),
+            &gettext(locale, "Open in Spotify"),
+        )
+    {
         app.actions.push(Action::OpenInSpotify(uri.to_string()));
     }
 }

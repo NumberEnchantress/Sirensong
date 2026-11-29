@@ -5568,3 +5568,30 @@ msgstr "Afficher dans une fenêtre :"
 #: src/ui/picker.rs
 msgid "Nothing matches"
 msgstr "Aucun résultat"
+
+#. Translators: A setting: whether menus offer Pin to top and Unpin.
+#: src/ui/settings.rs
+msgid "Pin in menus"
+msgstr "Épingler dans les menus"
+
+#: src/ui/settings.rs
+msgid "Menus offer Pin to top and Unpin. Off, they leave them out."
+msgstr "Les menus proposent Épingler en haut et Désépingler. Désactivé, ils ne les affichent pas."
+
+#. Translators: A setting: whether menus offer to go to a song's, playlist's, album's or artist's radio.
+#: src/ui/settings.rs
+msgid "Radio in menus"
+msgstr "Radio dans les menus"
+
+#: src/ui/settings.rs
+msgid "Menus offer to go to a song's, playlist's, album's or artist's radio. Off, they leave it out."
+msgstr "Les menus proposent la radio d’un titre, d’une playlist, d’un album ou d’un artiste. Désactivé, elle n’apparaît pas."
+
+#. Translators: A setting: whether menus offer Open in Spotify.
+#: src/ui/settings.rs
+msgid "Open in Spotify in menus"
+msgstr "Ouvrir dans Spotify dans les menus"
+
+#: src/ui/settings.rs
+msgid "Menus offer Open in Spotify. Off, they leave it out."
+msgstr "Les menus proposent Ouvrir dans Spotify. Désactivé, il n’apparaît pas."

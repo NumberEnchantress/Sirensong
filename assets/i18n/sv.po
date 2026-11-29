@@ -5499,3 +5499,30 @@ msgstr "Visa i ett fönster:"
 #: src/ui/picker.rs
 msgid "Nothing matches"
 msgstr "Inga träffar"
+
+#. Translators: A setting: whether menus offer Pin to top and Unpin.
+#: src/ui/settings.rs
+msgid "Pin in menus"
+msgstr "Fäst i menyer"
+
+#: src/ui/settings.rs
+msgid "Menus offer Pin to top and Unpin. Off, they leave them out."
+msgstr "Menyer erbjuder Fäst överst och Lossa. När den är av utelämnas de."
+
+#. Translators: A setting: whether menus offer to go to a song's, playlist's, album's or artist's radio.
+#: src/ui/settings.rs
+msgid "Radio in menus"
+msgstr "Radio i menyer"
+
+#: src/ui/settings.rs
+msgid "Menus offer to go to a song's, playlist's, album's or artist's radio. Off, they leave it out."
+msgstr "Menyer erbjuder radion för en låt, spellista, ett album eller en artist. När den är av utelämnas den."
+
+#. Translators: A setting: whether menus offer Open in Spotify.
+#: src/ui/settings.rs
+msgid "Open in Spotify in menus"
+msgstr "Öppna i Spotify i menyer"
+
+#: src/ui/settings.rs
+msgid "Menus offer Open in Spotify. Off, they leave it out."
+msgstr "Menyer erbjuder Öppna i Spotify. När den är av utelämnas det."

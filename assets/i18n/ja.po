@@ -5496,3 +5496,30 @@ msgstr "ウィンドウで表示："
 #: src/ui/picker.rs
 msgid "Nothing matches"
 msgstr "一致するものはありません"
+
+#. Translators: A setting: whether menus offer Pin to top and Unpin.
+#: src/ui/settings.rs
+msgid "Pin in menus"
+msgstr "メニューに「固定」を表示"
+
+#: src/ui/settings.rs
+msgid "Menus offer Pin to top and Unpin. Off, they leave them out."
+msgstr "メニューに「上部に固定」と「固定を解除」を表示します。オフにすると表示しません。"
+
+#. Translators: A setting: whether menus offer to go to a song's, playlist's, album's or artist's radio.
+#: src/ui/settings.rs
+msgid "Radio in menus"
+msgstr "メニューに「ラジオ」を表示"
+
+#: src/ui/settings.rs
+msgid "Menus offer to go to a song's, playlist's, album's or artist's radio. Off, they leave it out."
+msgstr "メニューに曲、プレイリスト、アルバム、アーティストのラジオを表示します。オフにすると表示しません。"
+
+#. Translators: A setting: whether menus offer Open in Spotify.
+#: src/ui/settings.rs
+msgid "Open in Spotify in menus"
+msgstr "メニューに「Spotify で開く」を表示"
+
+#: src/ui/settings.rs
+msgid "Menus offer Open in Spotify. Off, they leave it out."
+msgstr "メニューに「Spotify で開く」を表示します。オフにすると表示しません。"

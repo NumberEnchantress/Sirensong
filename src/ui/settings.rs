@@ -1093,6 +1093,12 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let show_version = gettext(locale, "Show version");
     // Translators: A setting: the Queue, Lyrics and Listening activity panels may stay open side by side instead of one closing the others.
     let stack_panels = gettext(locale, "Side panels side by side");
+    // Translators: A setting: whether menus offer Pin to top and Unpin.
+    let menu_pin = gettext(locale, "Pin in menus");
+    // Translators: A setting: whether menus offer to go to a song's, playlist's, album's or artist's radio.
+    let menu_radio = gettext(locale, "Radio in menus");
+    // Translators: A setting: whether menus offer Open in Spotify.
+    let menu_open = gettext(locale, "Open in Spotify in menus");
     let show_custom_titlebar = cfg!(target_os = "linux") || app.windows_controls_visible();
     let player_bar_vis = gettext(locale, "Player bar visualizer");
     // Translators: A setting: choosing Tree or Circles for the playlist map chooses it on Home and in the Library both.
@@ -1302,6 +1308,18 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 locale,
                 "The Queue, Lyrics and Listening activity can stay open together. Drag a panel's grip to move it to the other side of the window or beside another. Off, opening one closes the others.",
             ),
+        ),
+        RowText::new(
+            menu_pin.clone(),
+            gettext(locale, "Menus offer Pin to top and Unpin. Off, they leave them out."),
+        ),
+        RowText::new(
+            menu_radio.clone(),
+            gettext(locale, "Menus offer to go to a song's, playlist's, album's or artist's radio. Off, they leave it out."),
+        ),
+        RowText::new(
+            menu_open.clone(),
+            gettext(locale, "Menus offer Open in Spotify. Off, they leave it out."),
         ),
     ];
     for index in [8, 9, 10] {
@@ -2942,6 +2960,19 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     });
                 },
             );
+            for (index, label) in [(23, &menu_pin), (24, &menu_radio), (25, &menu_open)] {
+                filtered_row(ui, &palette, &needle, &appearance, &appearance_rows[index], |ui| {
+                    let items = &mut app.settings.menu_items;
+                    let value = match index {
+                        23 => &mut items.pin,
+                        24 => &mut items.radio,
+                        _ => &mut items.open_in_spotify,
+                    };
+                    if widgets::switch(ui, &palette, label, value).changed() {
+                        changed = true;
+                    }
+                });
+            }
             filtered_row(
                 ui,
                 &palette,

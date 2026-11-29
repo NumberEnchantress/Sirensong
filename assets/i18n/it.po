@@ -5539,3 +5539,30 @@ msgstr "Mostra in una finestra:"
 #: src/ui/picker.rs
 msgid "Nothing matches"
 msgstr "Nessun risultato"
+
+#. Translators: A setting: whether menus offer Pin to top and Unpin.
+#: src/ui/settings.rs
+msgid "Pin in menus"
+msgstr "Fissa nei menu"
+
+#: src/ui/settings.rs
+msgid "Menus offer Pin to top and Unpin. Off, they leave them out."
+msgstr "I menu offrono Fissa in alto e Sblocca. Disattivato, non li mostrano."
+
+#. Translators: A setting: whether menus offer to go to a song's, playlist's, album's or artist's radio.
+#: src/ui/settings.rs
+msgid "Radio in menus"
+msgstr "Radio nei menu"
+
+#: src/ui/settings.rs
+msgid "Menus offer to go to a song's, playlist's, album's or artist's radio. Off, they leave it out."
+msgstr "I menu offrono la radio di un brano, una playlist, un album o un artista. Disattivato, non compare."
+
+#. Translators: A setting: whether menus offer Open in Spotify.
+#: src/ui/settings.rs
+msgid "Open in Spotify in menus"
+msgstr "Apri in Spotify nei menu"
+
+#: src/ui/settings.rs
+msgid "Menus offer Open in Spotify. Off, they leave it out."
+msgstr "I menu offrono Apri in Spotify. Disattivato, non compare."

@@ -5373,3 +5373,30 @@ msgstr "在窗口中显示："
 #: src/ui/picker.rs
 msgid "Nothing matches"
 msgstr "没有匹配项"
+
+#. Translators: A setting: whether menus offer Pin to top and Unpin.
+#: src/ui/settings.rs
+msgid "Pin in menus"
+msgstr "菜单中显示置顶"
+
+#: src/ui/settings.rs
+msgid "Menus offer Pin to top and Unpin. Off, they leave them out."
+msgstr "菜单中提供置顶和取消置顶。关闭时不显示。"
+
+#. Translators: A setting: whether menus offer to go to a song's, playlist's, album's or artist's radio.
+#: src/ui/settings.rs
+msgid "Radio in menus"
+msgstr "菜单中显示电台"
+
+#: src/ui/settings.rs
+msgid "Menus offer to go to a song's, playlist's, album's or artist's radio. Off, they leave it out."
+msgstr "菜单中提供前往歌曲、歌单、专辑或艺人的电台。关闭时不显示。"
+
+#. Translators: A setting: whether menus offer Open in Spotify.
+#: src/ui/settings.rs
+msgid "Open in Spotify in menus"
+msgstr "菜单中显示在 Spotify 中打开"
+
+#: src/ui/settings.rs
+msgid "Menus offer Open in Spotify. Off, they leave it out."
+msgstr "菜单中提供在 Spotify 中打开。关闭时不显示。"

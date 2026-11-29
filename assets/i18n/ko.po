@@ -5456,3 +5456,30 @@ msgstr "창에서 보기:"
 #: src/ui/picker.rs
 msgid "Nothing matches"
 msgstr "일치하는 항목 없음"
+
+#. Translators: A setting: whether menus offer Pin to top and Unpin.
+#: src/ui/settings.rs
+msgid "Pin in menus"
+msgstr "메뉴에 고정 표시"
+
+#: src/ui/settings.rs
+msgid "Menus offer Pin to top and Unpin. Off, they leave them out."
+msgstr "메뉴에 맨 위에 고정과 고정 해제를 표시합니다. 끄면 표시하지 않습니다."
+
+#. Translators: A setting: whether menus offer to go to a song's, playlist's, album's or artist's radio.
+#: src/ui/settings.rs
+msgid "Radio in menus"
+msgstr "메뉴에 라디오 표시"
+
+#: src/ui/settings.rs
+msgid "Menus offer to go to a song's, playlist's, album's or artist's radio. Off, they leave it out."
+msgstr "메뉴에 곡, 플레이리스트, 앨범, 아티스트 라디오로 가기를 표시합니다. 끄면 표시하지 않습니다."
+
+#. Translators: A setting: whether menus offer Open in Spotify.
+#: src/ui/settings.rs
+msgid "Open in Spotify in menus"
+msgstr "메뉴에 Spotify에서 열기 표시"
+
+#: src/ui/settings.rs
+msgid "Menus offer Open in Spotify. Off, they leave it out."
+msgstr "메뉴에 Spotify에서 열기를 표시합니다. 끄면 표시하지 않습니다."

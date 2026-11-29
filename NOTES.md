@@ -589,6 +589,15 @@ record its own decisions and three rounds of adversarial grading.
   `editable_playlists`) decides what can be chosen and the action, the
   same as the submenus'.
 
+### Menu items to show or hide, 29 November 2026 (mod 53)
+
+- **Requested by the user, starting with these three:** `Settings::
+  menu_items` (`MenuItems`: `pin`, `radio`, `open_in_spotify`, all on by
+  default) in Look & feel. `pin_menu` checks `pin`, so every Pin to top and
+  Unpin follows it; the song, playlist, album and artist radio items check
+  `radio`; every Open in Spotify, the pre-release card's included, checks
+  `open_in_spotify`. More items can join `MenuItems` the same way.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

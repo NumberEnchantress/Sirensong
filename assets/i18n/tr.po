@@ -5527,3 +5527,30 @@ msgstr "Bir pencerede göster:"
 #: src/ui/picker.rs
 msgid "Nothing matches"
 msgstr "Eşleşen yok"
+
+#. Translators: A setting: whether menus offer Pin to top and Unpin.
+#: src/ui/settings.rs
+msgid "Pin in menus"
+msgstr "Menülerde sabitle"
+
+#: src/ui/settings.rs
+msgid "Menus offer Pin to top and Unpin. Off, they leave them out."
+msgstr "Menüler En üste sabitle ve Sabitlemeyi kaldır seçeneklerini sunar. Kapalıyken bunları göstermez."
+
+#. Translators: A setting: whether menus offer to go to a song's, playlist's, album's or artist's radio.
+#: src/ui/settings.rs
+msgid "Radio in menus"
+msgstr "Menülerde radyo"
+
+#: src/ui/settings.rs
+msgid "Menus offer to go to a song's, playlist's, album's or artist's radio. Off, they leave it out."
+msgstr "Menüler bir şarkının, çalma listesinin, albümün veya sanatçının radyosuna gitmeyi sunar. Kapalıyken göstermez."
+
+#. Translators: A setting: whether menus offer Open in Spotify.
+#: src/ui/settings.rs
+msgid "Open in Spotify in menus"
+msgstr "Menülerde Spotify'da aç"
+
+#: src/ui/settings.rs
+msgid "Menus offer Open in Spotify. Off, they leave it out."
+msgstr "Menüler Spotify'da aç seçeneğini sunar. Kapalıyken göstermez."

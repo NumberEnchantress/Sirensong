@@ -281,7 +281,9 @@ pub(super) fn show(app: &mut App, ui: &mut egui::Ui, data: &Prerelease) {
                     app.actions.push(Action::CopyLink(data.uri.clone()));
                     ui.close();
                 }
-                if ui.button(gettext(locale, "Open in Spotify")).clicked() {
+                if app.settings.menu_items.open_in_spotify
+                    && ui.button(gettext(locale, "Open in Spotify")).clicked()
+                {
                     let id = data.uri.rsplit(':').next().unwrap_or_default();
                     app.actions.push(Action::OpenUrl(format!(
                         "https://open.spotify.com/prerelease/{id}?spotifast_web=1"

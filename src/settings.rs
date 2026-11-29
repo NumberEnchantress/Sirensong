@@ -212,6 +212,28 @@ impl VacuumSettings {
     }
 }
 
+/// Which optional items the menus show; each is shown by default.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MenuItems {
+    /// Pin to top and Unpin.
+    pub pin: bool,
+    /// Go to song, playlist, album or artist radio.
+    pub radio: bool,
+    /// Open in Spotify.
+    pub open_in_spotify: bool,
+}
+
+impl Default for MenuItems {
+    fn default() -> Self {
+        Self {
+            pin: true,
+            radio: true,
+            open_in_spotify: true,
+        }
+    }
+}
+
 /// A panel that can stand beside the page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -691,6 +713,8 @@ pub struct Settings {
     pub stack_side_panels: bool,
     /// Where each side panel stands ([`side_panel_places`] reads it).
     pub side_panels: Vec<PanelPlace>,
+    /// Which optional items the menus show.
+    pub menu_items: MenuItems,
     /// The Library opens inside [`Settings::start_folder`] when Sirensong
     /// starts, rather than at the top.
     pub start_in_folder: bool,
@@ -907,6 +931,7 @@ impl Default for Settings {
             search_log_button: false,
             stack_side_panels: true,
             lyrics_scale: 1.0,
+            menu_items: MenuItems::default(),
             start_in_folder: false,
             start_folder: None,
             side_panels: side_panel_places(&[]),
