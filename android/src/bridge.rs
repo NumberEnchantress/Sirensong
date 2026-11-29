@@ -66,6 +66,11 @@ pub fn attach(ctx: &egui::Context) {
     let _ = CONTEXT.set(ctx.clone());
 }
 
+/// The window's context, once eframe made it.
+pub fn context() -> Option<&'static egui::Context> {
+    CONTEXT.get()
+}
+
 fn push(change: impl FnOnce(&mut Pending)) {
     if let Ok(mut pending) = PENDING.lock() {
         change(&mut pending);
@@ -292,7 +297,7 @@ fn show_keyboard(show: bool, password: bool) {
 }
 
 /// Runs `call` with the activity on this thread's JNI environment.
-fn call_activity(
+pub fn call_activity(
     call: impl FnOnce(&mut JNIEnv, &JObject) -> jni::errors::Result<()>,
 ) -> jni::errors::Result<()> {
     let Some(&activity) = ACTIVITY.get() else {

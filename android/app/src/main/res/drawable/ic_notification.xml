@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The media notification's small icon: a quaver, in one colour, which
+     Android tints. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M5.5,17a3.5,3 0,1 0,7 0a3.5,3 0,1 0,-7 0z M11,4h1.5v13h-1.5z M12.5,4c2.5,1.5 5,3 5,6.5c-1,-1.5 -2.5,-2.5 -5,-2.5z" />
+</vector>

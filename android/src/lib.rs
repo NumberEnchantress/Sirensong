@@ -5,14 +5,25 @@
 //! still the desktop's. Built with the `demo` feature, it starts signed in
 //! to invented data instead, in a folder of its own, so the library and
 //! playlist views can be tried without an account.
+//!
+//! Music plays on with the app in the background or the screen off:
+//! `PlaybackService.java` keeps the process in the foreground while this
+//! phone plays, with the media notification ([`media`]), and
+//! [`background`] runs the app while the activity has no window.
 
+#[cfg(target_os = "android")]
+mod background;
 #[cfg(target_os = "android")]
 mod bridge;
 #[cfg(target_os = "android")]
 mod logcat;
+#[cfg(target_os = "android")]
+mod media;
 
 #[cfg(target_os = "android")]
 mod android {
+    use std::sync::{Arc, Mutex};
+
     use eframe::egui;
     use spotifast::app::{App, AppOptions};
     use spotifast::backend::Waker;
@@ -20,7 +31,9 @@ mod android {
     use spotifast::settings::Settings;
     use winit::platform::android::activity::AndroidApp;
 
+    use crate::background::{self, Core, Shared, lock};
     use crate::bridge;
+    use crate::media::Media;
 
     /// Called by android-activity on its own thread once the activity starts.
     #[unsafe(no_mangle)]
@@ -61,8 +74,13 @@ mod android {
             spotifast::demo::populate(&mut app);
             spotifast::demo::apply_flags(&mut app, None, None);
         }
+        let core: Shared = Arc::new(Mutex::new(Core {
+            app,
+            media: Media::default(),
+        }));
+        background::start(Arc::clone(&core), waker.clone());
         let shell = Shell {
-            app: Box::new(app),
+            core,
             keyboard: bridge::Keyboard::default(),
         };
 
@@ -74,10 +92,9 @@ mod android {
             "Sirensong",
             options,
             Box::new(move |cc| {
-                let mut shell = shell;
                 waker.attach(&cc.egui_ctx);
                 bridge::attach(&cc.egui_ctx);
-                shell.app.attach(&cc.egui_ctx);
+                lock(&shell.core).app.attach(&cc.egui_ctx);
                 Ok(Box::new(shell))
             }),
         );
@@ -121,9 +138,11 @@ mod android {
     }
 
     /// The activity's window: the app, as the desktop's window shell runs
-    /// it, plus the soft keyboard and the window's insets.
+    /// it, plus the soft keyboard, the window's insets and the media
+    /// notification. The background thread runs the same app while there
+    /// is no window.
     struct Shell {
-        app: Box<App>,
+        core: Shared,
         keyboard: bridge::Keyboard,
     }
 
@@ -140,7 +159,7 @@ mod android {
         }
 
         fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-            self.app.background_frame(ctx);
+            lock(&self.core).frame(ctx, |app| app.background_frame(ctx));
         }
 
         fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
@@ -148,9 +167,11 @@ mod android {
             // bar, the cutout and the navigation bar; the app's panels go
             // in the part they leave free (`MainActivity` reports them).
             let free = ui.ctx().content_rect();
+            let mut core = lock(&self.core);
             ui.scope_builder(egui::UiBuilder::new().max_rect(free), |ui| {
-                self.app.frame_ui(ui);
+                core.app.frame_ui(ui);
             });
+            drop(core);
             self.keyboard.sync(ui.ctx());
         }
 
@@ -160,8 +181,9 @@ mod android {
         }
 
         fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
-            self.app.save_state();
-            self.app.flush_files();
+            let mut core = lock(&self.core);
+            core.app.save_state();
+            core.app.flush_files();
         }
     }
 }

@@ -36,6 +36,10 @@ android_logger = "0.15"
 jni = "0.21"
 # The process's Java VM and the activity, which android-activity records.
 ndk-context = "0.1"
+# The app's `Resident` side, which runs it without a window: here while the
+# activity is in the background and music plays (src/background.rs). The
+# same revision the desktop app builds.
+fastframe-shell = { git = "https://github.com/crmne/fastframe", tag = "v0.17.2" }
 
 [features]
 # Starts signed in to the desktop app's invented demo data, in a folder of

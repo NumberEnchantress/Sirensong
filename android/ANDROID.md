@@ -8,9 +8,11 @@ The Android shell is two pieces in this folder:
   shares `Cargo.lock` and the `[patch.crates-io]` forks; the root's
   `default-members` keeps a plain `cargo build` to the desktop app.
 - A small Gradle project (`settings.gradle.kts`, `build.gradle.kts`, `app/`)
-  that packages the library into an APK. Its only Java is
-  `MainActivity`, a `NativeActivity` with the soft keyboard, window insets
-  and lifecycle workarounds below; the manifest names it and the library.
+  that packages the library into an APK. Its Java is `MainActivity`, a
+  `NativeActivity` with the soft keyboard, window insets and lifecycle
+  workarounds below, and `PlaybackService`, which keeps the music playing
+  in the background (Playback, below); the manifest names them and the
+  library.
 
 The library runs the desktop app (`spotifast`, built without its default
 features) in the activity's window, with the desktop layout for now. Built
@@ -81,7 +83,9 @@ never shows what is playing, the account, or a token.
   allows one event loop per process, so a recreated activity could not open
   a window again.
 - Leaving with Home keeps the activity. eframe drops the GL surface when the
-  app is suspended and makes a new one when it resumes.
+  app is suspended and makes a new one when it resumes. Between the two it
+  runs no frames, so the library runs the app itself meanwhile (Playback,
+  below).
 - Back moves the app to the background, as Android does for a root
   activity, rather than finishing the activity (`MainActivity`).
 - winit 0.30 ignores the activity's destruction, so `android_main` never
@@ -90,8 +94,51 @@ never shows what is playing, the account, or a token.
   the process in `onDestroy` instead. If a new activity starts in the old
   process first, eframe fails to make a second event loop and
   `android_main` ends the process; Android then starts the activity again
-  in a fresh one. Once playback runs in a service, ending the process here
-  has to change.
+  in a fresh one. Music playing ends with the process: swiping the app
+  away from the recent apps stops it (Playback, below).
+
+## Playback
+
+librespot plays through the app's own sink (`src/sink.rs`), fastframe-audio
+and cpal, whose Android host is AAudio. Spotify Connect lists the phone as
+a smartphone (`src/player.rs`).
+
+Music plays on with the app in the background or the screen off:
+
+- `PlaybackService` is a foreground service of type `mediaPlayback`. It
+  starts with the first song played on the phone and stays in the
+  foreground while a song plays or is paused here, so Android keeps the
+  process, its network and its audio. After ten minutes paused, when
+  playback moves to another device, or when the notification is swiped
+  away while paused, it ends. Nothing restarts it, and it runs only in a
+  process the activity started.
+- A `MediaSession` and a `Notification.MediaStyle` notification show the
+  song's title, artist and cover (from `App::now_playing_shown`, the large
+  cover fetched once per song as on the desktop) in the notification shade,
+  on the lock screen and in the system's media controls. Their Play, Pause,
+  Next, Previous and seek bar, and a headset's buttons, become the player
+  bar's own actions (`src/media.rs`).
+- The service holds audio focus while playing: a call or another app's
+  music pauses Sirensong, and a short interruption resumes it after.
+  Unplugging headphones pauses it. Android lowers it by itself for
+  navigation prompts.
+- eframe runs no frames while the activity has no window (its surface goes
+  when the app is in the background or the screen is off), so
+  `src/background.rs` runs the app meanwhile, as the desktop's tray does:
+  headless ticks on an egui context of its own, as often as the app asks
+  (four a second while playing, at most two seconds apart otherwise).
+  `MainActivity` reports the surface going (after eframe let it go) and
+  coming back (before eframe gets it), and the app sits behind one lock,
+  so eframe and the ticks never run it at the same time.
+- No wake lock: Android keeps the CPU awake while an audio stream plays,
+  and a foreground service keeps its network in Doze.
+- The activity's destruction still ends the process (Lifecycle, above):
+  winit allows one event loop per process, so the app could not show a
+  window again in it. Swiping the app away from the recent apps therefore
+  stops the music, and the next launch starts afresh.
+- Notifications are asked for once, at the first song played. Refused,
+  the music plays all the same, and Android still shows the media controls
+  in the shade and on the lock screen.
 
 ## Soft keyboard
 
@@ -132,16 +179,32 @@ completes.
 
 ## Privacy
 
-- The only permission is `INTERNET`.
+- Permissions: `INTERNET`; `FOREGROUND_SERVICE`,
+  `FOREGROUND_SERVICE_MEDIA_PLAYBACK` and `POST_NOTIFICATIONS` for
+  playback. No wake lock, location, Bluetooth, nearby devices or package
+  queries.
 - No backup: `allowBackup` is off and `res/xml/data_extraction_rules.xml`
   excludes everything from cloud backup and device-to-device transfer, so
   settings, the sign-in store and caches stay on the phone.
 - No update check: the desktop's check asks GitHub for desktop releases,
   which an APK cannot install, so it is off on Android (`src/updates.rs`).
 - No Google Play services, Firebase, analytics or crash reporting. The
-  Gradle project adds no libraries of its own; the Android Gradle Plugin
-  puts the Kotlin standard library on the runtime classpath.
+  Gradle project adds no libraries of its own; the media session and
+  notification are the platform's own (`android.media.session`,
+  `Notification.MediaStyle`), not AndroidX. The Android Gradle Plugin puts
+  the Kotlin standard library on the runtime classpath.
 - logcat: see Install and run.
+- What librespot tells Spotify about the phone: the client-token request
+  (`clienttoken.spotify.com`) names Android, the Android release (from
+  `ro.build.version.release`), and librespot's fixed stand-ins for the rest:
+  API level 31, device "Pixel", model "GF5KQ", vendor "Google". No screen
+  size, real model, brand or installer. The user agent names Android and
+  its release; the access point login says Linux, the CPU family and
+  librespot's version. The device id is a hash of the device name, which
+  stays "Sirensong".
+- Spotify Connect discovery: the app never announces itself on the local
+  network (librespot's zeroconf is not built). It looks for Cast, Sonos
+  and Connect receivers by mDNS only when the device list is opened.
 
 ## Open items
 

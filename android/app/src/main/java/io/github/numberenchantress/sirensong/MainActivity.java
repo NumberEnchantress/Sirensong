@@ -1,13 +1,18 @@
 package io.github.numberenchantress.sirensong;
 
+import android.Manifest;
 import android.app.NativeActivity;
 import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.graphics.Insets;
 import android.os.Bundle;
 import android.os.Process;
 import android.text.InputType;
 import android.util.Log;
 import android.view.KeyEvent;
+import android.view.SurfaceHolder;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -19,7 +24,7 @@ import android.window.OnBackInvokedDispatcher;
 
 /**
  * NativeActivity runs the Rust library (android.app.lib_name in the
- * manifest). This subclass fills three gaps:
+ * manifest). This subclass fills four gaps:
  *
  * <ul>
  *   <li>The soft keyboard's text. NativeActivity's own view gives the
@@ -30,6 +35,10 @@ import android.window.OnBackInvokedDispatcher;
  *   <li>The window's insets: the app draws edge to edge, and the library
  *       keeps clear of the bars, the cutout and the keyboard
  *       ({@link #nativeInsets}).
+ *   <li>Playback in the background: the library tells
+ *       {@link PlaybackService} what plays ({@link #updatePlayback}), and
+ *       runs the app itself while the window's surface is gone
+ *       ({@link #nativeWindow}), which eframe does not.
  *   <li>The lifecycle: winit ignores the activity's destruction, so
  *       android_main never returns, and NativeActivity's onDestroy waits for
  *       it forever. The next launch into that process then hangs.
@@ -50,6 +59,16 @@ public class MainActivity extends NativeActivity {
 
     /** The window's insets in pixels; see bridge.rs. */
     private static native void nativeInsets(int left, int top, int right, int bottom);
+
+    /**
+     * The window's surface is about to come back (true), or eframe has let
+     * it go (false); see background.rs.
+     */
+    private static native void nativeWindow(boolean shown);
+
+    private static final int ASK_TO_NOTIFY = 1;
+
+    private boolean resumed;
 
     private KeyboardView keyboardView;
 
@@ -106,10 +125,81 @@ public class MainActivity extends NativeActivity {
     }
 
     @Override
+    public void surfaceCreated(SurfaceHolder holder) {
+        // Before eframe makes its window on it: the background ticks stop.
+        nativeWindow(true);
+        super.surfaceCreated(holder);
+    }
+
+    @Override
+    public void surfaceDestroyed(SurfaceHolder holder) {
+        // NativeActivity returns once eframe has dropped its window.
+        super.surfaceDestroyed(holder);
+        nativeWindow(false);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        resumed = true;
+    }
+
+    @Override
+    protected void onPause() {
+        resumed = false;
+        super.onPause();
+    }
+
+    /**
+     * Called by the library, on its own thread, whenever what this phone
+     * plays changes; see media.rs and {@link PlaybackService#update}.
+     */
+    public void updatePlayback(boolean active, boolean playing, String title, String artist,
+            String album, long durationMs, long positionMs, String artPath) {
+        PlaybackService.update(this, active, playing, title, artist, album, durationMs,
+                positionMs, artPath);
+    }
+
+    /**
+     * At the first song played here: asks once whether the app may post
+     * notifications, for the media notification. Media controls show on
+     * the lock screen without it, and the music plays either way.
+     */
+    void askToNotify() {
+        if (!resumed
+                || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                        == PackageManager.PERMISSION_GRANTED) {
+            return;
+        }
+        SharedPreferences asked = getSharedPreferences("asked", MODE_PRIVATE);
+        if (asked.getBoolean("notifications", false)) {
+            return;
+        }
+        asked.edit().putBoolean("notifications", true).apply();
+        requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, ASK_TO_NOTIFY);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        if (request == ASK_TO_NOTIFY) {
+            boolean granted = results.length > 0
+                    && results[0] == PackageManager.PERMISSION_GRANTED;
+            Log.i(TAG, granted ? "notifications allowed" : "notifications refused");
+        }
+    }
+
+    @Override
     protected void onDestroy() {
         // Destroyed anyway (configuration changes do not recreate it, see the
-        // manifest): end the process so the next launch starts a fresh one.
+        // manifest, and Back only moves it to the background): end the
+        // process so the next launch starts a fresh one. winit allows one
+        // event loop per process, so a later activity could not show the
+        // app again in this one. Music playing here ends with it, as when
+        // the app is swiped away from the recent apps.
         Log.i(TAG, "activity destroyed, ending the process");
+        // Stopped first, or Android starts the service again in a new
+        // process, with no app behind it.
+        stopService(new Intent(this, PlaybackService.class));
         Process.killProcess(Process.myPid());
         super.onDestroy();
     }

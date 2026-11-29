@@ -5,6 +5,11 @@
 
     <!-- Spotify, and the sign-in's redirect to a listener on 127.0.0.1. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- PlaybackService: music playing on in the background, and its media
+         notification. Asked for at the first song played (Android 13+). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- No backup: Auto Backup would copy files/ (settings, the sign-in
          store, caches) to the user's cloud storage, and a device transfer
@@ -34,5 +39,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Keeps the music playing with the app in the background or the
+             screen off, with the media notification (PlaybackService.java).
+             Not exported: only this app starts it. -->
+        <service
+            android:name=".PlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
     </application>
 </manifest>
