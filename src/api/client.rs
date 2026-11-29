@@ -810,6 +810,12 @@ impl ApiClient {
         }
     }
 
+    /// When the pause holding this source's requests back ends, if one is
+    /// running.
+    pub fn held_until(&self) -> Option<Instant> {
+        self.held().map(|pause| pause.until)
+    }
+
     /// The pause holding this source's requests back, if one is running.
     fn held(&self) -> Option<Pause> {
         let held = *self

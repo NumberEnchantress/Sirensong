@@ -3753,6 +3753,8 @@ impl Worker {
                         log::info!(
                             "Spotify sign-in held back by the quota; starting as the account verified before"
                         );
+                        let client_id = token.client_id.clone();
+                        let started_as = user.id.clone();
                         let _ = commands.send(Command::WebVerified {
                             source,
                             token: Box::new(token),
@@ -3760,6 +3762,18 @@ impl Worker {
                             lease: lease.clone(),
                             attempt,
                         });
+                        // Once the hold ends, ask Spotify once who this is.
+                        if let Some(until) = client.held_until() {
+                            tokio::time::sleep_until(tokio::time::Instant::from_std(until)).await;
+                        }
+                        if lease.current()
+                            && let Ok(user) = crate::api::client::unseen(client.me()).await
+                        {
+                            if user.id != started_as {
+                                log::warn!("the sign-in belongs to another account than the one it started as");
+                            }
+                            remember_account(&known_file, &client_id, &user);
+                        }
                         return;
                     }
                     Ok(user) => {

@@ -833,6 +833,19 @@ record its own decisions and three rounds of adversarial grading.
   Liked Songs' URI goes through `link::liked_songs_uri` in the fork's pins
   and game too.
 
+### Starting while Spotify holds requests back, 29 November 2026 (mod 69)
+
+- **Reported by the user:** with mod 61's quota hold kept across a restart,
+  the sign-in check (`/me`) was refused at start and retried forever, so the
+  app stayed on Connecting. Now, while a hold is on, the check is not tried:
+  the saved sign-in starts as the account it was verified as before
+  (`verified-accounts.json` in the state folder, written on every verified
+  sign-in; for a first start after upgrading, the account in the last
+  session's `session.json`), sending nothing, so the app opens on what it
+  kept, shows the quota banner and plays over the session. Once the hold
+  ends it asks `/me` once and keeps the answer (the user: keep the splash,
+  respect the hold, verify once after it).
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the
