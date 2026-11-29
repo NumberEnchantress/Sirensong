@@ -797,6 +797,42 @@ record its own decisions and three rounds of adversarial grading.
   smaller than that folder and inside the map's outline so the view does
   not zoom out. Tested by `bigger_nodes_fill_a_large_tree_and_step_down_from_the_root`.
 
+### Upstream 0.17.3, 29 November 2026 (mod 68)
+
+- **Merged** upstream's 0.17.2 and 0.17.3 into mod 68: the heart's
+  checklist of playlists with covers, updates that install at the next
+  start with an **Update automatically** switch and package-manager
+  commands, Soloist builds that roll back when they keep crashing and end
+  with the app however it exits, realtime audio threads for Soloist on
+  Linux, reloads after a network change or a refused audio key, a log kept
+  under 10 MiB (`sirensong.log`, then `sirensong.1.log`), a skin read again
+  when its file changes, Cmd+F selecting the query, the playing title
+  linked to its album, Sonos without an id, and the Flatpak's sign-ins
+  sealed with a Secret portal key.
+- **Updates:** the fork keeps its update rows in Window and system rather
+  than upstream's own Updates section; Download updates automatically is
+  now Update automatically. Sirensong still installs no upstream release
+  over itself, so the switch has nothing to install here; its text names
+  Sirensong, as the update window's restart notes do.
+- **The heart's checklist** is upstream's, on the fork's picker: Add to
+  playlist and its Show in a window views, and adding a playlist to
+  another, go through the same `playlist_picker_for`, with the checks only
+  for the heart. The fork's `local_engine_starting` is upstream's
+  `local_player_coming` under the fork's name, with upstream's Sonos arms
+  in `start_play`.
+- **Vacuum** covers what came in: the picker's covers are
+  `Playlist::shown_image`, so with Vacuum on they are the stand-in
+  pictures beside the stand-in names, and the mini player's new title field
+  is the shown name. The leak test also draws the heart's checklist.
+- **Names:** upstream's new text says Sirensong: the Soloist rollback
+  toast, the update window's next-start note, the Update automatically
+  detail, and the docs (Soloist, how it connects, the queue, settings and
+  files). The download page, the website's home and the README's install
+  table still describe upstream. The catalogs were merged entry by entry;
+  the two entries upstream dropped with the old download switch left them.
+  Liked Songs' URI goes through `link::liked_songs_uri` in the fork's pins
+  and game too.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

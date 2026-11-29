@@ -67,7 +67,7 @@ fn setup(app: &mut App, ui: &mut egui::Ui) {
     // Where the songs come from.
     let liked = app
         .user_id()
-        .map(|id| format!("spotify:user:{id}:collection"))
+        .map(crate::link::liked_songs_uri)
         .unwrap_or_default();
     let source_id = egui::Id::new("game-source");
     let mut source: String = ui

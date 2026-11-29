@@ -149,7 +149,10 @@ pub fn folder_id(uri: &str) -> Option<&str> {
 /// The sidebar's key for an item the library names by `uri`. A folder is
 /// keyed by its id, whatever else its URI carries.
 pub fn key_of(uri: &str, user: &str) -> String {
-    if uri == LIKED_SONGS || uri == format!("spotify:user:{user}:collection") {
+    if uri == LIKED_SONGS
+        || uri == format!("spotify:user:{user}:collection")
+        || uri == crate::link::liked_songs_uri(user)
+    {
         LIKED_SONGS_KEY.to_string()
     } else if let Some(id) = folder_id(uri) {
         folder_uri(user, id)
@@ -161,7 +164,7 @@ pub fn key_of(uri: &str, user: &str) -> String {
 /// The URI Spotify pins the item the sidebar knows by `key` under.
 pub fn pinnable_uri(key: &str, user: &str) -> String {
     if key == LIKED_SONGS_KEY {
-        format!("spotify:user:{user}:collection")
+        crate::link::liked_songs_uri(user)
     } else {
         key.to_string()
     }

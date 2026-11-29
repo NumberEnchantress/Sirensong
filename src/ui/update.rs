@@ -128,7 +128,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                             egui::Label::new(
                                 RichText::new(gettext(
                                     locale,
-                                    "If you don't restart now, it installs the next time Spotifast starts.",
+                                    "If you don't restart now, it installs the next time Sirensong starts.",
                                 ))
                                 .font(theme::regular(14.0))
                                 .color(palette.secondary),
