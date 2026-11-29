@@ -345,6 +345,13 @@ opt-level = 2
 [profile.dev.package.projectm-sys]
 opt-level = 0
 
+# The Android shell (android/) shares this lockfile and the patches below.
+# A plain `cargo build` here still builds only the desktop app; build the
+# shell with cargo-ndk as android/ANDROID.md describes.
+[workspace]
+members = [".", "android"]
+default-members = ["."]
+
 [patch.crates-io]
 # crmne/egui apps-0.36.2, shared with ZapFast, RekordFlash and TonePush: egui
 # 0.36.2 with right-to-left runs shaped in their bidi direction and digits
