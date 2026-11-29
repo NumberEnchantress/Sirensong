@@ -3,6 +3,9 @@
 
     <uses-feature android:glEsVersion="0x00020000" android:required="true" />
 
+    <!-- Spotify, and the sign-in's redirect to a listener on 127.0.0.1. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- MainActivity is NativeActivity with a lifecycle workaround; it
          runs the Rust library named below. -->
     <application

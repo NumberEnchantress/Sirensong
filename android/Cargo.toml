@@ -31,3 +31,11 @@ log = "0.4"
 # Sends `log` records and panics to logcat; stdout and stderr go nowhere in
 # an Android app.
 android_logger = "0.15"
+# Calls between the Rust library and MainActivity.java (window insets). The
+# version android-native-keyring-store already compiles.
+jni = "0.21"
+
+[features]
+# Starts signed in to the desktop app's invented demo data, in a folder of
+# its own, to try the views without an account. Never for a release.
+demo = ["spotifast/demo"]

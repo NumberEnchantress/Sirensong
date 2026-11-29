@@ -9,13 +9,13 @@ The Android shell is two pieces in this folder:
   `default-members` keeps a plain `cargo build` to the desktop app.
 - A small Gradle project (`settings.gradle.kts`, `build.gradle.kts`, `app/`)
   that packages the library into an APK. Its only Java is
-  `MainActivity`, a `NativeActivity` with the lifecycle workaround below;
-  the manifest names it and the library.
+  `MainActivity`, a `NativeActivity` with the window insets and lifecycle
+  workarounds below; the manifest names it and the library.
 
-For now the app is a window with a tap counter that reads the settings
-through the desktop app's library (`spotifast`, built without its default
-features) and shows where they are. It proves the link to the library, the
-build, the packaging and the activity lifecycle; the real app comes next.
+The library runs the desktop app (`spotifast`, built without its default
+features) in the activity's window, with the desktop layout for now. Built
+with the `demo` feature, it starts signed in to the desktop app's invented
+demo data, in `files/demo`, so the views can be tried without an account.
 
 The app's folders are in its private storage: settings and state under
 `files/config` and `files/state`, caches in `cache/`, which Android may
@@ -46,6 +46,9 @@ From the repository root, the library for both ABIs, copied into
 ```
 cargo ndk -t x86_64 -t arm64-v8a -P 34 -o android/app/src/main/jniLibs build -p sirensong-android
 ```
+
+For the demo build, add `--features demo` after `-p sirensong-android`.
+Never share a demo APK as the app.
 
 Then the APKs, from `android/`:
 
@@ -87,12 +90,27 @@ The library logs under the tag `sirensong`, panics included.
   in a fresh one. Once playback runs in a service, ending the process here
   has to change.
 
+## Window insets
+
+The app draws edge to edge (Android 15 and newer always do). `MainActivity`
+reports the status bar, navigation bar, display cutout and keyboard insets
+(`nativeInsets`); they become egui's safe area, and the app is drawn in the
+rest of the window, so the layout also shrinks above the keyboard.
+
+## Sign-in
+
+Links open through `src/opener.rs`, which sends an `ACTION_VIEW` intent on
+Android. Sign-in opens Spotify's page in the browser; Spotify then sends
+the browser to the app's listener on `127.0.0.1`. While the app is the
+previous app, the listener answers at once. If Android has frozen the app
+in the meantime (it does so to cached apps after switching through others),
+the browser waits until Sirensong is opened again, and the sign-in then
+completes.
+
 ## Open items
 
 - The application id is `io.github.numberenchantress.sirensong`; it cannot
   change once an APK is shared.
 - No icon: Android's default.
-- No safe-area handling yet: the window keeps a fixed gap at the top for the
-  status bar.
 - No accessibility: eframe's `accesskit` works only with GameActivity on
   Android.

@@ -1,20 +1,38 @@
 package io.github.numberenchantress.sirensong;
 
 import android.app.NativeActivity;
+import android.graphics.Insets;
 import android.os.Bundle;
 import android.os.Process;
 import android.util.Log;
+import android.view.WindowInsets;
 import android.window.OnBackInvokedDispatcher;
 
 /**
  * NativeActivity runs the Rust library (android.app.lib_name in the
- * manifest). This subclass only works around one gap: winit ignores the
- * activity's destruction, so android_main never returns, and NativeActivity's
- * onDestroy waits for it forever. The next launch into that process then
- * hangs.
+ * manifest). This subclass fills two gaps:
+ *
+ * <ul>
+ *   <li>The window's insets: the app draws edge to edge, and the library
+ *       keeps clear of the bars, the cutout and the keyboard
+ *       ({@link #nativeInsets}).
+ *   <li>The lifecycle: winit ignores the activity's destruction, so
+ *       android_main never returns, and NativeActivity's onDestroy waits for
+ *       it forever. The next launch into that process then hangs.
+ * </ul>
  */
 public class MainActivity extends NativeActivity {
     private static final String TAG = "sirensong";
+
+    static {
+        // NativeActivity opens the library itself, but without registering
+        // it for Java's native methods; loading it here does. It is the same
+        // library, opened once.
+        System.loadLibrary("sirensong_android");
+    }
+
+    /** The window's insets in pixels; see bridge.rs. */
+    private static native void nativeInsets(int left, int top, int right, int bottom);
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -23,6 +41,14 @@ public class MainActivity extends NativeActivity {
         // for a root activity, instead of finishing the activity.
         getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                 OnBackInvokedDispatcher.PRIORITY_DEFAULT, () -> moveTaskToBack(true));
+
+        getWindow().getDecorView().setOnApplyWindowInsetsListener((view, insets) -> {
+            Insets covered = insets.getInsets(WindowInsets.Type.systemBars()
+                    | WindowInsets.Type.displayCutout()
+                    | WindowInsets.Type.ime());
+            nativeInsets(covered.left, covered.top, covered.right, covered.bottom);
+            return view.onApplyWindowInsets(insets);
+        });
     }
 
     @Override

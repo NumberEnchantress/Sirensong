@@ -6085,6 +6085,7 @@ version = "0.17.1"
 dependencies = [
  "android_logger",
  "eframe",
+ "jni 0.21.1",
  "log",
  "spotifast",
  "winit",
