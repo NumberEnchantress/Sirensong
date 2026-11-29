@@ -265,6 +265,11 @@ zbus = { version = "5", default-features = false, features = ["tokio"] }
 # compiles this version.
 x11rb = { version = "0.13", default-features = false }
 
+[target.'cfg(target_os = "android")'.dependencies]
+# Android KeyStore keys sealing entries in SharedPreferences, reached through
+# the activity's context, which android-activity hands to ndk-context.
+android-native-keyring-store = "1"
+
 [build-dependencies]
 # Compile the small macOS and Windows Soloist audio adapters.
 cc = { version = "1", optional = true }

@@ -287,6 +287,8 @@ impl NativeStore {
             let store = apple_native_keyring_store::keychain::Store::new();
             #[cfg(windows)]
             let store = windows_native_keyring_store::Store::new();
+            #[cfg(target_os = "android")]
+            let store = android_native_keyring_store::Store::new();
             self.store = Some(store.map_err(|error| native_error("open", error))?);
         }
         self.store
