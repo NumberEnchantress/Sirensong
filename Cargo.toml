@@ -30,9 +30,9 @@ log = "0.4"
 # Durable Spotify grants must not be copied into ordinary state JSON.
 keyring-core = "1"
 # The whole UI. glow keeps the binary and the dependency tree small; wgpu is
-# not needed for a 2D music client.
-# AccessKit connects egui's control names, states, and actions to native screen readers.
-eframe = { version = "0.36.2", default-features = false, features = ["accesskit", "glow", "default_fonts", "links", "wayland", "x11", "persistence"] }
+# not needed for a 2D music client. AccessKit is added below, for every
+# target but Android.
+eframe = { version = "0.36.2", default-features = false, features = ["glow", "default_fonts", "links", "wayland", "x11", "persistence"] }
 egui = "0.36.2"
 egui_extras = { version = "0.36.2", features = ["image", "svg"] }
 # The shared foundation of Spotifast, ZapFast, RekordFlash and TonePush
@@ -213,6 +213,14 @@ resvg = { version = "0.45", default-features = false }
 pbkdf2 = "0.12"
 aes = "0.8"
 ctr = "0.9"
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+# AccessKit connects egui's control names, states, and actions to native screen readers.
+# Not on Android (android/): accesskit_winit works there only with
+# GameActivity, and eframe refuses it with NativeActivity at compile time.
+# egui itself always builds its AccessKit tree, so the code naming controls
+# compiles either way.
+eframe = { version = "0.36.2", default-features = false, features = ["accesskit"] }
 
 [target.'cfg(unix)'.dependencies]
 # Tells a Soloist that has fully exited from one still dying (`soloist/mod.rs`).
