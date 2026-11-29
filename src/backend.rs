@@ -6163,7 +6163,7 @@ async fn handle(
     // collection, which spends none of the Web API quota.
     let library_check = matches!(&request, ApiRequest::Contains { uris } if session_reads::can_check_library(uris))
         || matches!(request, ApiRequest::Track { .. });
-    if (api.session_serves(operation) || library_check || library_over_session(api, operation).await)
+    if (api.session_serves(operation) || library_check || library_over_session(operation))
         && let Some(engine) = engine
             .filter(|engine| same_account(&engine.session().username(), api.account().as_ref()))
     {
@@ -6824,12 +6824,13 @@ fn same_account(username: &str, account: Option<&AccountId>) -> bool {
 const SESSION_READ_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Whether the playlist library is read from the playback session's
-/// rootlist: when the shared app, which lists it with every field, cannot
-/// answer now, because it is still verifying sign-in or waiting out a rate
-/// limit (#698, #816). A personal app lists only part of it, leaving out
-/// Spotify's own playlists, so it is no substitute.
-async fn library_over_session(api: &ApiGateway, operation: Operation) -> bool {
-    operation == Operation::PlaylistLibrary && !api.shared_available().await
+/// rootlist: always, while there is a session, so reading the whole library
+/// spends no Web API quota (#698, #816; a library of 2,000 playlists took 40
+/// requests). The shared app is asked only when the session cannot answer.
+/// A personal app lists only part of it, leaving out Spotify's own
+/// playlists, so it is no substitute.
+fn library_over_session(operation: Operation) -> bool {
+    operation == Operation::PlaylistLibrary
 }
 
 /// Answers a supported read over the streaming session. `None` when the

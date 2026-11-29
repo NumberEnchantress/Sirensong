@@ -767,6 +767,16 @@ record its own decisions and three rounds of adversarial grading.
   `recording_key` needs it. A song the session has no details for still
   asks the Web API. Keeping `track_cache` on disk is still to do.
 
+### The playlist library over the session, 29 November 2026 (mod 66)
+
+- **Requested by the user, near-zero Web API in normal use:** every start
+  read the playlist library from the shared app's `/me/playlists`, 39
+  pages of 50 for a library of about 1,950. `library_over_session` now
+  sends `Operation::PlaylistLibrary` to the session's rootlist read
+  (`session_reads::library`) whenever there is a session, not only while
+  the shared app is unavailable; the shared app answers only when the
+  session cannot.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the
