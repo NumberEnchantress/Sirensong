@@ -1,12 +1,16 @@
 //! Sirensong on Android: the native library NativeActivity loads.
 //!
-//! For now this is only a window with a label and a tap counter, to prove
-//! the build, the packaging and the activity lifecycle (Home and back, and a
-//! rotation). The real app comes in later.
+//! For now this is a window that reads the desktop app's settings from the
+//! app's own folders and shows where they are, with a tap counter, to prove
+//! the link to the `spotifast` library alongside the build, the packaging
+//! and the activity lifecycle (Home and back, and a rotation). The real app
+//! comes in later.
 
 #[cfg(target_os = "android")]
 mod android {
     use eframe::egui;
+    use spotifast::paths::AppDirs;
+    use spotifast::settings::Settings;
     use winit::platform::android::activity::AndroidApp;
 
     /// Called by android-activity on its own thread once the activity starts.
@@ -22,15 +26,29 @@ mod android {
             log::error!("panic: {info}");
         }));
 
+        let dirs = app_dirs(&app);
+        if let Err(error) = dirs.ensure() {
+            log::warn!("unable to create the application directories: {error}");
+        }
+        let settings = Settings::load(&dirs.settings_file());
+        log::info!(
+            "Sirensong {} with settings at {}",
+            env!("CARGO_PKG_VERSION"),
+            dirs.settings_file().display()
+        );
+        let hello = Hello {
+            taps: 0,
+            settings_file: dirs.settings_file().display().to_string(),
+            device_name: settings.device_name,
+        };
+
         let options = eframe::NativeOptions {
             android_app: Some(app),
             ..Default::default()
         };
-        if let Err(err) = eframe::run_native(
-            "Sirensong",
-            options,
-            Box::new(|_cc| Ok(Box::<Hello>::default())),
-        ) {
+        if let Err(err) =
+            eframe::run_native("Sirensong", options, Box::new(|_cc| Ok(Box::new(hello))))
+        {
             log::error!("eframe stopped: {err}");
         }
         // winit 0.30 does not end the loop when the activity is destroyed
@@ -42,9 +60,27 @@ mod android {
         std::process::exit(0);
     }
 
-    #[derive(Default)]
+    /// The app's folders in its private storage: settings and state under
+    /// `files/`, caches in `cache/` beside it, which Android may clear when
+    /// space runs low. The per-user folders the desktop finds do not exist
+    /// on Android, so [`AppDirs::discover`] is never called here.
+    fn app_dirs(app: &AndroidApp) -> AppDirs {
+        // `/data/user/0/<application id>/files`; always set for an app.
+        let files = app.internal_data_path().unwrap_or_default();
+        let cache = files
+            .parent()
+            .map_or_else(|| files.join("cache"), |data| data.join("cache"));
+        AppDirs {
+            config: files.join("config"),
+            state: files.join("state"),
+            cache,
+        }
+    }
+
     struct Hello {
         taps: u32,
+        settings_file: String,
+        device_name: String,
     }
 
     impl eframe::App for Hello {
@@ -54,6 +90,10 @@ mod android {
                 ui.add_space(48.0);
                 ui.vertical_centered(|ui| {
                     ui.heading("Sirensong");
+                    ui.label(env!("CARGO_PKG_VERSION"));
+                    ui.add_space(16.0);
+                    ui.label(format!("Device name: {}", self.device_name));
+                    ui.label(format!("Settings: {}", self.settings_file));
                     ui.add_space(24.0);
                     let label = format!("Tapped {} times", self.taps);
                     if ui

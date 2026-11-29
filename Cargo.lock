@@ -6086,6 +6086,7 @@ dependencies = [
  "android_logger",
  "eframe",
  "log",
+ "spotifast",
  "winit",
 ]
 

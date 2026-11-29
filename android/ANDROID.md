@@ -12,8 +12,15 @@ The Android shell is two pieces in this folder:
   `MainActivity`, a `NativeActivity` with the lifecycle workaround below;
   the manifest names it and the library.
 
-For now the app is a window with a label and a tap counter. It proves the
+For now the app is a window with a tap counter that reads the settings
+through the desktop app's library (`spotifast`, built without its default
+features) and shows where they are. It proves the link to the library, the
 build, the packaging and the activity lifecycle; the real app comes next.
+
+The app's folders are in its private storage: settings and state under
+`files/config` and `files/state`, caches in `cache/`, which Android may
+clear when space runs low. `adb shell run-as
+io.github.numberenchantress.sirensong ls files` lists them on a debug build.
 
 ## Toolchain
 
