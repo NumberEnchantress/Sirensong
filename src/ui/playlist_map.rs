@@ -1542,6 +1542,8 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
     };
     let nodes = if relating {
         relation_nodes(whole(graph(app, side)))
+    } else if app.settings.home.map_bigger_near_centre {
+        grow_near_centre(whole(graph(app, side)))
     } else {
         whole(graph(app, side))
     };
@@ -2404,6 +2406,31 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
         }
     }
     picked
+}
+
+/// How much larger a node at the top of the Library grows, with Bigger nodes
+/// near the centre, as a share of its size: the deepest grow least.
+const CENTRE_GROWTH: f32 = 1.0;
+
+/// `nodes`, each but the root grown by how near the centre it sits in the
+/// tree: the Library's own rows by [`CENTRE_GROWTH`], each level of folder
+/// further in by less. Before the layout, so the layout makes room.
+fn grow_near_centre(mut nodes: Vec<Node>) -> Vec<Node> {
+    let deepest = nodes
+        .iter()
+        .map(|node| node.depth)
+        .max()
+        .unwrap_or(0)
+        .clamp(1, 6);
+    for node in &mut nodes {
+        if node.depth == 0 {
+            continue;
+        }
+        let nearness =
+            (deepest + 1).saturating_sub(node.depth.min(deepest)) as f32 / deepest as f32;
+        node.radius *= 1.0 + CENTRE_GROWTH * nearness;
+    }
+    nodes
 }
 
 /// The room the relation graph's choices take under the map on Home.

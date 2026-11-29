@@ -5601,3 +5601,12 @@ msgstr "Les menus proposent Ouvrir dans Spotify. Désactivé, il n’apparaît p
 #, rust-format
 msgid "Searches: {count}"
 msgstr "Recherches : {count}"
+
+#. Translators: A setting: on the playlist map, nodes nearer the centre are drawn larger.
+#: src/ui/settings.rs
+msgid "Bigger nodes near the centre"
+msgstr "Nœuds plus grands près du centre"
+
+#: src/ui/settings.rs
+msgid "In Tree and Circles, playlists and folders grow the nearer the centre they sit, so the map fills its room. Off, they keep the size their songs give them."
+msgstr "En Arbre et Cercles, les playlists et dossiers grandissent à mesure qu’ils approchent du centre, pour que la carte remplisse sa place. Désactivé, ils gardent la taille que leur donnent leurs titres."

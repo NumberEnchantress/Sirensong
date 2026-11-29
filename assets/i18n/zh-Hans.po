@@ -5406,3 +5406,12 @@ msgstr "菜单中提供在 Spotify 中打开。关闭时不显示。"
 #, rust-format
 msgid "Searches: {count}"
 msgstr "搜索次数：{count}"
+
+#. Translators: A setting: on the playlist map, nodes nearer the centre are drawn larger.
+#: src/ui/settings.rs
+msgid "Bigger nodes near the centre"
+msgstr "越靠近中心的节点越大"
+
+#: src/ui/settings.rs
+msgid "In Tree and Circles, playlists and folders grow the nearer the centre they sit, so the map fills its room. Off, they keep the size their songs give them."
+msgstr "在树状和圆圈视图中，歌单和文件夹越靠近中心越大，让地图填满空间。关闭时，它们保持由歌曲数决定的大小。"

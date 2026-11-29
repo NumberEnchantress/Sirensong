@@ -10209,6 +10209,45 @@ mod tests {
         app.backend.shutdown();
     }
 
+    /// Bigger nodes near the centre, on by default, draws the Library's own
+    /// playlists larger in Tree and Circles than with it off, and those in a
+    /// folder grow less than those beside it.
+    #[test]
+    fn nodes_grow_nearer_the_centre_of_the_map() {
+        use crate::settings::MapLayout;
+        let older: crate::settings::Settings = serde_json::from_str("{}").unwrap();
+        assert!(older.home.map_bigger_near_centre, "on by default");
+        for layout in [MapLayout::Tree, MapLayout::Circles] {
+            let size = |on: bool, name: &str| {
+                let (ctx, mut app) = accessible_app(&format!("map-centre-{layout:?}-{on}"));
+                apply_flags(&mut app, None, Some("playlist-map,folders"));
+                app.settings.home.map_layout = layout;
+                app.settings.home.map_bigger_near_centre = on;
+                let tree = settled_map(&ctx, &mut app, vec![]);
+                let size = map_node(&tree, name).map(|rect| rect.width());
+                app.backend.shutdown();
+                size.unwrap_or_else(|| panic!("{layout:?} {on}: {name}"))
+            };
+            let (top_on, top_off) = (size(true, "Release Radar"), size(false, "Release Radar"));
+            assert!(
+                top_on > top_off * 1.4,
+                "{layout:?}: a top playlist grows: {top_off} to {top_on}"
+            );
+            let (inner_on, inner_off) = (
+                size(true, "Late night focus"),
+                size(false, "Late night focus"),
+            );
+            assert!(
+                inner_on > inner_off,
+                "{layout:?}: one in a folder grows too"
+            );
+            assert!(
+                inner_on / inner_off < top_on / top_off,
+                "{layout:?}: but less than one beside it"
+            );
+        }
+    }
+
     /// A notch of the wheel turns the map over a few frames, not at once,
     /// and comes to the same turn in the end.
     #[test]

@@ -608,6 +608,17 @@ record its own decisions and three rounds of adversarial grading.
   what all its searches found, each once, the newest search's first.
   `Dialog::SearchLog::open` is now a group's place in that list.
 
+### Bigger nodes near the centre, 29 November 2026 (mod 55)
+
+- **Requested by the user, on by default:** `HomeSettings::
+  map_bigger_near_centre`. `grow_near_centre` multiplies each node's radius
+  but the root's by `1 + CENTRE_GROWTH * nearness`, where nearness is 1 for
+  the Library's own rows and falls by a step for each level of folder,
+  before the layout runs, so Tree's rings and Circles' packing make room.
+  The picker's map follows it too.
+- Not in Relations: its distances are the relations themselves, and
+  larger nodes at its middle would hide the closest ones.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

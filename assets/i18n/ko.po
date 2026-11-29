@@ -5489,3 +5489,12 @@ msgstr "메뉴에 Spotify에서 열기를 표시합니다. 끄면 표시하지 �
 #, rust-format
 msgid "Searches: {count}"
 msgstr "검색 횟수: {count}"
+
+#. Translators: A setting: on the playlist map, nodes nearer the centre are drawn larger.
+#: src/ui/settings.rs
+msgid "Bigger nodes near the centre"
+msgstr "가운데에 가까울수록 큰 노드"
+
+#: src/ui/settings.rs
+msgid "In Tree and Circles, playlists and folders grow the nearer the centre they sit, so the map fills its room. Off, they keep the size their songs give them."
+msgstr "트리와 원에서 플레이리스트와 폴더가 가운데에 가까울수록 커져서 지도가 공간을 채웁니다. 끄면 곡 수에 따른 크기를 유지합니다."

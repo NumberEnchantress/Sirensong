@@ -613,6 +613,13 @@ their icons alone: Tree and Circles their views, Time listened headphones,
 Zoom in a magnifying glass and Only selected a focus frame. Pointing at one
 names it.
 
+In Tree and Circles, **Bigger nodes near the centre** (on by default) draws
+playlists and folders larger the nearer the centre of the map they sit: the
+Library's own rows most, each level of folder further in a little less, so
+the map fills its room. Relations is left as it is: there, distance shows how
+related two playlists are, and larger nodes at its middle would crowd the
+closest relations together.
+
 **Relations**, beside Tree and Circles, shows the playlists in view (the
 whole Library, or the open folder) on their own, placed by the songs they
 share. Two playlists that share a song are joined by a line, thicker and
@@ -677,7 +684,7 @@ and the Library's too while it has none of its own), `"sidebar_map_layout"`
 `"map_folder"` and `"map_filters"`, each `"zoom"` or `"only"`, and
 `"map_search"`, `"map_highlight"`, `"map_turn_at_pointer"` and
 `"map_turn_reversed"` and `"map_alt_hold"` (all `false`), and
-`"map_relation"`, `"absolute"` or `"relative"`, for Relations. A map
+`"map_relation"`, `"absolute"` or `"relative"`, for Relations. `"map_bigger_near_centre"` (`true`) grows nodes nearer the centre in Tree and Circles. A map
 layout of `"graph"` is Relations.
 
 **Time listened**, beside the layouts, makes each node's area grow with

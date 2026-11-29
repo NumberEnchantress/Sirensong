@@ -5589,3 +5589,12 @@ msgstr "В меню есть «Открыть в Spotify». Если выклю�
 #, rust-format
 msgid "Searches: {count}"
 msgstr "Поисков: {count}"
+
+#. Translators: A setting: on the playlist map, nodes nearer the centre are drawn larger.
+#: src/ui/settings.rs
+msgid "Bigger nodes near the centre"
+msgstr "Узлы крупнее ближе к центру"
+
+#: src/ui/settings.rs
+msgid "In Tree and Circles, playlists and folders grow the nearer the centre they sit, so the map fills its room. Off, they keep the size their songs give them."
+msgstr "В видах «Дерево» и «Круги» плейлисты и папки тем крупнее, чем ближе к центру, чтобы карта заполняла место. Если выключено, их размер зависит только от числа треков."

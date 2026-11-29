@@ -5590,3 +5590,12 @@ msgstr "Menüs bieten In Spotify öffnen an. Ist es aus, fehlt es."
 #, rust-format
 msgid "Searches: {count}"
 msgstr "Suchen: {count}"
+
+#. Translators: A setting: on the playlist map, nodes nearer the centre are drawn larger.
+#: src/ui/settings.rs
+msgid "Bigger nodes near the centre"
+msgstr "Größere Knoten nahe der Mitte"
+
+#: src/ui/settings.rs
+msgid "In Tree and Circles, playlists and folders grow the nearer the centre they sit, so the map fills its room. Off, they keep the size their songs give them."
+msgstr "In Baum und Kreisen werden Playlists und Ordner größer, je näher sie der Mitte sind, damit die Karte ihren Platz füllt. Ist es aus, behalten sie die Größe, die ihre Songs ihnen geben."

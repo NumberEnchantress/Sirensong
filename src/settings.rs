@@ -127,6 +127,9 @@ pub struct HomeSettings {
     pub map_alt_hold: bool,
     /// How the relation graph measures relations.
     pub map_relation: RelationMode,
+    /// In Tree and Circles, nodes grow the nearer the centre they sit, so
+    /// the map fills its room rather than leaving it mostly empty.
+    pub map_bigger_near_centre: bool,
 }
 
 impl Default for HomeSettings {
@@ -148,6 +151,7 @@ impl Default for HomeSettings {
             map_turn_reversed: false,
             map_alt_hold: false,
             map_relation: RelationMode::Absolute,
+            map_bigger_near_centre: true,
         }
     }
 }

@@ -1121,6 +1121,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let turn_reversed = gettext(locale, "Ctrl turns the map clockwise");
     // Translators: A setting: the Alt key chooses what the playlist map turns about only while it is held, instead of each press switching.
     let alt_hold = gettext(locale, "Hold Alt to turn about the pointer");
+    // Translators: A setting: on the playlist map, nodes nearer the centre are drawn larger.
+    let bigger_centre = gettext(locale, "Bigger nodes near the centre");
     let player_bar_vis_click = gettext(locale, "Click player bar to change visualizer");
     // Follow system's own light and dark palettes. Omarchy's palette already
     // follows the desktop, so they are offered only without it.
@@ -1827,6 +1829,13 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             gettext(
                 locale,
                 "Alt changes what the map turns about only while held. Off, each press of Alt over the map switches between the centre and the pointer, and the map's corner says which.",
+            ),
+        ),
+        RowText::new(
+            bigger_centre.clone(),
+            gettext(
+                locale,
+                "In Tree and Circles, playlists and folders grow the nearer the centre they sit, so the map fills its room. Off, they keep the size their songs give them.",
             ),
         ),
     ];
@@ -2601,6 +2610,18 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             filtered_row(ui, &palette, &needle, &home_map, &home_rows[7], |ui| {
                 if widgets::switch(ui, &palette, &alt_hold, &mut app.settings.home.map_alt_hold)
                     .changed()
+                {
+                    changed = true;
+                }
+            });
+            filtered_row(ui, &palette, &needle, &home_map, &home_rows[8], |ui| {
+                if widgets::switch(
+                    ui,
+                    &palette,
+                    &bigger_centre,
+                    &mut app.settings.home.map_bigger_near_centre,
+                )
+                .changed()
                 {
                     changed = true;
                 }
