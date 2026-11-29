@@ -866,6 +866,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         .is_some_and(|wanted| app.web_app.as_deref() == Some(wanted));
     let account = gettext(locale, "Account");
     let sign_out = gettext(locale, "Sign out");
+    // Translators: A setting: ask first before a read that takes many requests to Spotify.
+    let ask_heavy = gettext(locale, "Ask before reading a lot from Spotify");
     let account_rows = [
         RowText::new(
             gettext(locale, "Spotify registration"),
@@ -913,6 +915,14 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         )
         .when(!in_use && wanted.is_some()),
         RowText::new(sign_out.clone(), account.clone()),
+        RowText::new(
+            ask_heavy.clone(),
+            gettext(
+                locale,
+                // Translators: Explains the setting Ask before reading a lot from Spotify.
+                "Before something reads many pages from Spotify at once, such as Relations reading every playlist's songs, Sirensong says about how many requests it takes and asks first.",
+            ),
+        ),
     ];
 
     let (status, detail, action) = match &app.local_playback {
@@ -2045,6 +2055,18 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     }
                 });
             }
+            filtered_row(ui, &palette, &needle, &account, &account_rows[5], |ui| {
+                if widgets::switch(
+                    ui,
+                    &palette,
+                    &ask_heavy,
+                    &mut app.settings.ask_before_heavy_reads,
+                )
+                .changed()
+                {
+                    changed = true;
+                }
+            });
         });
     }
 

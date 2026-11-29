@@ -5613,3 +5613,50 @@ msgstr "Velocidad de fotogramas completa sin foco"
 #: src/ui/settings.rs
 msgid "Draw the visualizers at their full rate while another window has focus. Off halves it. They still stop while the window is hidden, the computer is locked or the display is off."
 msgstr "Dibuja los visualizadores a su velocidad completa mientras otra ventana tiene el foco. Desactivado la reduce a la mitad. Siguen deteniéndose mientras la ventana está oculta, el equipo está bloqueado o la pantalla está apagada."
+
+#. Translators: A setting: ask first before a read that takes many requests to Spotify.
+#: src/ui/settings.rs
+msgid "Ask before reading a lot from Spotify"
+msgstr "Preguntar antes de leer mucho de Spotify"
+
+#. Translators: Explains the setting Ask before reading a lot from Spotify.
+#: src/ui/settings.rs
+msgid "Before something reads many pages from Spotify at once, such as Relations reading every playlist's songs, Sirensong says about how many requests it takes and asks first."
+msgstr "Antes de que algo lea muchas páginas de Spotify a la vez, como Relaciones al leer las canciones de cada playlist, Sirensong dice cuántas solicitudes lleva más o menos y pregunta primero."
+
+#. Translators: Title of a dialog asking before Relations reads the songs of many playlists.
+#: src/ui/dialogs.rs
+msgid "Read every playlist's songs?"
+msgstr "¿Leer las canciones de cada playlist?"
+
+#. Translators: {count} is a number of playlists; {requests} a number of requests to Spotify.
+#: src/ui/dialogs.rs
+#, rust-format
+msgid "Relations places playlists by the songs they share, so it reads the songs of {count} playlist: about {requests} requests to Spotify."
+msgid_plural "Relations places playlists by the songs they share, so it reads the songs of {count} playlists: about {requests} requests to Spotify."
+msgstr[0] "Relaciones sitúa las playlists según las canciones que comparten, así que lee las canciones de {count} playlist: unas {requests} solicitudes a Spotify."
+msgstr[1] "Relaciones sitúa las playlists según las canciones que comparten, así que lee las canciones de {count} playlists: unas {requests} solicitudes a Spotify."
+
+#: src/ui/dialogs.rs
+msgid "Sirensong reads them through the player's own connection where it can, which does not count against your Client ID's Web API quota; what it cannot read there does. What is read is kept until Sirensong closes or a playlist changes."
+msgstr "Sirensong las lee por la propia conexión del reproductor cuando puede, que no cuenta para la cuota de la Web API de tu Client ID; lo que no puede leer ahí sí cuenta. Lo leído se guarda hasta que Sirensong se cierra o cambia una playlist."
+
+#: src/ui/dialogs.rs
+msgid "Don't ask again"
+msgstr "No volver a preguntar"
+
+#. Translators: Button: go ahead and read the playlists' songs.
+#: src/ui/dialogs.rs
+msgid "Read them"
+msgstr "Leerlas"
+
+#. Translators: Relation graph: songs were not read, as asked. {read} and {total} are counts of playlists.
+#: src/ui/playlist_map.rs
+#, rust-format
+msgid "Songs read: {read} of {total} playlists"
+msgstr "Canciones leídas: {read} de {total} playlists"
+
+#. Translators: Relation graph: a button that asks again before reading the playlists' songs.
+#: src/ui/playlist_map.rs
+msgid "Read songs..."
+msgstr "Leer canciones..."

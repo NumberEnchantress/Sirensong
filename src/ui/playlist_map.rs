@@ -1571,7 +1571,19 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
                     .is_none_or(|(read_at, _)| read_at != total)
         })
     {
-        app.actions.push(Action::WantRelationSongs(wanted.clone()));
+        let (playlists, requests) = app.relation_songs.cost(&wanted);
+        if app.relations_read_allowed
+            || !app.settings.ask_before_heavy_reads
+            || requests < HEAVY_READ
+        {
+            app.actions.push(Action::WantRelationSongs(wanted.clone()));
+        } else if !app.relations_read_declined && app.dialog.is_none() {
+            app.actions.push(Action::AskHeavyRead {
+                read: crate::model::HeavyRead::Relations(wanted.clone()),
+                playlists,
+                requests,
+            });
+        }
     }
     let mut state = std::mem::take(if picking {
         &mut app.picker_map
@@ -2432,6 +2444,10 @@ fn grow_near_centre(mut nodes: Vec<Node>) -> Vec<Node> {
     nodes
 }
 
+/// How many requests to Spotify a read may take before Sirensong asks
+/// first, with Ask before reading a lot from Spotify on.
+pub(crate) const HEAVY_READ: u32 = 40;
+
 /// The room the relation graph's choices take under the map on Home.
 const RELATION_BAR: f32 = 40.0;
 
@@ -2538,7 +2554,24 @@ fn relation_bar(app: &mut App, ui: &mut egui::Ui, wanted: &[(String, u32)]) {
             .iter()
             .filter(|(id, _)| app.relation_songs.failed.contains(id))
             .count();
-        if read + failed < wanted.len() {
+        if read + failed < wanted.len() && app.relations_read_declined {
+            ui.add_space(10.0);
+            theme::text(
+                ui,
+                // Translators: Relation graph: songs were not read, as asked. {read} and {total} are counts of playlists.
+                gettext(locale, "Songs read: {read} of {total} playlists")
+                    .replace("{read}", &read.to_string())
+                    .replace("{total}", &wanted.len().to_string()),
+                theme::regular(12.5),
+                palette.dim,
+            );
+            // Translators: Relation graph: a button that asks again before reading the playlists' songs.
+            if theme::soft_button(ui, &palette, None, &gettext(locale, "Read songs..."), false)
+                .clicked()
+            {
+                app.actions.push(Action::ReconsiderHeavyRead);
+            }
+        } else if read + failed < wanted.len() {
             ui.add_space(10.0);
             theme::text(
                 ui,

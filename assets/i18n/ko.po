@@ -5530,3 +5530,49 @@ msgstr "포커스가 없을 때도 전체 프레임 속도"
 #: src/ui/settings.rs
 msgid "Draw the visualizers at their full rate while another window has focus. Off halves it. They still stop while the window is hidden, the computer is locked or the display is off."
 msgstr "다른 창에 포커스가 있는 동안에도 시각화를 전체 속도로 그립니다. 끄면 절반이 됩니다. 창이 숨겨져 있거나 컴퓨터가 잠겨 있거나 화면이 꺼져 있으면 여전히 멈춥니다."
+
+#. Translators: A setting: ask first before a read that takes many requests to Spotify.
+#: src/ui/settings.rs
+msgid "Ask before reading a lot from Spotify"
+msgstr "Spotify에서 많이 읽기 전에 묻기"
+
+#. Translators: Explains the setting Ask before reading a lot from Spotify.
+#: src/ui/settings.rs
+msgid "Before something reads many pages from Spotify at once, such as Relations reading every playlist's songs, Sirensong says about how many requests it takes and asks first."
+msgstr "Relations가 모든 플레이리스트의 곡을 읽을 때처럼 Spotify에서 한 번에 많은 페이지를 읽기 전에, Sirensong이 대략 몇 번의 요청이 필요한지 알려 주고 먼저 묻습니다."
+
+#. Translators: Title of a dialog asking before Relations reads the songs of many playlists.
+#: src/ui/dialogs.rs
+msgid "Read every playlist's songs?"
+msgstr "모든 플레이리스트의 곡을 읽을까요?"
+
+#. Translators: {count} is a number of playlists; {requests} a number of requests to Spotify.
+#: src/ui/dialogs.rs
+#, rust-format
+msgid "Relations places playlists by the songs they share, so it reads the songs of {count} playlist: about {requests} requests to Spotify."
+msgid_plural "Relations places playlists by the songs they share, so it reads the songs of {count} playlists: about {requests} requests to Spotify."
+msgstr[0] "Relations는 공유하는 곡으로 플레이리스트를 배치하므로 플레이리스트 {count}개의 곡을 읽습니다. Spotify에 약 {requests}번 요청합니다."
+
+#: src/ui/dialogs.rs
+msgid "Sirensong reads them through the player's own connection where it can, which does not count against your Client ID's Web API quota; what it cannot read there does. What is read is kept until Sirensong closes or a playlist changes."
+msgstr "Sirensong은 가능하면 플레이어 자체 연결로 읽으며, 이는 Client ID의 Web API 할당량에 포함되지 않습니다. 거기서 읽지 못한 것은 포함됩니다. 읽은 내용은 Sirensong을 닫거나 플레이리스트가 바뀔 때까지 유지됩니다."
+
+#: src/ui/dialogs.rs
+msgid "Don't ask again"
+msgstr "다시 묻지 않기"
+
+#. Translators: Button: go ahead and read the playlists' songs.
+#: src/ui/dialogs.rs
+msgid "Read them"
+msgstr "읽기"
+
+#. Translators: Relation graph: songs were not read, as asked. {read} and {total} are counts of playlists.
+#: src/ui/playlist_map.rs
+#, rust-format
+msgid "Songs read: {read} of {total} playlists"
+msgstr "읽은 곡: 플레이리스트 {total}개 중 {read}개"
+
+#. Translators: Relation graph: a button that asks again before reading the playlists' songs.
+#: src/ui/playlist_map.rs
+msgid "Read songs..."
+msgstr "곡 읽기..."

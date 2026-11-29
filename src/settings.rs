@@ -636,6 +636,10 @@ pub struct Settings {
     /// window has focus, rather than halving it. Hidden, locked and
     /// display-off still stop them.
     pub full_rate_unfocused: bool,
+    /// Ask first, saying about how many requests it takes, before a read
+    /// that takes many requests to Spotify, such as Relations reading every
+    /// playlist's songs.
+    pub ask_before_heavy_reads: bool,
     /// Last local volume, 0..=65535.
     pub volume: u16,
     /// Whether the library sidebar is visible.
@@ -902,6 +906,7 @@ impl Default for Settings {
             player_bar_vis_click: true,
             visualizer_fps: crate::milkdrop::DEFAULT_FPS,
             full_rate_unfocused: true,
+            ask_before_heavy_reads: true,
             volume: (u16::MAX as u32 * 70 / 100) as u16,
             sidebar_visible: true,
             art_expanded: false,

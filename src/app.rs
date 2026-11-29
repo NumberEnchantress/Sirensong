@@ -1026,6 +1026,10 @@ pub struct App {
     start_folder_pending: bool,
     /// The songs of the playlists the relation graph shows, as read.
     pub relation_songs: crate::relations::RelationSongs,
+    /// Relations may read songs this run without asking: said yes to.
+    pub relations_read_allowed: bool,
+    /// Relations was told not now this run: it reads nothing until asked.
+    pub relations_read_declined: bool,
     /// A newer release than this build, once GitHub has said so.
     pub update: Option<crate::updates::Release>,
     last_update_check: Option<Instant>,
@@ -1677,6 +1681,8 @@ impl App {
             library_folder: None,
             start_folder_pending: true,
             relation_songs: crate::relations::RelationSongs::default(),
+            relations_read_allowed: false,
+            relations_read_declined: false,
             update: None,
             last_update_check: None,
             update_checking: false,
@@ -14577,6 +14583,11 @@ impl App {
                 if matches!(self.dialog, Some(Dialog::PersonalAppIntro)) {
                     self.intro_answered(jiff::Timestamp::now());
                 }
+                // Closed without an answer is not now, or it would ask again
+                // at once.
+                if matches!(self.dialog, Some(Dialog::ConfirmHeavyRead { .. })) {
+                    self.relations_read_declined = true;
+                }
                 self.dialog = None;
             }
             Action::CloseAudioKeyBanner => {
@@ -14922,6 +14933,40 @@ impl App {
                 self.relation_songs.want(&wanted);
                 self.ask_relation_songs();
             }
+            Action::AskHeavyRead {
+                read,
+                playlists,
+                requests,
+            } => {
+                if self.dialog.is_none() {
+                    self.dialog = Some(Dialog::ConfirmHeavyRead {
+                        read,
+                        playlists,
+                        requests,
+                        never_ask: false,
+                    });
+                }
+            }
+            Action::AllowHeavyRead { read, never_ask } => {
+                if never_ask {
+                    self.settings.ask_before_heavy_reads = false;
+                    self.settings_dirty = true;
+                }
+                self.dialog = None;
+                match read {
+                    crate::model::HeavyRead::Relations(wanted) => {
+                        self.relations_read_allowed = true;
+                        self.relations_read_declined = false;
+                        self.relation_songs.want(&wanted);
+                        self.ask_relation_songs();
+                    }
+                }
+            }
+            Action::DeclineHeavyRead => {
+                self.dialog = None;
+                self.relations_read_declined = true;
+            }
+            Action::ReconsiderHeavyRead => self.relations_read_declined = false,
             Action::SetLyricsScale(scale) => {
                 self.settings.lyrics_scale = crate::settings::lyrics_scale(scale);
                 self.settings_dirty = true;
@@ -17534,7 +17579,7 @@ fn increase_playlist_total(playlist: &mut Playlist, added: u32) {
 
 /// This fork's own version, after Spotifast's: one more each round of
 /// changes it ships.
-pub const FORK_VERSION: &str = "mod 58";
+pub const FORK_VERSION: &str = "mod 59";
 
 /// What `vacuum_built` holds while Vacuum is off.
 const VACUUM_OFF: u64 = 0;
@@ -39891,6 +39936,53 @@ mod tests {
         app.settings.full_rate_unfocused = false;
         assert_eq!(app.power_budget(normal, true, false), Budget::Saver);
         assert_eq!(app.power_budget(normal, true, true), Budget::Normal);
+    }
+
+    /// Before a large read Sirensong asks: Read them reads and may stop
+    /// asking for good; Not now, or closing the dialog, reads nothing until
+    /// asked again from Relations' bar.
+    #[test]
+    fn a_heavy_read_waits_for_a_yes() {
+        use crate::model::HeavyRead;
+        let ctx = egui::Context::default();
+        let mut app = headless_app();
+        assert!(app.settings.ask_before_heavy_reads, "on by default");
+        let wanted = vec![("p1".to_string(), 120), ("p2".to_string(), 30)];
+        let ask = |app: &mut App| {
+            app.apply(
+                Action::AskHeavyRead {
+                    read: HeavyRead::Relations(wanted.clone()),
+                    playlists: 2,
+                    requests: 4,
+                },
+                &ctx,
+            )
+        };
+        ask(&mut app);
+        assert!(matches!(
+            app.dialog,
+            Some(Dialog::ConfirmHeavyRead { requests: 4, playlists: 2, never_ask: false, .. })
+        ));
+        app.apply(Action::CloseDialog, &ctx);
+        assert!(app.relations_read_declined, "closed is not now");
+        assert!(app.relation_songs.asked.is_none(), "nothing read");
+        app.apply(Action::ReconsiderHeavyRead, &ctx);
+        assert!(!app.relations_read_declined);
+        ask(&mut app);
+        app.apply(Action::DeclineHeavyRead, &ctx);
+        assert!(app.dialog.is_none() && app.relations_read_declined);
+        ask(&mut app);
+        app.apply(
+            Action::AllowHeavyRead {
+                read: HeavyRead::Relations(wanted.clone()),
+                never_ask: true,
+            },
+            &ctx,
+        );
+        assert!(app.dialog.is_none());
+        assert!(app.relations_read_allowed && !app.relations_read_declined);
+        assert!(!app.settings.ask_before_heavy_reads, "never asks again");
+        assert_eq!(app.relation_songs.asked, Some(("p1".to_string(), 0)));
     }
 
     #[test]

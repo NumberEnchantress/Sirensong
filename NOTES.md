@@ -665,6 +665,25 @@ record its own decisions and three rounds of adversarial grading.
   budget drives only the visualizers' rate, so polling is unchanged.
 - A row under Settings > Visualizers, after Frame rate.
 
+### Asking before a large read, 29 November 2026 (mod 59)
+
+- **Requested by the user:** say roughly how many Spotify requests
+  something will use before it uses many, with a "don't ask again" box.
+  Relations is the one read of the whole Library: `RelationSongs::cost`
+  counts the playlists still unread and a request a page
+  (`PLAYLIST_PAGE_SIZE`, at least one a playlist). From `HEAVY_READ` (40)
+  requests the map pushes `Action::AskHeavyRead` instead of
+  `WantRelationSongs`, and `Dialog::ConfirmHeavyRead` asks. Read them sets
+  `relations_read_allowed` for the run, and with Don't ask again turns
+  `Settings::ask_before_heavy_reads` off (a switch under Account, to turn
+  it back on). Not now, or closing the dialog, sets
+  `relations_read_declined`. The relation bar then offers Read songs...,
+  which asks again.
+- The dialog says these reads go through the player's own connection where
+  they can and count against the Client ID's quota only where they fall
+  back to the Web API. Nothing else reads the Library whole: library pages
+  load as they always have.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

@@ -5453,3 +5453,49 @@ msgstr "失去焦點時保持全影格率"
 #: src/ui/settings.rs
 msgid "Draw the visualizers at their full rate while another window has focus. Off halves it. They still stop while the window is hidden, the computer is locked or the display is off."
 msgstr "在其他視窗取得焦點時，仍以全影格率繪製視覺效果。關閉後影格率減半。視窗隱藏、電腦鎖定或顯示器關閉時仍會停止。"
+
+#. Translators: A setting: ask first before a read that takes many requests to Spotify.
+#: src/ui/settings.rs
+msgid "Ask before reading a lot from Spotify"
+msgstr "從 Spotify 大量讀取前先詢問"
+
+#. Translators: Explains the setting Ask before reading a lot from Spotify.
+#: src/ui/settings.rs
+msgid "Before something reads many pages from Spotify at once, such as Relations reading every playlist's songs, Sirensong says about how many requests it takes and asks first."
+msgstr "當某項操作要一次從 Spotify 讀取許多頁時，例如 Relations 讀取每個播放清單的歌曲，Sirensong 會先說明大約需要多少次請求並詢問。"
+
+#. Translators: Title of a dialog asking before Relations reads the songs of many playlists.
+#: src/ui/dialogs.rs
+msgid "Read every playlist's songs?"
+msgstr "讀取每個播放清單的歌曲？"
+
+#. Translators: {count} is a number of playlists; {requests} a number of requests to Spotify.
+#: src/ui/dialogs.rs
+#, rust-format
+msgid "Relations places playlists by the songs they share, so it reads the songs of {count} playlist: about {requests} requests to Spotify."
+msgid_plural "Relations places playlists by the songs they share, so it reads the songs of {count} playlists: about {requests} requests to Spotify."
+msgstr[0] "Relations 依播放清單共有的歌曲來排列播放清單，因此要讀取 {count} 個播放清單的歌曲：約 {requests} 次 Spotify 請求。"
+
+#: src/ui/dialogs.rs
+msgid "Sirensong reads them through the player's own connection where it can, which does not count against your Client ID's Web API quota; what it cannot read there does. What is read is kept until Sirensong closes or a playlist changes."
+msgstr "Sirensong 會盡量透過播放器自己的連線讀取，這不計入你的 Client ID 的 Web API 配額；那裡讀不到的才計入。讀取的內容會保留到 Sirensong 關閉或播放清單變更為止。"
+
+#: src/ui/dialogs.rs
+msgid "Don't ask again"
+msgstr "不再詢問"
+
+#. Translators: Button: go ahead and read the playlists' songs.
+#: src/ui/dialogs.rs
+msgid "Read them"
+msgstr "讀取"
+
+#. Translators: Relation graph: songs were not read, as asked. {read} and {total} are counts of playlists.
+#: src/ui/playlist_map.rs
+#, rust-format
+msgid "Songs read: {read} of {total} playlists"
+msgstr "已讀取歌曲：{total} 個播放清單中的 {read} 個"
+
+#. Translators: Relation graph: a button that asks again before reading the playlists' songs.
+#: src/ui/playlist_map.rs
+msgid "Read songs..."
+msgstr "讀取歌曲..."

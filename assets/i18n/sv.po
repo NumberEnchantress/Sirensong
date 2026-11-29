@@ -5573,3 +5573,50 @@ msgstr "Full bildfrekvens utan fokus"
 #: src/ui/settings.rs
 msgid "Draw the visualizers at their full rate while another window has focus. Off halves it. They still stop while the window is hidden, the computer is locked or the display is off."
 msgstr "Rita visualiseringarna med full bildfrekvens medan ett annat fönster har fokus. Av halverar den. De stannar fortfarande medan fönstret är dolt, datorn är låst eller skärmen är avstängd."
+
+#. Translators: A setting: ask first before a read that takes many requests to Spotify.
+#: src/ui/settings.rs
+msgid "Ask before reading a lot from Spotify"
+msgstr "Fråga innan mycket läses från Spotify"
+
+#. Translators: Explains the setting Ask before reading a lot from Spotify.
+#: src/ui/settings.rs
+msgid "Before something reads many pages from Spotify at once, such as Relations reading every playlist's songs, Sirensong says about how many requests it takes and asks first."
+msgstr "Innan något läser många sidor från Spotify på en gång, som när Relationer läser låtarna i varje spellista, säger Sirensong ungefär hur många förfrågningar det tar och frågar först."
+
+#. Translators: Title of a dialog asking before Relations reads the songs of many playlists.
+#: src/ui/dialogs.rs
+msgid "Read every playlist's songs?"
+msgstr "Läsa låtarna i varje spellista?"
+
+#. Translators: {count} is a number of playlists; {requests} a number of requests to Spotify.
+#: src/ui/dialogs.rs
+#, rust-format
+msgid "Relations places playlists by the songs they share, so it reads the songs of {count} playlist: about {requests} requests to Spotify."
+msgid_plural "Relations places playlists by the songs they share, so it reads the songs of {count} playlists: about {requests} requests to Spotify."
+msgstr[0] "Relationer placerar spellistor efter låtarna de delar, så den läser låtarna i {count} spellista: ungefär {requests} förfrågningar till Spotify."
+msgstr[1] "Relationer placerar spellistor efter låtarna de delar, så den läser låtarna i {count} spellistor: ungefär {requests} förfrågningar till Spotify."
+
+#: src/ui/dialogs.rs
+msgid "Sirensong reads them through the player's own connection where it can, which does not count against your Client ID's Web API quota; what it cannot read there does. What is read is kept until Sirensong closes or a playlist changes."
+msgstr "Sirensong läser dem via spelarens egen anslutning där det går, vilket inte räknas mot din Client ID:s Web API-kvot; det som inte kan läsas där räknas. Det som lästs sparas tills Sirensong stängs eller en spellista ändras."
+
+#: src/ui/dialogs.rs
+msgid "Don't ask again"
+msgstr "Fråga inte igen"
+
+#. Translators: Button: go ahead and read the playlists' songs.
+#: src/ui/dialogs.rs
+msgid "Read them"
+msgstr "Läs dem"
+
+#. Translators: Relation graph: songs were not read, as asked. {read} and {total} are counts of playlists.
+#: src/ui/playlist_map.rs
+#, rust-format
+msgid "Songs read: {read} of {total} playlists"
+msgstr "Lästa låtar: {read} av {total} spellistor"
+
+#. Translators: Relation graph: a button that asks again before reading the playlists' songs.
+#: src/ui/playlist_map.rs
+msgid "Read songs..."
+msgstr "Läs låtar..."

@@ -232,6 +232,27 @@ impl RelationSongs {
         }
     }
 
+    /// What reading `wanted` would take now: how many of its playlists still
+    /// need their songs read, and about how many requests to Spotify that
+    /// is, a page each.
+    pub fn cost(&self, wanted: &[(String, u32)]) -> (u32, u32) {
+        let mut playlists = 0u32;
+        let mut requests = 0u32;
+        for (id, total) in wanted {
+            let known = self
+                .songs
+                .get(id)
+                .is_some_and(|(read_at, _)| read_at == total);
+            if known || self.failed.contains(id) {
+                continue;
+            }
+            playlists += 1;
+            requests = requests
+                .saturating_add(total.div_ceil(crate::backend::PLAYLIST_PAGE_SIZE).max(1));
+        }
+        (playlists, requests)
+    }
+
     /// `id` could not be read: leave it out of the graph for this run.
     pub fn fail(&mut self, id: &str) {
         if self.asked.as_ref().is_some_and(|(asked, _)| asked == id) {
@@ -259,6 +280,26 @@ impl RelationSongs {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A read's cost counts only what is still to read: a page of
+    /// `PLAYLIST_PAGE_SIZE` songs a request, at least one a playlist, and
+    /// nothing for one read at its count or one that failed.
+    #[test]
+    fn a_read_costs_a_request_a_page_of_what_is_still_unread() {
+        let page = crate::backend::PLAYLIST_PAGE_SIZE;
+        let mut songs = RelationSongs::default();
+        songs.songs.insert("read".into(), (3, set(&["a"])));
+        songs.failed.insert("failed".into());
+        let wanted = [
+            ("read".to_string(), 3),
+            ("changed".to_string(), page + 1),
+            ("empty".to_string(), 0),
+            ("failed".to_string(), 500),
+            ("big".to_string(), page * 4),
+        ];
+        assert_eq!(songs.cost(&wanted), (3, 2 + 1 + 4));
+        assert_eq!(songs.cost(&wanted[..1]), (0, 0));
+    }
 
     fn set(songs: &[&str]) -> HashSet<String> {
         songs.iter().map(|song| song.to_string()).collect()

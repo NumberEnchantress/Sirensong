@@ -180,6 +180,58 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                         }
                     });
                 }
+                Dialog::ConfirmHeavyRead {
+                    read,
+                    playlists,
+                    requests,
+                    never_ask,
+                } => {
+                    // Translators: Title of a dialog asking before Relations reads the songs of many playlists.
+                    theme::text(ui, gettext(locale, "Read every playlist's songs?"), theme::bold(20.0), palette.text);
+                    ui.add_space(8.0);
+                    let body = crate::i18n::ngettext(
+                        locale,
+                        // Translators: {count} is a number of playlists; {requests} a number of requests to Spotify.
+                        "Relations places playlists by the songs they share, so it reads the songs of {count} playlist: about {requests} requests to Spotify.",
+                        "Relations places playlists by the songs they share, so it reads the songs of {count} playlists: about {requests} requests to Spotify.",
+                        playlists,
+                    )
+                    .replace("{count}", &playlists.to_string())
+                    .replace("{requests}", &requests.to_string());
+                    let quota = gettext(locale, "Sirensong reads them through the player's own connection where it can, which does not count against your Client ID's Web API quota; what it cannot read there does. What is read is kept until Sirensong closes or a playlist changes.");
+                    for text in [body.as_ref(), quota.as_ref()] {
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(text)
+                                    .font(theme::regular(14.0))
+                                    .color(palette.secondary),
+                            )
+                            .wrap(),
+                        );
+                        ui.add_space(8.0);
+                    }
+                    let mut never = never_ask;
+                    if ui
+                        .checkbox(&mut never, gettext(locale, "Don't ask again").as_ref())
+                        .changed()
+                        && let Some(Dialog::ConfirmHeavyRead { never_ask, .. }) = &mut app.dialog
+                    {
+                        *never_ask = never;
+                    }
+                    ui.add_space(12.0);
+                    buttons(ui, |ui| {
+                        // Translators: Button: go ahead and read the playlists' songs.
+                        if theme::pill_button(ui, &palette, &gettext(locale, "Read them"), true).clicked() {
+                            app.actions.push(Action::AllowHeavyRead {
+                                read: read.clone(),
+                                never_ask: never,
+                            });
+                        }
+                        if theme::pill_button(ui, &palette, &gettext(locale, "Not now"), false).clicked() {
+                            app.actions.push(Action::DeclineHeavyRead);
+                        }
+                    });
+                }
                 Dialog::ConfirmDeletePlaylist { id, name, owned } => {
                     theme::text(
                         ui,

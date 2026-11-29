@@ -1124,6 +1124,13 @@ impl SettingsCategory {
     }
 }
 
+/// A read that takes many requests to Spotify, asked about first.
+#[derive(Clone, Debug, PartialEq)]
+pub enum HeavyRead {
+    /// Relations reading these playlists' songs: each id with its song count.
+    Relations(Vec<(String, u32)>),
+}
+
 #[derive(Clone, Debug)]
 pub enum Dialog {
     /// A page's header cover, enlarged. Clicking anywhere or Esc closes it.
@@ -1174,6 +1181,14 @@ pub enum Dialog {
     },
     /// Ask before letting go of every play kept.
     ConfirmClearHistory,
+    /// Ask before a read that takes many requests to Spotify: about how
+    /// many, for how many playlists, and whether to ask again.
+    ConfirmHeavyRead {
+        read: HeavyRead,
+        playlists: u32,
+        requests: u32,
+        never_ask: bool,
+    },
     /// The search log: its searches grouped by query, newest first, or what
     /// the query `open` found; `clearing` while it asks before forgetting
     /// them all.
@@ -1462,6 +1477,22 @@ pub enum Action {
     /// The relation graph shows these playlists, each with its song
     /// count: read the songs of any not yet read.
     WantRelationSongs(Vec<(String, u32)>),
+    /// Ask before `read`, which takes about `requests` requests for
+    /// `playlists` playlists.
+    AskHeavyRead {
+        read: HeavyRead,
+        playlists: u32,
+        requests: u32,
+    },
+    /// Go ahead with `read`; with `never_ask`, never ask again.
+    AllowHeavyRead {
+        read: HeavyRead,
+        never_ask: bool,
+    },
+    /// Not now: ask again only when asked to.
+    DeclineHeavyRead,
+    /// Ask about Relations' read again, from its bar.
+    ReconsiderHeavyRead,
     /// Open the picker window for `PickTarget`, showing `PickView`.
     OpenPicker(PickTarget, PickView),
     /// Show the open picker's choices another way.
