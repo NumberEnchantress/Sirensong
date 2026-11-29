@@ -493,6 +493,8 @@ fn central(app: &mut App, ui: &mut egui::Ui) {
                     soloist::banner(app, ui);
                 } else if app.audio_key_banner {
                     audio_key_banner(app, ui);
+                } else if let Some(pause) = app.backend.activity().paused() {
+                    pause_banner(app, ui, pause);
                 } else if app.slow_banner {
                     slow_banner(app, ui);
                 }
@@ -685,6 +687,60 @@ fn slow_banner(app: &mut App, ui: &mut egui::Ui) {
             ),
         ],
         Some(Action::CloseSlowBanner),
+    );
+}
+
+/// The guide's page on Spotify's Development Mode quota.
+const QUOTA_GUIDE: &str =
+    "https://spotifast.rocks/troubleshooting/#development-mode-quota-is-exhausted";
+
+/// A strip under the top bar while requests to Spotify are held back: its
+/// allowance for this app is used up, or it asked for a long wait. It says
+/// when Sirensong tries again; what is loaded stays, and music plays on.
+fn pause_banner(app: &mut App, ui: &mut egui::Ui, pause: crate::api::client::Pause) {
+    use crate::i18n::gettext;
+    let locale = app.locale;
+    let left = pause
+        .until
+        .saturating_duration_since(std::time::Instant::now());
+    let at = (jiff::Timestamp::now() + jiff::SignedDuration::from_secs(left.as_secs() as i64 + 1))
+        .to_zoned(jiff::tz::TimeZone::system())
+        .strftime("%H:%M")
+        .to_string();
+    // Gone by itself once the pause ends.
+    ui.ctx()
+        .request_repaint_after(left + std::time::Duration::from_millis(500));
+    let (title, body) = if pause.quota {
+        (
+            // Translators: A banner when Spotify's Development Mode quota for the listener's own Client ID is used up.
+            gettext(locale, "Spotify's allowance for your app is used up."),
+            // Translators: {time} is a time of day, such as 14:30.
+            gettext(
+                locale,
+                "Sirensong has stopped asking Spotify for anything until {time}, when it tries again. What is loaded stays, and music keeps playing.",
+            )
+            .replace("{time}", &at),
+        )
+    } else {
+        (
+            // Translators: A banner when Spotify asked Sirensong to wait a long time before asking again.
+            gettext(locale, "Spotify asked Sirensong to wait."),
+            // Translators: {time} is a time of day, such as 14:30.
+            gettext(
+                locale,
+                "Sirensong will ask Spotify again at {time}. What is loaded stays, and music keeps playing.",
+            )
+            .replace("{time}", &at),
+        )
+    };
+    banner(
+        app,
+        ui,
+        &title,
+        &body,
+        false,
+        vec![(gettext(locale, "Why?"), Action::OpenUrl(QUOTA_GUIDE.into()))],
+        None,
     );
 }
 

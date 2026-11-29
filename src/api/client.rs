@@ -293,6 +293,109 @@ pub struct NetActivity {
     /// How many times Spotify answered the shared app with "too many
     /// requests", so the interface can suggest a personal app.
     shared_rate_limits: AtomicU64,
+    /// Until when a source's requests are held back, and whether for an
+    /// exhausted quota or a long `Retry-After`, for the interface's banner.
+    paused: Mutex<Option<Pause>>,
+    /// Requests sent, by source and endpoint, since the last summary.
+    counts: Mutex<RequestCounts>,
+}
+
+/// Requests held back from Spotify: until `until`, and why.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Pause {
+    pub until: Instant,
+    /// Spotify's Development Mode quota is exhausted, rather than a long
+    /// rate limit.
+    pub quota: bool,
+}
+
+/// How often the requests Spotify was sent are summed up in the log.
+const COUNTS_EVERY: Duration = Duration::from_secs(15 * 60);
+
+/// How long requests are held back when the quota is exhausted and Spotify
+/// does not say for how long: tried again after this.
+const QUOTA_PAUSE: Duration = Duration::from_secs(60 * 60);
+
+/// A `Retry-After` longer than this is not waited out by the requests
+/// asking: they fail at once until it ends, and the interface says so.
+const LONG_WAIT: Duration = Duration::from_secs(60);
+
+/// Requests sent since `since`, by source and endpoint: how many, and how
+/// many Spotify refused.
+struct RequestCounts {
+    since: Instant,
+    sent: std::collections::BTreeMap<(String, String), (u32, u32)>,
+}
+
+impl Default for RequestCounts {
+    fn default() -> Self {
+        Self {
+            since: Instant::now(),
+            sent: std::collections::BTreeMap::new(),
+        }
+    }
+}
+
+/// The endpoint `path` names, with every id replaced by `:id`, so the
+/// counts say which kind of request was sent and nothing about what it
+/// was for: only Spotify's own words stay.
+fn endpoint_of(path: &str) -> String {
+    const WORDS: &[&str] = &[
+        "me",
+        "player",
+        "playlists",
+        "items",
+        "tracks",
+        "albums",
+        "artists",
+        "top-tracks",
+        "related-artists",
+        "shows",
+        "episodes",
+        "audiobooks",
+        "chapters",
+        "search",
+        "browse",
+        "new-releases",
+        "categories",
+        "featured-playlists",
+        "recommendations",
+        "users",
+        "following",
+        "contains",
+        "queue",
+        "recently-played",
+        "currently-playing",
+        "devices",
+        "top",
+        "images",
+        "volume",
+        "play",
+        "pause",
+        "next",
+        "previous",
+        "seek",
+        "repeat",
+        "shuffle",
+        "markets",
+        "genre-seeds",
+        "audio-features",
+        "audio-analysis",
+        "followers",
+        "library",
+    ];
+    let mut parts = Vec::new();
+    for segment in logged_path(path)
+        .split('/')
+        .filter(|segment| !segment.is_empty())
+    {
+        parts.push(if WORDS.contains(&segment) {
+            segment
+        } else {
+            ":id"
+        });
+    }
+    format!("/{}", parts.join("/"))
 }
 
 impl Default for NetActivity {
@@ -302,6 +405,8 @@ impl Default for NetActivity {
             in_flight: AtomicUsize::new(0),
             busy_since_ms: AtomicU64::new(0),
             shared_rate_limits: AtomicU64::new(0),
+            paused: Mutex::new(None),
+            counts: Mutex::new(RequestCounts::default()),
         }
     }
 }
@@ -327,6 +432,59 @@ impl NetActivity {
         self.shared_rate_limits.load(Ordering::SeqCst)
     }
 
+    /// Whether requests are held back, until when and why: the latest pause
+    /// still running, for the interface's banner.
+    pub fn paused(&self) -> Option<Pause> {
+        let paused = *self
+            .paused
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        paused.filter(|pause| pause.until > Instant::now())
+    }
+
+    fn note_pause(&self, pause: Pause) {
+        let mut paused = self
+            .paused
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        *paused = Some(match *paused {
+            Some(held) if held.until > pause.until && held.until > Instant::now() => held,
+            _ => pause,
+        });
+    }
+
+    /// Counts a request to `path` from `source` and whether Spotify refused
+    /// it; every [`COUNTS_EVERY`], the counts so far go to the log, the most
+    /// sent first, and start again.
+    fn count(&self, source: ApiSource, path: &str, refused: bool) {
+        let mut counts = self
+            .counts
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let entry = counts
+            .sent
+            .entry((source.to_string(), endpoint_of(path)))
+            .or_insert((0, 0));
+        entry.0 += 1;
+        if refused {
+            entry.1 += 1;
+        }
+        if counts.since.elapsed() >= COUNTS_EVERY {
+            log_counts(&counts, "the last 15 minutes");
+            *counts = RequestCounts::default();
+        }
+    }
+
+    /// The counts so far, to the log, without starting again: when the quota
+    /// runs out, so the log says what spent it.
+    fn log_counts_now(&self, why: &str) {
+        let counts = self
+            .counts
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        log_counts(&counts, why);
+    }
+
     fn note_rate_limit(&self, source: ApiSource) {
         if source == ApiSource::Shared {
             self.shared_rate_limits.fetch_add(1, Ordering::SeqCst);
@@ -341,6 +499,28 @@ impl NetActivity {
                 .saturating_sub(self.busy_since_ms.load(Ordering::SeqCst))
                 >= for_at_least.as_millis() as u64
     }
+}
+
+/// `counts` to the log as one line: each endpoint with how many requests
+/// went to it and, after a slash, how many were refused.
+fn log_counts(counts: &RequestCounts, why: &str) {
+    if counts.sent.is_empty() {
+        return;
+    }
+    let mut sent: Vec<_> = counts.sent.iter().collect();
+    sent.sort_by(|a, b| b.1.0.cmp(&a.1.0).then(a.0.cmp(b.0)));
+    let total: u32 = sent.iter().map(|(_, (count, _))| count).sum();
+    let listed: Vec<String> = sent
+        .iter()
+        .map(|((source, endpoint), (count, refused))| {
+            if *refused > 0 {
+                format!("{source} {endpoint} {count}/{refused}")
+            } else {
+                format!("{source} {endpoint} {count}")
+            }
+        })
+        .collect();
+    log::info!("Spotify requests in {why}: {total}: {}", listed.join(", "));
 }
 
 tokio::task_local! {
@@ -385,6 +565,9 @@ pub struct ApiClient {
     queue_writes: tokio::sync::Mutex<()>,
     cooldown_until: tokio::sync::Mutex<Instant>,
     partner_cooldown_until: tokio::sync::Mutex<Instant>,
+    /// Requests are held back until then: the quota is exhausted, or
+    /// Spotify asked for a long wait. They fail at once rather than ask.
+    held_until: Mutex<Option<Pause>>,
     search_limit: u32,
     artist_albums_limit: u32,
     source: ApiSource,
@@ -410,6 +593,7 @@ impl ApiClient {
             queue_writes: tokio::sync::Mutex::new(()),
             cooldown_until: tokio::sync::Mutex::new(Instant::now()),
             partner_cooldown_until: tokio::sync::Mutex::new(Instant::now()),
+            held_until: Mutex::new(None),
             search_limit,
             artist_albums_limit,
             source,
@@ -521,6 +705,36 @@ impl ApiClient {
         }
     }
 
+    /// The pause holding this source's requests back, if one is running.
+    fn held(&self) -> Option<Pause> {
+        let held = *self
+            .held_until
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        held.filter(|pause| pause.until > Instant::now())
+    }
+
+    /// Hold this source's requests back for `wait`; the interface is told.
+    fn hold(&self, wait: Duration, quota: bool) {
+        let pause = Pause {
+            until: Instant::now() + wait,
+            quota,
+        };
+        {
+            let mut held = self
+                .held_until
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            *held = Some(match *held {
+                Some(running) if running.until > pause.until && running.until > Instant::now() => {
+                    running
+                }
+                _ => pause,
+            });
+        }
+        self.activity.note_pause(pause);
+    }
+
     pub(super) async fn extend_cooldown(&self, wait: Duration) {
         let mut until = self.cooldown_until.lock().await;
         *until = (*until).max(Instant::now() + wait);
@@ -571,6 +785,15 @@ impl ApiClient {
                 .acquire()
                 .await
                 .map_err(|_| ApiError::NotSignedIn)?;
+            // Held back by an exhausted quota or a long wait: fail at once,
+            // sending nothing that would only be refused.
+            if let Some(pause) = self.held() {
+                return Err(if pause.quota {
+                    ApiError::QuotaExhausted
+                } else {
+                    ApiError::RateLimited
+                });
+            }
             // After the permit: a 429 answered while this request queued has
             // extended the cooldown, and sending now would only earn another.
             self.wait_for_cooldown().await;
@@ -593,6 +816,7 @@ impl ApiClient {
             }
             let response = request.send().await?;
             let status = response.status();
+            self.activity.count(self.source, path, !status.is_success());
 
             if status == StatusCode::UNAUTHORIZED && attempt == 1 {
                 drop(permit);
@@ -600,24 +824,44 @@ impl ApiClient {
                 continue;
             }
             if status == StatusCode::TOO_MANY_REQUESTS {
-                let wait = response
+                let asked = response
                     .headers()
                     .get(reqwest::header::RETRY_AFTER)
                     .and_then(|value| value.to_str().ok())
                     .and_then(|value| value.parse::<u64>().ok())
-                    .map_or(Duration::from_secs(1), Duration::from_secs);
+                    .map(Duration::from_secs);
+                let wait = asked.unwrap_or(Duration::from_secs(1));
                 let text = response.text().await.unwrap_or_default();
                 if is_quota_exhausted(&text) {
+                    // Nothing more is sent until the quota is back: as long
+                    // as Spotify says, or an hour, then tried again.
+                    let pause = asked
+                        .filter(|wait| *wait > Duration::from_secs(1))
+                        .unwrap_or(QUOTA_PAUSE);
+                    log::warn!(
+                        "Spotify quota exhausted source={}; holding requests for {}s",
+                        self.source,
+                        pause.as_secs()
+                    );
+                    self.activity
+                        .log_counts_now("the time before the quota ran out");
+                    self.hold(pause, true);
                     return Err(ApiError::QuotaExhausted);
                 }
-                // A rejected queue append is safe to retry. Keep its place
-                // in the write lock and honor the full server-requested wait.
-                // Other requests retain their existing bounded retry policy.
-                let wait = if queue_write {
-                    wait
-                } else {
-                    wait.min(MAX_RETRY_AFTER)
-                };
+                // Spotify's wait is waited out in full, by every request
+                // together: a long one holds them all back and fails them
+                // at once, a short one is slept through and retried.
+                if wait > LONG_WAIT && !queue_write {
+                    log::warn!(
+                        "Spotify rate limit source={} wait={wait:?}; holding requests",
+                        self.source
+                    );
+                    self.activity.note_rate_limit(self.source);
+                    // An extreme header holds them back an hour at most,
+                    // then they ask again.
+                    self.hold(wait.min(QUOTA_PAUSE), false);
+                    return Err(ApiError::RateLimited);
+                }
                 log::warn!("Spotify rate limit source={} wait={wait:?}", self.source);
                 self.activity.note_rate_limit(self.source);
                 log::info!(
@@ -1409,6 +1653,112 @@ mod tests {
                 "{source}"
             );
         }
+    }
+
+    /// A client for `source` against a local server that answers each
+    /// connection with the next of `replies`, and how many it was sent.
+    async fn scripted(
+        replies: Vec<&'static str>,
+    ) -> (
+        ApiClient,
+        Arc<NetActivity>,
+        Arc<std::sync::atomic::AtomicUsize>,
+    ) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counter = asked.clone();
+        tokio::spawn(async move {
+            for reply in replies {
+                let Ok((mut socket, _)) = listener.accept().await else {
+                    return;
+                };
+                let mut bytes = [0u8; 4096];
+                let _ = socket.read(&mut bytes).await;
+                counter.fetch_add(1, Ordering::SeqCst);
+                let _ = socket.write_all(reply.as_bytes()).await;
+            }
+        });
+        let http = reqwest::Client::builder().no_proxy().build().unwrap();
+        let activity = Arc::new(NetActivity::default());
+        let mut client =
+            ApiClient::new(http.clone(), activity.clone(), 20, 50, ApiSource::Personal);
+        client.base_url = Some(format!("http://{address}"));
+        client.set_token_provider(Some(TokenProvider::Web(WebTokens::new(
+            http,
+            crate::auth::StoredToken {
+                access_token: "test-only".into(),
+                expires_at: u64::MAX,
+                ..Default::default()
+            },
+            crate::credentials::Store::in_memory(crate::paths::AppDirs {
+                config: std::env::temp_dir().join("unused-quota-token/config"),
+                state: std::env::temp_dir().join("unused-quota-token/state"),
+                cache: std::env::temp_dir().join("unused-quota-token/cache"),
+            })
+            .lease(crate::credentials::Slot::Personal),
+            ApiSource::Personal,
+            Arc::new(|_| {}),
+        ))));
+        (client, activity, asked)
+    }
+
+    /// An exhausted quota holds every request back: none is sent until it
+    /// ends, each fails at once, and the interface is told until when.
+    #[tokio::test]
+    async fn an_exhausted_quota_holds_requests_back() {
+        let quota = "HTTP/1.1 429 Too Many Requests\r\nContent-Type: application/json\r\nContent-Length: 50\r\nConnection: close\r\n\r\n{\"error\":{\"status\":429,\"reason\":\"QUOTA_EXCEEDED\"}}";
+        let (client, activity, asked) = scripted(vec![quota, quota]).await;
+        assert!(matches!(client.me().await, Err(ApiError::QuotaExhausted)));
+        assert!(matches!(client.me().await, Err(ApiError::QuotaExhausted)));
+        assert_eq!(asked.load(Ordering::SeqCst), 1, "the second was never sent");
+        let pause = activity.paused().expect("the interface knows");
+        assert!(pause.quota);
+        let left = pause.until.saturating_duration_since(Instant::now());
+        assert!(
+            left > Duration::from_secs(50 * 60),
+            "about an hour: {left:?}"
+        );
+    }
+
+    /// A long `Retry-After` is honoured whole: the requests fail at once
+    /// until it ends instead of asking again, and the interface is told.
+    #[tokio::test]
+    async fn a_long_retry_after_holds_requests_back() {
+        let wait = "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 600\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+        let (client, activity, asked) = scripted(vec![wait, wait]).await;
+        assert!(matches!(client.me().await, Err(ApiError::RateLimited)));
+        assert!(matches!(client.me().await, Err(ApiError::RateLimited)));
+        assert_eq!(
+            asked.load(Ordering::SeqCst),
+            1,
+            "nothing sent while waiting"
+        );
+        let pause = activity.paused().expect("the interface knows");
+        assert!(!pause.quota);
+        let left = pause.until.saturating_duration_since(Instant::now());
+        assert!(left > Duration::from_secs(500) && left <= Duration::from_secs(600));
+    }
+
+    /// The counts name endpoints, never what they were for.
+    #[test]
+    fn counted_endpoints_keep_no_ids() {
+        assert_eq!(endpoint_of("/me/player"), "/me/player");
+        assert_eq!(
+            endpoint_of(
+                "https://api.spotify.com/v1/playlists/37i9dQZF1DX0XUsuxWHRQd/items?offset=100"
+            ),
+            "/playlists/:id/items"
+        );
+        assert_eq!(
+            endpoint_of("/users/someone/playlists"),
+            "/users/:id/playlists"
+        );
+        assert_eq!(
+            endpoint_of("/artists/abc/top-tracks"),
+            "/artists/:id/top-tracks"
+        );
     }
 
     /// An extreme server header cannot turn a short recovery into a day-long wait.

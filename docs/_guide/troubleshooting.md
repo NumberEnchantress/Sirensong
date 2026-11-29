@@ -110,7 +110,9 @@ Spotify cooldown source=personal duration_ms=8000
 ### What it means
 
 Spotify limits how many requests each Client ID can make, and tells one that
-asks too often to wait. Sirensong waits as told, then tries again. In the
+asks too often to wait. Sirensong waits as long as told, then tries again; for
+a wait longer than a minute it asks for nothing until then, and a banner says
+when. In the
 log, `source=personal` means your own Client ID is waiting; `source=shared`
 means the shared sign-in that versions before 0.14.2 used for everyone is.
 
@@ -145,7 +147,18 @@ Your Client ID has limits of its own. If you see
 Spotify's Development Mode quota is exhausted; try again after the quota resets
 ```
 
-your Client ID has used up the allowance Spotify gives it. Requests with it
-fail until Spotify resets it, so try again later. If you registered several,
-they share one allowance for your account, so another registration doesn't
-help.
+your Client ID has used up the allowance Spotify gives it. Sirensong then
+stops asking Spotify for anything for an hour, or as long as Spotify says, and
+a banner under the top bar says when it tries again. What is loaded stays, and
+music keeps playing. If you registered several, they share one allowance for
+your account, so another registration doesn't help.
+
+Every 15 minutes the log has a line like this one, counting what Sirensong
+asked Spotify for, by kind of request and never by what it was for:
+
+```
+Spotify requests in the last 15 minutes: 61: personal /me/player 52, personal /playlists/:id/items 9
+```
+
+When the allowance runs out, a line like it says what was asked for until
+then.

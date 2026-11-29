@@ -619,6 +619,26 @@ record its own decisions and three rounds of adversarial grading.
 - Not in Relations: its distances are the relations themselves, and
   larger nodes at its middle would hide the closest ones.
 
+### Holding back when Spotify says no, 29 November 2026 (mod 56)
+
+- **Requested by the user, after "dev mode quota exhausted" left nothing
+  loading:** her Client ID is her own (`web_client_id`), so the quota is
+  hers. Before, an exhausted quota failed each request but sent every next
+  one anyway, and a 429's `Retry-After` was cut to 30 s.
+- `ApiClient::hold` now holds a source's requests back: on
+  `QUOTA_EXCEEDED` for the `Retry-After` Spotify gives, or `QUOTA_PAUSE`
+  (an hour); on a 429 whose wait is over `LONG_WAIT` (a minute) for that
+  wait, at most an hour. Held, each request fails at once with
+  `QuotaExhausted` or `RateLimited` and nothing is sent. Shorter waits are
+  slept through whole, by all requests together, as before but uncapped.
+  `NetActivity::paused` tells the interface, whose `pause_banner` (between
+  the audio key's and the slow app's) says until when.
+- Measuring: `NetActivity::count` counts requests by source and endpoint
+  (`endpoint_of` keeps only Spotify's own path words, every id `:id`), and
+  every 15 minutes, and when the quota runs out, logs one line of counts.
+  Next, once the numbers are in: fewer requests, starting with playback
+  state from the built-in player instead of polling.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

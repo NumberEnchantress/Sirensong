@@ -5610,3 +5610,25 @@ msgstr "Nœuds plus grands près du centre"
 #: src/ui/settings.rs
 msgid "In Tree and Circles, playlists and folders grow the nearer the centre they sit, so the map fills its room. Off, they keep the size their songs give them."
 msgstr "En Arbre et Cercles, les playlists et dossiers grandissent à mesure qu’ils approchent du centre, pour que la carte remplisse sa place. Désactivé, ils gardent la taille que leur donnent leurs titres."
+
+#. Translators: A banner when Spotify's Development Mode quota for the listener's own Client ID is used up.
+#: src/ui/mod.rs
+msgid "Spotify's allowance for your app is used up."
+msgstr "Le quota de Spotify pour votre app est épuisé."
+
+#. Translators: {time} is a time of day, such as 14:30.
+#: src/ui/mod.rs
+#, rust-format
+msgid "Sirensong has stopped asking Spotify for anything until {time}, when it tries again. What is loaded stays, and music keeps playing."
+msgstr "Sirensong ne demande plus rien à Spotify jusqu’à {time}, puis réessaiera. Ce qui est chargé reste, et la musique continue."
+
+#. Translators: A banner when Spotify asked Sirensong to wait a long time before asking again.
+#: src/ui/mod.rs
+msgid "Spotify asked Sirensong to wait."
+msgstr "Spotify a demandé à Sirensong de patienter."
+
+#. Translators: {time} is a time of day, such as 14:30.
+#: src/ui/mod.rs
+#, rust-format
+msgid "Sirensong will ask Spotify again at {time}. What is loaded stays, and music keeps playing."
+msgstr "Sirensong redemandera à Spotify à {time}. Ce qui est chargé reste, et la musique continue."

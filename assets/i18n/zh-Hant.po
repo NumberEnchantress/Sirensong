@@ -5421,3 +5421,25 @@ msgstr "越靠近中心的節點越大"
 #: src/ui/settings.rs
 msgid "In Tree and Circles, playlists and folders grow the nearer the centre they sit, so the map fills its room. Off, they keep the size their songs give them."
 msgstr "在樹狀和圓圈視圖中，播放清單和資料夾越靠近中心越大，讓地圖填滿空間。關閉時，它們保持由歌曲數決定的大小。"
+
+#. Translators: A banner when Spotify's Development Mode quota for the listener's own Client ID is used up.
+#: src/ui/mod.rs
+msgid "Spotify's allowance for your app is used up."
+msgstr "你的應用程式的 Spotify 配額已用完。"
+
+#. Translators: {time} is a time of day, such as 14:30.
+#: src/ui/mod.rs
+#, rust-format
+msgid "Sirensong has stopped asking Spotify for anything until {time}, when it tries again. What is loaded stays, and music keeps playing."
+msgstr "在 {time} 之前，Sirensong 不再向 Spotify 要求任何內容，屆時會再試一次。已載入的內容保留，音樂繼續播放。"
+
+#. Translators: A banner when Spotify asked Sirensong to wait a long time before asking again.
+#: src/ui/mod.rs
+msgid "Spotify asked Sirensong to wait."
+msgstr "Spotify 要求 Sirensong 稍候。"
+
+#. Translators: {time} is a time of day, such as 14:30.
+#: src/ui/mod.rs
+#, rust-format
+msgid "Sirensong will ask Spotify again at {time}. What is loaded stays, and music keeps playing."
+msgstr "Sirensong 會在 {time} 再次詢問 Spotify。已載入的內容保留，音樂繼續播放。"
