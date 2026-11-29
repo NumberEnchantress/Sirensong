@@ -286,7 +286,7 @@ pub(super) fn show(app: &mut App, ui: &mut egui::Ui, data: &Prerelease) {
                 {
                     let id = data.uri.rsplit(':').next().unwrap_or_default();
                     app.actions.push(Action::OpenUrl(format!(
-                        "https://open.spotify.com/prerelease/{id}?spotifast_web=1"
+                        "https://open.spotify.com/prerelease/{id}"
                     )));
                     ui.close();
                 }
