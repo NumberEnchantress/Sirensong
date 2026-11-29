@@ -3033,7 +3033,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                     entry.liked,
                     entry.folder.as_ref().map(|(id, _, _)| id),
                 ));
-                let response = ui.interact(rect, id, Sense::click_and_drag());
+                let response = ui.interact(rect, id, super::widgets::row_sense());
                 response.widget_info(|| {
                     egui::WidgetInfo::selected(
                         egui::WidgetType::Button,
@@ -3530,7 +3530,7 @@ fn library_grid(
                     let droppable = entry.liked || entry.editable;
                     let (rect, response) = ui.allocate_exact_size(
                         vec2(layout.card_width, layout.card_height),
-                        Sense::click_and_drag(),
+                        super::widgets::row_sense(),
                     );
                     response.widget_info(|| {
                         egui::WidgetInfo::selected(

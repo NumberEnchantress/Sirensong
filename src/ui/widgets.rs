@@ -1919,7 +1919,7 @@ fn track_row_contents(
         theme::ROW_HEIGHT
     };
     let width = ui.available_width();
-    let (rect, response) = ui.allocate_exact_size(vec2(width, row_height), Sense::click_and_drag());
+    let (rect, response) = ui.allocate_exact_size(vec2(width, row_height), row_sense());
     let rect = rect.translate(vec2(0.0, row.shift));
     let unavailable = !app.row_playable(row.item);
     response.widget_info(|| {
@@ -3445,6 +3445,17 @@ pub fn wheel_notches(ui: &Ui, response: &egui::Response) -> i32 {
     let notches = (total / NOTCH).trunc();
     ui.data_mut(|data| data.insert_temp(id, total - notches * NOTCH));
     notches as i32
+}
+
+/// How a list row (track, library row or card) senses the pointer. Rows
+/// can be dragged onto playlists, but on a touch screen a finger drag must
+/// scroll the list instead, so Android rows sense clicks only.
+pub fn row_sense() -> Sense {
+    if cfg!(target_os = "android") {
+        Sense::click()
+    } else {
+        Sense::click_and_drag()
+    }
 }
 
 /// A thin horizontal slider whose handle appears on hover, for seeking and
