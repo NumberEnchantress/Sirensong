@@ -979,10 +979,10 @@ use your own Client ID, authorize it again in Settings as well.
 ## This fork's version
 
 The window title, and the taskbar's, end with Sirensong's version and the
-Spotifast release it is built on, such as `Sirensong mod 70 · Spotifast 0.17.3`,
+Spotifast release it is built on, such as `Sirensong mod 71 · Spotifast 0.17.3`,
 after the playing song. With
 **Custom title bar** on the window has no title, so **Show version**, in
-Settings → Appearance, puts `0.17.3 · mod 70` in the top bar instead, beside
+Settings → Appearance, puts `0.17.3 · mod 71` in the top bar instead, beside
 the update button; in a narrow window it gives way before anything else
 there.
 
@@ -1104,7 +1104,8 @@ computer in `game.json`.
 Choose the microphone button in the player bar, or press **L**, to open lyrics.
 A local file from a playlist shows the words in a `.lrc` file of the same name
 beside it, or in its own tags, and the cover in its tags; otherwise lyrics come
-from LRCLIB by its artist, title, album and length.
+from LRCLIB by its artist, title, album and length. **Lyrics from LRCLIB** in
+Settings → Appearance, on by default, stops asking it when off.
 Synced lyrics follow the playing line automatically. Scroll to pause following,
 choose **Follow** to resume it, or choose a line to jump to that part of the song.
 Scroll with Ctrl held over the lyrics, or pinch, to make the words larger or

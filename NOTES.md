@@ -856,6 +856,43 @@ record its own decisions and three rounds of adversarial grading.
   shows, and the update settings are hidden, as Android's already were.
   Sirensong is updated by installing a new build of the fork.
 
+### Privacy round, 29 November 2026 (mod 71)
+
+- **Requested by the user**, from the privacy audit: fewer things about the
+  computer and the listener leave it, and nothing leaves it unasked for.
+- **Artwork:** covers and avatars come over HTTPS from Spotify's image hosts
+  (`scdn.co` and `spotifycdn.com`) only. `egress::artwork_url` upgrades
+  `http://` for them and refuses every other address, Facebook's avatar hosts
+  included, which show the placeholder. Vacuum's museum hosts
+  (`museums::HOSTS`) and the hosts in your own list are let through for
+  Vacuum alone, while its settings use them. Linux media controls get no
+  other address to fetch either.
+- **Egress list:** every shared client (`src/http.rs`) has a guard on its
+  connector and a redirect policy from `src/egress.rs`: only the hosts the
+  audit's table needs, LRCLIB while its setting is on, the museums while
+  Vacuum shows their pictures, and this computer. reqwest gives a connector
+  its target only through Debug, so the guard reads it there and refuses
+  what it cannot read. The tests read every URL in `src` and in the
+  librespot-core copy against lists in `src/egress.rs`: a new host fails
+  them until it is put in one.
+- **LRCLIB:** Lyrics from LRCLIB in Settings > Appearance
+  (`lyrics_from_lrclib`, on by default) stops every request to it when off,
+  a game timing a song by its lyrics included.
+- **librespot-core** is in `third_party/` with a small patch (see its
+  README): fixed system details in the client token request, and "PC
+  desktop" and Spotify's desktop version in place of librespot's name, its
+  revision and the per-build id. It is not called `vendor`, which
+  `cargo vendor` in the RPM build deletes. `SOURCE_DATE_EPOCH` is fixed in
+  the build scripts, which are not in this repository. The check that git
+  dependencies come only from crmne's repositories
+  (`.github/scripts/check-dependency-sources.py`) fails on the patch entry;
+  it was left alone.
+- **Update requests**, should any ever be made, say `Sirensong/`, not
+  `Spotifast/`; Open in Spotify on a pre-release no longer says
+  `spotifast_web=1`.
+- Left alone: the shared `Sirensong/<version>` user agent, the Android and
+  iOS client token (a real version is needed), the Connect device name.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

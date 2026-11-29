@@ -69,16 +69,22 @@ Sirensong connects only to the services below.
 - **LRCLIB.** When the lyrics panel is open and neither Spotify nor, for a
   local file, the file itself has lyrics for the song, Sirensong sends its
   artist, title, album and length to [lrclib.net](https://lrclib.net).
-  Nothing identifying you is included. Short overloads are retried within a
+  Nothing identifying you is included. **Lyrics from LRCLIB** in
+  Settings → Appearance, on by default, stops every request to it when off.
+  Short overloads are retried within a
   20-second lookup budget, respecting `Retry-After`; search can recover when
   the exact lookup is temporarily unavailable. A failed lookup can use older
   cached lyrics, but never caches an outage as a missing transcription.
-- **GitHub.** Once a day, Sirensong asks GitHub for the latest release. You
-  can turn automatic checks off in Settings. Downloading an update, and the
-  first opening of MilkDrop, also fetch files from GitHub. No Spotify data is
-  sent.
+- **GitHub.** The first opening of MilkDrop fetches its preset packs from
+  GitHub. No Spotify data is sent. Sirensong does not check GitHub for
+  updates.
 - **Your local network.** Sirensong looks for Spotify Connect speakers over
   mDNS and talks to the ones you choose.
+
+Covers and avatars are fetched over HTTPS from Spotify's image hosts only
+(`scdn.co` and `spotifycdn.com`); a picture anywhere else shows a placeholder.
+Sirensong's own connections go only to the hosts listed in `src/egress.rs`,
+whatever an answer or a redirect says.
 
 Links you open from the app, such as the Winamp Skin Museum or this website,
 open in your browser.
