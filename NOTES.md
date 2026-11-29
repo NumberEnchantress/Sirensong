@@ -598,6 +598,16 @@ record its own decisions and three rounds of adversarial grading.
   `radio`; every Open in Spotify, the pre-release card's included, checks
   `open_in_spotify`. More items can join `MenuItems` the same way.
 
+### The search log kept whole, by query, 29 November 2026 (mod 54)
+
+- **Requested by the user:** the log keeps every search (`KEEP` and its
+  truncation are gone); a large log is still read once and written whole.
+- The Search log window lists `search_log::groups`: one row a query,
+  case and spacing aside, as last typed, with when it was last searched,
+  how often (`Searches: {count}`) and how many results; opening it shows
+  what all its searches found, each once, the newest search's first.
+  `Dialog::SearchLog::open` is now a group's place in that list.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

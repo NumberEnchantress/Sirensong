@@ -5321,8 +5321,8 @@ msgid "Keep a search log"
 msgstr "Zoeklogboek bijhouden"
 
 #: src/ui/settings.rs:1603
-msgid "Keeps what every search showed, on this computer only, for the last 1,000 searches. Nothing is uploaded."
-msgstr "Bewaart wat elke zoekopdracht liet zien, alleen op deze computer, voor de laatste 1000 zoekopdrachten. Er wordt niets geüpload."
+msgid "Keeps what every search showed, on this computer only, until you clear it. Nothing is uploaded."
+msgstr "Bewaart wat elke zoekopdracht liet zien, alleen op deze computer, tot je het wist. Er wordt niets geüpload."
 
 #. Translators: The title of the list of searches Sirensong kept, and the button on Home that opens it.
 #: src/ui/dialogs.rs:372
@@ -5557,3 +5557,9 @@ msgstr "Openen in Spotify in menu's"
 #: src/ui/settings.rs
 msgid "Menus offer Open in Spotify. Off, they leave it out."
 msgstr "Menu's bieden Openen in Spotify aan. Staat dit uit, dan laten ze het weg."
+
+#. Translators: How many times a query in the search log was searched. {count} is a number.
+#: src/ui/dialogs.rs
+#, rust-format
+msgid "Searches: {count}"
+msgstr "Zoekopdrachten: {count}"

@@ -5247,8 +5247,8 @@ msgid "Keep a search log"
 msgstr "검색 기록 남기기"
 
 #: src/ui/settings.rs:1603
-msgid "Keeps what every search showed, on this computer only, for the last 1,000 searches. Nothing is uploaded."
-msgstr "각 검색에서 표시된 결과를 이 컴퓨터에만 최근 1,000개 검색까지 남깁니다. 아무것도 업로드되지 않습니다."
+msgid "Keeps what every search showed, on this computer only, until you clear it. Nothing is uploaded."
+msgstr "각 검색에서 표시된 내용을 지울 때까지 이 컴퓨터에만 보관합니다. 아무것도 업로드되지 않습니다."
 
 #. Translators: The title of the list of searches Sirensong kept, and the button on Home that opens it.
 #: src/ui/dialogs.rs:372
@@ -5483,3 +5483,9 @@ msgstr "메뉴에 Spotify에서 열기 표시"
 #: src/ui/settings.rs
 msgid "Menus offer Open in Spotify. Off, they leave it out."
 msgstr "메뉴에 Spotify에서 열기를 표시합니다. 끄면 표시하지 않습니다."
+
+#. Translators: How many times a query in the search log was searched. {count} is a number.
+#: src/ui/dialogs.rs
+#, rust-format
+msgid "Searches: {count}"
+msgstr "검색 횟수: {count}"

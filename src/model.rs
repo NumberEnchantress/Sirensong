@@ -1174,8 +1174,9 @@ pub enum Dialog {
     },
     /// Ask before letting go of every play kept.
     ConfirmClearHistory,
-    /// The search log: its searches, newest first, or the results of the one
-    /// `open`; `clearing` while it asks before forgetting them all.
+    /// The search log: its searches grouped by query, newest first, or what
+    /// the query `open` found; `clearing` while it asks before forgetting
+    /// them all.
     SearchLog {
         open: Option<usize>,
         clearing: bool,

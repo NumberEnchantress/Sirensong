@@ -411,7 +411,7 @@ main fields are:
 | `start_in_folder` | `false` | **Start in a folder**: the Library opens inside `start_folder` when Sirensong starts |
 | `start_folder` | none | The id of the folder the Library opens in at launch; a folder gone since leaves it at the top |
 | `search_log_button` | `false` | A **Search log** button on Home, beside the map's choices or under the greeting, that opens the searches kept |
-| `search_log` | `false` | **Keep a search log**: what each search showed, the last 1,000 searches, kept in `search-log.json` on this computer only |
+| `search_log` | `false` | **Keep a search log**: what each search showed, every search until cleared, kept in `search-log.json` on this computer only |
 | `search_default` | `"all"` | The results a new search opens on: `all`, `songs`, `artists`, `albums`, `playlists`, `podcasts` or `episodes` |
 | `player_bar_vis_click` | `true` | Allow clicks on empty player bar space to cycle visualizer modes |
 | `visualizer_fps` | `60` | Frame rate of the player bar and mini player visualizers; `0` is uncapped. Half that out of focus, at most 30 while the system saves energy, none while the window is hidden. MilkDrop uses `milkdrop_fps` |

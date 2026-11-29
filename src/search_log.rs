@@ -14,9 +14,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::api::models::{ArtistRef, SearchResults};
 
-/// The searches the log keeps, newest first.
-pub const KEEP: usize = 1000;
-
 /// One search and what it showed.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -146,7 +143,6 @@ impl SearchLog {
             self.entries[0] = entry;
         } else {
             self.entries.insert(0, entry);
-            self.entries.truncate(KEEP);
         }
         self.last_run = run;
         self.dirty = true;
@@ -192,6 +188,46 @@ impl SearchLog {
     }
 }
 
+/// Every search kept for one query, whatever its case and spacing: the
+/// query as last typed, how often it was searched and when last, and what
+/// all those searches found, each once, the newest search's first.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Group {
+    pub query: String,
+    pub searches: usize,
+    pub last_at: String,
+    pub results: Vec<Found>,
+}
+
+/// `entries`, newest first, grouped by their query: the groups newest
+/// first by their last search.
+pub fn groups(entries: &[Entry]) -> Vec<Group> {
+    let mut groups: Vec<Group> = Vec::new();
+    let mut by_key: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut seen: Vec<std::collections::HashSet<String>> = Vec::new();
+    for entry in entries {
+        let key = entry.query.trim().to_lowercase();
+        let index = *by_key.entry(key).or_insert_with(|| {
+            groups.push(Group {
+                query: entry.query.trim().to_string(),
+                searches: 0,
+                last_at: entry.at.clone(),
+                results: Vec::new(),
+            });
+            seen.push(std::collections::HashSet::new());
+            groups.len() - 1
+        });
+        let group = &mut groups[index];
+        group.searches += 1;
+        for found in &entry.results {
+            if seen[index].insert(found.uri.clone()) {
+                group.results.push(found.clone());
+            }
+        }
+    }
+    groups
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -209,8 +245,43 @@ mod tests {
         }
     }
 
+    /// Searches group by their query, whatever its case: newest first,
+    /// counted, with what they found each once.
+    #[test]
+    fn searches_group_by_their_query() {
+        let found = |uri: &str| Found {
+            kind: "song".into(),
+            uri: uri.into(),
+            name: uri.into(),
+            by: String::new(),
+        };
+        let at = |query: &str, when: &str, uris: &[&str]| Entry {
+            at: when.into(),
+            query: query.into(),
+            results: uris.iter().map(|uri| found(uri)).collect(),
+        };
+        let entries = [
+            at("Queen", "3", &["b", "c"]),
+            at("abba", "2", &["x"]),
+            at("queen ", "1", &["a", "b"]),
+        ];
+        let groups = groups(&entries);
+        assert_eq!(groups.len(), 2);
+        assert_eq!(groups[0].query, "Queen", "as last typed");
+        assert_eq!(groups[0].searches, 2);
+        assert_eq!(groups[0].last_at, "3");
+        let uris: Vec<_> = groups[0].results.iter().map(|f| f.uri.as_str()).collect();
+        assert_eq!(
+            uris,
+            ["b", "c", "a"],
+            "each once, the newest search's first"
+        );
+        assert_eq!(groups[1].query, "abba");
+    }
+
     /// A search typed on keeps one entry, its last; another search adds one;
-    /// the log keeps at most `KEEP` and reads back what it wrote.
+    /// the log keeps every search, however many, and reads back what it
+    /// wrote.
     #[test]
     fn a_search_typed_on_keeps_one_entry() {
         let dir = std::env::temp_dir().join(format!("sirensong-search-log-{}", std::process::id()));
@@ -225,10 +296,10 @@ mod tests {
             .map(|e| e.query.as_str())
             .collect();
         assert_eq!(queries, ["queen", "abba"]);
-        for index in 0..KEEP + 5 {
+        for index in 0..1005 {
             log.record(&path, entry(&format!("q{index}")), None);
         }
-        assert_eq!(log.entries(&path).len(), KEEP);
+        assert_eq!(log.entries(&path).len(), 1007, "none forgotten");
         let text = serde_json::to_string(&log.entries).unwrap();
         let back: Vec<Entry> = serde_json::from_str(&text).unwrap();
         assert_eq!(back, log.entries);

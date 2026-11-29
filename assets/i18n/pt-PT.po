@@ -5330,8 +5330,8 @@ msgid "Keep a search log"
 msgstr "Manter um registo de pesquisas"
 
 #: src/ui/settings.rs:1603
-msgid "Keeps what every search showed, on this computer only, for the last 1,000 searches. Nothing is uploaded."
-msgstr "Guarda o que cada pesquisa mostrou, apenas neste computador, para as últimas 1000 pesquisas. Nada é enviado."
+msgid "Keeps what every search showed, on this computer only, until you clear it. Nothing is uploaded."
+msgstr "Guarda o que cada pesquisa mostrou, só neste computador, até o apagar. Nada é enviado."
 
 #. Translators: The title of the list of searches Sirensong kept, and the button on Home that opens it.
 #: src/ui/dialogs.rs:372
@@ -5566,3 +5566,9 @@ msgstr "Abrir no Spotify nos menus"
 #: src/ui/settings.rs
 msgid "Menus offer Open in Spotify. Off, they leave it out."
 msgstr "Os menus oferecem Abrir no Spotify. Desativado, não aparece."
+
+#. Translators: How many times a query in the search log was searched. {count} is a number.
+#: src/ui/dialogs.rs
+#, rust-format
+msgid "Searches: {count}"
+msgstr "Pesquisas: {count}"

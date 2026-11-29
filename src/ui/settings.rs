@@ -1838,7 +1838,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             search_log.clone(),
             gettext(
                 locale,
-                "Keeps what every search showed, on this computer only, for the last 1,000 searches. Nothing is uploaded.",
+                "Keeps what every search showed, on this computer only, until you clear it. Nothing is uploaded.",
             ),
         ),
         RowText::new(

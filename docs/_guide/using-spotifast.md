@@ -244,9 +244,11 @@ while you type on; a recent search or a link starts again on the chosen one.
 
 **Keep a search log**, in **Settings > Search** and off by default, keeps what
 each search showed: its songs, artists, albums, playlists, podcasts and
-episodes, for the last 1,000 searches, in `search-log.json` on this computer.
-A search typed on in one go keeps one entry, for what it ended on. Nothing is
-uploaded.
+episodes, every search until you clear it, in `search-log.json` on this
+computer. A search typed on in one go keeps one entry, for what it ended on.
+Nothing is uploaded. The **Search log** lists each query once, however often it
+was searched, with when it was last searched and how often; opening it shows
+everything its searches found, each once, the newest search's first.
 
 **Search log button on Home**, also off by default, puts a **Search log**
 button on Home: beside the map's choices when Home shows the map, and under
@@ -985,10 +987,10 @@ use your own Client ID, authorize it again in Settings as well.
 ## This fork's version
 
 The window title, and the taskbar's, end with Sirensong's version and the
-Spotifast release it is built on, such as `Sirensong mod 53 · Spotifast 0.17.1`,
+Spotifast release it is built on, such as `Sirensong mod 54 · Spotifast 0.17.1`,
 after the playing song. With
 **Custom title bar** on the window has no title, so **Show version**, in
-Settings → Appearance, puts `0.17.1 · mod 53` in the top bar instead, beside
+Settings → Appearance, puts `0.17.1 · mod 54` in the top bar instead, beside
 the update button; in a narrow window it gives way before anything else
 there.
 

@@ -5164,8 +5164,8 @@ msgid "Keep a search log"
 msgstr "保留搜索日志"
 
 #: src/ui/settings.rs:1603
-msgid "Keeps what every search showed, on this computer only, for the last 1,000 searches. Nothing is uploaded."
-msgstr "仅在这台电脑上保存每次搜索显示的结果，最多保留最近 1,000 次搜索。不会上传任何内容。"
+msgid "Keeps what every search showed, on this computer only, until you clear it. Nothing is uploaded."
+msgstr "仅在这台电脑上保存每次搜索显示的内容，直到你清除为止。不会上传任何内容。"
 
 #. Translators: The title of the list of searches Sirensong kept, and the button on Home that opens it.
 #: src/ui/dialogs.rs:372
@@ -5400,3 +5400,9 @@ msgstr "菜单中显示在 Spotify 中打开"
 #: src/ui/settings.rs
 msgid "Menus offer Open in Spotify. Off, they leave it out."
 msgstr "菜单中提供在 Spotify 中打开。关闭时不显示。"
+
+#. Translators: How many times a query in the search log was searched. {count} is a number.
+#: src/ui/dialogs.rs
+#, rust-format
+msgid "Searches: {count}"
+msgstr "搜索次数：{count}"

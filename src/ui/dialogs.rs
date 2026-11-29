@@ -375,7 +375,20 @@ fn search_log(app: &mut App, ui: &mut egui::Ui, open: Option<usize>, clearing: b
     );
     ui.add_space(10.0);
     let entries = app.search_log.entries(&path);
+    let groups = crate::search_log::groups(entries);
     let row_height = 34.0;
+    let when_of = |at: &str| {
+        at.parse::<jiff::Timestamp>()
+            .map(|at| {
+                at.to_zoned(jiff::tz::TimeZone::system())
+                    .strftime("%Y-%m-%d %H:%M")
+                    .to_string()
+            })
+            .unwrap_or_default()
+    };
+    // Translators: How many times a query in the search log was searched. {count} is a number.
+    let searched =
+        |count: usize| gettext(locale, "Searches: {count}").replace("{count}", &count.to_string());
     if clearing {
         // Translators: Asked before the search log is emptied.
         let body = gettext(
@@ -390,7 +403,7 @@ fn search_log(app: &mut App, ui: &mut egui::Ui, open: Option<usize>, clearing: b
             )
             .wrap(),
         );
-    } else if let Some(entry) = open.and_then(|index| entries.get(index)) {
+    } else if let Some(entry) = open.and_then(|index| groups.get(index)) {
         if theme::soft_button(
             ui,
             &palette,
@@ -411,6 +424,12 @@ fn search_log(app: &mut App, ui: &mut egui::Ui, open: Option<usize>, clearing: b
             name(&entry.query).into_owned(),
             theme::medium(15.0),
             palette.text,
+        );
+        theme::text(
+            ui,
+            format!("{}   {}", when_of(&entry.last_at), searched(entry.searches)),
+            theme::regular(12.5),
+            palette.secondary,
         );
         ui.add_space(6.0);
         egui::ScrollArea::vertical()
@@ -437,7 +456,7 @@ fn search_log(app: &mut App, ui: &mut egui::Ui, open: Option<usize>, clearing: b
                     }
                 }
             });
-    } else if entries.is_empty() {
+    } else if groups.is_empty() {
         theme::subtle(ui, &palette, &gettext(locale, "No searches kept yet."));
         if !app.settings.search_log {
             ui.add_space(4.0);
@@ -453,23 +472,16 @@ fn search_log(app: &mut App, ui: &mut egui::Ui, open: Option<usize>, clearing: b
         egui::ScrollArea::vertical()
             .max_height(420.0)
             .auto_shrink([false, true])
-            .show_rows(ui, row_height, entries.len(), |ui, rows| {
+            .show_rows(ui, row_height, groups.len(), |ui, rows| {
                 for index in rows {
-                    let entry = &entries[index];
-                    let when = entry
-                        .at
-                        .parse::<jiff::Timestamp>()
-                        .map(|at| {
-                            at.to_zoned(jiff::tz::TimeZone::system())
-                                .strftime("%Y-%m-%d %H:%M")
-                                .to_string()
-                        })
-                        .unwrap_or_default();
+                    let entry = &groups[index];
+                    let when = when_of(&entry.last_at);
                     let count = entry.results.len();
                     // Translators: How many results a search in the search log found. {count} is a number.
                     let found =
                         gettext(locale, "Results: {count}").replace("{count}", &count.to_string());
-                    let label = format!("{}   {when}   {found}", name(&entry.query));
+                    let searches = searched(entry.searches);
+                    let label = format!("{}   {when}   {searches}   {found}", name(&entry.query));
                     let (rect, response) = ui.allocate_exact_size(
                         egui::vec2(ui.available_width(), row_height),
                         egui::Sense::click(),
@@ -495,7 +507,7 @@ fn search_log(app: &mut App, ui: &mut egui::Ui, open: Option<usize>, clearing: b
                     ui.painter().text(
                         text.right_center(),
                         egui::Align2::RIGHT_CENTER,
-                        format!("{when}   {found}"),
+                        format!("{when}   {searches}   {found}"),
                         theme::regular(12.5),
                         palette.secondary,
                     );
@@ -508,7 +520,7 @@ fn search_log(app: &mut App, ui: &mut egui::Ui, open: Option<usize>, clearing: b
                 }
             });
     }
-    let any = !entries.is_empty();
+    let any = !groups.is_empty();
     ui.add_space(16.0);
     buttons(ui, |ui| {
         if clearing {
