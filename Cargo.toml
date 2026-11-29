@@ -286,6 +286,11 @@ x11rb = { version = "0.13", default-features = false }
 # Android KeyStore keys sealing entries in SharedPreferences, reached through
 # the activity's context, which android-activity hands to ndk-context.
 android-native-keyring-store = "1"
+# Opens links in the browser with an ACTION_VIEW intent (src/opener.rs);
+# the `open` crate runs xdg-open, which Android lacks. The versions
+# android-native-keyring-store already compiles.
+jni = "0.21"
+ndk-context = "0.1"
 
 [build-dependencies]
 # Compile the small macOS and Windows Soloist audio adapters.
