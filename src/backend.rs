@@ -1239,6 +1239,9 @@ pub enum Event {
     Local(Box<LocalState>),
     /// Playback on another device changed; poll it now rather than later.
     RemoteChanged,
+    /// The queue as the built-in player's Connect state has it, read over
+    /// the session.
+    EngineQueue(Box<crate::api::models::Queue>),
     /// The volume Spotify pushed for the device playing elsewhere, by its
     /// Connect id, on librespot's 0 to 65535 scale.
     RemoteVolume {
@@ -4046,6 +4049,10 @@ impl Worker {
                 }
                 EngineEvent::RemoteVolume { device_id, volume } => {
                     let _ = events.send(Event::RemoteVolume { device_id, volume });
+                    waker.wake();
+                }
+                EngineEvent::Queue(queue) => {
+                    let _ = events.send(Event::EngineQueue(queue));
                     waker.wake();
                 }
             }

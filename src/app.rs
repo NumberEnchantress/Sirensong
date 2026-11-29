@@ -790,6 +790,8 @@ pub struct App {
     /// When Spotify pushed a change to another device that no poll since
     /// has asked about.
     remote_pushed_at: Option<Instant>,
+    /// When the built-in player last said what its queue is.
+    engine_queue_at: Option<Instant>,
     pub seek_preview: Option<f32>,
     pub volume_preview: Option<f32>,
     /// The main window's size, position and maximized state: from the
@@ -1578,6 +1580,7 @@ impl App {
             pending_transfer_to: None,
             remote_recheck_at: None,
             remote_pushed_at: None,
+            engine_queue_at: None,
             seek_preview: None,
             volume_preview: None,
             window_geometry: fastframe_shell::window::Geometry {
@@ -3331,6 +3334,7 @@ impl App {
                 Event::RemoteChanged => {
                     self.remote_pushed_at.get_or_insert_with(Instant::now);
                 }
+                Event::EngineQueue(queue) => self.take_engine_queue(*queue),
                 Event::RemoteVolume { device_id, volume } => {
                     self.handle_remote_volume(&device_id, volume);
                 }
@@ -8534,8 +8538,49 @@ impl App {
         self.backend.api(ApiRequest::Devices);
     }
 
+    /// The queue as the built-in player has it, read over the session: while
+    /// it has a song, this is the queue, and the Web API is not asked.
+    fn take_engine_queue(&mut self, queue: Queue) {
+        self.engine_queue_at = Some(Instant::now());
+        if !self.built_in_player_has_song()
+            || self
+                .pending_queue_batches
+                .values()
+                .any(|target| *target == self.target())
+        {
+            return;
+        }
+        // Supersedes any Web API read still on its way.
+        self.queue_seq += 1;
+        self.queue_stale_retries = 0;
+        self.queue_recheck_at = None;
+        self.queue_fetched_at = Some(Instant::now());
+        self.queue_cleared = None;
+        self.queue_shuffle_pending = None;
+        self.queue_reorder_pending = None;
+        self.queue_removed = None;
+        let uris: Vec<String> = queue
+            .queue
+            .iter()
+            .map(|item| item.uri().to_string())
+            .collect();
+        self.queue = Loadable::Loaded(queue);
+        self.reconcile_pending_queue();
+        self.request_contains(uris);
+    }
+
+    /// The built-in player has a song and its queue comes from it, so the
+    /// Web API is not asked for one.
+    fn queue_from_engine(&self) -> bool {
+        self.built_in_player_has_song() && self.engine_queue_at.is_some()
+    }
+
     fn refresh_queue(&mut self, force: bool) {
         if !self.is_connected() || !self.network_reachable {
+            return;
+        }
+        if self.queue_from_engine() {
+            self.queue_fetched_at = Some(Instant::now());
             return;
         }
         if self.resume_only() && matches!(self.queue, Loadable::Loaded(_)) {
@@ -17618,7 +17663,7 @@ fn increase_playlist_total(playlist: &mut Playlist, added: u32) {
 
 /// This fork's own version, after Spotifast's: one more each round of
 /// changes it ships.
-pub const FORK_VERSION: &str = "mod 62";
+pub const FORK_VERSION: &str = "mod 63";
 
 /// What `vacuum_built` holds while Vacuum is off.
 const VACUUM_OFF: u64 = 0;
@@ -30937,6 +30982,32 @@ mod tests {
         // Another device taking over stops the built-in player.
         app.local.playback = Playback::Stopped;
         assert_eq!(app.regular_poll_interval(), REMOTE_POLL_MIN);
+    }
+
+    /// While the built-in player has a song, its own queue is the queue:
+    /// it replaces what shows, and the Web API is not asked for one.
+    #[test]
+    fn the_built_in_players_queue_needs_no_web_api_read() {
+        let mut app = headless_app();
+        app.auth = AuthStatus::Connected {
+            username: "alice".into(),
+        };
+        app.local.track = Some(crate::player::LocalTrack {
+            uri: "spotify:track:a".into(),
+            ..Default::default()
+        });
+        app.local.playback = Playback::Playing;
+        app.handle_backend_events(vec![Event::EngineQueue(Box::new(Queue {
+            currently_playing: Some(queued_song("spotify:track:a")),
+            queue: vec![queued_song("spotify:track:b")],
+        }))]);
+        let shown = app.queue.get().expect("the player's queue shows");
+        assert_eq!(shown.queue[0].uri(), "spotify:track:b");
+        let asked = app.queue_seq;
+        app.refresh_queue(true);
+        assert_eq!(app.queue_seq, asked, "no Web API read");
+        app.local.playback = Playback::Stopped;
+        assert!(!app.queue_from_engine(), "stopped: the Web API is asked again");
     }
 
     /// A poll asked for soon, after a transfer or a remote command, stays

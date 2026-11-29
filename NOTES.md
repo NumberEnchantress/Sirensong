@@ -726,6 +726,23 @@ record its own decisions and three rounds of adversarial grading.
   still read on every song change; reading it from the player itself is
   next (see the quota plan).
 
+### The queue from the built-in player, 29 November 2026 (mod 63)
+
+- **Requested by the user, near-zero Web API in normal use:** the queue
+  was the largest spender: a read on every song change, the periodic
+  read, and up to `QUEUE_STALE_RETRIES` re-reads while the Web API lagged
+  behind the player. `player::watch_queue` follows `Spirc::
+  watch_player_state()` (the librespot fork's Connect state: `track` and
+  `next_tracks`, songs and episodes only, the first `ENGINE_QUEUE_SHOWN`),
+  reads their details in one batch with `session_reads::queue` (extended
+  metadata over spclient, no quota) and sends `EngineEvent::Queue`. The
+  app's `take_engine_queue` takes it as the queue while the built-in
+  player has a song, superseding any Web API read in flight, and
+  `refresh_queue` then asks nothing (`queue_from_engine`). With the player
+  stopped or another device playing, the Web API queue is read as before.
+- The like checks after a queue still go to the Web API; moving them to
+  the session's collection is next in the quota plan.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

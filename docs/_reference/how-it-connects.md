@@ -171,7 +171,9 @@ state shows, and Spotify pushes changes made elsewhere), every 30 while
 another window has focus or the window cannot be seen and nothing plays, every 4 while the window is visible
 for ten seconds after a command or a switch to another device, once more
 just after a song on another device should end, and as soon as this computer's
-player stops. An open queue is read again whenever the song changes, and
+player stops. While this computer's player has a song, its queue comes from
+the player itself, with the songs' details read over the playback session,
+and the Web API is not asked for it. Otherwise an open queue is read again whenever the song changes, and
 otherwise every 20 seconds, every minute out of focus, and every half hour
 while this computer's player has a song. See
 [Make It Even Faster](/make-it-even-faster/#api-rate-limits).
