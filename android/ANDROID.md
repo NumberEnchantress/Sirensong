@@ -69,7 +69,10 @@ adb shell am start -n io.github.numberenchantress.sirensong/.MainActivity
 adb logcat -s sirensong RustStdoutStderr
 ```
 
-The library logs under the tag `sirensong`, panics included.
+The library logs under the tag `sirensong`, panics included. librespot's
+crates log only warnings and errors there, and every line has its Spotify
+URIs and the paths of its web addresses cut out (`src/logcat.rs`): logcat
+never shows what is playing, the account, or a token.
 
 ## Lifecycle
 
@@ -138,6 +141,7 @@ completes.
 - No Google Play services, Firebase, analytics or crash reporting. The
   Gradle project adds no libraries of its own; the Android Gradle Plugin
   puts the Kotlin standard library on the runtime classpath.
+- logcat: see Install and run.
 
 ## Open items
 

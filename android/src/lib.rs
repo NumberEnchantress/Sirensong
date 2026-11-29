@@ -8,6 +8,8 @@
 
 #[cfg(target_os = "android")]
 mod bridge;
+#[cfg(target_os = "android")]
+mod logcat;
 
 #[cfg(target_os = "android")]
 mod android {
@@ -23,11 +25,7 @@ mod android {
     /// Called by android-activity on its own thread once the activity starts.
     #[unsafe(no_mangle)]
     fn android_main(android: AndroidApp) {
-        android_logger::init_once(
-            android_logger::Config::default()
-                .with_max_level(log::LevelFilter::Info)
-                .with_tag("sirensong"),
-        );
+        crate::logcat::init();
         // A panic would otherwise vanish with stderr.
         std::panic::set_hook(Box::new(|info| {
             log::error!("panic: {info}");
