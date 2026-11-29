@@ -31,9 +31,11 @@ log = "0.4"
 # Sends `log` records and panics to logcat; stdout and stderr go nowhere in
 # an Android app.
 android_logger = "0.15"
-# Calls between the Rust library and MainActivity.java (window insets). The
-# version android-native-keyring-store already compiles.
+# Calls between the Rust library and MainActivity.java (soft keyboard text,
+# window insets). The version android-native-keyring-store already compiles.
 jni = "0.21"
+# The process's Java VM and the activity, which android-activity records.
+ndk-context = "0.1"
 
 [features]
 # Starts signed in to the desktop app's invented demo data, in a folder of

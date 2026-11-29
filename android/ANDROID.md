@@ -9,8 +9,8 @@ The Android shell is two pieces in this folder:
   `default-members` keeps a plain `cargo build` to the desktop app.
 - A small Gradle project (`settings.gradle.kts`, `build.gradle.kts`, `app/`)
   that packages the library into an APK. Its only Java is
-  `MainActivity`, a `NativeActivity` with the window insets and lifecycle
-  workarounds below; the manifest names it and the library.
+  `MainActivity`, a `NativeActivity` with the soft keyboard, window insets
+  and lifecycle workarounds below; the manifest names it and the library.
 
 The library runs the desktop app (`spotifast`, built without its default
 features) in the activity's window, with the desktop layout for now. Built
@@ -89,6 +89,26 @@ The library logs under the tag `sirensong`, panics included.
   `android_main` ends the process; Android then starts the activity again
   in a fresh one. Once playback runs in a service, ending the process here
   has to change.
+
+## Soft keyboard
+
+winit's NativeActivity backend shows the keyboard but delivers no text from
+it: NativeActivity's view offers the keyboard no input connection, so
+Gboard's composed words, autocorrections and suggestions go nowhere.
+`MainActivity` adds an invisible view that offers one; it reports each
+commit, composing text, deletion and key press to the library
+(`nativeIme`), and `src/bridge.rs` hands them to egui as IME events for the
+focused text field. The library shows and hides the keyboard through
+`MainActivity.showKeyboard` as egui focuses and leaves a text field. The
+view tells the keyboard nothing of the text around the cursor, so Gboard
+cannot reopen an earlier word for correction; typing, autocorrection on
+space, suggestions and Backspace work.
+
+A tap in a focused field makes egui end the word in progress, which
+egui-winit does by asking winit to hide the keyboard and show it again.
+winit's hide covers the whole window, so `MainActivity` asks for the
+keyboard once more after a short delay. A fix in winit's Android backend
+would remove the flicker.
 
 ## Window insets
 

@@ -33,6 +33,7 @@ mod android {
             log::error!("panic: {info}");
         }));
 
+        bridge::set_activity(android.activity_as_ptr());
         let dirs = app_dirs(&android);
         if let Err(error) = dirs.ensure() {
             log::warn!("unable to create the application directories: {error}");
@@ -62,7 +63,10 @@ mod android {
             spotifast::demo::populate(&mut app);
             spotifast::demo::apply_flags(&mut app, None, None);
         }
-        let shell = Shell { app: Box::new(app) };
+        let shell = Shell {
+            app: Box::new(app),
+            keyboard: bridge::Keyboard::default(),
+        };
 
         let options = eframe::NativeOptions {
             android_app: Some(android),
@@ -119,9 +123,10 @@ mod android {
     }
 
     /// The activity's window: the app, as the desktop's window shell runs
-    /// it, kept clear of the window's insets.
+    /// it, plus the soft keyboard and the window's insets.
     struct Shell {
         app: Box<App>,
+        keyboard: bridge::Keyboard,
     }
 
     impl eframe::App for Shell {
@@ -132,6 +137,7 @@ mod android {
         }
 
         fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+            self.keyboard.note_input(raw_input);
             bridge::take_input(ctx, raw_input);
         }
 
@@ -147,6 +153,7 @@ mod android {
             ui.scope_builder(egui::UiBuilder::new().max_rect(free), |ui| {
                 self.app.frame_ui(ui);
             });
+            self.keyboard.sync(ui.ctx());
         }
 
         /// The app paints its own ground; this only shows before it does.

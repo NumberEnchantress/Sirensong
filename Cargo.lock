@@ -6087,6 +6087,7 @@ dependencies = [
  "eframe",
  "jni 0.21.1",
  "log",
+ "ndk-context",
  "spotifast",
  "winit",
 ]
