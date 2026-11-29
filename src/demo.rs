@@ -10232,8 +10232,10 @@ mod tests {
                 size.unwrap_or_else(|| panic!("{layout:?} {on}: {name}"))
             };
             let (top_on, top_off) = (size(true, "Release Radar"), size(false, "Release Radar"));
+            // Folders and the root grow more still, so a small map zooms
+            // out a little; a large one is measured below.
             assert!(
-                top_on > top_off * 1.4,
+                top_on > top_off * 1.15,
                 "{layout:?}: a top playlist grows: {top_off} to {top_on}"
             );
             let (inner_on, inner_off) = (
@@ -10249,6 +10251,42 @@ mod tests {
                 "{layout:?}: the levels differ clearly"
             );
         }
+    }
+
+    /// With Bigger nodes near the centre, a large Library's Tree covers at
+    /// least twice as much of the map, and sizes step down from the centre:
+    /// the root larger than a folder on the ring, which is larger than a
+    /// folder inside it.
+    #[test]
+    fn bigger_nodes_fill_a_large_tree_and_step_down_from_the_root() {
+        use crate::settings::MapLayout;
+        let measure = |on: bool| {
+            let (ctx, mut app) = accessible_app(&format!("map-cover-{on}"));
+            apply_flags(&mut app, None, Some("big-library"));
+            app.settings.home.map_layout = MapLayout::Tree;
+            app.settings.home.map_bigger_near_centre = on;
+            let tree = settled_map(&ctx, &mut app, vec![]);
+            let nodes = map_nodes(&tree);
+            let area: f32 = nodes
+                .iter()
+                .map(|(_, rect)| std::f32::consts::PI * (rect.width() / 2.0).powi(2))
+                .sum();
+            let extent = nodes.iter().fold(egui::Rect::NOTHING, |b, (_, r)| b.union(*r));
+            let widest = |prefix: &str| {
+                nodes
+                    .iter()
+                    .filter(|(label, _)| label.starts_with(prefix))
+                    .map(|(_, rect)| rect.width())
+                    .fold(0.0f32, f32::max)
+            };
+            let sizes = (widest("Library"), widest("Folder "), widest("Inside "));
+            app.backend.shutdown();
+            (area / extent.area(), sizes)
+        };
+        let (off, _) = measure(false);
+        let (on, (root, folder, inner)) = measure(true);
+        assert!(on > off * 2.0, "covers {off:.3} off, {on:.3} on");
+        assert!(root > folder && folder > inner, "{root} > {folder} > {inner}");
     }
 
     /// A notch of the wheel turns the map over a few frames, not at once,

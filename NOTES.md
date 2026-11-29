@@ -777,6 +777,26 @@ record its own decisions and three rounds of adversarial grading.
   the shared app is unavailable; the shared app answers only when the
   session cannot.
 
+### Bigger nodes, measured, 29 November 2026 (mod 67)
+
+- **Reported by the user:** the map was still mostly empty, and the root
+  was no larger than the second ring (it never grew while the rings did).
+  Measured on the demo's `big-library` (358 nodes) at 1280x800, as node
+  area over the drawn extent / over the map's region:
+  Tree before 4.9% / 1.4%, root 7.6 px, folders 6.7, inner folders 5.0;
+  after 14.3% / 3.5%, root 34 px > folders 15 > inner folders 8.4.
+  Circles 58.6% / 18.6% before, 62.6% / 23.4% after.
+- In Tree most nodes were drawn at the 2.5 px floor: the layout's rings
+  and gaps, not the nodes, set its size, so growing everything before the
+  layout only spread it. Now `grow_near_centre` grows by
+  `CENTRE_GROWTH` 3.0 and `CENTRE_FALLOFF` 0.55 a level, folders a further
+  `BRANCH_GROWTH` 2.0, then caps each ring below the largest of the ring
+  inside it and lifts the root above the first ring, by `LEVEL_STEP` 1.2.
+  After the layout, `fill_room` grows each pile of playlists, up to
+  `PILE_GROWTH` 4.0, from its edge by its folder into the room around it,
+  smaller than that folder and inside the map's outline so the view does
+  not zoom out. Tested by `bigger_nodes_fill_a_large_tree_and_step_down_from_the_root`.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the
