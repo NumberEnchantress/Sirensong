@@ -133,6 +133,11 @@ completes.
 - No backup: `allowBackup` is off and `res/xml/data_extraction_rules.xml`
   excludes everything from cloud backup and device-to-device transfer, so
   settings, the sign-in store and caches stay on the phone.
+- No update check: the desktop's check asks GitHub for desktop releases,
+  which an APK cannot install, so it is off on Android (`src/updates.rs`).
+- No Google Play services, Firebase, analytics or crash reporting. The
+  Gradle project adds no libraries of its own; the Android Gradle Plugin
+  puts the Kotlin standard library on the runtime classpath.
 
 ## Open items
 
