@@ -77,7 +77,10 @@ pub fn updater(proxy: &crate::settings::ProxyConfig) -> anyhow::Result<Updater> 
     }
     cached_updater(&UPDATER, proxy, || {
         let builder = crate::http::blocking_builder(proxy).map_err(anyhow::Error::msg)?;
-        Ok(Updater::new(CONFIG, ReqwestTransport::new(builder)?))
+        Ok(Updater::new(
+            CONFIG,
+            AsSirensong(ReqwestTransport::new(builder)?),
+        ))
     })
 }
 
@@ -143,6 +146,23 @@ pub fn install_kept(automatic: bool, newest_run: Option<&str>, arguments: Vec<St
             log::warn!("could not install the update {version} at start: {error:#}");
             false
         }
+    }
+}
+
+/// fastframe-update names the app it was made for, `Spotifast/<version>`,
+/// in its requests. Sirensong makes none ([`OFFERS_UPDATES`]); should one
+/// ever be made, it goes out under the shared client's own name.
+struct AsSirensong<T>(T);
+
+impl<T: fastframe_update::Transport> fastframe_update::Transport for AsSirensong<T> {
+    fn get(
+        &self,
+        request: &fastframe_update::Request<'_>,
+    ) -> anyhow::Result<fastframe_update::Response> {
+        self.0.get(&fastframe_update::Request {
+            user_agent: crate::http::user_agent(),
+            ..*request
+        })
     }
 }
 
@@ -386,6 +406,32 @@ mod tests {
     }
 
     use super::*;
+
+    /// No request may carry fastframe-update's `Spotifast/` user agent.
+    #[test]
+    fn update_requests_never_name_spotifast() {
+        use fastframe_update::Transport as _;
+        struct Seen(std::sync::Arc<Mutex<Vec<String>>>);
+        impl fastframe_update::Transport for Seen {
+            fn get(
+                &self,
+                request: &fastframe_update::Request<'_>,
+            ) -> anyhow::Result<fastframe_update::Response> {
+                self.0.lock().unwrap().push(request.user_agent.to_string());
+                Ok(fastframe_update::Response::ok(&b""[..]))
+            }
+        }
+        let seen = std::sync::Arc::new(Mutex::new(Vec::new()));
+        AsSirensong(Seen(seen.clone()))
+            .get(&fastframe_update::Request {
+                url: "https://example.invalid/releases/latest",
+                accept: "application/json",
+                user_agent: "Spotifast/0.0.0",
+            })
+            .unwrap();
+        assert_eq!(*seen.lock().unwrap(), [crate::http::user_agent()]);
+        assert!(crate::http::user_agent().starts_with("Sirensong/"));
+    }
 
     struct NoNetwork;
 
