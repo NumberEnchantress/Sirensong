@@ -99,8 +99,15 @@ One short device list from Spotify does not unbind a running, signed-in Soloist.
 **Use the built-in player** stays available as a small link below each setup card.
 The saved key and pairing are retained for next time; signing out of Sirensong
 removes them. Closing Sirensong completely stops the child player. Closing to
-the tray leaves both running. If an earlier Sirensong left its player running,
-the next start stops that player first, so it cannot block the new one.
+the tray leaves both running. A polite request to end Sirensong (SIGTERM from
+`kill`, a logout or systemd, Ctrl+C in a terminal, or the terminal closing)
+quits it the same way, saving its state; a second request ends it at once.
+The player also ends with Sirensong when Sirensong is killed outright or
+crashes: on Linux the kernel stops it when its parent dies, on Windows it runs
+in a job object that closes with Sirensong, and on macOS a small watcher
+process stops it once Sirensong is gone. If an earlier Sirensong still left
+its player running, the next start stops that player first, so it cannot
+block the new one.
 
 Spotify publishes Linux x86_64, ARM64 and ARM32 builds, Apple Silicon builds
 for macOS 13 or newer, and Windows x86_64 builds. Intel Macs and native
@@ -117,6 +124,23 @@ is inactive or Sirensong restarts. A paused active session also waits, to
 preserve its queue. If Spotify has not published a usable replacement, the
 error is shown in the banner and in Settings; the built-in player remains
 available.
+
+A build Sirensong has not run here before is on trial until it plays or keeps
+running for five minutes. If it crashes twice in a row before then, after it
+has started, Sirensong stops using it on this computer and goes back to the
+build it replaced, which stays installed. A build that has worked here gets
+one more chance: if it later crashes soon after starting three times in a row,
+before it plays, without a good run between, it is treated the same way. A
+clean exit, an expired build or a stop Sirensong asked for never counts. When
+there is no earlier build to go back to, as on a new installation, Sirensong
+first checks Spotify's server for a different build and tries it; if there is
+none, Soloist's status asks you to use the built-in player until Spotify
+publishes a new build. Sirensong never starts the crashing build again: while
+it runs an earlier build it checks daily for a newer one, and each time
+Soloist starts without a working build it checks Spotify's server, then tries
+any build other than the one that crashed. Besides an update waiting to be
+applied, Sirensong keeps two builds installed: the one it runs and the one
+before it.
 
 Downloads come directly from `soloist-builds.spotifycdn.com` over HTTPS.
 Sirensong does not bundle or mirror Spotify's executable. Archive extraction
@@ -142,6 +166,13 @@ restarts the player, as described under Setup.
 Starting a collection at a chosen row goes
 through the existing Spotify playback request, retaining its context and
 position; it does not skip through earlier songs or shorten the playlist.
+A song played on its own, such as one from a search or the `play-uri` and
+`play-search` commands, goes to Soloist's
+documented `play` command with that song's URI while **Autoplay** is on, so
+Spotify loads it as a context of its own and continues with similar songs
+when it ends, as local playback does. With Shuffle Play, Sirensong turns
+shuffle on first. With Autoplay off, or a song resumed partway through, the
+play keeps the Spotify playback request, and the song stops at its end.
 
 Lyrics also keep their existing sources. Spotify's own lyrics are tried when
 the separate librespot session is signed in, even while Soloist plays. Soloist
@@ -154,6 +185,12 @@ activity panel also offers this approval when its connection is missing.
 Temporary LRCLIB overloads are retried, then search is tried if the exact lookup
 is still unavailable. Previously cached lyrics remain available during an
 outage; a failed request is never saved as "no lyrics".
+
+Soloist names only the first songs of its queue and sends the rest as bare
+song links. While the separate librespot session is signed in to the same
+account, Sirensong looks those songs up there in one batched read and keeps
+them for later reads, so every queued song shows its title, artist and
+length. Without that session, the unnamed songs show as they arrive.
 
 Soloist exposes queue additions and reads, but no public command to remove,
 reorder, clear or insert at the front of its queue. Those editing controls
@@ -170,14 +207,37 @@ copy is converted to 44.1 kHz. Visualizers receive audio after EQ and before
 volume, so zero volume still animates. Spotify's reported volume controls the
 final output gain, including changes made from another Spotify client. A slider
 moved in Sirensong or a skin is heard at once, and Soloist is told behind it.
+Soloist takes the volume of each audio stream it opens as its own, usually
+full, so a level it reports in the first two seconds of a song is answered
+with the level you left it at rather than kept.
 
 The route holds about 60 ms of audio, or two graph cycles if those are longer,
 so a late wake-up in Soloist doesn't become a dropout. When that margin runs
 low it is rebuilt by playing up to 0.5% slow, too little to hear, and repeated
 dropouts raise it to at most 250 ms until things stay clean again. The clock
-and lyrics follow the delay as it changes. While Soloist plays, Sirensong asks rtkit, or failing
-that the system's nice limit, to raise the priority of its audio threads to
-nice -11. Anything that goes wrong on the route is counted and goes to
+and lyrics follow the delay as it changes.
+
+While Soloist plays, Sirensong asks rtkit to run its three audio threads
+realtime, at SCHED_RR priority 15. That puts them above the realtime threads
+browsers and other audio libraries ask rtkit for, at priority 10, and below
+PipeWire's own data loops, which rtkit runs at its maximum of 20. Sirensong
+starts Soloist with a 200 ms realtime CPU limit (`RLIMIT_RTTIME`), which rtkit
+requires: an audio thread that ran that long without sleeping would be stopped
+by the kernel, and Sirensong would start Soloist again, rather than let it hold
+a CPU. `sirensong.log` says when that happens. A computer that already allows
+realtime threads less than that keeps its own limit, because only an
+administrator could raise it. Where it allows none at all, Soloist still
+starts, its audio threads stay out of realtime, and playback carries on.
+
+Sirensong checks what each thread really runs at rather than trusting rtkit's
+answer. rtkit allows only so many requests in a burst, and a browser starting
+up can use them all, so a thread that is refused is asked again, every 2
+seconds at first and then less often, up to every 30 seconds, until it runs
+realtime. A thread that rtkit demotes later is asked again at once. Until then
+it gets nice -11 where that is allowed. The log says once why a thread was
+refused, and again when all of them are raised.
+
+Anything that goes wrong on the route is counted and goes to
 `sirensong.log` at most every 10 seconds.
 
 The route uses native PipeWire streams and the system's default output. It
@@ -185,13 +245,18 @@ needs no extra command-line tools, virtual audio driver, or persistent audio
 configuration. The private input is not a default device or a system-wide
 filter. No microphone or system mix is captured, and samples are never saved
 to disk. Pausing clears buffered samples; closing Soloist removes the route.
-If PipeWire is unavailable at startup, Soloist uses its ordinary output and
-EQ and visualizer controls stay hidden. A route that fails during playback
+If PipeWire is unavailable at startup, or runs without any sound card or
+output of its own (beside PulseAudio, for screen sharing and cameras), Soloist
+uses its ordinary output and EQ and visualizer controls stay hidden. In the
+second case Sirensong keeps Soloist off PipeWire, which would otherwise take
+its audio where nothing plays it. A route that fails during playback
 does not stop the player: Sirensong rebuilds the route up to three times while
 Soloist keeps running, and restarts the player as described under Setup only
 if that does not work. Only Soloist's own audio reaches the EQ, the visualizers
-and the output: if PipeWire links anything else into the private input,
-Sirensong removes the link, and the input is silent until it has gone.
+and the output: if PipeWire links anything else into the private input
+and the link is still there a second later, Sirensong removes it, and the
+input is silent until it has gone. The second lets programs that try every
+output at startup, as Wine and Proton games do, finish their test.
 
 Linux without PipeWire keeps Soloist's direct output, without EQ or visualizers.
 The Mac and Windows routes are described below. Local files and full queue
@@ -208,9 +273,14 @@ Regular builds include native process capture on macOS 14.2 or newer and
 Windows build 20348 or newer (including Windows 11). On Mac, allow **System Audio
 Recording** for Sirensong, then play a song: a private Core Audio tap passes
 only Sirensong's Soloist child through its EQ, limiter and visualizers,
-including MilkDrop. Until capture receives audio, Soloist's ordinary output
-continues. Denying permission leaves ordinary playback available. Once routed,
-an output-device or sample-rate change stops the player, and Sirensong
+including MilkDrop. The tap reads Soloist on the default output's stream that
+holds the pair of channels the device plays stereo on, and keeps that pair. A
+stereo mixdown would fold every channel of a multichannel interface into two at
+a fraction of their level, about 22 dB down on a 24-output interface. A mono
+output, or a stereo pair split across two streams, still uses the mixdown.
+Until capture receives audio, Soloist's ordinary output continues. Denying
+permission leaves ordinary playback available. Once routed, an output-device,
+sample-rate or speaker-configuration change stops the player, and Sirensong
 restarts it.
 
 On Windows, WASAPI captures only the owned Soloist process and its children
@@ -242,7 +312,9 @@ Sirensong restarts it.
 
 Spotify's player starts at a level of its own every launch, so Sirensong keeps
 the level you left it at and gives it back once the player is signed in. This
-is saved in the session file.
+is saved in the session file. On Mac, Sirensong's slider keeps that level and
+the output level together, so the handover to capture plays what the slider
+shows whichever side of it the slider moved.
 
 Windows capture comes after Soloist's volume, so Sirensong undoes Soloist's
 volume curve for the visualizers: they keep their level as the volume falls.
@@ -260,8 +332,11 @@ those names alone do not establish an integration.
 
 ## Credentials, privacy and terms
 
-What Soloist prints goes to `soloist-output.log` in its private folder for your
-account, with your key removed, and each start replaces the file. It is not
+Soloist runs with `--verbose`, which names each file it opens. What it prints
+goes to `soloist-output.log` in its private folder for your account, with your
+key, your account name, your home folder, long identifiers and URL queries
+replaced, and each start replaces the file. On Linux Sirensong reads it through
+a terminal, which makes Soloist write each line as it happens. It is not
 part of `sirensong.log`. Read it before sharing it: it comes from Spotify's
 program, and Sirensong cannot say what else it contains.
 

@@ -6,7 +6,7 @@ msgstr ""
 "Project-Id-Version: Spotifast\n"
 "Report-Msgid-Bugs-To: https://github.com/crmne/spotifast/issues/new?"
 "template=translation.yml\n"
-"POT-Creation-Date: 2026-11-02 20:27+0100\n"
+"POT-Creation-Date: 2026-11-29 16:57+0100\n"
 "PO-Revision-Date: 2026-10-15 12:00+0900\n"
 "Last-Translator: Spotifast contributors\n"
 "Language-Team: Korean\n"
@@ -795,6 +795,14 @@ msgstr ""
 "Soloist 새 버전을 다운로드하지 못했습니다. 내일 다시 시도합니다. 현재 버전은 "
 "계속 설치되어 있습니다."
 
+#: src/app.rs:3416
+msgid ""
+"Spotify's new Soloist build kept crashing on this computer, so Sirensong "
+"went back to the previous one."
+msgstr ""
+"Spotify의 새 Soloist 빌드가 이 컴퓨터에서 계속 충돌하여 Sirensong이 이전 빌드"
+"로 되돌렸습니다."
+
 #: src/app.rs:3508
 #, rust-format
 msgid "Spotify connection: {error}"
@@ -1156,6 +1164,10 @@ msgstr "MilkDrop 프리셋 팩을 다운로드하는 중"
 msgid "Downloading {name} presets"
 msgstr "{name} 프리셋을 다운로드하는 중"
 
+#: src/app.rs:14601
+msgid "The update is installed. Restart your computer to finish it."
+msgstr "업데이트가 설치되었습니다. 완료하려면 컴퓨터를 다시 시작하세요."
+
 #: src/app.rs:15244
 msgid "Couldn't start playback"
 msgstr "재생을 시작하지 못했습니다"
@@ -1430,6 +1442,10 @@ msgstr "창을 닫아도 음악 계속 재생"
 msgid "Automatic update checks"
 msgstr "자동 업데이트 확인"
 
+#: src/ui/settings.rs:2447
+msgid "Update automatically"
+msgstr "자동으로 업데이트"
+
 #: src/ui/settings.rs:755
 msgid "Audio cache"
 msgstr "오디오 캐시"
@@ -1441,10 +1457,6 @@ msgstr "적용하고 재생 다시 시작"
 #: src/ui/settings.rs:757
 msgid "Restart local playback to apply these settings."
 msgstr "이 설정을 적용하려면 로컬 재생을 다시 시작하세요."
-
-#: src/ui/settings.rs:758
-msgid "Download updates automatically"
-msgstr "업데이트 자동 다운로드"
 
 #: src/ui/settings.rs:759
 msgid "Show in Dock"
@@ -1492,6 +1504,13 @@ msgstr "트랙 사이에 무음 구간 없이 재생합니다."
 msgid "Checks GitHub once a day. No personal data is sent."
 msgstr "하루에 한 번 GitHub를 확인합니다. 개인 정보는 전송되지 않습니다."
 
+#: src/ui/settings.rs:2460
+msgid ""
+"Downloads new releases in the background and installs them the next time "
+"Sirensong starts."
+msgstr ""
+"새 릴리스를 백그라운드에서 내려받고 다음에 Sirensong을 시작할 때 설치합니다."
+
 #: src/ui/settings.rs:817
 msgid "Output buffer"
 msgstr "출력 버퍼"
@@ -1511,10 +1530,6 @@ msgstr "다운로드한 오디오를 저장하여 나중에 재생합니다."
 #: src/ui/settings.rs:829
 msgid "Playback settings applied"
 msgstr "재생 설정을 적용했습니다"
-
-#: src/ui/settings.rs:834
-msgid "Downloads in the background. You choose when to restart."
-msgstr "백그라운드에서 다운로드합니다. 다시 시작할 시점은 직접 선택합니다."
 
 #: src/ui/settings.rs:838 src/ui/settings.rs:1085
 msgid "MacBook notch widget"
@@ -2042,6 +2057,10 @@ msgstr "오디오 지우기"
 msgid "Clear history"
 msgstr "기록 지우기"
 
+#: src/ui/settings.rs:2445
+msgid "Updates"
+msgstr "업데이트"
+
 #: src/ui/settings.rs:2482 src/ui/show.rs:42
 msgid "About"
 msgstr "정보"
@@ -2468,6 +2487,14 @@ msgid ""
 "This Soloist build has expired, and Spotify hasn't published a new one yet."
 msgstr ""
 "이 Soloist 빌드는 만료되었으며 Spotify가 아직 새 빌드를 공개하지 않았습니다."
+
+#: src/soloist/mod.rs:107
+msgid ""
+"Spotify's current Soloist build keeps crashing on this computer. Use the "
+"built-in player until Spotify publishes a new one."
+msgstr ""
+"Spotify의 현재 Soloist 빌드가 이 컴퓨터에서 계속 충돌합니다. Spotify가 새 빌"
+"드를 공개할 때까지 내장 플레이어를 사용하세요."
 
 #: src/api/models.rs:296
 msgid "Single"
@@ -3627,6 +3654,10 @@ msgstr "다운로드 확인 중…"
 msgid "Ready to install"
 msgstr "설치 준비 완료"
 
+#: src/ui/update.rs:131
+msgid "If you don't restart now, it installs the next time Sirensong starts."
+msgstr "지금 다시 시작하지 않으면 다음에 Sirensong을 시작할 때 설치됩니다."
+
 #: src/ui/update.rs:122
 msgid "Restart to update"
 msgstr "다시 시작하여 업데이트"
@@ -3646,6 +3677,51 @@ msgstr "다운로드 다시 시도"
 #: src/ui/update.rs:167
 msgid "Download update"
 msgstr "업데이트 다운로드"
+
+#. Translators: {manager} is a package manager such as Homebrew, dnf or Nix. A command to copy follows.
+#: src/ui/update.rs:254
+#, rust-format
+msgid "Installed with {manager}. Update it with this command:"
+msgstr "{manager}(으)로 설치되었습니다. 다음 명령으로 업데이트하세요:"
+
+#. Translators: {manager} is a package manager such as Nix.
+#: src/ui/update.rs:260
+#, rust-format
+msgid "Installed with {manager}. Update it the way you installed it."
+msgstr "{manager}(으)로 설치되었습니다. 설치한 방법 그대로 업데이트하세요."
+
+#. Translators: the AUR is the Arch User Repository. A command to copy follows.
+#: src/ui/update.rs:273
+msgid "Installed from the AUR. Update it with this command:"
+msgstr "AUR에서 설치되었습니다. 다음 명령으로 업데이트하세요:"
+
+#. Translators: COPR is Fedora's community package service. A command to copy follows.
+#: src/ui/update.rs:290
+msgid "Installed from the Fedora COPR. Update it with this command:"
+msgstr "Fedora COPR에서 설치되었습니다. 다음 명령으로 업데이트하세요:"
+
+#. Translators: a command to copy follows.
+#: src/ui/update.rs:296
+msgid ""
+"Installed from a DEB package. Download the new one, then install it with "
+"this command:"
+msgstr ""
+"DEB 패키지로 설치되었습니다. 새 패키지를 내려받은 다음 이 명령으로 설치하세"
+"요:"
+
+#. Translators: a command to copy follows.
+#: src/ui/update.rs:301
+msgid "Installed from an RPM package. Install the new one with this command:"
+msgstr "RPM 패키지로 설치되었습니다. 다음 명령으로 새 패키지를 설치하세요:"
+
+#. Translators: a command to copy follows.
+#: src/ui/update.rs:306
+msgid ""
+"Installed from a Flatpak bundle. Download the new one, then install it with "
+"this command:"
+msgstr ""
+"Flatpak 번들로 설치되었습니다. 새 번들을 내려받은 다음 이 명령으로 설치하세"
+"요:"
 
 #: src/ui/winamp/equalizer.rs:59
 msgid "Roll the equalizer up"

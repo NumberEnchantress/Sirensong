@@ -6,7 +6,7 @@ msgstr ""
 "Project-Id-Version: Spotifast\n"
 "Report-Msgid-Bugs-To: https://github.com/crmne/spotifast/issues/new?"
 "template=translation.yml\n"
-"POT-Creation-Date: 2026-11-02 20:27+0100\n"
+"POT-Creation-Date: 2026-11-29 16:57+0100\n"
 "PO-Revision-Date: 2026-09-23 20:00+0000\n"
 "Last-Translator: Spotifast contributors\n"
 "Language-Team: European Portuguese\n"
@@ -804,6 +804,14 @@ msgstr ""
 "O Soloist não conseguiu transferir a nova versão. Tentará novamente amanhã; "
 "a versão atual continua instalada."
 
+#: src/app.rs:3416
+msgid ""
+"Spotify's new Soloist build kept crashing on this computer, so Sirensong "
+"went back to the previous one."
+msgstr ""
+"A nova compilação do Soloist do Spotify continuava a falhar neste "
+"computador, por isso o Sirensong voltou à anterior."
+
 #: src/app.rs:3508
 #, rust-format
 msgid "Spotify connection: {error}"
@@ -1172,6 +1180,10 @@ msgstr "A transferir pacotes de predefinições do MilkDrop"
 msgid "Downloading {name} presets"
 msgstr "A transferir as predefinições {name}"
 
+#: src/app.rs:14601
+msgid "The update is installed. Restart your computer to finish it."
+msgstr "A atualização está instalada. Reinicie o computador para a concluir."
+
 #: src/app.rs:15244
 msgid "Couldn't start playback"
 msgstr "Não foi possível iniciar a reprodução"
@@ -1449,6 +1461,10 @@ msgstr "Continuar a tocar ao fechar a janela"
 msgid "Automatic update checks"
 msgstr "Procurar atualizações automaticamente"
 
+#: src/ui/settings.rs:2447
+msgid "Update automatically"
+msgstr "Atualizar automaticamente"
+
 #: src/ui/settings.rs:755
 msgid "Audio cache"
 msgstr "Cache de áudio"
@@ -1460,10 +1476,6 @@ msgstr "Aplicar e reiniciar a reprodução"
 #: src/ui/settings.rs:757
 msgid "Restart local playback to apply these settings."
 msgstr "Reinicia a reprodução local para aplicar estas definições."
-
-#: src/ui/settings.rs:758
-msgid "Download updates automatically"
-msgstr "Transferir atualizações automaticamente"
 
 #: src/ui/settings.rs:759
 msgid "Show in Dock"
@@ -1511,6 +1523,14 @@ msgstr "Reproduz as faixas sem silêncio entre elas."
 msgid "Checks GitHub once a day. No personal data is sent."
 msgstr "Consulta o GitHub uma vez por dia. Não são enviados dados pessoais."
 
+#: src/ui/settings.rs:2460
+msgid ""
+"Downloads new releases in the background and installs them the next time "
+"Sirensong starts."
+msgstr ""
+"Transfere as novas versões em segundo plano e instala-as da próxima vez que "
+"o Sirensong iniciar."
+
 #: src/ui/settings.rs:817
 msgid "Output buffer"
 msgstr "Buffer de saída"
@@ -1530,10 +1550,6 @@ msgstr "Guarda o áudio transferido para reproduzir mais tarde."
 #: src/ui/settings.rs:829
 msgid "Playback settings applied"
 msgstr "Definições de reprodução aplicadas"
-
-#: src/ui/settings.rs:834
-msgid "Downloads in the background. You choose when to restart."
-msgstr "Transfere em segundo plano. Tu escolhes quando reiniciar."
 
 #: src/ui/settings.rs:838 src/ui/settings.rs:1085
 msgid "MacBook notch widget"
@@ -2073,6 +2089,10 @@ msgstr "Limpar áudio"
 msgid "Clear history"
 msgstr "Apagar histórico"
 
+#: src/ui/settings.rs:2445
+msgid "Updates"
+msgstr "Atualizações"
+
 #: src/ui/settings.rs:2482 src/ui/show.rs:42
 msgid "About"
 msgstr "Acerca de"
@@ -2505,6 +2525,14 @@ msgid ""
 "This Soloist build has expired, and Spotify hasn't published a new one yet."
 msgstr ""
 "Esta compilação do Soloist expirou e o Spotify ainda não publicou uma nova."
+
+#: src/soloist/mod.rs:107
+msgid ""
+"Spotify's current Soloist build keeps crashing on this computer. Use the "
+"built-in player until Spotify publishes a new one."
+msgstr ""
+"A compilação atual do Soloist do Spotify continua a falhar neste computador. "
+"Utilize o leitor integrado até o Spotify publicar uma nova."
 
 #: src/api/models.rs:296
 msgid "Single"
@@ -3680,6 +3708,12 @@ msgstr "A verificar a transferência…"
 msgid "Ready to install"
 msgstr "Pronto para instalar"
 
+#: src/ui/update.rs:131
+msgid "If you don't restart now, it installs the next time Sirensong starts."
+msgstr ""
+"Se não reiniciares agora, será instalada da próxima vez que o Sirensong "
+"iniciar."
+
 #: src/ui/update.rs:122
 msgid "Restart to update"
 msgstr "Reiniciar para atualizar"
@@ -3699,6 +3733,51 @@ msgstr "Tentar transferir novamente"
 #: src/ui/update.rs:167
 msgid "Download update"
 msgstr "Transferir atualização"
+
+#. Translators: {manager} is a package manager such as Homebrew, dnf or Nix. A command to copy follows.
+#: src/ui/update.rs:254
+#, rust-format
+msgid "Installed with {manager}. Update it with this command:"
+msgstr "Instalado com {manager}. Atualiza-o com este comando:"
+
+#. Translators: {manager} is a package manager such as Nix.
+#: src/ui/update.rs:260
+#, rust-format
+msgid "Installed with {manager}. Update it the way you installed it."
+msgstr "Instalado com {manager}. Atualiza-o da mesma forma que o instalaste."
+
+#. Translators: the AUR is the Arch User Repository. A command to copy follows.
+#: src/ui/update.rs:273
+msgid "Installed from the AUR. Update it with this command:"
+msgstr "Instalado a partir do AUR. Atualiza-o com este comando:"
+
+#. Translators: COPR is Fedora's community package service. A command to copy follows.
+#: src/ui/update.rs:290
+msgid "Installed from the Fedora COPR. Update it with this command:"
+msgstr "Instalado a partir do COPR do Fedora. Atualiza-o com este comando:"
+
+#. Translators: a command to copy follows.
+#: src/ui/update.rs:296
+msgid ""
+"Installed from a DEB package. Download the new one, then install it with "
+"this command:"
+msgstr ""
+"Instalado a partir de um pacote DEB. Transfere o novo e depois instala-o com "
+"este comando:"
+
+#. Translators: a command to copy follows.
+#: src/ui/update.rs:301
+msgid "Installed from an RPM package. Install the new one with this command:"
+msgstr "Instalado a partir de um pacote RPM. Instala o novo com este comando:"
+
+#. Translators: a command to copy follows.
+#: src/ui/update.rs:306
+msgid ""
+"Installed from a Flatpak bundle. Download the new one, then install it with "
+"this command:"
+msgstr ""
+"Instalado a partir de um pacote Flatpak. Transfere o novo e depois instala-o "
+"com este comando:"
 
 #: src/ui/winamp/equalizer.rs:59
 msgid "Roll the equalizer up"

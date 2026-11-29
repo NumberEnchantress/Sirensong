@@ -9,7 +9,7 @@ msgstr ""
 "Project-Id-Version: Spotifast\n"
 "Report-Msgid-Bugs-To: https://github.com/crmne/spotifast/issues/new?"
 "template=translation.yml\n"
-"POT-Creation-Date: 2026-11-02 20:27+0100\n"
+"POT-Creation-Date: 2026-11-29 16:57+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -797,6 +797,12 @@ msgid ""
 "build is still installed."
 msgstr ""
 
+#: src/app.rs:3416
+msgid ""
+"Spotify's new Soloist build kept crashing on this computer, so Sirensong "
+"went back to the previous one."
+msgstr ""
+
 #: src/app.rs:3508
 #, rust-format
 msgid "Spotify connection: {error}"
@@ -1156,6 +1162,10 @@ msgstr ""
 msgid "Downloading {name} presets"
 msgstr ""
 
+#: src/app.rs:14601
+msgid "The update is installed. Restart your computer to finish it."
+msgstr ""
+
 #: src/app.rs:15244
 msgid "Couldn't start playback"
 msgstr ""
@@ -1419,6 +1429,10 @@ msgstr ""
 msgid "Automatic update checks"
 msgstr ""
 
+#: src/ui/settings.rs:2447
+msgid "Update automatically"
+msgstr ""
+
 #: src/ui/settings.rs:755
 msgid "Audio cache"
 msgstr ""
@@ -1429,10 +1443,6 @@ msgstr ""
 
 #: src/ui/settings.rs:757
 msgid "Restart local playback to apply these settings."
-msgstr ""
-
-#: src/ui/settings.rs:758
-msgid "Download updates automatically"
 msgstr ""
 
 #: src/ui/settings.rs:759
@@ -1481,6 +1491,12 @@ msgstr ""
 msgid "Checks GitHub once a day. No personal data is sent."
 msgstr ""
 
+#: src/ui/settings.rs:2460
+msgid ""
+"Downloads new releases in the background and installs them the next time "
+"Sirensong starts."
+msgstr ""
+
 #: src/ui/settings.rs:817
 msgid "Output buffer"
 msgstr ""
@@ -1497,10 +1513,6 @@ msgstr ""
 
 #: src/ui/settings.rs:829
 msgid "Playback settings applied"
-msgstr ""
-
-#: src/ui/settings.rs:834
-msgid "Downloads in the background. You choose when to restart."
 msgstr ""
 
 #: src/ui/settings.rs:838 src/ui/settings.rs:1085
@@ -1999,6 +2011,10 @@ msgstr ""
 msgid "Clear history"
 msgstr ""
 
+#: src/ui/settings.rs:2445
+msgid "Updates"
+msgstr ""
+
 #: src/ui/settings.rs:2482 src/ui/show.rs:42
 msgid "About"
 msgstr ""
@@ -2396,6 +2412,12 @@ msgstr ""
 #: src/soloist/mod.rs:98
 msgid ""
 "This Soloist build has expired, and Spotify hasn't published a new one yet."
+msgstr ""
+
+#: src/soloist/mod.rs:107
+msgid ""
+"Spotify's current Soloist build keeps crashing on this computer. Use the "
+"built-in player until Spotify publishes a new one."
 msgstr ""
 
 #: src/api/models.rs:296
@@ -3529,6 +3551,10 @@ msgstr ""
 msgid "Ready to install"
 msgstr ""
 
+#: src/ui/update.rs:131
+msgid "If you don't restart now, it installs the next time Sirensong starts."
+msgstr ""
+
 #: src/ui/update.rs:122
 msgid "Restart to update"
 msgstr ""
@@ -3547,6 +3573,47 @@ msgstr ""
 
 #: src/ui/update.rs:167
 msgid "Download update"
+msgstr ""
+
+#. Translators: {manager} is a package manager such as Homebrew, dnf or Nix. A command to copy follows.
+#: src/ui/update.rs:254
+#, rust-format
+msgid "Installed with {manager}. Update it with this command:"
+msgstr ""
+
+#. Translators: {manager} is a package manager such as Nix.
+#: src/ui/update.rs:260
+#, rust-format
+msgid "Installed with {manager}. Update it the way you installed it."
+msgstr ""
+
+#. Translators: the AUR is the Arch User Repository. A command to copy follows.
+#: src/ui/update.rs:273
+msgid "Installed from the AUR. Update it with this command:"
+msgstr ""
+
+#. Translators: COPR is Fedora's community package service. A command to copy follows.
+#: src/ui/update.rs:290
+msgid "Installed from the Fedora COPR. Update it with this command:"
+msgstr ""
+
+#. Translators: a command to copy follows.
+#: src/ui/update.rs:296
+msgid ""
+"Installed from a DEB package. Download the new one, then install it with "
+"this command:"
+msgstr ""
+
+#. Translators: a command to copy follows.
+#: src/ui/update.rs:301
+msgid "Installed from an RPM package. Install the new one with this command:"
+msgstr ""
+
+#. Translators: a command to copy follows.
+#: src/ui/update.rs:306
+msgid ""
+"Installed from a Flatpak bundle. Download the new one, then install it with "
+"this command:"
 msgstr ""
 
 #: src/ui/winamp/equalizer.rs:59

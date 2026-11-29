@@ -357,9 +357,10 @@ the fade to the queued audio. Natural track transitions remain gapless.
 Left and right arrows adjust a focused volume slider by five percentage
 points, or the seek slider by one percent of the song. Screen readers can
 also read and set these sliders' values. `Ctrl+F` (`Cmd+F` on macOS) focuses
-search. Since 0.9.0, `Space` plays or pauses the current song even
-when a song row or control has focus. Text fields keep Space for typing.
-Unmodified letter shortcuts still yield to the focused control.
+search and selects the current query, so typing replaces it. Since 0.9.0,
+`Space` plays or pauses the current song even when a song row or control has
+focus. Text fields keep Space for typing. Unmodified letter shortcuts still
+yield to the focused control.
 
 This is the first part of screen-reader support. Windows testing with NVDA
 remains tracked in [#262](https://github.com/crmne/spotifast/issues/262).
@@ -988,10 +989,10 @@ use your own Client ID, authorize it again in Settings as well.
 ## This fork's version
 
 The window title, and the taskbar's, end with Sirensong's version and the
-Spotifast release it is built on, such as `Sirensong mod 67 · Spotifast 0.17.1`,
+Spotifast release it is built on, such as `Sirensong mod 68 · Spotifast 0.17.3`,
 after the playing song. With
 **Custom title bar** on the window has no title, so **Show version**, in
-Settings → Appearance, puts `0.17.1 · mod 67` in the top bar instead, beside
+Settings → Appearance, puts `0.17.3 · mod 68` in the top bar instead, beside
 the update button; in a narrow window it gives way before anything else
 there.
 

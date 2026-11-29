@@ -6,7 +6,7 @@ msgstr ""
 "Project-Id-Version: Spotifast\n"
 "Report-Msgid-Bugs-To: https://github.com/crmne/spotifast/issues/new?"
 "template=translation.yml\n"
-"POT-Creation-Date: 2026-11-02 20:27+0100\n"
+"POT-Creation-Date: 2026-11-29 16:57+0100\n"
 "PO-Revision-Date: 2026-09-09 13:30+0000\n"
 "Last-Translator: Spotifast contributors\n"
 "Language-Team: Simplified Chinese\n"
@@ -788,6 +788,14 @@ msgid ""
 "build is still installed."
 msgstr "Soloist 无法下载新版本。明天会重试，当前版本仍保留安装。"
 
+#: src/app.rs:3416
+msgid ""
+"Spotify's new Soloist build kept crashing on this computer, so Sirensong "
+"went back to the previous one."
+msgstr ""
+"Spotify 新的 Soloist 版本在这台电脑上反复崩溃，因此 Sirensong 已恢复为之前的"
+"版本。"
+
 #: src/app.rs:3508
 #, rust-format
 msgid "Spotify connection: {error}"
@@ -1142,6 +1150,10 @@ msgstr "正在下载 MilkDrop 预设包"
 msgid "Downloading {name} presets"
 msgstr "正在下载 {name} 预设"
 
+#: src/app.rs:14601
+msgid "The update is installed. Restart your computer to finish it."
+msgstr "更新已安装。请重新启动电脑以完成更新。"
+
 #: src/app.rs:15244
 msgid "Couldn't start playback"
 msgstr "无法开始播放"
@@ -1409,6 +1421,10 @@ msgstr "关闭窗口后继续播放音乐"
 msgid "Automatic update checks"
 msgstr "自动检查更新"
 
+#: src/ui/settings.rs:2447
+msgid "Update automatically"
+msgstr "自动更新"
+
 #: src/ui/settings.rs:755
 msgid "Audio cache"
 msgstr "音频缓存"
@@ -1420,10 +1436,6 @@ msgstr "应用并重启播放"
 #: src/ui/settings.rs:757
 msgid "Restart local playback to apply these settings."
 msgstr "重启本地播放以应用这些设置。"
-
-#: src/ui/settings.rs:758
-msgid "Download updates automatically"
-msgstr "自动下载更新"
 
 #: src/ui/settings.rs:759
 msgid "Show in Dock"
@@ -1471,6 +1483,12 @@ msgstr "歌曲之间不插入静音。"
 msgid "Checks GitHub once a day. No personal data is sent."
 msgstr "每天检查一次 GitHub，不会发送任何个人数据。"
 
+#: src/ui/settings.rs:2460
+msgid ""
+"Downloads new releases in the background and installs them the next time "
+"Sirensong starts."
+msgstr "在后台下载新版本，并在下次启动 Sirensong 时安装。"
+
 #: src/ui/settings.rs:817
 msgid "Output buffer"
 msgstr "输出缓冲"
@@ -1488,10 +1506,6 @@ msgstr "保存已下载的音频，以便之后播放。"
 #: src/ui/settings.rs:829
 msgid "Playback settings applied"
 msgstr "播放设置已应用"
-
-#: src/ui/settings.rs:834
-msgid "Downloads in the background. You choose when to restart."
-msgstr "在后台下载，由你决定何时重启。"
 
 #: src/ui/settings.rs:838 src/ui/settings.rs:1085
 msgid "MacBook notch widget"
@@ -2006,6 +2020,10 @@ msgstr "清除音频"
 msgid "Clear history"
 msgstr "清除记录"
 
+#: src/ui/settings.rs:2445
+msgid "Updates"
+msgstr "更新"
+
 #: src/ui/settings.rs:2482 src/ui/show.rs:42
 msgid "About"
 msgstr "关于"
@@ -2411,6 +2429,14 @@ msgstr "Soloist 失去了音频输出。"
 msgid ""
 "This Soloist build has expired, and Spotify hasn't published a new one yet."
 msgstr "此 Soloist 版本已过期，Spotify 尚未发布新版本。"
+
+#: src/soloist/mod.rs:107
+msgid ""
+"Spotify's current Soloist build keeps crashing on this computer. Use the "
+"built-in player until Spotify publishes a new one."
+msgstr ""
+"Spotify 当前的 Soloist 版本在这台电脑上反复崩溃。在 Spotify 发布新版本之前，"
+"请使用内置播放器。"
 
 #: src/api/models.rs:296
 msgid "Single"
@@ -3551,6 +3577,10 @@ msgstr "正在检查下载…"
 msgid "Ready to install"
 msgstr "可以安装"
 
+#: src/ui/update.rs:131
+msgid "If you don't restart now, it installs the next time Sirensong starts."
+msgstr "如果现在不重启，会在下次启动 Sirensong 时安装。"
+
 #: src/ui/update.rs:122
 msgid "Restart to update"
 msgstr "重启以更新"
@@ -3570,6 +3600,47 @@ msgstr "重新下载"
 #: src/ui/update.rs:167
 msgid "Download update"
 msgstr "下载更新"
+
+#. Translators: {manager} is a package manager such as Homebrew, dnf or Nix. A command to copy follows.
+#: src/ui/update.rs:254
+#, rust-format
+msgid "Installed with {manager}. Update it with this command:"
+msgstr "通过 {manager} 安装。使用以下命令更新："
+
+#. Translators: {manager} is a package manager such as Nix.
+#: src/ui/update.rs:260
+#, rust-format
+msgid "Installed with {manager}. Update it the way you installed it."
+msgstr "通过 {manager} 安装。请用安装时的方式更新。"
+
+#. Translators: the AUR is the Arch User Repository. A command to copy follows.
+#: src/ui/update.rs:273
+msgid "Installed from the AUR. Update it with this command:"
+msgstr "从 AUR 安装。使用以下命令更新："
+
+#. Translators: COPR is Fedora's community package service. A command to copy follows.
+#: src/ui/update.rs:290
+msgid "Installed from the Fedora COPR. Update it with this command:"
+msgstr "从 Fedora COPR 安装。使用以下命令更新："
+
+#. Translators: a command to copy follows.
+#: src/ui/update.rs:296
+msgid ""
+"Installed from a DEB package. Download the new one, then install it with "
+"this command:"
+msgstr "从 DEB 软件包安装。下载新的软件包，然后使用以下命令安装："
+
+#. Translators: a command to copy follows.
+#: src/ui/update.rs:301
+msgid "Installed from an RPM package. Install the new one with this command:"
+msgstr "从 RPM 软件包安装。使用以下命令安装新的软件包："
+
+#. Translators: a command to copy follows.
+#: src/ui/update.rs:306
+msgid ""
+"Installed from a Flatpak bundle. Download the new one, then install it with "
+"this command:"
+msgstr "从 Flatpak 软件包安装。下载新的软件包，然后使用以下命令安装："
 
 #: src/ui/winamp/equalizer.rs:59
 msgid "Roll the equalizer up"

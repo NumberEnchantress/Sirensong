@@ -65,6 +65,7 @@ pub mod sonos;
 pub mod spotify_eq;
 mod storage;
 pub mod system_fonts;
+pub mod terminate;
 pub mod theme;
 pub mod thumbbar;
 pub mod ui;

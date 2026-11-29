@@ -6,7 +6,7 @@ msgstr ""
 "Project-Id-Version: Spotifast\n"
 "Report-Msgid-Bugs-To: https://github.com/crmne/spotifast/issues/new?"
 "template=translation.yml\n"
-"POT-Creation-Date: 2026-11-02 20:27+0100\n"
+"POT-Creation-Date: 2026-11-29 16:57+0100\n"
 "PO-Revision-Date: 2026-09-23 20:00+0000\n"
 "Last-Translator: Spotifast contributors\n"
 "Language-Team: Russian\n"
@@ -811,6 +811,14 @@ msgstr ""
 "Soloist не удалось скачать новую версию. Повторная попытка будет завтра; "
 "текущая версия остаётся установленной."
 
+#: src/app.rs:3416
+msgid ""
+"Spotify's new Soloist build kept crashing on this computer, so Sirensong "
+"went back to the previous one."
+msgstr ""
+"Новая сборка Soloist от Spotify постоянно аварийно завершалась на этом "
+"компьютере, поэтому Sirensong вернулся к предыдущей."
+
 #: src/app.rs:3508
 #, rust-format
 msgid "Spotify connection: {error}"
@@ -1182,6 +1190,10 @@ msgstr "Загрузка наборов пресетов MilkDrop"
 msgid "Downloading {name} presets"
 msgstr "Загрузка пресетов {name}"
 
+#: src/app.rs:14601
+msgid "The update is installed. Restart your computer to finish it."
+msgstr "Обновление установлено. Перезагрузите компьютер, чтобы завершить его."
+
 #: src/app.rs:15244
 msgid "Couldn't start playback"
 msgstr "Не удалось начать воспроизведение"
@@ -1457,6 +1469,10 @@ msgstr "Продолжать воспроизведение после закр�
 msgid "Automatic update checks"
 msgstr "Автоматически проверять обновления"
 
+#: src/ui/settings.rs:2447
+msgid "Update automatically"
+msgstr "Обновлять автоматически"
+
 #: src/ui/settings.rs:755
 msgid "Audio cache"
 msgstr "Кэш аудио"
@@ -1468,10 +1484,6 @@ msgstr "Применить и перезапустить воспроизвед�
 #: src/ui/settings.rs:757
 msgid "Restart local playback to apply these settings."
 msgstr "Перезапусти локальное воспроизведение, чтобы применить эти настройки."
-
-#: src/ui/settings.rs:758
-msgid "Download updates automatically"
-msgstr "Загружать обновления автоматически"
 
 #: src/ui/settings.rs:759
 msgid "Show in Dock"
@@ -1519,6 +1531,14 @@ msgstr "Треки воспроизводятся без тишины между
 msgid "Checks GitHub once a day. No personal data is sent."
 msgstr "Проверка на GitHub раз в день. Личные данные не отправляются."
 
+#: src/ui/settings.rs:2460
+msgid ""
+"Downloads new releases in the background and installs them the next time "
+"Sirensong starts."
+msgstr ""
+"Скачивает новые версии в фоне и устанавливает их при следующем запуске "
+"Sirensong."
+
 #: src/ui/settings.rs:817
 msgid "Output buffer"
 msgstr "Буфер вывода"
@@ -1538,10 +1558,6 @@ msgstr "Сохранять загруженный звук для повторн
 #: src/ui/settings.rs:829
 msgid "Playback settings applied"
 msgstr "Настройки воспроизведения применены"
-
-#: src/ui/settings.rs:834
-msgid "Downloads in the background. You choose when to restart."
-msgstr "Загружается в фоне. Когда перезапустить, решаешь ты."
 
 #: src/ui/settings.rs:838 src/ui/settings.rs:1085
 msgid "MacBook notch widget"
@@ -2082,6 +2098,10 @@ msgstr "Очистить аудио"
 msgid "Clear history"
 msgstr "Очистить историю"
 
+#: src/ui/settings.rs:2445
+msgid "Updates"
+msgstr "Обновления"
+
 #: src/ui/settings.rs:2482 src/ui/show.rs:42
 msgid "About"
 msgstr "О программе"
@@ -2513,6 +2533,15 @@ msgid ""
 "This Soloist build has expired, and Spotify hasn't published a new one yet."
 msgstr ""
 "Срок действия этой сборки Soloist истёк, а новую Spotify ещё не выпустил."
+
+#: src/soloist/mod.rs:107
+msgid ""
+"Spotify's current Soloist build keeps crashing on this computer. Use the "
+"built-in player until Spotify publishes a new one."
+msgstr ""
+"Текущая сборка Soloist от Spotify постоянно аварийно завершается на этом "
+"компьютере. Используйте встроенный проигрыватель, пока Spotify не выпустит "
+"новую."
 
 #: src/api/models.rs:296
 msgid "Single"
@@ -3694,6 +3723,12 @@ msgstr "Проверка загрузки…"
 msgid "Ready to install"
 msgstr "Готово к установке"
 
+#: src/ui/update.rs:131
+msgid "If you don't restart now, it installs the next time Sirensong starts."
+msgstr ""
+"Если не перезапустить сейчас, оно установится при следующем запуске "
+"Sirensong."
+
 #: src/ui/update.rs:122
 msgid "Restart to update"
 msgstr "Перезапустить и обновить"
@@ -3713,6 +3748,51 @@ msgstr "Повторить загрузку"
 #: src/ui/update.rs:167
 msgid "Download update"
 msgstr "Скачать обновление"
+
+#. Translators: {manager} is a package manager such as Homebrew, dnf or Nix. A command to copy follows.
+#: src/ui/update.rs:254
+#, rust-format
+msgid "Installed with {manager}. Update it with this command:"
+msgstr "Установлено через {manager}. Обнови этой командой:"
+
+#. Translators: {manager} is a package manager such as Nix.
+#: src/ui/update.rs:260
+#, rust-format
+msgid "Installed with {manager}. Update it the way you installed it."
+msgstr ""
+"Установлено через {manager}. Обнови тем же способом, которым устанавливал."
+
+#. Translators: the AUR is the Arch User Repository. A command to copy follows.
+#: src/ui/update.rs:273
+msgid "Installed from the AUR. Update it with this command:"
+msgstr "Установлено из AUR. Обнови этой командой:"
+
+#. Translators: COPR is Fedora's community package service. A command to copy follows.
+#: src/ui/update.rs:290
+msgid "Installed from the Fedora COPR. Update it with this command:"
+msgstr "Установлено из Fedora COPR. Обнови этой командой:"
+
+#. Translators: a command to copy follows.
+#: src/ui/update.rs:296
+msgid ""
+"Installed from a DEB package. Download the new one, then install it with "
+"this command:"
+msgstr ""
+"Установлено из пакета DEB. Скачай новый, затем установи его этой командой:"
+
+#. Translators: a command to copy follows.
+#: src/ui/update.rs:301
+msgid "Installed from an RPM package. Install the new one with this command:"
+msgstr "Установлено из пакета RPM. Установи новый этой командой:"
+
+#. Translators: a command to copy follows.
+#: src/ui/update.rs:306
+msgid ""
+"Installed from a Flatpak bundle. Download the new one, then install it with "
+"this command:"
+msgstr ""
+"Установлено из пакета Flatpak. Скачай новый, затем установи его этой "
+"командой:"
 
 #: src/ui/winamp/equalizer.rs:59
 msgid "Roll the equalizer up"

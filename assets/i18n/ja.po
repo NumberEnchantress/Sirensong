@@ -6,7 +6,7 @@ msgstr ""
 "Project-Id-Version: Spotifast\n"
 "Report-Msgid-Bugs-To: https://github.com/crmne/spotifast/issues/new?"
 "template=translation.yml\n"
-"POT-Creation-Date: 2026-11-02 20:27+0100\n"
+"POT-Creation-Date: 2026-11-29 16:57+0100\n"
 "PO-Revision-Date: 2026-09-09 13:30+0000\n"
 "Last-Translator: Spotifast contributors\n"
 "Language-Team: Japanese\n"
@@ -795,6 +795,14 @@ msgstr ""
 "Soloistの更新版をダウンロードできませんでした。明日再試行します。現在のバー"
 "ジョンは引き続きインストールされています。"
 
+#: src/app.rs:3416
+msgid ""
+"Spotify's new Soloist build kept crashing on this computer, so Sirensong "
+"went back to the previous one."
+msgstr ""
+"SpotifyのSoloistの新しいビルドがこのコンピュータでクラッシュし続けたため、"
+"Sirensongは以前のビルドに戻しました。"
+
 #: src/app.rs:3508
 #, rust-format
 msgid "Spotify connection: {error}"
@@ -1159,6 +1167,10 @@ msgstr "MilkDropのプリセットパックをダウンロード中"
 msgid "Downloading {name} presets"
 msgstr "{name}のプリセットをダウンロード中"
 
+#: src/app.rs:14601
+msgid "The update is installed. Restart your computer to finish it."
+msgstr "アップデートはインストールされました。完了するにはコンピュータを再起動してください。"
+
 #: src/app.rs:15244
 msgid "Couldn't start playback"
 msgstr "再生を開始できませんでした"
@@ -1435,6 +1447,10 @@ msgstr "ウインドウを閉じても再生を続ける"
 msgid "Automatic update checks"
 msgstr "アップデートを自動確認"
 
+#: src/ui/settings.rs:2447
+msgid "Update automatically"
+msgstr "自動的にアップデート"
+
 #: src/ui/settings.rs:755
 msgid "Audio cache"
 msgstr "音声キャッシュ"
@@ -1446,10 +1462,6 @@ msgstr "適用して再生を再起動"
 #: src/ui/settings.rs:757
 msgid "Restart local playback to apply these settings."
 msgstr "これらの設定を適用するには、ローカル再生を再起動してください。"
-
-#: src/ui/settings.rs:758
-msgid "Download updates automatically"
-msgstr "アップデートを自動ダウンロード"
 
 #: src/ui/settings.rs:759
 msgid "Show in Dock"
@@ -1497,6 +1509,14 @@ msgstr "曲と曲の間に無音を入れずに再生します。"
 msgid "Checks GitHub once a day. No personal data is sent."
 msgstr "1日に1回GitHubを確認します。個人データは送信されません。"
 
+#: src/ui/settings.rs:2460
+msgid ""
+"Downloads new releases in the background and installs them the next time "
+"Sirensong starts."
+msgstr ""
+"新しいリリースをバックグラウンドでダウンロードし、次に Sirensong を起動したと"
+"きにインストールします。"
+
 #: src/ui/settings.rs:817
 msgid "Output buffer"
 msgstr "出力バッファ"
@@ -1516,11 +1536,6 @@ msgstr "ダウンロードした音声を保存して、後の再生に使いま
 #: src/ui/settings.rs:829
 msgid "Playback settings applied"
 msgstr "再生設定を適用しました"
-
-#: src/ui/settings.rs:834
-msgid "Downloads in the background. You choose when to restart."
-msgstr ""
-"バックグラウンドでダウンロードします。再起動のタイミングは自分で選べます。"
 
 #: src/ui/settings.rs:838 src/ui/settings.rs:1085
 msgid "MacBook notch widget"
@@ -2059,6 +2074,10 @@ msgstr "音声を削除"
 msgid "Clear history"
 msgstr "履歴を消去"
 
+#: src/ui/settings.rs:2445
+msgid "Updates"
+msgstr "アップデート"
+
 #: src/ui/settings.rs:2482 src/ui/show.rs:42
 msgid "About"
 msgstr "このアプリについて"
@@ -2493,6 +2512,14 @@ msgid ""
 msgstr ""
 "このSoloistビルドは有効期限が切れており、Spotifyはまだ新しいビルドを公開して"
 "いません。"
+
+#: src/soloist/mod.rs:107
+msgid ""
+"Spotify's current Soloist build keeps crashing on this computer. Use the "
+"built-in player until Spotify publishes a new one."
+msgstr ""
+"SpotifyのSoloistの現在のビルドは、このコンピュータでクラッシュし続けていま"
+"す。Spotifyが新しいビルドを公開するまで、内蔵プレーヤーを使用してください。"
 
 #: src/api/models.rs:296
 msgid "Single"
@@ -3656,6 +3683,11 @@ msgstr "ダウンロードを確認中…"
 msgid "Ready to install"
 msgstr "インストールの準備完了"
 
+#: src/ui/update.rs:131
+msgid "If you don't restart now, it installs the next time Sirensong starts."
+msgstr ""
+"今再起動しない場合は、次に Sirensong を起動したときにインストールされます。"
+
 #: src/ui/update.rs:122
 msgid "Restart to update"
 msgstr "再起動してアップデート"
@@ -3675,6 +3707,60 @@ msgstr "ダウンロードを再試行"
 #: src/ui/update.rs:167
 msgid "Download update"
 msgstr "アップデートをダウンロード"
+
+#. Translators: {manager} is a package manager such as Homebrew, dnf or Nix. A command to copy follows.
+#: src/ui/update.rs:254
+#, rust-format
+msgid "Installed with {manager}. Update it with this command:"
+msgstr ""
+"{manager} でインストールされています。次のコマンドでアップデートしてくださ"
+"い："
+
+#. Translators: {manager} is a package manager such as Nix.
+#: src/ui/update.rs:260
+#, rust-format
+msgid "Installed with {manager}. Update it the way you installed it."
+msgstr ""
+"{manager} でインストールされています。インストールしたときと同じ方法でアップ"
+"デートしてください。"
+
+#. Translators: the AUR is the Arch User Repository. A command to copy follows.
+#: src/ui/update.rs:273
+msgid "Installed from the AUR. Update it with this command:"
+msgstr ""
+"AUR からインストールされています。次のコマンドでアップデートしてください："
+
+#. Translators: COPR is Fedora's community package service. A command to copy follows.
+#: src/ui/update.rs:290
+msgid "Installed from the Fedora COPR. Update it with this command:"
+msgstr ""
+"Fedora COPR からインストールされています。次のコマンドでアップデートしてくだ"
+"さい："
+
+#. Translators: a command to copy follows.
+#: src/ui/update.rs:296
+msgid ""
+"Installed from a DEB package. Download the new one, then install it with "
+"this command:"
+msgstr ""
+"DEB パッケージからインストールされています。新しいパッケージをダウンロードし"
+"てから、次のコマンドでインストールしてください："
+
+#. Translators: a command to copy follows.
+#: src/ui/update.rs:301
+msgid "Installed from an RPM package. Install the new one with this command:"
+msgstr ""
+"RPM パッケージからインストールされています。次のコマンドで新しいパッケージを"
+"インストールしてください："
+
+#. Translators: a command to copy follows.
+#: src/ui/update.rs:306
+msgid ""
+"Installed from a Flatpak bundle. Download the new one, then install it with "
+"this command:"
+msgstr ""
+"Flatpak バンドルからインストールされています。新しいバンドルをダウンロードし"
+"てから、次のコマンドでインストールしてください："
 
 #: src/ui/winamp/equalizer.rs:59
 msgid "Roll the equalizer up"

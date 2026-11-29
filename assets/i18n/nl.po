@@ -6,7 +6,7 @@ msgstr ""
 "Project-Id-Version: Spotifast\n"
 "Report-Msgid-Bugs-To: https://github.com/crmne/spotifast/issues/new?"
 "template=translation.yml\n"
-"POT-Creation-Date: 2026-11-02 20:27+0100\n"
+"POT-Creation-Date: 2026-11-29 16:57+0100\n"
 "PO-Revision-Date: 2026-09-09 13:30+0000\n"
 "Last-Translator: Spotifast contributors\n"
 "Language-Team: Dutch\n"
@@ -804,6 +804,14 @@ msgstr ""
 "Soloist kon de nieuwe versie niet downloaden. Morgen volgt een nieuwe "
 "poging; de huidige versie blijft geïnstalleerd."
 
+#: src/app.rs:3416
+msgid ""
+"Spotify's new Soloist build kept crashing on this computer, so Sirensong "
+"went back to the previous one."
+msgstr ""
+"De nieuwe build van Soloist van Spotify bleef op deze computer crashen, dus "
+"Sirensong is teruggegaan naar de vorige."
+
 #: src/app.rs:3508
 #, rust-format
 msgid "Spotify connection: {error}"
@@ -1171,6 +1179,10 @@ msgstr "MilkDrop-presetpakketten worden gedownload"
 msgid "Downloading {name} presets"
 msgstr "Presets van {name} worden gedownload"
 
+#: src/app.rs:14601
+msgid "The update is installed. Restart your computer to finish it."
+msgstr "De update is geïnstalleerd. Start je computer opnieuw op om hem af te ronden."
+
 #: src/app.rs:15244
 msgid "Couldn't start playback"
 msgstr "Kan afspelen niet starten"
@@ -1452,6 +1464,10 @@ msgstr "Muziek blijven afspelen als het venster sluit"
 msgid "Automatic update checks"
 msgstr "Automatisch op updates controleren"
 
+#: src/ui/settings.rs:2447
+msgid "Update automatically"
+msgstr "Automatisch bijwerken"
+
 #: src/ui/settings.rs:755
 msgid "Audio cache"
 msgstr "Audiocache"
@@ -1463,10 +1479,6 @@ msgstr "Toepassen en afspelen herstarten"
 #: src/ui/settings.rs:757
 msgid "Restart local playback to apply these settings."
 msgstr "Herstart lokaal afspelen om deze instellingen toe te passen."
-
-#: src/ui/settings.rs:758
-msgid "Download updates automatically"
-msgstr "Updates automatisch downloaden"
 
 #: src/ui/settings.rs:759
 msgid "Show in Dock"
@@ -1516,6 +1528,14 @@ msgstr ""
 "Controleert GitHub één keer per dag. Er worden geen persoonlijke gegevens "
 "verstuurd."
 
+#: src/ui/settings.rs:2460
+msgid ""
+"Downloads new releases in the background and installs them the next time "
+"Sirensong starts."
+msgstr ""
+"Downloadt nieuwe versies op de achtergrond en installeert ze wanneer "
+"Sirensong de volgende keer start."
+
 #: src/ui/settings.rs:817
 msgid "Output buffer"
 msgstr "Uitvoerbuffer"
@@ -1535,10 +1555,6 @@ msgstr "Gedownloade audio bewaren om later af te spelen."
 #: src/ui/settings.rs:829
 msgid "Playback settings applied"
 msgstr "Afspeelinstellingen toegepast"
-
-#: src/ui/settings.rs:834
-msgid "Downloads in the background. You choose when to restart."
-msgstr "Downloadt op de achtergrond. Jij kiest wanneer je herstart."
 
 #: src/ui/settings.rs:838 src/ui/settings.rs:1085
 msgid "MacBook notch widget"
@@ -2077,6 +2093,10 @@ msgstr "Audio wissen"
 msgid "Clear history"
 msgstr "Geschiedenis wissen"
 
+#: src/ui/settings.rs:2445
+msgid "Updates"
+msgstr "Updates"
+
 #: src/ui/settings.rs:2482 src/ui/show.rs:42
 msgid "About"
 msgstr "Over"
@@ -2507,6 +2527,14 @@ msgid ""
 msgstr ""
 "Deze build van Soloist is verlopen en Spotify heeft nog geen nieuwe "
 "gepubliceerd."
+
+#: src/soloist/mod.rs:107
+msgid ""
+"Spotify's current Soloist build keeps crashing on this computer. Use the "
+"built-in player until Spotify publishes a new one."
+msgstr ""
+"De huidige build van Soloist van Spotify blijft op deze computer crashen. "
+"Gebruik de ingebouwde speler tot Spotify een nieuwe publiceert."
 
 #: src/api/models.rs:296
 msgid "Single"
@@ -3679,6 +3707,12 @@ msgstr "Download controleren…"
 msgid "Ready to install"
 msgstr "Klaar om te installeren"
 
+#: src/ui/update.rs:131
+msgid "If you don't restart now, it installs the next time Sirensong starts."
+msgstr ""
+"Als je nu niet herstart, wordt de update geïnstalleerd wanneer Sirensong de "
+"volgende keer start."
+
 #: src/ui/update.rs:122
 msgid "Restart to update"
 msgstr "Herstarten om bij te werken"
@@ -3698,6 +3732,54 @@ msgstr "Download opnieuw proberen"
 #: src/ui/update.rs:167
 msgid "Download update"
 msgstr "Update downloaden"
+
+#. Translators: {manager} is a package manager such as Homebrew, dnf or Nix. A command to copy follows.
+#: src/ui/update.rs:254
+#, rust-format
+msgid "Installed with {manager}. Update it with this command:"
+msgstr "Geïnstalleerd met {manager}. Werk het bij met deze opdracht:"
+
+#. Translators: {manager} is a package manager such as Nix.
+#: src/ui/update.rs:260
+#, rust-format
+msgid "Installed with {manager}. Update it the way you installed it."
+msgstr ""
+"Geïnstalleerd met {manager}. Werk het bij op de manier waarop je het hebt "
+"geïnstalleerd."
+
+#. Translators: the AUR is the Arch User Repository. A command to copy follows.
+#: src/ui/update.rs:273
+msgid "Installed from the AUR. Update it with this command:"
+msgstr "Geïnstalleerd vanuit de AUR. Werk het bij met deze opdracht:"
+
+#. Translators: COPR is Fedora's community package service. A command to copy follows.
+#: src/ui/update.rs:290
+msgid "Installed from the Fedora COPR. Update it with this command:"
+msgstr "Geïnstalleerd vanuit de Fedora COPR. Werk het bij met deze opdracht:"
+
+#. Translators: a command to copy follows.
+#: src/ui/update.rs:296
+msgid ""
+"Installed from a DEB package. Download the new one, then install it with "
+"this command:"
+msgstr ""
+"Geïnstalleerd vanuit een DEB-pakket. Download het nieuwe en installeer het "
+"dan met deze opdracht:"
+
+#. Translators: a command to copy follows.
+#: src/ui/update.rs:301
+msgid "Installed from an RPM package. Install the new one with this command:"
+msgstr ""
+"Geïnstalleerd vanuit een RPM-pakket. Installeer het nieuwe met deze opdracht:"
+
+#. Translators: a command to copy follows.
+#: src/ui/update.rs:306
+msgid ""
+"Installed from a Flatpak bundle. Download the new one, then install it with "
+"this command:"
+msgstr ""
+"Geïnstalleerd vanuit een Flatpak-bundel. Download de nieuwe en installeer "
+"die dan met deze opdracht:"
 
 #: src/ui/winamp/equalizer.rs:59
 msgid "Roll the equalizer up"

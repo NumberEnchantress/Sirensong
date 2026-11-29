@@ -6,7 +6,7 @@ msgstr ""
 "Project-Id-Version: Spotifast\n"
 "Report-Msgid-Bugs-To: https://github.com/crmne/spotifast/issues/new?"
 "template=translation.yml\n"
-"POT-Creation-Date: 2026-11-02 20:27+0100\n"
+"POT-Creation-Date: 2026-11-29 16:57+0100\n"
 "PO-Revision-Date: 2026-09-09 13:30+0000\n"
 "Last-Translator: Spotifast contributors\n"
 "Language-Team: Italian\n"
@@ -802,6 +802,14 @@ msgstr ""
 "Soloist non ha scaricato la nuova versione. Riproverà domani; quella attuale "
 "è ancora installata."
 
+#: src/app.rs:3416
+msgid ""
+"Spotify's new Soloist build kept crashing on this computer, so Sirensong "
+"went back to the previous one."
+msgstr ""
+"La nuova build di Soloist di Spotify continuava a bloccarsi su questo "
+"computer, quindi Sirensong è tornato a quella precedente."
+
 #: src/app.rs:3508
 #, rust-format
 msgid "Spotify connection: {error}"
@@ -1171,6 +1179,10 @@ msgstr "Download dei pacchetti di preset MilkDrop"
 msgid "Downloading {name} presets"
 msgstr "Download dei preset {name}"
 
+#: src/app.rs:14601
+msgid "The update is installed. Restart your computer to finish it."
+msgstr "L'aggiornamento è installato. Riavvia il computer per completarlo."
+
 #: src/app.rs:15244
 msgid "Couldn't start playback"
 msgstr "Impossibile avviare la riproduzione"
@@ -1452,6 +1464,10 @@ msgstr "Continua la riproduzione quando chiudi la finestra"
 msgid "Automatic update checks"
 msgstr "Controllo automatico degli aggiornamenti"
 
+#: src/ui/settings.rs:2447
+msgid "Update automatically"
+msgstr "Aggiorna automaticamente"
+
 #: src/ui/settings.rs:755
 msgid "Audio cache"
 msgstr "Cache audio"
@@ -1463,10 +1479,6 @@ msgstr "Applica e riavvia la riproduzione"
 #: src/ui/settings.rs:757
 msgid "Restart local playback to apply these settings."
 msgstr "Riavvia la riproduzione locale per applicare queste impostazioni."
-
-#: src/ui/settings.rs:758
-msgid "Download updates automatically"
-msgstr "Scarica gli aggiornamenti automaticamente"
 
 #: src/ui/settings.rs:759
 msgid "Show in Dock"
@@ -1515,6 +1527,14 @@ msgid "Checks GitHub once a day. No personal data is sent."
 msgstr ""
 "Controlla GitHub una volta al giorno. Non viene inviato alcun dato personale."
 
+#: src/ui/settings.rs:2460
+msgid ""
+"Downloads new releases in the background and installs them the next time "
+"Sirensong starts."
+msgstr ""
+"Scarica le nuove versioni in background e le installa al prossimo avvio di "
+"Sirensong."
+
 #: src/ui/settings.rs:817
 msgid "Output buffer"
 msgstr "Buffer di uscita"
@@ -1534,10 +1554,6 @@ msgstr "Salva l’audio scaricato per riprodurlo in seguito."
 #: src/ui/settings.rs:829
 msgid "Playback settings applied"
 msgstr "Impostazioni di riproduzione applicate"
-
-#: src/ui/settings.rs:834
-msgid "Downloads in the background. You choose when to restart."
-msgstr "Scaricati in background. Decidi tu quando riavviare."
 
 #: src/ui/settings.rs:838 src/ui/settings.rs:1085
 msgid "MacBook notch widget"
@@ -2083,6 +2099,10 @@ msgstr "Cancella audio"
 msgid "Clear history"
 msgstr "Cancella cronologia"
 
+#: src/ui/settings.rs:2445
+msgid "Updates"
+msgstr "Aggiornamenti"
+
 #: src/ui/settings.rs:2482 src/ui/show.rs:42
 msgid "About"
 msgstr "Informazioni"
@@ -2513,6 +2533,14 @@ msgid ""
 msgstr ""
 "Questa build di Soloist è scaduta e Spotify non ne ha ancora pubblicata una "
 "nuova."
+
+#: src/soloist/mod.rs:107
+msgid ""
+"Spotify's current Soloist build keeps crashing on this computer. Use the "
+"built-in player until Spotify publishes a new one."
+msgstr ""
+"La build attuale di Soloist di Spotify continua a bloccarsi su questo "
+"computer. Usa il lettore integrato finché Spotify non ne pubblica una nuova."
 
 #: src/api/models.rs:296
 msgid "Single"
@@ -3685,6 +3713,10 @@ msgstr "Verifica del download…"
 msgid "Ready to install"
 msgstr "Pronto per l’installazione"
 
+#: src/ui/update.rs:131
+msgid "If you don't restart now, it installs the next time Sirensong starts."
+msgstr "Se non riavvii ora, si installa al prossimo avvio di Sirensong."
+
 #: src/ui/update.rs:122
 msgid "Restart to update"
 msgstr "Riavvia per aggiornare"
@@ -3704,6 +3736,54 @@ msgstr "Riprova il download"
 #: src/ui/update.rs:167
 msgid "Download update"
 msgstr "Scarica l’aggiornamento"
+
+#. Translators: {manager} is a package manager such as Homebrew, dnf or Nix. A command to copy follows.
+#: src/ui/update.rs:254
+#, rust-format
+msgid "Installed with {manager}. Update it with this command:"
+msgstr "Installato con {manager}. Aggiornalo con questo comando:"
+
+#. Translators: {manager} is a package manager such as Nix.
+#: src/ui/update.rs:260
+#, rust-format
+msgid "Installed with {manager}. Update it the way you installed it."
+msgstr ""
+"Installato con {manager}. Aggiornalo nello stesso modo in cui l’hai "
+"installato."
+
+#. Translators: the AUR is the Arch User Repository. A command to copy follows.
+#: src/ui/update.rs:273
+msgid "Installed from the AUR. Update it with this command:"
+msgstr "Installato da AUR. Aggiornalo con questo comando:"
+
+#. Translators: COPR is Fedora's community package service. A command to copy follows.
+#: src/ui/update.rs:290
+msgid "Installed from the Fedora COPR. Update it with this command:"
+msgstr "Installato dal COPR di Fedora. Aggiornalo con questo comando:"
+
+#. Translators: a command to copy follows.
+#: src/ui/update.rs:296
+msgid ""
+"Installed from a DEB package. Download the new one, then install it with "
+"this command:"
+msgstr ""
+"Installato da un pacchetto DEB. Scarica quello nuovo, poi installalo con "
+"questo comando:"
+
+#. Translators: a command to copy follows.
+#: src/ui/update.rs:301
+msgid "Installed from an RPM package. Install the new one with this command:"
+msgstr ""
+"Installato da un pacchetto RPM. Installa quello nuovo con questo comando:"
+
+#. Translators: a command to copy follows.
+#: src/ui/update.rs:306
+msgid ""
+"Installed from a Flatpak bundle. Download the new one, then install it with "
+"this command:"
+msgstr ""
+"Installato da un pacchetto Flatpak. Scarica quello nuovo, poi installalo con "
+"questo comando:"
 
 #: src/ui/winamp/equalizer.rs:59
 msgid "Roll the equalizer up"

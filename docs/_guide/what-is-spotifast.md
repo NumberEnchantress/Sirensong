@@ -1,5 +1,9 @@
 ---
-redirect_from: /what-is-fastpotify/
+redirect_from:
+  - /what-is-fastpotify/
+  - /renaming/
+seo:
+  title: "What is Sirensong? An Open-Source Spotify Client"
 title: What is Sirensong?
 description: What Sirensong offers, what you need to use it, and its current limits.
 nav_order: 0
