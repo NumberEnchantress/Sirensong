@@ -52,7 +52,7 @@ impl Http {
 
 impl Default for Http {
     fn default() -> Self {
-        Self::new(reqwest::Client::new())
+        Self::from_proxy(&ProxyConfig::System).unwrap_or_else(Self::unavailable)
     }
 }
 
@@ -91,14 +91,23 @@ pub fn build_blocking(
 }
 
 fn client_builder(proxy: &ProxyConfig) -> Result<reqwest::ClientBuilder, String> {
-    apply_proxy(reqwest::Client::builder().user_agent(user_agent()), proxy)
+    apply_proxy(
+        reqwest::Client::builder()
+            .user_agent(user_agent())
+            .connector_layer(crate::egress::Guard)
+            .redirect(crate::egress::redirect_policy()),
+        proxy,
+    )
 }
 
 pub(crate) fn blocking_builder(
     proxy: &ProxyConfig,
 ) -> Result<reqwest::blocking::ClientBuilder, String> {
     apply_blocking_proxy(
-        reqwest::blocking::Client::builder().user_agent(user_agent()),
+        reqwest::blocking::Client::builder()
+            .user_agent(user_agent())
+            .connector_layer(crate::egress::Guard)
+            .redirect(crate::egress::redirect_policy()),
         proxy,
     )
 }
@@ -135,7 +144,7 @@ fn apply_blocking_proxy(
     })
 }
 
-fn user_agent() -> &'static str {
+pub(crate) fn user_agent() -> &'static str {
     concat!("Sirensong/", env!("CARGO_PKG_VERSION"))
 }
 
@@ -295,7 +304,7 @@ mod tests {
         let client = build_blocking(&proxy_config, Duration::from_secs(3)).unwrap();
         assert_eq!(
             client
-                .get("http://example.invalid/catalogue")
+                .get("http://api.spotify.com/catalogue")
                 .send()
                 .unwrap()
                 .text()
@@ -369,7 +378,7 @@ mod tests {
             stream.read_exact(&mut size).unwrap();
             let mut hostname = vec![0; size[0] as usize];
             stream.read_exact(&mut hostname).unwrap();
-            assert_eq!(hostname, b"example.invalid");
+            assert_eq!(hostname, b"api.spotify.com");
             stream.read_exact(&mut pair).unwrap();
             assert_eq!(u16::from_be_bytes(pair), 80);
             stream
@@ -397,7 +406,7 @@ mod tests {
         let client = build_blocking(&proxy, Duration::from_secs(3)).unwrap();
         assert_eq!(
             client
-                .get("http://example.invalid/catalogue")
+                .get("http://api.spotify.com/catalogue")
                 .send()
                 .unwrap()
                 .text()

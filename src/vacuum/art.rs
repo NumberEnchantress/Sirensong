@@ -50,6 +50,22 @@ fn config() -> Option<Config> {
         .clone()
 }
 
+/// Whether Vacuum's pictures may be asked for at `host` now: the museums'
+/// own hosts while it shows museum pictures, the hosts in your own list
+/// while it shows that, and none while it is off or draws them itself.
+pub fn may_fetch_from(host: &str) -> bool {
+    config().is_some_and(|config| match config.pictures {
+        Pictures::Museums => museums::HOSTS.contains(&host),
+        Pictures::Custom => config.custom.iter().any(|url| {
+            reqwest::Url::parse(url)
+                .ok()
+                .and_then(|url| url.host_str().map(|name| name.eq_ignore_ascii_case(host)))
+                .unwrap_or(false)
+        }),
+        Pictures::Generated => false,
+    })
+}
+
 /// A picture the museums gave, kept for good: the same seed and ID always
 /// show it, whatever a museum changes later. `url` is `None` when no
 /// candidate was usable, so the generated picture stays.

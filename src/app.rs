@@ -6630,9 +6630,11 @@ impl App {
                     album: now.album_name.clone(),
                     duration: Some(Duration::from_millis(u64::from(now.duration_ms))),
                     art_file,
-                    art_url: now.art_url.clone().filter(|url| {
-                        !url.starts_with(crate::local_tags::ART_SCHEME)
-                            && !crate::vacuum::gate::is_vacuum_art(url)
+                    // The desktop may fetch this itself, so it is held to
+                    // the hosts the app fetches covers from.
+                    art_url: now.art_url.as_deref().and_then(|url| {
+                        use crate::egress::{ArtSource, artwork_url};
+                        artwork_url(url, ArtSource::Spotify).ok()
                     }),
                     url: Some(now.uri.clone()),
                     ..MediaTrack::default()

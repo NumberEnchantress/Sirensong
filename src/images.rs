@@ -14,6 +14,7 @@ use egui::load::{
 };
 use sha1::{Digest, Sha1};
 
+use crate::egress::ArtSource;
 use crate::http::Http;
 
 /// Maximum artwork bytes held in memory.
@@ -499,7 +500,16 @@ impl Inner {
         self.cache_dir.join(name)
     }
 
+    /// The artwork at `url`, which Spotify's answers named.
     async fn fetch(self: &Arc<Self>, url: &str) -> Result<Arc<[u8]>, String> {
+        self.fetch_for(url, ArtSource::Spotify).await
+    }
+
+    async fn fetch_for(
+        self: &Arc<Self>,
+        url: &str,
+        source: ArtSource,
+    ) -> Result<Arc<[u8]>, String> {
         if let Some(Entry::Ready {
             bytes: Some(bytes), ..
         }) = self
@@ -531,7 +541,10 @@ impl Inner {
                 // Read before asking: a discard while the request is out may
                 // be of the same bad bytes this response brings.
                 let discarded = self.discarded(url);
-                let mut request = self.http.client()?.get(url);
+                let mut request = self
+                    .http
+                    .client()?
+                    .get(crate::egress::artwork_url(url, source)?);
                 // The Art Institute of Chicago asks to be told who asks.
                 if url.starts_with("https://www.artic.edu/") {
                     request =
@@ -597,7 +610,7 @@ impl Inner {
             } => {
                 let image = {
                     let _turn = crate::vacuum::art::image_turn().await;
-                    self.fetch(&url).await?
+                    self.fetch_for(&url, ArtSource::Vacuum).await?
                 };
                 let rendered = tokio::task::spawn_blocking(move || {
                     crate::vacuum::art::render(&image, round, frame)

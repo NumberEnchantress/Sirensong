@@ -176,6 +176,18 @@ pub fn aic_image(record: &serde_json::Value) -> Option<String> {
         .then(|| format!("https://www.artic.edu/iiif/2/{image}/full/{AIC_WIDTH},/0/default.jpg"))
 }
 
+/// Every host the museums are asked at: their object lookups and their
+/// image servers. A picture is fetched from here only while Vacuum shows
+/// museum pictures.
+pub const HOSTS: [&str; 6] = [
+    "collectionapi.metmuseum.org",
+    "images.metmuseum.org",
+    "api.artic.edu",
+    "www.artic.edu",
+    "openaccess-api.clevelandart.org",
+    "openaccess-cdn.clevelandart.org",
+];
+
 /// Only images on the museums' own image servers are fetched.
 pub fn is_museum_image(url: &str) -> bool {
     [

@@ -174,6 +174,10 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-
 # HTTP proxy (environment, and the OS proxy on macOS and Windows).
 hyper-util = { version = "0.1", default-features = false, features = ["client-proxy", "client-proxy-system"] }
 http = "1"
+# The connection guard on every HTTP client (src/egress.rs), as a layer over
+# reqwest's connector. Both already arrive through reqwest.
+tower-layer = "0.3"
+tower-service = "0.3"
 # `fs` is used by the playlist cache in `backend.rs`. On Linux the MPRIS
 # dependency happens to turn it on, which is why leaving it out built
 # there and nowhere else. `net` is the local HTTP-proxy tests. `signal`

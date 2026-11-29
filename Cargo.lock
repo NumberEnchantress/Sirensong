@@ -6232,6 +6232,8 @@ dependencies = [
  "tiny-skia",
  "tokio",
  "tokio-tungstenite",
+ "tower-layer",
+ "tower-service",
  "unicode-bidi",
  "unicode-normalization",
  "urlencoding",
