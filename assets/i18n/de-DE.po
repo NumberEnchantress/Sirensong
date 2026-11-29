@@ -5621,3 +5621,13 @@ msgstr "Spotify hat Sirensong gebeten zu warten."
 #, rust-format
 msgid "Sirensong will ask Spotify again at {time}. What is loaded stays, and music keeps playing."
 msgstr "Sirensong fragt Spotify um {time} erneut. Was geladen ist, bleibt, und die Musik spielt weiter."
+
+#. Translators: A setting: the visualizers keep their full frame rate while another window has focus.
+#: src/ui/settings.rs
+msgid "Full frame rate when unfocused"
+msgstr "Volle Bildrate ohne Fokus"
+
+#. Translators: Explains the setting Full frame rate when unfocused.
+#: src/ui/settings.rs
+msgid "Draw the visualizers at their full rate while another window has focus. Off halves it. They still stop while the window is hidden, the computer is locked or the display is off."
+msgstr "Die Visualisierungen mit voller Bildrate zeichnen, während ein anderes Fenster den Fokus hat. Aus halbiert sie. Sie halten weiterhin an, solange das Fenster verborgen, der Computer gesperrt oder der Bildschirm aus ist."

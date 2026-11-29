@@ -651,8 +651,9 @@ bar's empty space switches it, as Winamp's visualizer did: off, then
 Spectrum, then Waveform, then Both, then off again. **Frame rate** in **Settings >
 Visualizers** sets how often it and the mini player's analyser draw: 30, 60
 (the default), the rate of the screen showing the window, or Uncapped,
-which follows the display. They draw at half that rate while Sirensong's
-window is out of focus, at most 30 frames a second while the system saves
+which follows the display. They keep that rate while another window has
+focus; turn off **Full frame rate when unfocused** in **Settings >
+Visualizers** to halve it then. They draw at most 30 frames a second while the system saves
 energy, and not at all while nobody can see the window: minimised, in the
 tray, with the display off or the screen locked. MilkDrop has its own frame
 rate. Disable **Click player bar to change
@@ -987,10 +988,10 @@ use your own Client ID, authorize it again in Settings as well.
 ## This fork's version
 
 The window title, and the taskbar's, end with Sirensong's version and the
-Spotifast release it is built on, such as `Sirensong mod 57 · Spotifast 0.17.1`,
+Spotifast release it is built on, such as `Sirensong mod 58 · Spotifast 0.17.1`,
 after the playing song. With
 **Custom title bar** on the window has no title, so **Show version**, in
-Settings → Appearance, puts `0.17.1 · mod 57` in the top bar instead, beside
+Settings → Appearance, puts `0.17.1 · mod 58` in the top bar instead, beside
 the update button; in a narrow window it gives way before anything else
 there.
 

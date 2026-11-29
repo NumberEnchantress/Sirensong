@@ -414,7 +414,8 @@ main fields are:
 | `search_log` | `false` | **Keep a search log**: what each search showed, every search until cleared, kept in `search-log.json` on this computer only |
 | `search_default` | `"all"` | The results a new search opens on: `all`, `songs`, `artists`, `albums`, `playlists`, `podcasts` or `episodes` |
 | `player_bar_vis_click` | `true` | Allow clicks on empty player bar space to cycle visualizer modes |
-| `visualizer_fps` | `60` | Frame rate of the player bar and mini player visualizers; `0` is uncapped. Half that out of focus, at most 30 while the system saves energy, none while the window is hidden. MilkDrop uses `milkdrop_fps` |
+| `visualizer_fps` | `60` | Frame rate of the player bar and mini player visualizers; `0` is uncapped. Half that out of focus when `full_rate_unfocused` is off, at most 30 while the system saves energy, none while the window is hidden. MilkDrop uses `milkdrop_fps` |
+| `full_rate_unfocused` | `true` | Full frame rate when unfocused: the visualizers keep `visualizer_fps` while another window has focus. Off halves it. Hidden, locked and display-off still stop them |
 | `library_sort` | `{}` | Per-section Library order overrides, since 0.8.0: `library`, `recently_played`, `name`, `recently_added`, `local`, or `spotify`, where supported |
 | `library_by_you` | `false` | Show only playlists owned by the signed-in account, alongside Liked Songs; applies only to the Playlists shelf |
 | `library_mixed_sort` | `null` | The order of a Library listing more than one kind: `recently_played` (the default), `name`, or `recently_added` where every listed kind has dates |

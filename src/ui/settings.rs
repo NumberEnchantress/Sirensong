@@ -1124,6 +1124,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     // Translators: A setting: on the playlist map, nodes nearer the centre are drawn larger.
     let bigger_centre = gettext(locale, "Bigger nodes near the centre");
     let player_bar_vis_click = gettext(locale, "Click player bar to change visualizer");
+    // Translators: A setting: the visualizers keep their full frame rate while another window has focus.
+    let full_rate_unfocused = gettext(locale, "Full frame rate when unfocused");
     // Follow system's own light and dark palettes. Omarchy's palette already
     // follows the desktop, so they are offered only without it.
     let show_pair = app.settings.custom_theme.is_none()
@@ -1865,6 +1867,14 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         take(&mut appearance_rows, 8),
         take(&mut appearance_rows, 9),
         take(&mut appearance_rows, 10),
+        RowText::new(
+            full_rate_unfocused.clone(),
+            gettext(
+                locale,
+                // Translators: Explains the setting Full frame rate when unfocused.
+                "Draw the visualizers at their full rate while another window has focus. Off halves it. They still stop while the window is hidden, the computer is locked or the display is off.",
+            ),
+        ),
     ];
     // What Sirensong keeps of what you did, with Vacuum under Privacy.
     // Translators: A settings section under Privacy: the play history and the search log Sirensong keeps on this computer.
@@ -3173,6 +3183,25 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                         app.settings.visualizer_fps,
                     ) {
                         app.settings.visualizer_fps = rate;
+                        changed = true;
+                    }
+                },
+            );
+            filtered_row(
+                ui,
+                &palette,
+                &needle,
+                &visualizers_title,
+                &visualizer_rows[3],
+                |ui| {
+                    if widgets::switch(
+                        ui,
+                        &palette,
+                        &full_rate_unfocused,
+                        &mut app.settings.full_rate_unfocused,
+                    )
+                    .changed()
+                    {
                         changed = true;
                     }
                 },

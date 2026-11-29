@@ -5443,3 +5443,13 @@ msgstr "Spotify 要求 Sirensong 稍候。"
 #, rust-format
 msgid "Sirensong will ask Spotify again at {time}. What is loaded stays, and music keeps playing."
 msgstr "Sirensong 會在 {time} 再次詢問 Spotify。已載入的內容保留，音樂繼續播放。"
+
+#. Translators: A setting: the visualizers keep their full frame rate while another window has focus.
+#: src/ui/settings.rs
+msgid "Full frame rate when unfocused"
+msgstr "失去焦點時保持全影格率"
+
+#. Translators: Explains the setting Full frame rate when unfocused.
+#: src/ui/settings.rs
+msgid "Draw the visualizers at their full rate while another window has focus. Off halves it. They still stop while the window is hidden, the computer is locked or the display is off."
+msgstr "在其他視窗取得焦點時，仍以全影格率繪製視覺效果。關閉後影格率減半。視窗隱藏、電腦鎖定或顯示器關閉時仍會停止。"

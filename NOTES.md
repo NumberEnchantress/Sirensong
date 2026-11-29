@@ -654,6 +654,17 @@ record its own decisions and three rounds of adversarial grading.
   first and dropped: the Library's own rows are packed close round the
   root, so they had little room, and growing whole piles only zoomed out.
 
+### Full frame rate when unfocused, 29 November 2026 (mod 58)
+
+- **Requested by the user, on by default:** the player bar's waveform and
+  bars looked choppy while another window had focus, because the budget
+  went to `Saver` and `visualiser_fps` halved. `Settings::
+  full_rate_unfocused` makes `App::power_budget` count the window as
+  focused. Hidden, minimised, locked and display-off still give
+  `Background`, and the system saving energy still gives `Saver`. The
+  budget drives only the visualizers' rate, so polling is unchanged.
+- A row under Settings > Visualizers, after Frame rate.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

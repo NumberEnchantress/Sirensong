@@ -5960,6 +5960,7 @@ mod tests {
                 "Downloads in the background",
                 "Download updates automatically",
             ),
+            ("another window has focus", "Full frame rate when unfocused"),
         ] {
             let query = if cfg!(target_os = "macos") && query == "Ctrl+0" {
                 "Cmd+0"

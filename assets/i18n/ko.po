@@ -5520,3 +5520,13 @@ msgstr "Spotify가 Sirensong에 기다리라고 요청했습니다."
 #, rust-format
 msgid "Sirensong will ask Spotify again at {time}. What is loaded stays, and music keeps playing."
 msgstr "Sirensong은 {time}에 다시 Spotify에 요청합니다. 불러온 내용은 그대로이고 음악은 계속 재생됩니다."
+
+#. Translators: A setting: the visualizers keep their full frame rate while another window has focus.
+#: src/ui/settings.rs
+msgid "Full frame rate when unfocused"
+msgstr "포커스가 없을 때도 전체 프레임 속도"
+
+#. Translators: Explains the setting Full frame rate when unfocused.
+#: src/ui/settings.rs
+msgid "Draw the visualizers at their full rate while another window has focus. Off halves it. They still stop while the window is hidden, the computer is locked or the display is off."
+msgstr "다른 창에 포커스가 있는 동안에도 시각화를 전체 속도로 그립니다. 끄면 절반이 됩니다. 창이 숨겨져 있거나 컴퓨터가 잠겨 있거나 화면이 꺼져 있으면 여전히 멈춥니다."

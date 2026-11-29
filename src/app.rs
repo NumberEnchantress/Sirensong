@@ -16296,6 +16296,22 @@ impl App {
         }
     }
 
+    /// The budget for drawing within `conditions`. With Full frame rate when
+    /// unfocused, another window having focus costs nothing; hidden, locked
+    /// and display-off still do, and so does saving energy.
+    fn power_budget(
+        &self,
+        conditions: crate::power::Conditions,
+        shown: bool,
+        focused: bool,
+    ) -> crate::power::Budget {
+        crate::power::budget(
+            conditions,
+            shown,
+            focused || self.settings.full_rate_unfocused,
+        )
+    }
+
     /// Follows the system's power and session state: works out the budget
     /// for drawing and polling, tells the backend whether the internet can
     /// be reached, keeps local playback out of App Nap, and answers what the
@@ -16305,7 +16321,7 @@ impl App {
         let shown =
             !self.window_hidden && !ctx.input(|input| input.viewport().minimized.unwrap_or(false));
         let focused = ctx.input(|input| input.viewport().focused.unwrap_or(true));
-        let budget = crate::power::budget(conditions, shown, focused);
+        let budget = self.power_budget(conditions, shown, focused);
         if budget != self.budget {
             log::debug!("budget: {budget:?}");
             self.budget = budget;
@@ -17518,7 +17534,7 @@ fn increase_playlist_total(playlist: &mut Playlist, added: u32) {
 
 /// This fork's own version, after Spotifast's: one more each round of
 /// changes it ships.
-pub const FORK_VERSION: &str = "mod 57";
+pub const FORK_VERSION: &str = "mod 58";
 
 /// What `vacuum_built` holds while Vacuum is off.
 const VACUUM_OFF: u64 = 0;
@@ -39849,6 +39865,32 @@ mod tests {
         app.sync_power(&ctx);
         assert!(app.playback_activity.is_none());
         assert!(app.keep_awake.is_none(), "a paused computer may sleep");
+    }
+
+    /// Full frame rate when unfocused, on by default, keeps the full budget
+    /// while another window has focus; off, the visualizers halve. Hidden
+    /// and saving energy still count either way.
+    #[test]
+    fn another_window_in_focus_keeps_the_full_rate_unless_turned_off() {
+        use crate::power::{Budget, Conditions};
+        let mut app = headless_app();
+        assert!(app.settings.full_rate_unfocused, "on by default");
+        let normal = Conditions::default();
+        let saving = Conditions {
+            saver: true,
+            ..normal
+        };
+        let locked = Conditions {
+            locked: true,
+            ..normal
+        };
+        assert_eq!(app.power_budget(normal, true, false), Budget::Normal);
+        assert_eq!(app.power_budget(saving, true, false), Budget::Saver);
+        assert_eq!(app.power_budget(normal, false, false), Budget::Background);
+        assert_eq!(app.power_budget(locked, true, true), Budget::Background);
+        app.settings.full_rate_unfocused = false;
+        assert_eq!(app.power_budget(normal, true, false), Budget::Saver);
+        assert_eq!(app.power_budget(normal, true, true), Budget::Normal);
     }
 
     #[test]
