@@ -127,6 +127,13 @@ in the meantime (it does so to cached apps after switching through others),
 the browser waits until Sirensong is opened again, and the sign-in then
 completes.
 
+## Privacy
+
+- The only permission is `INTERNET`.
+- No backup: `allowBackup` is off and `res/xml/data_extraction_rules.xml`
+  excludes everything from cloud backup and device-to-device transfer, so
+  settings, the sign-in store and caches stay on the phone.
+
 ## Open items
 
 - The application id is `io.github.numberenchantress.sirensong`; it cannot
