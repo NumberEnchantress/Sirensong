@@ -745,6 +745,9 @@ pub struct Settings {
     /// How large the lyrics' words are, as a share of their usual size:
     /// Ctrl and the wheel over them change it ([`lyrics_scale`]).
     pub lyrics_scale: f32,
+    /// Ask LRCLIB for lyrics when Spotify has none for a song. On by
+    /// default; off stops every request to it, a game's included.
+    pub lyrics_from_lrclib: bool,
     /// Explicit order per Library shelf. Missing shelves keep their previous
     /// behaviour; selecting another order never deletes the local arrangement.
     pub library_sort: std::collections::BTreeMap<LibraryShelf, LibrarySort>,
@@ -955,6 +958,7 @@ impl Default for Settings {
             search_log_button: false,
             stack_side_panels: true,
             lyrics_scale: 1.0,
+            lyrics_from_lrclib: true,
             menu_items: MenuItems::default(),
             start_in_folder: false,
             start_folder: None,

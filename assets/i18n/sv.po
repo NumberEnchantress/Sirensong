@@ -5700,3 +5700,13 @@ msgstr "Lästa låtar: {read} av {total} spellistor"
 #: src/ui/playlist_map.rs
 msgid "Read songs..."
 msgstr "Läs låtar..."
+
+#. Translators: A setting: ask LRCLIB, a lyrics service not run by Spotify, for lyrics Spotify does not have. LRCLIB is a name.
+#: src/ui/settings.rs
+msgid "Lyrics from LRCLIB"
+msgstr "Låttexter från LRCLIB"
+
+#. Translators: Explains the setting Lyrics from LRCLIB. LRCLIB is a name.
+#: src/ui/settings.rs
+msgid "When Spotify has no lyrics for a song, its artist, title, album and length are sent to LRCLIB, a third-party lyrics service, only while the lyrics panel is open."
+msgstr "När Spotify saknar text till en låt skickas låtens artist, titel, album och längd till LRCLIB, en låttexttjänst från tredje part, bara medan låttextpanelen är öppen."

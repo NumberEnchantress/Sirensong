@@ -1103,6 +1103,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let show_version = gettext(locale, "Show version");
     // Translators: A setting: the Queue, Lyrics and Listening activity panels may stay open side by side instead of one closing the others.
     let stack_panels = gettext(locale, "Side panels side by side");
+    // Translators: A setting: ask LRCLIB, a lyrics service not run by Spotify, for lyrics Spotify does not have. LRCLIB is a name.
+    let lyrics_from_lrclib = gettext(locale, "Lyrics from LRCLIB");
     // Translators: A setting: whether menus offer Pin to top and Unpin.
     let menu_pin = gettext(locale, "Pin in menus");
     // Translators: A setting: whether menus offer to go to a song's, playlist's, album's or artist's radio.
@@ -1334,6 +1336,14 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         RowText::new(
             menu_open.clone(),
             gettext(locale, "Menus offer Open in Spotify. Off, they leave it out."),
+        ),
+        RowText::new(
+            lyrics_from_lrclib.clone(),
+            gettext(
+                locale,
+                // Translators: Explains the setting Lyrics from LRCLIB. LRCLIB is a name.
+                "When Spotify has no lyrics for a song, its artist, title, album and length are sent to LRCLIB, a third-party lyrics service, only while the lyrics panel is open.",
+            ),
         ),
     ];
     for index in [8, 9, 10] {
@@ -3042,6 +3052,19 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     .changed()
                     {
                         changed = true;
+                    }
+                },
+            );
+            filtered_row(
+                ui,
+                &palette,
+                &needle,
+                &appearance,
+                &appearance_rows[26],
+                |ui| {
+                    let mut on = app.settings.lyrics_from_lrclib;
+                    if widgets::switch(ui, &palette, &lyrics_from_lrclib, &mut on).changed() {
+                        app.actions.push(Action::SetLyricsFromLrclib(on));
                     }
                 },
             );

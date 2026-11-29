@@ -5723,3 +5723,13 @@ msgstr "Okunan şarkılar: {total} çalma listesinden {read}"
 #: src/ui/playlist_map.rs
 msgid "Read songs..."
 msgstr "Şarkıları oku..."
+
+#. Translators: A setting: ask LRCLIB, a lyrics service not run by Spotify, for lyrics Spotify does not have. LRCLIB is a name.
+#: src/ui/settings.rs
+msgid "Lyrics from LRCLIB"
+msgstr "LRCLIB şarkı sözleri"
+
+#. Translators: Explains the setting Lyrics from LRCLIB. LRCLIB is a name.
+#: src/ui/settings.rs
+msgid "When Spotify has no lyrics for a song, its artist, title, album and length are sent to LRCLIB, a third-party lyrics service, only while the lyrics panel is open."
+msgstr "Spotify'da bir şarkının sözleri yoksa, yalnızca şarkı sözleri paneli açıkken sanatçısı, adı, albümü ve süresi üçüncü taraf bir şarkı sözü hizmeti olan LRCLIB'e gönderilir."

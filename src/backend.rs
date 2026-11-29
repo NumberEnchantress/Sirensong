@@ -1249,6 +1249,8 @@ pub struct LyricsRequest {
     /// The local file a `spotify:local:` track plays from, whose own
     /// lyrics come before LRCLIB's.
     pub local_file: Option<std::path::PathBuf>,
+    /// Whether LRCLIB may be asked when nothing else has the words.
+    pub lrclib: bool,
 }
 
 pub enum Event {
@@ -5627,6 +5629,8 @@ impl Worker {
             };
             let result = match exact {
                 Some(found) => Ok(Some(found)),
+                // The setting is off: nothing more to ask.
+                None if !request.lrclib => Ok(None),
                 None => match http {
                     Ok(http) => crate::lyrics::fetch(&http, &cache_dir, &request.query)
                         .await
@@ -9807,6 +9811,47 @@ mod authorization_tests {
 
     /// Tests that bind the personal app's callback port take turns.
     static WEB_PORT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    /// With Lyrics from LRCLIB off, a song Spotify has no words for gets no
+    /// words and no request: the client, which would answer with an error,
+    /// is not even asked for.
+    #[test]
+    fn lyrics_ask_lrclib_only_while_its_setting_is_on() {
+        let (runtime, worker, events) = worker("lrclib-off");
+        let _entered = runtime.enter();
+        worker.http.block("no client".into());
+        for lrclib in [true, false] {
+            worker.fetch_lyrics(LyricsRequest {
+                uri: "spotify:track:a".into(),
+                query: crate::lyrics::Query {
+                    artist: "Artist".into(),
+                    title: "Title".into(),
+                    album: "Album".into(),
+                    duration_ms: 180_000,
+                },
+                local_file: None,
+                lrclib,
+            });
+            let result = runtime.block_on(async {
+                tokio::time::timeout(std::time::Duration::from_secs(10), async {
+                    loop {
+                        if let Ok(Event::Lyrics { result, .. }) = events.try_recv() {
+                            return result;
+                        }
+                        tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+                    }
+                })
+                .await
+                .expect("an answer arrives")
+            });
+            let expected = if lrclib {
+                Err("no client".to_string())
+            } else {
+                Ok(None)
+            };
+            assert_eq!(result, expected, "LRCLIB allowed: {lrclib}");
+        }
+    }
 
     #[test]
     fn occupied_login_port_reports_persistent_failure_before_browser_sign_in() {

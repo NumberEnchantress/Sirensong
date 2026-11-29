@@ -5165,6 +5165,7 @@ impl App {
                 duration_ms: now.duration_ms,
             },
             local_file,
+            lrclib: self.settings.lyrics_from_lrclib,
         })));
     }
 
@@ -15508,6 +15509,13 @@ impl App {
                 self.settings.lyrics_scale = crate::settings::lyrics_scale(scale);
                 self.settings_dirty = true;
             }
+            Action::SetLyricsFromLrclib(on) => {
+                self.settings.lyrics_from_lrclib = on;
+                self.settings_dirty = true;
+                self.sync_egress();
+                // The panel asks again by the new choice.
+                self.lyrics = Loadable::NotLoaded;
+            }
             Action::PlaceSidePanel { panel, edge, index } => {
                 self.settings.side_panels = crate::settings::place_side_panel(
                     &self.settings.side_panels,
@@ -17113,11 +17121,18 @@ impl App {
         }
     }
 
+    /// The lyrics setting reaches the HTTP clients, which refuse LRCLIB
+    /// while it is off.
+    fn sync_egress(&self) {
+        crate::egress::allow_lrclib(self.settings.lyrics_from_lrclib);
+    }
+
     /// Builds Vacuum's gate again when its settings, the account or what is
     /// known about playlists changed, and puts it in charge of drawing; or,
     /// switched off, lets everything be real again at once.
     pub fn sync_vacuum(&mut self, ctx: &egui::Context) {
         use std::hash::{Hash, Hasher};
+        self.sync_egress();
         // Off, nothing is worked out: the gate is let go once, and every
         // later frame costs one comparison.
         let game = self.game_hiding();
@@ -20221,6 +20236,28 @@ mod tests {
                 < 1.0,
             "the panel draws at the floor width"
         );
+        app.backend.shutdown();
+    }
+
+    /// LRCLIB is asked by default, older settings included, and turning it
+    /// off or on asks for the song's lyrics again by the new choice.
+    #[test]
+    fn lyrics_from_lrclib_is_on_until_turned_off() {
+        let older: Settings = serde_json::from_str("{}").unwrap();
+        assert!(older.lyrics_from_lrclib);
+        let mut app = headless_app();
+        let ctx = egui::Context::default();
+        for on in [false, true] {
+            app.lyrics = Loadable::Loaded(None);
+            app.settings_dirty = false;
+            app.apply(Action::SetLyricsFromLrclib(on), &ctx);
+            assert_eq!(app.settings.lyrics_from_lrclib, on);
+            assert!(app.settings_dirty, "the choice is kept");
+            assert!(matches!(app.lyrics, Loadable::NotLoaded));
+            let kept: Settings =
+                serde_json::from_str(&serde_json::to_string(&app.settings).unwrap()).unwrap();
+            assert_eq!(kept.lyrics_from_lrclib, on);
+        }
         app.backend.shutdown();
     }
 

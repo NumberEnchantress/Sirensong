@@ -5769,3 +5769,13 @@ msgstr "Прочитано треків: {read} з {total} плейлистів"
 #: src/ui/playlist_map.rs
 msgid "Read songs..."
 msgstr "Прочитати треки..."
+
+#. Translators: A setting: ask LRCLIB, a lyrics service not run by Spotify, for lyrics Spotify does not have. LRCLIB is a name.
+#: src/ui/settings.rs
+msgid "Lyrics from LRCLIB"
+msgstr "Тексти пісень з LRCLIB"
+
+#. Translators: Explains the setting Lyrics from LRCLIB. LRCLIB is a name.
+#: src/ui/settings.rs
+msgid "When Spotify has no lyrics for a song, its artist, title, album and length are sent to LRCLIB, a third-party lyrics service, only while the lyrics panel is open."
+msgstr "Якщо Spotify не має тексту пісні, її виконавець, назва, альбом і тривалість надсилаються до LRCLIB, стороннього сервісу текстів пісень, лише поки відкрита панель тексту пісні."

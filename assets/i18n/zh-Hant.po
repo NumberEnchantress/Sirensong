@@ -5570,3 +5570,13 @@ msgstr "已讀取歌曲：{total} 個播放清單中的 {read} 個"
 #: src/ui/playlist_map.rs
 msgid "Read songs..."
 msgstr "讀取歌曲..."
+
+#. Translators: A setting: ask LRCLIB, a lyrics service not run by Spotify, for lyrics Spotify does not have. LRCLIB is a name.
+#: src/ui/settings.rs
+msgid "Lyrics from LRCLIB"
+msgstr "來自 LRCLIB 的歌詞"
+
+#. Translators: Explains the setting Lyrics from LRCLIB. LRCLIB is a name.
+#: src/ui/settings.rs
+msgid "When Spotify has no lyrics for a song, its artist, title, album and length are sent to LRCLIB, a third-party lyrics service, only while the lyrics panel is open."
+msgstr "當 Spotify 沒有某首歌的歌詞時，僅在歌詞面板開啟期間，會將其演出者、歌名、專輯和長度傳送給第三方歌詞服務 LRCLIB。"

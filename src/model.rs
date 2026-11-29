@@ -1515,6 +1515,8 @@ pub enum Action {
     SetMapRelation(crate::settings::RelationMode),
     /// The lyrics' words at this share of their usual size.
     SetLyricsScale(f32),
+    /// Ask LRCLIB for the lyrics Spotify lacks, or never.
+    SetLyricsFromLrclib(bool),
     /// Move a side panel to an edge of the window, before the `index`th
     /// panel already there counted from the edge, or after them all.
     PlaceSidePanel {

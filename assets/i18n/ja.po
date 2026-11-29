@@ -5702,3 +5702,13 @@ msgstr "読んだ曲: {total} 件中 {read} 件のプレイリスト"
 #: src/ui/playlist_map.rs
 msgid "Read songs..."
 msgstr "曲を読む..."
+
+#. Translators: A setting: ask LRCLIB, a lyrics service not run by Spotify, for lyrics Spotify does not have. LRCLIB is a name.
+#: src/ui/settings.rs
+msgid "Lyrics from LRCLIB"
+msgstr "LRCLIB の歌詞"
+
+#. Translators: Explains the setting Lyrics from LRCLIB. LRCLIB is a name.
+#: src/ui/settings.rs
+msgid "When Spotify has no lyrics for a song, its artist, title, album and length are sent to LRCLIB, a third-party lyrics service, only while the lyrics panel is open."
+msgstr "Spotify に曲の歌詞がないとき、アーティスト、曲名、アルバム、長さが、サードパーティの歌詞サービスである LRCLIB に送信されます。送信されるのは歌詞パネルが開いている間だけです。"

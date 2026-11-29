@@ -208,6 +208,10 @@ async fn lookup(http: &reqwest::Client, api: &str, query: &Query) -> Result<Opti
             Some(error)
         }
     };
+    // The setting can be turned off while the exact lookup is out.
+    if api == API && !crate::egress::lrclib_allowed() {
+        return Ok(None);
+    }
     let candidates = get_from::<Vec<Record>>(
         http,
         api,
