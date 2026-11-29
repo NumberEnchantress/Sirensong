@@ -615,8 +615,8 @@ names it.
 
 In Tree and Circles, **Bigger nodes near the centre** (on by default) draws
 playlists and folders larger the nearer the centre of the map they sit: the
-Library's own rows most, each level of folder further in a little less, so
-the map fills its room. Relations is left as it is: there, distance shows how
+Library's own rows most, about two and a half times their size, and each
+level of folder further in much less, so the levels stand clearly apart. Relations is left as it is: there, distance shows how
 related two playlists are, and larger nodes at its middle would crowd the
 closest relations together.
 

@@ -10210,8 +10210,9 @@ mod tests {
     }
 
     /// Bigger nodes near the centre, on by default, draws the Library's own
-    /// playlists larger in Tree and Circles than with it off, and those in a
-    /// folder grow less than those beside it.
+    /// playlists clearly larger on screen in Tree and Circles than with it
+    /// off, and those in a folder grow less than those beside it, so the two
+    /// levels differ more than before rather than the map only zooming.
     #[test]
     fn nodes_grow_nearer_the_centre_of_the_map() {
         use crate::settings::MapLayout;
@@ -10238,12 +10239,12 @@ mod tests {
                 size(false, "Late night focus"),
             );
             assert!(
-                inner_on > inner_off,
-                "{layout:?}: one in a folder grows too"
+                inner_on / inner_off < top_on / top_off,
+                "{layout:?}: one in a folder grows less than one beside it"
             );
             assert!(
-                inner_on / inner_off < top_on / top_off,
-                "{layout:?}: but less than one beside it"
+                (top_on / inner_on) > (top_off / inner_off) * 1.3,
+                "{layout:?}: the levels differ clearly"
             );
         }
     }

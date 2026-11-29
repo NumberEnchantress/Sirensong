@@ -2409,26 +2409,25 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
 }
 
 /// How much larger a node at the top of the Library grows, with Bigger nodes
-/// near the centre, as a share of its size: the deepest grow least.
-const CENTRE_GROWTH: f32 = 1.0;
+/// near the centre, as a share of its size.
+const CENTRE_GROWTH: f32 = 1.6;
+
+/// What each level of folder further in keeps of the growth of the level
+/// above it. Small, so the levels differ clearly: were every level to grow
+/// alike, the map would only zoom out to fit and look the same.
+const CENTRE_FALLOFF: f32 = 0.3;
 
 /// `nodes`, each but the root grown by how near the centre it sits in the
 /// tree: the Library's own rows by [`CENTRE_GROWTH`], each level of folder
-/// further in by less. Before the layout, so the layout makes room.
+/// further in by [`CENTRE_FALLOFF`] of the level above. Before the layout,
+/// so the layout makes room.
 fn grow_near_centre(mut nodes: Vec<Node>) -> Vec<Node> {
-    let deepest = nodes
-        .iter()
-        .map(|node| node.depth)
-        .max()
-        .unwrap_or(0)
-        .clamp(1, 6);
     for node in &mut nodes {
         if node.depth == 0 {
             continue;
         }
-        let nearness =
-            (deepest + 1).saturating_sub(node.depth.min(deepest)) as f32 / deepest as f32;
-        node.radius *= 1.0 + CENTRE_GROWTH * nearness;
+        let growth = CENTRE_GROWTH * CENTRE_FALLOFF.powi(node.depth as i32 - 1);
+        node.radius *= 1.0 + growth;
     }
     nodes
 }

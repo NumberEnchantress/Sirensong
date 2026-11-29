@@ -639,6 +639,21 @@ record its own decisions and three rounds of adversarial grading.
   Next, once the numbers are in: fewer requests, starting with playback
   state from the built-in player instead of polling.
 
+### Bigger nodes that show in Tree, 29 November 2026 (mod 57)
+
+- **Reported by the user:** with Bigger nodes near the centre on, Tree
+  looked the same. In a deep Library the growth was nearly even (twice the
+  size at the top, still 1.7 times three folders in), so the layout grew
+  all over and fitting it to the view zoomed out by about as much.
+  `grow_near_centre` now grows the Library's own rows by `CENTRE_GROWTH`
+  (1.6, so 2.6 times) and each level further in by `CENTRE_FALLOFF` (0.3)
+  of the level above: 1.48 times, then 1.14, then hardly at all. In the
+  demo a top-level playlist shows 1.56 times larger in Tree than with the
+  switch off, and 1.9 times in Circles; one in a folder about the same.
+- Growing after the layout, into the room around each node, was tried
+  first and dropped: the Library's own rows are packed close round the
+  root, so they had little room, and growing whole piles only zoomed out.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the
