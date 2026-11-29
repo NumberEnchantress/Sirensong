@@ -702,6 +702,19 @@ record its own decisions and three rounds of adversarial grading.
   and `/me/library/contains`, and keeping a quota hold across a restart
   (each restart spent requests finding the quota gone again).
 
+### Holds kept across a restart, 29 November 2026 (mod 61)
+
+- **Requested by the user, to keep the quota from running out:** each
+  restart forgot the hold and spent requests finding the quota gone again
+  (57 personal requests in seven minutes on one restart). `NetActivity::
+  remembering_holds(dirs.quota_hold_file())` reads `quota-hold.json` in the
+  state folder: each source's hold, as Unix seconds and whether for the
+  quota. `ApiClient::held` falls back to it, `hold` writes it, and the
+  banner shows a hold read back at start. An ended hold is dropped on
+  reading.
+- A new personal Client ID still inherits a running personal hold; signing
+  in with another app during a hold is rare enough to leave.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

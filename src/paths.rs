@@ -181,6 +181,12 @@ impl AppDirs {
         self.state.join("history.json")
     }
 
+    /// Until when Spotify said each sign-in's requests must wait, so a
+    /// restart does not spend requests finding out again.
+    pub fn quota_hold_file(&self) -> PathBuf {
+        self.state.join("quota-hold.json")
+    }
+
     /// The search log, kept only while Keep a search log is on.
     pub fn search_log_file(&self) -> PathBuf {
         self.state.join("search-log.json")

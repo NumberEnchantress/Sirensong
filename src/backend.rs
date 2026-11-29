@@ -1469,7 +1469,7 @@ impl Backend {
             })
         };
         let art = ArtLoader::new(http.clone(), runtime.handle().clone(), dirs.art_cache_dir());
-        let activity = Arc::new(NetActivity::default());
+        let activity = Arc::new(NetActivity::remembering_holds(dirs.quota_hold_file()));
 
         let soloist_output_volume = crate::soloist::OutputVolume::default();
         let worker_output_volume = soloist_output_volume.clone();

@@ -298,6 +298,11 @@ pub struct NetActivity {
     paused: Mutex<Option<Pause>>,
     /// Requests sent, by source and endpoint, since the last summary.
     counts: Mutex<RequestCounts>,
+    /// Where holds are kept across restarts, and the holds read from it or
+    /// made since, by source: until when, as Unix seconds, and whether for
+    /// the quota.
+    hold_file: Option<std::path::PathBuf>,
+    saved_holds: Mutex<Vec<(String, i64, bool)>>,
 }
 
 /// Requests held back from Spotify: until `until`, and why.
@@ -407,11 +412,111 @@ impl Default for NetActivity {
             shared_rate_limits: AtomicU64::new(0),
             paused: Mutex::new(None),
             counts: Mutex::new(RequestCounts::default()),
+            hold_file: None,
+            saved_holds: Mutex::new(Vec::new()),
         }
     }
 }
 
+fn unix_now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| i64::try_from(since.as_secs()).unwrap_or(i64::MAX))
+}
+
 impl NetActivity {
+    /// Activity that keeps each source's hold in `file` across restarts:
+    /// one still running when Sirensong starts holds its requests back at
+    /// once, so a restart sends nothing only to be refused again.
+    pub fn remembering_holds(file: std::path::PathBuf) -> Self {
+        let saved: Vec<(String, i64, bool)> = std::fs::read_to_string(&file)
+            .ok()
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+            .and_then(|value| value.as_array().cloned())
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|hold| {
+                Some((
+                    hold.get("source")?.as_str()?.to_string(),
+                    hold.get("until")?.as_i64()?,
+                    hold.get("quota")?.as_bool()?,
+                ))
+            })
+            .filter(|(_, until, _)| *until > unix_now())
+            .collect();
+        let activity = Self {
+            hold_file: Some(file),
+            saved_holds: Mutex::new(saved.clone()),
+            ..Self::default()
+        };
+        for (source, until, quota) in &saved {
+            let left = Duration::from_secs(u64::try_from(until - unix_now()).unwrap_or(0));
+            log::info!(
+                "Spotify requests for {source} held back from before the restart for {}s",
+                left.as_secs()
+            );
+            activity.note_pause(Pause {
+                until: Instant::now() + left,
+                quota: *quota,
+            });
+        }
+        activity
+    }
+
+    /// The hold kept for `source` from before, if it is still running.
+    fn saved_hold(&self, source: ApiSource) -> Option<Pause> {
+        let name = source.to_string();
+        let saved = self
+            .saved_holds
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let now = unix_now();
+        saved
+            .iter()
+            .find(|(held, until, _)| *held == name && *until > now)
+            .map(|(_, until, quota)| Pause {
+                until: Instant::now()
+                    + Duration::from_secs(u64::try_from(until - now).unwrap_or(0)),
+                quota: *quota,
+            })
+    }
+
+    /// Keep `pause` for `source` across restarts.
+    fn save_hold(&self, source: ApiSource, pause: Pause) {
+        let Some(file) = &self.hold_file else {
+            return;
+        };
+        let name = source.to_string();
+        let until = unix_now().saturating_add(
+            i64::try_from(pause.until.saturating_duration_since(Instant::now()).as_secs())
+                .unwrap_or(i64::MAX),
+        );
+        let text = {
+            let mut saved = self
+                .saved_holds
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let now = unix_now();
+            saved.retain(|(held, ends, _)| *held != name && *ends > now);
+            saved.push((name, until, pause.quota));
+            Value::Array(
+                saved
+                    .iter()
+                    .map(|(source, until, quota)| {
+                        json!({ "source": source, "until": until, "quota": quota })
+                    })
+                    .collect(),
+            )
+            .to_string()
+        };
+        if let Some(parent) = file.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Err(error) = std::fs::write(file, text) {
+            log::warn!("couldn't keep the Spotify hold for after a restart: {error}");
+        }
+    }
+
     fn now_ms(&self) -> u64 {
         self.started_at.elapsed().as_millis() as u64
     }
@@ -712,6 +817,7 @@ impl ApiClient {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         held.filter(|pause| pause.until > Instant::now())
+            .or_else(|| self.activity.saved_hold(self.source))
     }
 
     /// Hold this source's requests back for `wait`; the interface is told.
@@ -733,6 +839,7 @@ impl ApiClient {
             });
         }
         self.activity.note_pause(pause);
+        self.activity.save_hold(self.source, pause);
     }
 
     pub(super) async fn extend_cooldown(&self, wait: Duration) {
@@ -1739,6 +1846,40 @@ mod tests {
         assert!(!pause.quota);
         let left = pause.until.saturating_duration_since(Instant::now());
         assert!(left > Duration::from_secs(500) && left <= Duration::from_secs(600));
+    }
+
+    /// A hold outlives a restart: a new start reads it back and holds the
+    /// same source's requests at once, and the interface is told; another
+    /// source is not held, and an ended hold is forgotten.
+    #[test]
+    fn a_hold_is_kept_across_a_restart() {
+        let dir = std::env::temp_dir().join(format!("sirensong-hold-{}", std::process::id()));
+        let file = dir.join("quota-hold.json");
+        let _ = std::fs::remove_file(&file);
+        let start = || {
+            let activity = Arc::new(NetActivity::remembering_holds(file.clone()));
+            let client = |source| {
+                ApiClient::new(reqwest::Client::new(), activity.clone(), 20, 50, source)
+            };
+            (activity.clone(), client(ApiSource::Personal), client(ApiSource::Shared))
+        };
+        let (_, personal, _) = start();
+        assert!(personal.held().is_none());
+        personal.hold(Duration::from_secs(3600), true);
+        let (activity, personal, shared) = start();
+        let held = personal.held().expect("held after the restart");
+        assert!(held.quota);
+        assert!(held.until > Instant::now() + Duration::from_secs(3500));
+        assert!(shared.held().is_none(), "another source asks as usual");
+        assert!(activity.paused().is_some_and(|pause| pause.quota), "banner");
+        std::fs::write(
+            &file,
+            json!([{ "source": "personal", "until": unix_now() - 5, "quota": true }]).to_string(),
+        )
+        .unwrap();
+        let (_, personal, _) = start();
+        assert!(personal.held().is_none(), "an ended hold is forgotten");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// The counts name endpoints, never what they were for.
