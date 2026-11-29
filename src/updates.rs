@@ -61,7 +61,13 @@ pub const CONFIG: UpdateConfig = UpdateConfig {
 };
 
 /// An updater on Spotifast's HTTP client, through the configured proxy.
+///
+/// None on Android: an APK is updated by installing a new one, and the
+/// releases are the desktop's, so the app does not ask GitHub at all.
 pub fn updater(proxy: &crate::settings::ProxyConfig) -> anyhow::Result<Updater> {
+    if cfg!(target_os = "android") {
+        anyhow::bail!("updates are installed as a new APK on Android");
+    }
     cached_updater(&UPDATER, proxy, || {
         let builder = crate::http::blocking_builder(proxy).map_err(anyhow::Error::msg)?;
         Ok(Updater::new(CONFIG, ReqwestTransport::new(builder)?))
