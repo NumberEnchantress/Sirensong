@@ -140,9 +140,12 @@ public class MainActivity extends NativeActivity {
             info.inputType = password
                     ? InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD
                     : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT;
+            // NO_PERSONALIZED_LEARNING: the keyboard shouldn't learn
+            // from what is typed here, such as searches.
             info.imeOptions = EditorInfo.IME_ACTION_DONE
                     | EditorInfo.IME_FLAG_NO_FULLSCREEN
-                    | EditorInfo.IME_FLAG_NO_EXTRACT_UI;
+                    | EditorInfo.IME_FLAG_NO_EXTRACT_UI
+                    | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;
             info.initialSelStart = 0;
             info.initialSelEnd = 0;
             return new Connection(this);
