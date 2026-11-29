@@ -3910,30 +3910,33 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     changed = true;
                 }
             });
-            filtered_row(ui, &palette, &needle, &system, &system_rows[5], |ui| {
-                if widgets::switch(
-                    ui,
-                    &palette,
-                    &update_checks,
-                    &mut app.settings.check_for_updates,
-                )
-                .changed()
-                {
-                    changed = true;
-                }
-            });
-            filtered_row(ui, &palette, &needle, &system, &system_rows[6], |ui| {
-                if widgets::switch(
-                    ui,
-                    &palette,
-                    &update_automatically_label,
-                    &mut app.settings.update_automatically,
-                )
-                .changed()
-                {
-                    changed = true;
-                }
-            });
+            // An Android build can't install desktop releases: no update rows.
+            if !cfg!(target_os = "android") {
+                filtered_row(ui, &palette, &needle, &system, &system_rows[5], |ui| {
+                    if widgets::switch(
+                        ui,
+                        &palette,
+                        &update_checks,
+                        &mut app.settings.check_for_updates,
+                    )
+                    .changed()
+                    {
+                        changed = true;
+                    }
+                });
+                filtered_row(ui, &palette, &needle, &system, &system_rows[6], |ui| {
+                    if widgets::switch(
+                        ui,
+                        &palette,
+                        &update_automatically_label,
+                        &mut app.settings.update_automatically,
+                    )
+                    .changed()
+                    {
+                        changed = true;
+                    }
+                });
+            }
         });
     }
 
@@ -4097,16 +4100,19 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             ui.add_space(8.0);
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = Vec2::splat(8.0);
-                let check_label = if app.update_checking {
-                    &checking
-                } else {
-                    &check_for_updates
-                };
-                if theme::soft_button(ui, &palette, Some(Icon::Refresh), check_label, false)
-                    .clicked()
-                    && !app.update_checking
-                {
-                    app.actions.push(Action::CheckForUpdates);
+                // An Android build can't install desktop releases.
+                if !cfg!(target_os = "android") {
+                    let check_label = if app.update_checking {
+                        &checking
+                    } else {
+                        &check_for_updates
+                    };
+                    if theme::soft_button(ui, &palette, Some(Icon::Refresh), check_label, false)
+                        .clicked()
+                        && !app.update_checking
+                    {
+                        app.actions.push(Action::CheckForUpdates);
+                    }
                 }
                 if theme::soft_button(
                     ui,
