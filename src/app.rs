@@ -18648,19 +18648,15 @@ fn increase_playlist_total(playlist: &mut Playlist, added: u32) {
     }
 }
 
-/// How many rows at a saved copy's end must lack their song for the copy to
-/// have been saved without them.
-const HOLLOW_ROWS: usize = 20;
-
-/// Whether a saved copy ends in rows without their songs, as Relations in
-/// mods 73 and 74 saved other people's playlists. It is read again.
+/// Whether a saved copy's last page has no songs, as Relations in mods 73
+/// and 74 saved other people's playlists: it read them a page at a time, the
+/// rest coming from an earlier copy or just as empty. It is read again. Local
+/// files name their song in their own address, so they say nothing.
 fn hollow(rows: &[crate::api::models::PlaylistItem]) -> bool {
-    !rows.is_empty()
-        && rows
-            .iter()
-            .rev()
-            .take(HOLLOW_ROWS)
-            .all(|row| row.item.is_none())
+    let page = PLAYLIST_PAGE_SIZE as usize;
+    let last = rows.len().saturating_sub(1) / page * page;
+    let mut songs = rows[last..].iter().filter(|row| !row.is_local).peekable();
+    songs.peek().is_some() && songs.all(|row| row.playable().is_none())
 }
 
 /// Whether Spotify, or Sirensong on its word, holds this answer back.
@@ -32770,6 +32766,28 @@ mod tests {
         app.playlist_pages.entry("p".into()).or_default().generation = 3;
         app.receive_playlist_cache("alice", "p", 3, Some(hollow()));
         assert!(app.playlist_pages["p"].pending_cache.is_none(), "not shown");
+
+        // However few rows the empty part has, and beside local files.
+        let empty = crate::api::models::PlaylistItem::default;
+        let song = || cached_playlist_row("spotify:track:a");
+        let local = || crate::api::models::PlaylistItem {
+            is_local: true,
+            ..song()
+        };
+        let page = PLAYLIST_PAGE_SIZE as usize;
+        let rows = |songs: usize, rest: Vec<crate::api::models::PlaylistItem>| {
+            let mut rows: Vec<_> = (0..songs).map(|_| song()).collect();
+            rows.extend(rest);
+            rows
+        };
+        assert!(super::hollow(&rows(page, vec![empty()])));
+        assert!(super::hollow(&rows(page, vec![empty(), empty(), local()])));
+        assert!(super::hollow(&rows(0, vec![empty(); 5])));
+        assert!(!super::hollow(&rows(page, vec![empty(), song()])));
+        assert!(!super::hollow(&rows(page - 1, vec![empty()])), "a song taken down");
+        assert!(!super::hollow(&rows(page, vec![])));
+        assert!(!super::hollow(&rows(0, vec![local()])));
+        assert!(!super::hollow(&[]));
     }
 
     /// While the built-in player has a song, its own queue is the queue:

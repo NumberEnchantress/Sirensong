@@ -986,8 +986,8 @@ record its own decisions and three rounds of adversarial grading.
   anything with another, and since mod 73 they were also saved as its copy,
   which then opened to rows without songs. Rows read without details now
   name their song by URI (`session_reads::undetailed`), they are never
-  saved as a copy (`keep_relation_rows`), and a copy that ends in rows
-  without songs is read again (`hollow`).
+  saved as a copy (`keep_relation_rows`), and a copy whose last page has no
+  songs is read again (`hollow`).
 
 ### Three choices for the session's reads, 30 November 2026 (mod 76)
 
