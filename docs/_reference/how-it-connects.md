@@ -309,7 +309,7 @@ song whose audio does not arrive is skipped as before.
   while the saved rows remain visible. Manual refresh starts immediately.
   Like and Unlike are kept over lagging reads until Spotify confirms them.
 - Sirensong has no telemetry, analytics, or hosted service. When the lyrics
-  panel is open, or a guessing game is timing a song by its first lyric, and
+  panel or full-screen lyrics are open, or a guessing game is timing a song by its first lyric, and
   neither Spotify nor a local file has lyrics, it sends the track's artist,
   title, album, and length to [lrclib.net](https://lrclib.net). With Vacuum on and its pictures from
   museums, it asks The Metropolitan Museum of Art
@@ -321,14 +321,10 @@ song whose audio does not arrive is skipped as before.
   at a time, 500 ms apart, Chicago 100 objects a request at most once a
   second, Cleveland two at a time, with a pause and retry when a museum
   refuses. With a list of picture addresses of your own, the pictures come
-  from wherever the list points, over https only. It also checks
-  api.github.com once a day for updates. You can turn off automatic checks in
-  Settings, or request one there at any time. On macOS, **Check for Updates**
-  is also in the application menu. On a connection the system reports as
-  metered (Windows), the daily check, automatic downloads, and the large cover
-  the media controls show wait for one that is not; a check by hand still
-  runs. On macOS, the daily check and automatic downloads also wait while the
-  system reports no internet connection.
+  from wherever the list points, over https only. It never asks GitHub for
+  updates: the releases there are upstream Spotifast's. On a connection the
+  system reports as metered (Windows), the large cover the media controls
+  show waits for one that is not.
 
   On Windows, macOS, and Linux, downloading an update fetches release metadata and
   `checksums.txt` and `checksums.txt.sig` from the project's GitHub release. It

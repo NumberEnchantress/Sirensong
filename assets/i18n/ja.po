@@ -5710,5 +5710,5 @@ msgstr "LRCLIB の歌詞"
 
 #. Translators: Explains the setting Lyrics from LRCLIB. LRCLIB is a name.
 #: src/ui/settings.rs
-msgid "When Spotify has no lyrics for a song, its artist, title, album and length are sent to LRCLIB, a third-party lyrics service, only while the lyrics panel is open."
-msgstr "Spotify に曲の歌詞がないとき、アーティスト、曲名、アルバム、長さが、サードパーティの歌詞サービスである LRCLIB に送信されます。送信されるのは歌詞パネルが開いている間だけです。"
+msgid "When Spotify has no lyrics for a song, its artist, title, album and length are sent to LRCLIB, a third-party lyrics service. Sirensong asks only while lyrics are open, in the panel or full screen, or while the guessing game plays, which times a song by its lyrics."
+msgstr "Spotify に歌詞がない曲では、アーティスト、タイトル、アルバム、長さがサードパーティの歌詞サービス LRCLIB に送信されます。問い合わせるのは、パネルまたは全画面で歌詞を開いている間か、歌詞で曲の時間を計る曲当てゲームの間だけです。"

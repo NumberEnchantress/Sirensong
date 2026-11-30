@@ -872,26 +872,36 @@ record its own decisions and three rounds of adversarial grading.
   audit's table needs, LRCLIB while its setting is on, the museums while
   Vacuum shows their pictures, and this computer. reqwest gives a connector
   its target only through Debug, so the guard reads it there and refuses
-  what it cannot read. The tests read every URL in `src` and in the
-  librespot-core copy against lists in `src/egress.rs`: a new host fails
-  them until it is put in one.
+  what it cannot read. The tests read every URL in `src` against lists in
+  `src/egress.rs`: a new host fails them until it is put in one.
 - **LRCLIB:** Lyrics from LRCLIB in Settings > Appearance
   (`lyrics_from_lrclib`, on by default) stops every request to it when off,
   a game timing a song by its lyrics included.
-- **librespot-core** is in `third_party/` with a small patch (see its
-  README): fixed system details in the client token request, and "PC
-  desktop" and Spotify's desktop version in place of librespot's name, its
-  revision and the per-build id. It is not called `vendor`, which
-  `cargo vendor` in the RPM build deletes. `SOURCE_DATE_EPOCH` is fixed in
-  the build scripts, which are not in this repository. The check that git
-  dependencies come only from crmne's repositories
-  (`.github/scripts/check-dependency-sources.py`) fails on the patch entry;
-  it was left alone.
+- **librespot-core**, copied into the repository with a patch to what the
+  login says of itself, was part of this and is taken out again: see the
+  next entry.
 - **Update requests**, should any ever be made, say `Sirensong/`, not
   `Spotifast/`; Open in Spotify on a pre-release no longer says
   `spotifast_web=1`.
 - Left alone: the shared `Sirensong/<version>` user agent, the Android and
   iOS client token (a real version is needed), the Connect device name.
+
+### The login patch taken out, 30 November 2026 (mod 72)
+
+- **Decided by the user:** mod 71's patch made the login say it was
+  Spotify's own desktop client, which Sirensong is not and must not claim
+  to be, and it carried librespot-core's source, which AGENTS.md rules out
+  and CI refused. Both commits are reverted: librespot comes from the fork
+  and says what it always said. With them go the fixed system details and,
+  in the build scripts, the fixed build id. Nothing in the privacy round
+  may change, hide or make more uniform how the app identifies itself to
+  Spotify.
+- The rest stays: covers from Spotify's image hosts over HTTPS, the egress
+  guard, the LRCLIB switch, no `spotifast_web` marker, and the updater's
+  user agent, which goes to GitHub if anywhere.
+- **LRCLIB's note** said the lyrics panel. Full-screen lyrics and the
+  guessing game, which times a song by its lyrics, ask it too, and the note
+  now says so.
 
 ### Still open
 

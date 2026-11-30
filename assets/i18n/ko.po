@@ -5660,5 +5660,5 @@ msgstr "LRCLIB 가사"
 
 #. Translators: Explains the setting Lyrics from LRCLIB. LRCLIB is a name.
 #: src/ui/settings.rs
-msgid "When Spotify has no lyrics for a song, its artist, title, album and length are sent to LRCLIB, a third-party lyrics service, only while the lyrics panel is open."
-msgstr "Spotify에 곡의 가사가 없으면, 가사 패널이 열려 있는 동안에만 그 곡의 아티스트, 제목, 앨범, 길이가 타사 가사 서비스인 LRCLIB로 전송됩니다."
+msgid "When Spotify has no lyrics for a song, its artist, title, album and length are sent to LRCLIB, a third-party lyrics service. Sirensong asks only while lyrics are open, in the panel or full screen, or while the guessing game plays, which times a song by its lyrics."
+msgstr "Spotify에 곡의 가사가 없으면 아티스트, 제목, 앨범, 길이가 타사 가사 서비스인 LRCLIB로 전송됩니다. Sirensong은 패널이나 전체 화면에 가사가 열려 있거나 가사로 곡의 시간을 재는 맞히기 게임을 하는 동안에만 요청합니다."

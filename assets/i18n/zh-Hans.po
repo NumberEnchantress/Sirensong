@@ -5572,5 +5572,5 @@ msgstr "来自 LRCLIB 的歌词"
 
 #. Translators: Explains the setting Lyrics from LRCLIB. LRCLIB is a name.
 #: src/ui/settings.rs
-msgid "When Spotify has no lyrics for a song, its artist, title, album and length are sent to LRCLIB, a third-party lyrics service, only while the lyrics panel is open."
-msgstr "当 Spotify 没有某首歌的歌词时，仅在歌词面板打开期间，会将其艺人、歌名、专辑和时长发送给第三方歌词服务 LRCLIB。"
+msgid "When Spotify has no lyrics for a song, its artist, title, album and length are sent to LRCLIB, a third-party lyrics service. Sirensong asks only while lyrics are open, in the panel or full screen, or while the guessing game plays, which times a song by its lyrics."
+msgstr "当 Spotify 没有某首歌的歌词时，会把它的艺人、歌名、专辑和时长发送给第三方歌词服务 LRCLIB。只有在面板或全屏中打开歌词时，或在玩按歌词计时的猜歌游戏时，Sirensong 才会查询。"

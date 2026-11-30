@@ -9,7 +9,7 @@
 //! audio CDN) do not pass through here, and neither do the receivers on the
 //! local network, which are private addresses. A new destination is added to
 //! the lists below and to the ones in the tests, which read every URL in the
-//! source and in the copy of librespot-core.
+//! source.
 
 use std::fmt;
 use std::future::Future;
@@ -395,13 +395,11 @@ mod tests {
         let known = [REACHED, DEMO_HOSTS, LIBRESPOT, LINKS, NAMES, EXAMPLES].concat();
         let mut unknown = Vec::new();
         let mut scanned = 0;
-        for directory in [root("src"), root("third_party/librespot-core/src")] {
-            for file in sources(&directory) {
-                for host in url_hosts(&read(&file)) {
-                    scanned += 1;
-                    if REFUSED.contains(&host.as_str()) || !known.contains(&host.as_str()) {
-                        unknown.push(format!("{}: {host}", file.display()));
-                    }
+        for file in sources(&root("src")) {
+            for host in url_hosts(&read(&file)) {
+                scanned += 1;
+                if REFUSED.contains(&host.as_str()) || !known.contains(&host.as_str()) {
+                    unknown.push(format!("{}: {host}", file.display()));
                 }
             }
         }

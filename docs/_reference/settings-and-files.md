@@ -412,7 +412,7 @@ main fields are:
 | `accent_from_art` | `true` | Tint pages with album art, and colour the player bar visualizer with the cover's colours |
 | `player_bar_vis` | `off` | Since 0.11.0: what moves behind the player bar while a song plays on this computer: `off`, `spectrum`, `waveform` or `both` (the waveform over the spectrum) |
 | `lyrics_scale` | `1.0` | The lyrics' words as a share of their usual size, from 0.6 to 2.5; Ctrl and the wheel over the lyrics change it |
-| `lyrics_from_lrclib` | `true` | **Lyrics from LRCLIB**: when Spotify has no lyrics for a song, its artist, title, album and length are sent to LRCLIB, a third-party lyrics service, only while the lyrics panel is open or the guessing game times a song by its first lyric. Off, LRCLIB is never asked, and lyrics kept from it are not shown |
+| `lyrics_from_lrclib` | `true` | **Lyrics from LRCLIB**: when Spotify has no lyrics for a song, its artist, title, album and length are sent to LRCLIB, a third-party lyrics service, only while lyrics are open, in the panel or full screen, or while the guessing game plays or the guessing game times a song by its first lyric. Off, LRCLIB is never asked, and lyrics kept from it are not shown |
 | `stack_side_panels` | `true` | **Side panels side by side**: the Queue, Lyrics and Listening activity panels can stay open together |
 | `side_panels` | Queue, Lyrics, Listening activity, all `right` | Each side panel's `panel` (`queue`, `lyrics`, `friends`) and `edge` (`left` or `right`), in order from the window's edge, set by dragging a panel's grip |
 | `menu_items` | all `true` | Which optional items menus show: `pin`, `radio` and `open_in_spotify` |

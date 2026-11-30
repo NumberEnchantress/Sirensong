@@ -979,10 +979,10 @@ use your own Client ID, authorize it again in Settings as well.
 ## This fork's version
 
 The window title, and the taskbar's, end with Sirensong's version and the
-Spotifast release it is built on, such as `Sirensong mod 71 · Spotifast 0.17.3`,
+Spotifast release it is built on, such as `Sirensong mod 72 · Spotifast 0.17.3`,
 after the playing song. With
 **Custom title bar** on the window has no title, so **Show version**, in
-Settings → Appearance, puts `0.17.3 · mod 71` in the top bar instead, beside
+Settings → Appearance, puts `0.17.3 · mod 72` in the top bar instead, beside
 the update button; in a narrow window it gives way before anything else
 there.
 
