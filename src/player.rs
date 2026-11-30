@@ -342,57 +342,6 @@ pub enum EngineEvent {
         device_id: String,
         volume: u16,
     },
-    /// The queue as the Connect state has it, with details read over the
-    /// session: no Web API request.
-    Queue(Box<crate::api::models::Queue>),
-}
-
-/// How many of the songs coming next the player's queue shows.
-const ENGINE_QUEUE_SHOWN: usize = 50;
-
-/// A row the queue can show: a song or an episode, not a delimiter or
-/// other marker.
-fn queue_row(uri: &str) -> bool {
-    uri.starts_with("spotify:track:") || uri.starts_with("spotify:episode:")
-}
-
-/// Forwards the queue whenever the Connect state's playing song or songs
-/// coming next change, with their details read in one batch over the
-/// session, so the interface needs no `/me/player/queue`.
-async fn watch_queue(
-    mut states: tokio::sync::watch::Receiver<Option<librespot_protocol::player::PlayerState>>,
-    session: Session,
-    notify: Notify,
-) {
-    let mut shown: Option<(String, Vec<String>)> = None;
-    while states.changed().await.is_ok() {
-        let Some(state) = states.borrow_and_update().clone() else {
-            continue;
-        };
-        let current = state
-            .track
-            .as_ref()
-            .map(|track| track.uri.clone())
-            .filter(|uri| queue_row(uri));
-        let next: Vec<String> = state
-            .next_tracks
-            .iter()
-            .map(|track| track.uri.clone())
-            .filter(|uri| queue_row(uri))
-            .take(ENGINE_QUEUE_SHOWN)
-            .collect();
-        let key = (current.clone().unwrap_or_default(), next.clone());
-        if shown.as_ref() == Some(&key) {
-            continue;
-        }
-        match crate::session_reads::queue(&session, current.as_deref(), &next).await {
-            Ok(queue) => {
-                shown = Some(key);
-                notify(EngineEvent::Queue(Box::new(queue)));
-            }
-            Err(error) => log::debug!("queue details over the session: {error:?}"),
-        }
-    }
 }
 
 /// The parts of a Connect cluster push that the interface shows for
@@ -671,11 +620,6 @@ impl Engine {
             // rest of its file as it did.
             player.set_session(session.clone());
         }
-        tokio::spawn(watch_queue(
-            spirc.watch_player_state(),
-            session.clone(),
-            Arc::clone(&notify),
-        ));
 
         // Subscribed before the Spirc task starts the dealer, while its
         // builder still takes subscriptions. Without it the interface still

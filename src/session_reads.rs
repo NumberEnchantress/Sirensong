@@ -1720,27 +1720,6 @@ async fn metadata(
     metadata_tolerating(session, uris, &BTreeSet::new()).await
 }
 
-/// The queue as the player has it: the song playing and what comes next,
-/// by URI, with their details in one batch over the session, which spends
-/// none of the Web API quota. A row Spotify has no details for is left out.
-pub async fn queue(
-    session: &Session,
-    current: Option<&str>,
-    next: &[String],
-) -> Result<crate::api::models::Queue, Failure> {
-    let uris: Vec<SpotifyUri> = current
-        .into_iter()
-        .chain(next.iter().map(String::as_str))
-        .filter_map(|uri| SpotifyUri::from_uri(uri).ok())
-        .collect();
-    let tolerated: BTreeSet<String> = uris.iter().map(SpotifyUri::to_uri).collect();
-    let found = metadata_tolerating(session, uris.iter(), &tolerated).await?;
-    Ok(crate::api::models::Queue {
-        currently_playing: current.and_then(|uri| found.get(uri).cloned()),
-        queue: next.iter().filter_map(|uri| found.get(uri).cloned()).collect(),
-    })
-}
-
 /// As `metadata`, but a URI in `tolerated` may be left unanswered, refused,
 /// or carry unreadable details without failing the whole batch. A provider
 /// error over the batch still fails it.
