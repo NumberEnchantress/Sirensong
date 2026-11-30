@@ -5599,3 +5599,13 @@ msgstr ""
 #: src/ui/mod.rs
 msgid "Jump to the bottom"
 msgstr ""
+
+#. Translators: A setting of the mini player: it opens beside the main window, which stays open.
+#: src/ui/settings.rs
+msgid "Keep the main window open"
+msgstr ""
+
+#. Translators: Explains the setting Keep the main window open.
+#: src/ui/settings.rs
+msgid "The mini player opens beside the main window. Off, it opens in its place."
+msgstr ""

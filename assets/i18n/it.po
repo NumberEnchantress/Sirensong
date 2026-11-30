@@ -5810,3 +5810,13 @@ msgstr "Vai all'inizio"
 #: src/ui/mod.rs
 msgid "Jump to the bottom"
 msgstr "Vai alla fine"
+
+#. Translators: A setting of the mini player: it opens beside the main window, which stays open.
+#: src/ui/settings.rs
+msgid "Keep the main window open"
+msgstr "Mantieni aperta la finestra principale"
+
+#. Translators: Explains the setting Keep the main window open.
+#: src/ui/settings.rs
+msgid "The mini player opens beside the main window. Off, it opens in its place."
+msgstr "Il mini player si apre accanto alla finestra principale. Se disattivato, si apre al suo posto."

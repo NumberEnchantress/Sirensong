@@ -5829,3 +5829,13 @@ msgstr "Zum Anfang springen"
 #: src/ui/mod.rs
 msgid "Jump to the bottom"
 msgstr "Zum Ende springen"
+
+#. Translators: A setting of the mini player: it opens beside the main window, which stays open.
+#: src/ui/settings.rs
+msgid "Keep the main window open"
+msgstr "Hauptfenster offen lassen"
+
+#. Translators: Explains the setting Keep the main window open.
+#: src/ui/settings.rs
+msgid "The mini player opens beside the main window. Off, it opens in its place."
+msgstr "Der Mini-Player öffnet sich neben dem Hauptfenster. Ausgeschaltet öffnet er sich an dessen Stelle."

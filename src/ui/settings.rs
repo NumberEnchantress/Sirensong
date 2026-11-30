@@ -1376,6 +1376,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let always_on_top = gettext(locale, "Always on top");
     let show_in_taskbar = gettext(locale, "Show the mini player in taskbar");
     let random_skin = gettext(locale, "Random skin");
+    // Translators: A setting of the mini player: it opens beside the main window, which stays open.
+    let mini_beside = gettext(locale, "Keep the main window open");
     let winamp_title = gettext(locale, "Winamp");
     let player_title = gettext(locale, "Windows Media Player");
     let names_of = |kind: SkinKind| {
@@ -1453,6 +1455,14 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             gettext(
                 locale,
                 "Winamp and Windows Media Player skins are both kept here.",
+            ),
+        ),
+        RowText::new(
+            mini_beside.clone(),
+            gettext(
+                locale,
+                // Translators: Explains the setting Keep the main window open.
+                "The mini player opens beside the main window. Off, it opens in its place.",
             ),
         ),
     ];
@@ -3445,6 +3455,18 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     .clicked()
                 {
                     app.actions.push(Action::ToggleWinampWindow);
+                }
+            });
+            filtered_row(ui, &palette, &needle, &mini_player, &mini_rows[8], |ui| {
+                if widgets::switch(
+                    ui,
+                    &palette,
+                    &mini_beside,
+                    &mut app.settings.mini_player_beside,
+                )
+                .changed()
+                {
+                    changed = true;
                 }
             });
             filtered_row(ui, &palette, &needle, &mini_player, &mini_rows[7], |ui| {

@@ -862,6 +862,11 @@ pub struct App {
     pub lyrics_following: bool,
     /// The lyrics panel was pressed or focused last, so the zoom keys are its.
     pub lyrics_selected: bool,
+    /// The mini player is open beside the main window, which is the app's
+    /// window meanwhile (`settings.winamp_window` is off).
+    pub mini_beside: bool,
+    /// Where it was when it opened there.
+    pub mini_beside_at: Option<[f32; 2]>,
     /// The line the panel last positioned itself for (`Some(None)` before
     /// the first line), so it moves once per change; `None` until it has
     /// positioned itself at all for this track.
@@ -1697,6 +1702,8 @@ impl App {
             lyrics: Loadable::NotLoaded,
             lyrics_following: true,
             lyrics_selected: false,
+            mini_beside: false,
+            mini_beside_at: None,
             lyrics_line_shown: None,
             show_devices: false,
             toasts: Vec::new(),
@@ -5238,6 +5245,11 @@ impl App {
         })));
     }
 
+    /// Whether the mini player is on screen, as the window or beside it.
+    pub fn mini_shown(&self) -> bool {
+        self.settings.winamp_window || self.mini_beside
+    }
+
     /// Pushes the Winamp window's always-on-top level to the live window.
     fn push_winamp_level(&self, ctx: &egui::Context) {
         if self.window_level_supported
@@ -5407,7 +5419,7 @@ impl App {
             {
                 self.refresh_devices();
             }
-            let playlist_open = self.settings.winamp_window && self.settings.playlist_open;
+            let playlist_open = self.mini_shown() && self.settings.playlist_open;
             if (self.show_queue_panel || matches!(self.page(), Page::Queue) || playlist_open)
                 && !self.queue.is_loading()
                 && self
@@ -5510,7 +5522,7 @@ impl App {
     /// Loads and applies the skin selected in settings.
     /// On failure, restores the active skin setting to avoid repeated retries.
     fn sync_skin(&mut self, ctx: &egui::Context) {
-        if self.settings.winamp_window
+        if self.mini_shown()
             && !self.winamp.is_loading()
             && self.winamp.worn != self.settings.skin
         {
@@ -5520,7 +5532,7 @@ impl App {
             }
         }
         // The skin on screen was rewritten on disk: read it again.
-        if self.settings.winamp_window && !self.winamp.is_loading() {
+        if self.mini_shown() && !self.winamp.is_loading() {
             let folder = self.dirs.skins_dir();
             if self.winamp.worn_rewritten(&folder, ctx)
                 && let Some(name) = self.winamp.worn.clone()
@@ -5639,7 +5651,7 @@ impl App {
     /// Whether MilkDrop is showing in the Winamp frame: open, beside a
     /// classic skin's mini player.
     pub fn milkdrop_framed(&self) -> bool {
-        self.settings.milkdrop_open && self.settings.winamp_window && self.winamp.skin.wmp.is_none()
+        self.settings.milkdrop_open && self.mini_shown() && self.winamp.skin.wmp.is_none()
     }
 
     /// Puts the demo in full screen lyrics with MilkDrop behind them.
@@ -5944,7 +5956,7 @@ impl App {
     /// or stops it if it came off, and does what it asks.
     fn run_wmp_skin(&mut self, ctx: &egui::Context) {
         // A trip to full screen comes back to the skin as it was.
-        let wearing = (self.settings.winamp_window || self.skin_return)
+        let wearing = (self.mini_shown() || self.skin_return)
             .then(|| self.winamp.skin.wmp.clone())
             .flatten();
         // Off, or a different skin on: this one's views get to save their
@@ -9054,7 +9066,7 @@ impl App {
     fn queue_on_show(&self) -> bool {
         matches!(self.page(), Page::Queue)
             || self.show_queue_panel
-            || (self.settings.winamp_window && self.settings.playlist_open)
+            || (self.mini_shown() && self.settings.playlist_open)
     }
 
     /// Reads the queue for a song that began. One that only followed the one
@@ -16532,7 +16544,7 @@ impl App {
                 // One window at a time: this one closes and the loop in
                 // `main` opens the other kind where each was last.
                 let keep_skin = std::mem::take(&mut self.keep_skin);
-                if !self.settings.winamp_window && self.settings.random_skin && !keep_skin {
+                if !self.mini_shown() && self.settings.random_skin && !keep_skin {
                     self.winamp.poll_choices();
                     self.winamp.refresh_choices(&self.dirs.skins_dir(), ctx);
                     // Until the first listing is back the skin stays as it is.
@@ -16551,6 +16563,15 @@ impl App {
                             &mut rand::rng(),
                         );
                     }
+                }
+                // Beside the main window, which stays as it is.
+                if self.mini_beside
+                    || (!self.settings.winamp_window && self.settings.mini_player_beside)
+                {
+                    self.mini_beside = !self.mini_beside;
+                    self.mini_beside_at = self.winamp.geometry.position;
+                    ctx.request_repaint();
+                    return;
                 }
                 self.settings.winamp_window = !self.settings.winamp_window;
                 self.settings_dirty = true;
@@ -18214,6 +18235,9 @@ impl App {
             crate::ui::winamp::show(self, ui);
         } else {
             crate::ui::show(self, ui);
+            if self.mini_beside && !needs_sign_in && !self.window_hidden {
+                crate::ui::winamp::beside(self, ctx);
+            }
         }
         self.apply_actions(ctx);
         let autoscroll = self.autoscroll.finish(
@@ -18672,7 +18696,7 @@ fn is_held<T>(result: &Result<T, crate::api::ApiError>) -> bool {
 
 /// This fork's own version, after Spotifast's: one more each round of
 /// changes it ships.
-pub const FORK_VERSION: &str = "mod 80";
+pub const FORK_VERSION: &str = "mod 81";
 
 /// What `vacuum_built` holds while Vacuum is off.
 const VACUUM_OFF: u64 = 0;

@@ -5809,3 +5809,13 @@ msgstr "Saltar al principio"
 #: src/ui/mod.rs
 msgid "Jump to the bottom"
 msgstr "Saltar al final"
+
+#. Translators: A setting of the mini player: it opens beside the main window, which stays open.
+#: src/ui/settings.rs
+msgid "Keep the main window open"
+msgstr "Mantener abierta la ventana principal"
+
+#. Translators: Explains the setting Keep the main window open.
+#: src/ui/settings.rs
+msgid "The mini player opens beside the main window. Off, it opens in its place."
+msgstr "El minirreproductor se abre junto a la ventana principal. Desactivado, se abre en su lugar."

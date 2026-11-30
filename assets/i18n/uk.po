@@ -5839,3 +5839,13 @@ msgstr "Перейти на початок"
 #: src/ui/mod.rs
 msgid "Jump to the bottom"
 msgstr "Перейти в кінець"
+
+#. Translators: A setting of the mini player: it opens beside the main window, which stays open.
+#: src/ui/settings.rs
+msgid "Keep the main window open"
+msgstr "Залишати головне вікно відкритим"
+
+#. Translators: Explains the setting Keep the main window open.
+#: src/ui/settings.rs
+msgid "The mini player opens beside the main window. Off, it opens in its place."
+msgstr "Мініплеєр відкривається поруч із головним вікном. Якщо вимкнено, він відкривається замість нього."

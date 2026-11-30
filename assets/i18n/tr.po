@@ -5793,3 +5793,13 @@ msgstr "En başa git"
 #: src/ui/mod.rs
 msgid "Jump to the bottom"
 msgstr "En sona git"
+
+#. Translators: A setting of the mini player: it opens beside the main window, which stays open.
+#: src/ui/settings.rs
+msgid "Keep the main window open"
+msgstr "Ana pencereyi açık tut"
+
+#. Translators: Explains the setting Keep the main window open.
+#: src/ui/settings.rs
+msgid "The mini player opens beside the main window. Off, it opens in its place."
+msgstr "Mini oynatıcı ana pencerenin yanında açılır. Kapalıyken onun yerine açılır."

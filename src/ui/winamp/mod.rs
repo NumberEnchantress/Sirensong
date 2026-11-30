@@ -444,7 +444,55 @@ impl View<'_> {
     }
 }
 
-/// The whole window, drawn into the root.
+/// The mini player in a window of its own beside the main one. What it asks
+/// of its window goes to that window, not to the main one.
+pub fn beside(app: &mut App, ctx: &egui::Context) {
+    let on_top = app.settings.winamp_on_top && app.window_level_supported;
+    let mut builder = egui::ViewportBuilder::default()
+        .with_title("Sirensong")
+        .with_decorations(false)
+        .with_transparent(true)
+        .with_resizable(false)
+        .with_maximize_button(false)
+        .with_taskbar(app.settings.winamp_show_taskbar)
+        .with_window_level(crate::app::on_top_window_level(on_top));
+    if let Some([x, y]) = app.mini_beside_at {
+        builder = builder.with_position(pos2(x, y) / ctx.zoom_factor());
+    }
+    ctx.show_viewport_immediate(
+        egui::ViewportId::from_hash_of("mini-player-beside"),
+        builder,
+        |ui, _class| {
+            let window = ui.ctx().clone();
+            if window.input(|input| input.viewport().close_requested()) {
+                app.mini_beside = false;
+                return;
+            }
+            let asked = app.actions.len();
+            show(app, ui);
+            // Closing or hiding the window is closing the mini player.
+            let mut close = false;
+            let mut index = asked.min(app.actions.len());
+            while index < app.actions.len() {
+                if matches!(
+                    app.actions[index],
+                    Action::CloseWindow | Action::HideWindow
+                ) {
+                    app.actions.remove(index);
+                    close = true;
+                } else {
+                    index += 1;
+                }
+            }
+            if close {
+                app.mini_beside = false;
+            }
+            app.winamp.geometry.remember(&window);
+        },
+    );
+}
+
+/// The whole window, drawn into the root, or beside it.
 pub fn show(app: &mut App, ui: &mut Ui) {
     let ctx = ui.ctx().clone();
     if app.winamp.skin.wmp.is_some() {

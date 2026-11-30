@@ -5634,3 +5634,13 @@ msgstr "跳到顶部"
 #: src/ui/mod.rs
 msgid "Jump to the bottom"
 msgstr "跳到底部"
+
+#. Translators: A setting of the mini player: it opens beside the main window, which stays open.
+#: src/ui/settings.rs
+msgid "Keep the main window open"
+msgstr "保持主窗口打开"
+
+#. Translators: Explains the setting Keep the main window open.
+#: src/ui/settings.rs
+msgid "The mini player opens beside the main window. Off, it opens in its place."
+msgstr "迷你播放器在主窗口旁边打开。关闭时，它会取代主窗口打开。"

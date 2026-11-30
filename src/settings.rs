@@ -822,6 +822,8 @@ pub struct Settings {
     pub winamp_window: bool,
     /// Windows and X11: keep a taskbar button while the Winamp window is visible.
     pub winamp_show_taskbar: bool,
+    /// The mini player opens beside the main window instead of in its place.
+    pub mini_player_beside: bool,
     /// Windows and Linux: draw Spotifast's own title bar and window buttons
     /// instead of the desktop frame.
     pub custom_titlebar: bool,
@@ -1028,6 +1030,7 @@ impl Default for Settings {
             zoom: 1.0,
             winamp_window: false,
             winamp_show_taskbar: true,
+            mini_player_beside: false,
             custom_titlebar: false,
             show_version: false,
             only_what_i_ask_for: false,

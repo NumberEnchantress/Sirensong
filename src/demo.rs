@@ -6807,6 +6807,37 @@ mod tests {
         );
     }
 
+    /// With **Keep the main window open**, the mini player opens and closes
+    /// beside the main window, which is never replaced or closed for it.
+    #[test]
+    fn the_mini_player_can_open_beside_the_main_window() {
+        let (ctx, mut app) = accessible_app("mini-beside");
+        assert!(!app.settings.mini_player_beside, "in its place by default");
+        app.settings.mini_player_beside = true;
+        for open in [true, false, true] {
+            app.apply(Action::ToggleWinampWindow, &ctx);
+            assert_eq!(app.mini_beside, open);
+            assert_eq!(app.mini_shown(), open);
+            assert!(!app.settings.winamp_window, "the window is the main one");
+            for _ in 0..3 {
+                accessible_frame(&ctx, &mut app, vec![]);
+            }
+        }
+        // Without viewports of its own, egui draws it into this window; both
+        // are there.
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        for label in ["Back", "Settings"] {
+            accessible_node(&tree, label, egui::accesskit::Role::Button);
+        }
+        // Turned off meanwhile, it still closes where it is.
+        app.settings.mini_player_beside = false;
+        app.apply(Action::ToggleWinampWindow, &ctx);
+        assert!(!app.mini_beside && !app.settings.winamp_window);
+        app.apply(Action::ToggleWinampWindow, &ctx);
+        assert!(app.settings.winamp_window, "in its place again");
+        app.backend.shutdown();
+    }
+
     /// Over a long playlist, two buttons go to its ends and say which end it
     /// is at; a list that fits, and other pages, have none.
     #[test]

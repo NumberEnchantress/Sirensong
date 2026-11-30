@@ -1052,6 +1052,17 @@ record its own decisions and three rounds of adversarial grading.
   (`jump_buttons`). A list not read to its end reads the window at the end,
   not the pages between.
 
+### The mini player beside the main window, 30 November 2026 (mod 81)
+
+- **Requested by the user:** `mini_player_beside`, off by default, opens the
+  mini player in addition to the main window. It is an immediate viewport
+  (`winamp::beside`) of the main window, which stays the app's window
+  (`winamp_window` is off; `mini_shown` is either). Its closing, and what
+  would close or hide its window, only closes it; with the main window
+  closed to the tray it goes along and comes back with it.
+- The main window has no see-through surface, so a skin that is no rectangle
+  may show a background at its corners here.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the
