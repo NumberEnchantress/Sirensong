@@ -1031,6 +1031,20 @@ record its own decisions and three rounds of adversarial grading.
 - **Added so Home stays a click away:** it heads the account menu. Ctrl+H
   still opens it.
 
+### The lyrics panel's width and zoom keys, 30 November 2026 (mod 79)
+
+- **Requested by the user:** more freedom over how thin or wide the lyrics
+  panel is: 140 points to whatever the page leaves (`PANEL_WIDTH`). The page
+  keeps `PAGE_MIN_WIDTH`, 360 points, instead of the top bar's least width,
+  since mod 78's bar is over the panels; the window's minimum still holds
+  the bar. Too narrow for its title, the panel keeps its buttons.
+- **Requested by the user:** with the lyrics selected, the interface's zoom
+  keys (Ctrl and +, - or 0) size the lyrics alone, as Ctrl and the wheel do.
+  A press anywhere in the panel selects it, an outline shows it, and a press
+  or the keyboard's focus elsewhere ends it (`select`). Full screen lyrics
+  are always selected. The keys are consumed before egui's own zoom, which
+  runs at the end of the pass.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

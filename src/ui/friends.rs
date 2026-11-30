@@ -26,7 +26,7 @@ pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
         "friends-panel",
         theme::SIDE_PANEL_MIN_WIDTH..=560.0,
         app.settings.queue_width,
-        ui.available_width() - super::topbar::least_width(ui.ctx()),
+        ui.available_width() - super::PAGE_MIN_WIDTH,
     );
     let panel = super::side_panel_at(app, crate::settings::SidePanel::Friends)
         .resizable(true)

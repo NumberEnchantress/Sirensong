@@ -6807,6 +6807,134 @@ mod tests {
         );
     }
 
+    /// The lyrics panel goes as narrow as a column of words and as wide as
+    /// the page beside it allows.
+    #[test]
+    fn the_lyrics_panel_can_be_thin_or_wide() {
+        use egui::accesskit::Role;
+        for (chosen, drawn) in [(60.0, 140.0), (140.0, 140.0), (900.0, 900.0), (3000.0, 1560.0)] {
+            let (ctx, mut app) = accessible_app(&format!("lyrics-width-{chosen}"));
+            app.settings.sidebar_visible = false;
+            app.show_lyrics_panel = true;
+            app.settings.lyrics_width = chosen;
+            app.lyrics_following = false;
+            for _ in 0..3 {
+                view_frame_sized(&ctx, &mut app, vec![], App::frame_ui, egui::vec2(1920.0, 800.0));
+            }
+            let panel = egui::PanelState::load(&ctx, egui::Id::new("lyrics-panel"))
+                .unwrap()
+                .outer_rect;
+            assert!((panel.width() - drawn).abs() < 1.5, "{chosen}: {panel:?}");
+            // Scrolled by hand, so its widest set of buttons shows.
+            app.lyrics = crate::model::Loadable::Loaded(Some(crate::lyrics::Lyrics {
+                lines: vec![crate::lyrics::Line {
+                    at_ms: Some(0),
+                    text: "Words".into(),
+                }],
+                synced: true,
+                ..Default::default()
+            }));
+            app.lyrics_following = false;
+            let (tree, _) = sidebar_frame(&ctx, &mut app, egui::vec2(1920.0, 800.0), vec![]);
+            for button in ["Full screen lyrics", "Follow"] {
+                let id = accessible_node(&tree, button, Role::Button);
+                let node = tree.nodes.iter().find(|(node, _)| *node == id).unwrap();
+                let at = node.1.bounds().unwrap();
+                assert!(
+                    at.x0 >= f64::from(panel.left()) && at.x1 <= f64::from(panel.right()),
+                    "{button} at {chosen}: {at:?} in {panel:?}"
+                );
+            }
+            app.backend.shutdown();
+        }
+    }
+
+    /// The zoom keys size the lyrics' words while the panel is selected, by a
+    /// press in it, and the whole interface as before otherwise.
+    #[test]
+    fn the_zoom_keys_size_the_lyrics_while_they_are_selected() {
+        let (ctx, mut app) = accessible_app("lyrics-zoom-keys");
+        app.show_lyrics_panel = true;
+        let zoom = |key: egui::Key| keyboard(key, egui::Modifiers::COMMAND);
+        let press = |at: egui::Pos2, button: egui::PointerButton| {
+            let press = |pressed| egui::Event::PointerButton {
+                pos: at,
+                button,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            [
+                vec![egui::Event::PointerMoved(at), press(true)],
+                vec![press(false)],
+            ]
+        };
+        accessible_frame(&ctx, &mut app, vec![]);
+        accessible_frame(&ctx, &mut app, vec![]);
+        let panel = egui::PanelState::load(&ctx, egui::Id::new("lyrics-panel"))
+            .unwrap()
+            .outer_rect;
+        let heading = panel.left_top() + egui::vec2(90.0, 26.0);
+        let page = egui::pos2(700.0, 420.0);
+
+        // Not selected: the interface.
+        accessible_frame(&ctx, &mut app, vec![zoom(egui::Key::Plus)]);
+        accessible_frame(&ctx, &mut app, vec![]);
+        assert!(ctx.zoom_factor() > 1.05, "as before");
+        assert_eq!(app.settings.lyrics_scale, 1.0);
+        accessible_frame(&ctx, &mut app, vec![zoom(egui::Key::Num0)]);
+        for _ in 0..3 {
+            accessible_frame(&ctx, &mut app, vec![]);
+        }
+        assert_eq!(ctx.zoom_factor(), 1.0);
+
+        // Pressed: the words alone, by any of the three keys.
+        for frame in press(heading, egui::PointerButton::Primary) {
+            accessible_frame(&ctx, &mut app, frame);
+        }
+        assert!(app.lyrics_selected);
+        for (key, scale) in [
+            (egui::Key::Plus, 1.1),
+            (egui::Key::Equals, 1.2),
+            (egui::Key::Minus, 1.1),
+            (egui::Key::Num0, 1.0),
+            (egui::Key::Minus, 0.9),
+        ] {
+            accessible_frame(&ctx, &mut app, vec![zoom(key)]);
+            accessible_frame(&ctx, &mut app, vec![]);
+            assert!(
+                (app.settings.lyrics_scale - scale).abs() < 0.001,
+                "{key:?}: {}",
+                app.settings.lyrics_scale
+            );
+            assert_eq!(ctx.zoom_factor(), 1.0, "{key:?}: the interface stays");
+        }
+
+        // Pressed elsewhere: the interface again.
+        for frame in press(page, egui::PointerButton::Secondary) {
+            accessible_frame(&ctx, &mut app, frame);
+        }
+        assert!(!app.lyrics_selected);
+        accessible_frame(&ctx, &mut app, vec![zoom(egui::Key::Plus)]);
+        accessible_frame(&ctx, &mut app, vec![]);
+        assert!(ctx.zoom_factor() > 1.05);
+        assert!((app.settings.lyrics_scale - 0.9).abs() < 0.001);
+        ctx.set_zoom_factor(1.0);
+        accessible_frame(&ctx, &mut app, vec![]);
+        accessible_frame(&ctx, &mut app, vec![]);
+
+        // Typing takes them from the lyrics, and so does closing the panel.
+        app.lyrics_selected = true;
+        app.apply(Action::FocusSearch, &ctx);
+        accessible_frame(&ctx, &mut app, vec![]);
+        accessible_frame(&ctx, &mut app, vec![]);
+        assert!(!app.lyrics_selected, "the search box has the keyboard");
+        app.lyrics_selected = true;
+        app.show_lyrics_panel = false;
+        accessible_frame(&ctx, &mut app, vec![]);
+        assert!(!app.lyrics_selected);
+        app.backend.shutdown();
+    }
+
     /// Ctrl and the wheel over the lyrics panel make the words larger, kept
     /// with the settings and within their bounds.
     #[test]

@@ -1679,7 +1679,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         id,
         super::SIDEBAR_MIN_WIDTH..=widest,
         chosen,
-        ui.available_width() - super::topbar::least_width(ui.ctx()) - beside,
+        ui.available_width() - super::PAGE_MIN_WIDTH - beside,
     );
     let panel = egui::Panel::left(id)
         .resizable(true)

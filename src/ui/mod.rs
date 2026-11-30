@@ -105,6 +105,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         if app.settings.sidebar_visible {
             sidebar::show(app, ui);
         }
+        app.lyrics_selected &= app.show_lyrics_panel;
         // Each edge's panels in their order, the first nearest the window's
         // edge; stacked, several stand side by side.
         for place in app.open_side_panels() {
@@ -129,11 +130,13 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
 }
 
 /// The main window's narrowest width with these panels open: their least
-/// widths and the page's.
-fn main_min_width(page: f32, sidebar: bool, side_panels: usize) -> f32 {
+/// widths and the page's, and no less than the top bar over them.
+fn main_min_width(bar: f32, sidebar: bool, side_panels: usize) -> f32 {
     let sidebar = if sidebar { SIDEBAR_MIN_WIDTH } else { 0.0 };
     let panels = side_panels as f32 * theme::SIDE_PANEL_MIN_WIDTH;
-    (sidebar + panels + page).max(crate::window::MAIN_MIN_SIZE[0])
+    (sidebar + panels + PAGE_MIN_WIDTH)
+        .max(bar)
+        .max(crate::window::MAIN_MIN_SIZE[0])
 }
 
 /// A side panel being dragged by its grip.
@@ -279,6 +282,10 @@ fn side_panel_grips(app: &mut App, ui: &mut egui::Ui) {
 
 /// The grip's size: two rows of three dots, in the panel's top margin.
 const GRIP_SIZE: egui::Vec2 = vec2(24.0, 10.0);
+
+/// The least the panels beside the page leave it. The top bar is over them
+/// all, so the page needs no room for its controls.
+pub(crate) const PAGE_MIN_WIDTH: f32 = 360.0;
 
 /// The sidebar's narrowest width.
 pub(crate) const SIDEBAR_MIN_WIDTH: f32 = 210.0;

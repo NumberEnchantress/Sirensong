@@ -980,10 +980,10 @@ use your own Client ID, authorize it again in Settings as well.
 ## This fork's version
 
 The window title, and the taskbar's, end with Sirensong's version and the
-Spotifast release it is built on, such as `Sirensong mod 78 · Spotifast 0.17.3`,
+Spotifast release it is built on, such as `Sirensong mod 79 · Spotifast 0.17.3`,
 after the playing song. With
 **Custom title bar** on the window has no title, so **Show version**, in
-Settings → Appearance, puts `0.17.3 · mod 78` at the end of the top bar
+Settings → Appearance, puts `0.17.3 · mod 79` at the end of the top bar
 instead; in a narrow window it gives way before anything else there.
 
 ## Local files
@@ -1109,7 +1109,10 @@ Settings → Appearance, on by default, stops asking it when off.
 Synced lyrics follow the playing line automatically. Scroll to pause following,
 choose **Follow** to resume it, or choose a line to jump to that part of the song.
 Scroll with Ctrl held over the lyrics, or pinch, to make the words larger or
-smaller, in the panel and in full screen alike; the size is kept.
+smaller, in the panel and in full screen alike; the size is kept. Press anywhere
+in the panel to select it, which an outline shows: the zoom keys (Ctrl, or Cmd
+on macOS, with <kbd>+</kbd>, <kbd>-</kbd> or <kbd>0</kbd>) then size the words
+alone, until you press elsewhere.
 
 The expand button in the lyrics panel or at the right of the player bar, or
 **F** when no text field has focus, opens lyrics in full screen. A narrow

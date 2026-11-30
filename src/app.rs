@@ -860,6 +860,8 @@ pub struct App {
     /// Whether the panel follows the current line. Manual scrolling disables
     /// it until Follow is used or the track changes.
     pub lyrics_following: bool,
+    /// The lyrics panel was pressed or focused last, so the zoom keys are its.
+    pub lyrics_selected: bool,
     /// The line the panel last positioned itself for (`Some(None)` before
     /// the first line), so it moves once per change; `None` until it has
     /// positioned itself at all for this track.
@@ -1694,6 +1696,7 @@ impl App {
             lyrics_retry_at: None,
             lyrics: Loadable::NotLoaded,
             lyrics_following: true,
+            lyrics_selected: false,
             lyrics_line_shown: None,
             show_devices: false,
             toasts: Vec::new(),
@@ -18669,7 +18672,7 @@ fn is_held<T>(result: &Result<T, crate::api::ApiError>) -> bool {
 
 /// This fork's own version, after Spotifast's: one more each round of
 /// changes it ships.
-pub const FORK_VERSION: &str = "mod 78";
+pub const FORK_VERSION: &str = "mod 79";
 
 /// What `vacuum_built` holds while Vacuum is off.
 const VACUUM_OFF: u64 = 0;
@@ -19301,12 +19304,12 @@ mod tests {
         for _ in 0..3 {
             commands.extend(draw(&ctx, &mut app, 1000.0));
         }
-        let least = crate::ui::topbar::least_width(&ctx);
+        let least = crate::ui::PAGE_MIN_WIDTH;
         let sidebar = panel(&ctx, "sidebar");
         let queue = panel(&ctx, "queue-panel");
         assert!(
             sidebar + queue + least <= 1000.5,
-            "the page keeps {} of the {least} points its bar needs",
+            "the page keeps {} of its {least} points",
             1000.0 - sidebar - queue
         );
         assert!(sidebar >= 210.0 && queue >= crate::theme::SIDE_PANEL_MIN_WIDTH);
