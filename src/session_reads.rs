@@ -516,18 +516,6 @@ fn pathfinder_count(count: &serde_json::Value) -> Option<u64> {
     }
 }
 
-/// One song's details over the session, which spends none of the Web API
-/// quota. A song the session has no details for is left to the Web API.
-pub async fn one_track(session: &Session, id: &str) -> Result<Track, Failure> {
-    let uri = SpotifyUri::from_uri(&format!("spotify:track:{id}"))
-        .map_err(|error| Failure::Retry(anyhow::anyhow!("{error}")))?;
-    let mut found = metadata(session, std::iter::once(&uri)).await?;
-    match found.remove(&uri.to_uri()) {
-        Some(PlayableItem::Track(track)) => Ok(track),
-        _ => Err(Failure::Retry(anyhow::anyhow!("no song details over the session"))),
-    }
-}
-
 /// The collection set that says whether `uri` is in the library, for the
 /// kinds the session can check: songs and albums, and artists.
 fn collection_set(uri: &str) -> Option<&'static str> {
@@ -2094,13 +2082,6 @@ fn track(track: SessionTrack) -> Track {
         track_number: Some(u32::try_from(track.number).unwrap_or_default()),
         disc_number: Some(u32::try_from(track.disc_number).unwrap_or_default()),
         popularity: Some(track.popularity.clamp(0, 100) as u8),
-        external_ids: crate::api::models::ExternalIds {
-            isrc: track
-                .external_ids
-                .iter()
-                .find(|external| external.external_type.eq_ignore_ascii_case("isrc"))
-                .map(|external| external.id.clone()),
-        },
         ..Default::default()
     }
 }
