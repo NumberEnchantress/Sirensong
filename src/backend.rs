@@ -6445,10 +6445,7 @@ async fn handle(
     // A session whose long-lived connection has dropped still answers over
     // its HTTP client, so the engine's presence is the only liveness test;
     // a read the session truly cannot make falls back to the Web API below.
-    // Library checks of songs, albums and artists go to the session's
-    // collection, which spends none of the Web API quota.
-    let library_check = matches!(&request, ApiRequest::Contains { uris } if session_reads::can_check_library(uris));
-    if (api.session_serves(operation) || library_check || library_over_session(api, operation).await)
+    if (api.session_serves(operation) || library_over_session(api, operation).await)
         && let Some(engine) = engine
             .filter(|engine| same_account(&engine.session().username(), api.account().as_ref()))
     {
@@ -7198,9 +7195,6 @@ async fn over_session(
             SessionRead::Library => {
                 SessionAnswer::Library(settle(session_reads::library(session).await)?)
             }
-            SessionRead::Contains { uris } => SessionAnswer::Contains(settle(
-                session_reads::library_contains(session, uris).await,
-            )?),
         })
     };
     let Ok(answer) = tokio::time::timeout(SESSION_READ_TIMEOUT, read).await else {
@@ -7235,10 +7229,6 @@ enum SessionRead<'a> {
     },
     /// The whole playlist library, whichever page was asked for.
     Library,
-    /// Whether each is in the library.
-    Contains {
-        uris: &'a [String],
-    },
 }
 
 fn session_read(request: &ApiRequest) -> Option<SessionRead<'_>> {
@@ -7256,9 +7246,6 @@ fn session_read(request: &ApiRequest) -> Option<SessionRead<'_>> {
             offset: *offset,
         },
         ApiRequest::MyPlaylists { .. } => SessionRead::Library,
-        ApiRequest::Contains { uris } if session_reads::can_check_library(uris) => {
-            SessionRead::Contains { uris }
-        }
         _ => return None,
     })
 }
@@ -7271,17 +7258,12 @@ enum SessionAnswer {
     Header(Box<ApiResult<Playlist>>),
     Rows(ApiResult<Page<PlaylistItem>>),
     Library(ApiResult<Vec<Playlist>>),
-    Contains(ApiResult<Vec<bool>>),
 }
 
 /// The response a session answer becomes, carrying the request's own id,
 /// offset, and generation so the app matches it to the page that asked.
 fn session_response(request: &ApiRequest, answer: SessionAnswer) -> Option<ApiResponse> {
     Some(match (request, answer) {
-        (ApiRequest::Contains { uris }, SessionAnswer::Contains(result)) => ApiResponse::Contains {
-            uris: uris.clone(),
-            result,
-        },
         (ApiRequest::RelatedArtists { id }, SessionAnswer::RelatedArtists(result)) => {
             ApiResponse::RelatedArtists {
                 id: id.clone(),
