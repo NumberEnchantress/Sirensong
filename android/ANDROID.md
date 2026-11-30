@@ -79,28 +79,58 @@ name in free text, so do not log one.
 
 ## Lifecycle
 
-- Rotation and other configuration changes resize the window rather than
-  recreate the activity (`android:configChanges` in the manifest). winit
-  allows one event loop per process, so a recreated activity could not open
-  a window again.
+- Rotation and most other configuration changes resize the window rather
+  than recreate the activity (`android:configChanges` in the manifest). For
+  one the manifest does not list, such as the system's bold text, Android
+  recreates it: the process stays, and the app goes on in the new one.
 - Leaving with Home keeps the activity. eframe drops the GL surface when the
   app is suspended and makes a new one when it resumes. Between the two it
   runs no frames, so the library runs the app itself meanwhile (Playback,
   below).
 - Back moves the app to the background, as Android does for a root
   activity, rather than finishing the activity (`MainActivity`).
-- winit 0.30 ignores the activity's destruction, so `android_main` never
-  returns, and android-activity's `onDestroy` would wait for it on Android's
-  UI thread for ever. The manifest names `sirensong_on_create`
-  (`src/lifecycle.rs`) as NativeActivity's entry point; it starts
-  android-activity and replaces that one callback with one that returns.
 - When the activity is destroyed while a song plays (swiped away from the
-  recent apps, say), the process and the music go on without it. With
-  nothing playing, `MainActivity` saves and ends the process.
-- winit allows one event loop per process, so a process that has lost its
-  activity cannot show a window again. The next launch saves, ends it, and
-  Android starts the activity in a fresh process: music playing then stops,
-  with the song shown paused.
+  recent apps, say), the process and the music go on without it, as they do
+  while a call has paused the song. The next launch, from the launcher or
+  the notification, gives the running app a new activity: same process, and
+  the music is not touched. With nothing playing, `MainActivity` saves and
+  ends the process instead, and so does the service when it ends without an
+  activity (Playback, below).
+- winit 0.30 allows one event loop per process and ignores the activity's
+  destruction, and android-activity allows one activity per `android_main`
+  and keeps its native pointer, which Android frees. The manifest therefore
+  names `sirensong_on_create` (`src/lifecycle.rs`) as NativeActivity's entry
+  point. It starts android-activity once, on an `ANativeActivity` of its own
+  that lives as long as the process, and passes on the events of whichever
+  activity is the current one. To the event loop a new activity looks like a
+  return from the background. `src/lifecycle.rs` lists what that rests on.
+- What each reopening must not depend on: the Rust side keeps the
+  `MainActivity` class, not an activity, and its static methods find the
+  current one; the opener, the credential store and the audio output use the
+  application. android-activity keeps the process's first Java activity for
+  good, destroyed or not.
+- `android_main` never returns and never unwinds: a panic, or eframe ending,
+  ends the process.
+
+Tested on an Android 16 emulator (x86_64, demo build, CheckJNI on), not yet
+on a phone:
+
+- 29 reopenings in one process, nine after a real swipe in the recent apps
+  and twenty up to 0.9 s after the task was removed, eight of them before
+  the old activity was gone: no crash, ANR or JNI error, and threads, file
+  descriptors and memory level. AudioFlinger's count of frames played went
+  on throughout.
+- After a reopening: touch, the keyboard and search, rotation, a density
+  change, Back, Home, the media controls. Reopened while paused, from the
+  notification, and after 11 minutes away in forced deep idle.
+- With malloc_debug filling and watching freed memory, three reopenings with
+  rotations and density changes. Handing android-activity the real
+  activities instead crashed in that test at the first configuration change.
+- Each reopening that overlaps the old activity's destruction can leave one
+  small object (`ViewRootImpl$W`) that Android's system process refers to
+  until the app ends.
+- With the keyboard up, a density change can leave the keyboard's space
+  empty until the next return to the app, reopened or not.
 
 ## Playback
 
@@ -116,18 +146,26 @@ Music plays on with the app in the background or the screen off:
   process, its network and its audio. After ten minutes paused, when
   playback moves to another device, or when the notification is swiped
   away while paused, it ends. Nothing restarts it, and it runs only in a
-  process the activity started. Dismissing the notification, audio focus
-  and unplugged headphones are not tested yet.
+  process the activity started. While a call has paused the song, the ten
+  minutes wait for its end.
 - A `MediaSession` and a `Notification.MediaStyle` notification show the
   song's title, artist and cover (from `App::now_playing_shown`, the large
   cover fetched once per song, on metered connections too) in the notification shade,
   on the lock screen and in the system's media controls. Their Play, Pause,
   Next, Previous and seek bar, and a headset's buttons, become the player
-  bar's own actions (`src/media.rs`).
-- The service holds audio focus while playing: a call or another app's
-  music pauses Sirensong, and a short interruption resumes it after.
-  Unplugging headphones pauses it. Android lowers it by itself for
-  navigation prompts.
+  bar's own actions (`src/media.rs`). A wired headset's or a keyboard's
+  media keys do nothing while the app is on the screen: they reach its
+  window first, and winit's Android backend reports every key but the
+  volume keys as handled.
+- The service holds audio focus while playing. A call or another app's
+  music pauses Sirensong; after a call or another short interruption it goes
+  on, if it was playing before. Play pressed meanwhile takes the focus from
+  another app, or waits for the end of a call; Pause pressed meanwhile keeps
+  it paused. Unplugging headphones pauses it, and keeps it paused after a
+  call.
+- A navigation prompt or a notification sound does not lower the music:
+  Android lowers no AAudio stream by itself, and the app's sink
+  (`src/sink.rs`) has no way to play softer for a while.
 - eframe runs no frames while the activity has no window (its surface goes
   when the app is in the background or the screen is off), so
   `src/background.rs` runs the app meanwhile, as the desktop's tray does:
@@ -136,8 +174,18 @@ Music plays on with the app in the background or the screen off:
   `MainActivity` reports the surface going (after eframe let it go) and
   coming back (before eframe gets it), and the app sits behind one lock,
   so eframe and the ticks never run it at the same time.
-- No wake lock. Ten minutes with the screen off played through on an
-  emulator, which does not sleep as a phone does: check on a phone.
+- No wake lock of the app's own; Android's audio server holds one while a
+  stream plays. With the screen off, unplugged, deep idle forced and the app
+  in the restricted standby bucket, 11 minutes played through on an
+  emulator, song changes included, with and without an activity. The
+  emulator's processor never sleeps and the demo needs no network, which
+  deep idle cuts for apps without a foreground service: check both on a
+  phone.
+- Tried on that emulator with the demo build: focus taken by a shell
+  program, a simulated call, the headphones' broadcast sent by hand as root,
+  the notification dismissed, and seeking from the notification and by
+  session command. Not tried: real headphones, Bluetooth, a real call, and
+  any of it with librespot's player, whose pause and seek take time.
 - Notifications are asked for once, at the first song played. Refused,
   the music plays all the same, and Android still shows the media controls
   in the shade and on the lock screen.
