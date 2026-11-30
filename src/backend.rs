@@ -1587,7 +1587,10 @@ impl Backend {
             })
         };
         let art = ArtLoader::new(http.clone(), runtime.handle().clone(), dirs.art_cache_dir());
-        let activity = Arc::new(NetActivity::remembering_holds(dirs.quota_hold_file()));
+        let activity = Arc::new(
+            NetActivity::remembering_holds(dirs.quota_hold_file())
+                .keeping_counts(dirs.request_counts_file()),
+        );
 
         let soloist_output_volume = crate::soloist::OutputVolume::default();
         let worker_output_volume = soloist_output_volume.clone();
@@ -6518,7 +6521,7 @@ async fn handle_routed(
                 None
             };
             let web = api.prerelease_http_client();
-            over_session(engine, web.as_deref(), &request).await
+            over_session(engine, api, web.as_deref(), &request).await
         };
         if let Some(response) = response {
             log::debug!("Spotify route operation={operation:?} source=session");
@@ -7315,7 +7318,7 @@ async fn moved_read(
         None
     };
     let web = api.prerelease_http_client();
-    let response = over_session(engine, web.as_deref(), request).await?;
+    let response = over_session(engine, api, web.as_deref(), request).await?;
     let operation = operation_for(api, request);
     log::debug!("Spotify route operation={operation:?} source=session, refused elsewhere");
     api.note_moved(operation, until);
@@ -7327,10 +7330,14 @@ async fn moved_read(
 /// session could not, leaving the request to the Web API.
 async fn over_session(
     engine: &Engine,
+    api: &ApiGateway,
     web: Option<&ApiClient>,
     request: &ApiRequest,
 ) -> Option<ApiResponse> {
     let session = engine.session();
+    if let Some(read) = session_read(request) {
+        api.count_player_read(read.kind());
+    }
     let read = async {
         Some(match session_read(request)? {
             SessionRead::Header { id } => SessionAnswer::Header(Box::new(settle(
@@ -7399,6 +7406,22 @@ enum SessionRead<'a> {
     Track {
         id: &'a str,
     },
+}
+
+impl SessionRead<'_> {
+    /// What the request counts call it.
+    fn kind(&self) -> &'static str {
+        match self {
+            Self::RelatedArtists { .. } => "related artists",
+            Self::ArtistTop { .. } => "an artist's popular songs",
+            Self::Header { .. } => "a playlist's header",
+            Self::Rows { .. } => "a page of a playlist's songs",
+            Self::Sample { .. } => "a page of a playlist's songs, without details",
+            Self::Library => "the playlist library",
+            Self::Contains { .. } => "a library check",
+            Self::Track { .. } => "a song's details",
+        }
+    }
 }
 
 fn session_read(request: &ApiRequest) -> Option<SessionRead<'_>> {

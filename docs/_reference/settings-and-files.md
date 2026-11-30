@@ -25,6 +25,7 @@ Sirensong follows each platform's conventions. On Linux:
 | Last session | `~/.local/state/sirensong/session.json` | Yes |
 | Play history | `~/.local/state/sirensong/history.json` | Yes |
 | What Spotify asked each sign-in to wait with, and until when | `~/.local/state/sirensong/quota-hold.json` | Yes, the next start asks Spotify again and is refused if the wait is still on |
+| How many requests of each kind Spotify was sent, every 15 minutes, for 60 days | `~/.local/state/sirensong/request-counts.jsonl` | Yes, it only records |
 | Search log, with **Keep a search log** on | `~/.local/state/sirensong/search-log.json` | Yes, you lose the log |
 | Older plays, with Keep every play | `~/.local/state/sirensong/plays/` | Yes, those plays and their listening time are gone |
 | Vacuum's museum picks and learnt stand-ins, by seed id | `~/.local/state/sirensong/vacuum/` | Yes, pictures are looked up again; searching an old stand-in no longer finds its real name |

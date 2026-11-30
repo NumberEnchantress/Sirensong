@@ -421,6 +421,13 @@ impl ApiGateway {
             .note_moved(until);
     }
 
+    /// A read was asked of the player's connection, for the counts.
+    pub fn count_player_read(&self, kind: &'static str) {
+        self.session(ApiSource::Personal)
+            .client()
+            .count_player_read(kind);
+    }
+
     /// Whether the streaming session, when up, should answer an operation.
     pub fn session_serves(&self, operation: Operation) -> bool {
         session_serves(operation, self.personal_ready())

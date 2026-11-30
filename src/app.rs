@@ -3309,6 +3309,9 @@ impl App {
 
     fn handle_backend_events(&mut self, events: Vec<Event>) {
         crate::session_reads::note_queue_refused(self.queue_refused_until());
+        self.backend
+            .activity()
+            .note_listening(self.local.playback == Playback::Playing);
         for event in events {
             // Offline, as in demo mode, disk-only audio clearing, colours
             // read from cover art and local update checks still come through.
@@ -3518,7 +3521,12 @@ impl App {
                         self.queue_recheck_at = Some(Instant::now() + QUEUE_RECHECK);
                     }
                 }
-                Event::EngineQueue(queue) => self.take_engine_queue(*queue),
+                Event::EngineQueue(queue) => {
+                    self.backend
+                        .activity()
+                        .count_player_read("the queue's song details");
+                    self.take_engine_queue(*queue);
+                }
                 Event::RemoteVolume { device_id, volume } => {
                     self.handle_remote_volume(&device_id, volume);
                 }
@@ -18449,6 +18457,7 @@ impl App {
         // first, so Clear history holds and nothing waits half done.
         self.plays.flush(fastframe_file::FLUSH_TIMEOUT);
         self.flush_files();
+        self.backend.activity().keep_counts_now();
         self.backend.shutdown();
     }
 }
@@ -18673,7 +18682,7 @@ fn is_held<T>(result: &Result<T, crate::api::ApiError>) -> bool {
 
 /// This fork's own version, after Spotifast's: one more each round of
 /// changes it ships.
-pub const FORK_VERSION: &str = "mod 76";
+pub const FORK_VERSION: &str = "mod 77";
 
 /// What `vacuum_built` holds while Vacuum is off.
 const VACUUM_OFF: u64 = 0;

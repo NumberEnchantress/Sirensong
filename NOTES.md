@@ -1008,6 +1008,18 @@ record its own decisions and three rounds of adversarial grading.
   reads the source for that. The banner says when reads are moved, and the
   setting and what-spotify-allows.md say what this comes close to.
 
+### Request counts that survive a restart, 30 November 2026 (mod 77)
+
+- **Requested by the user:** the 15-minute counts also go to
+  `request-counts.jsonl` (`api::counts`), one line for each quarter of an
+  hour something was sent or played here, and one on quitting: requests by
+  app and endpoint, what Spotify refused and its `Retry-After`, how long the
+  built-in player played, and reads asked of the player's connection by
+  kind. Times are UTC, IDs are left out, lines go after 60 days.
+- The player's connection is counted by read, not by request, and only what
+  pages, Relations and the queue ask of it. librespot's own traffic can't be
+  counted; the file's first line says so.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the
