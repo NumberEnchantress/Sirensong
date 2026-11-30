@@ -206,7 +206,7 @@ fn art_file(app: &App, ctx: &egui::Context, now: &NowPlaying) -> Option<PathBuf>
 
 /// `MainActivity.updatePlayback`.
 fn update(song: &Song, playing: bool, position_ms: u32) {
-    let result = crate::bridge::call_activity(|env, activity| {
+    let result = crate::bridge::with_env(|env| {
         let title = JObject::from(env.new_string(&song.title)?);
         let artist = JObject::from(env.new_string(&song.artist)?);
         let album = JObject::from(env.new_string(&song.album)?);
@@ -214,10 +214,8 @@ fn update(song: &Song, playing: bool, position_ms: u32) {
             Some(file) => JObject::from(env.new_string(file.to_string_lossy())?),
             None => JObject::null(),
         };
-        env.call_method(
-            activity,
-            "updatePlayback",
-            "(ZZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;JJLjava/lang/String;)V",
+        call_update(
+            env,
             &[
                 JValue::Bool(1),
                 JValue::Bool(playing.into()),
@@ -229,7 +227,6 @@ fn update(song: &Song, playing: bool, position_ms: u32) {
                 JValue::Object(&art),
             ],
         )
-        .map(drop)
     });
     if let Err(error) = result {
         log::warn!("unable to update the media notification: {error}");
@@ -238,12 +235,10 @@ fn update(song: &Song, playing: bool, position_ms: u32) {
 
 /// `MainActivity.updatePlayback` with nothing playing here.
 fn stop() {
-    let result = crate::bridge::call_activity(|env, activity| {
-        let none = JObject::null();
-        env.call_method(
-            activity,
-            "updatePlayback",
-            "(ZZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;JJLjava/lang/String;)V",
+    let none = JObject::null();
+    let result = crate::bridge::with_env(|env| {
+        call_update(
+            env,
             &[
                 JValue::Bool(0),
                 JValue::Bool(0),
@@ -255,9 +250,17 @@ fn stop() {
                 JValue::Object(&none),
             ],
         )
-        .map(drop)
     });
     if let Err(error) = result {
         log::warn!("unable to end the media notification: {error}");
     }
+}
+
+fn call_update(env: &mut JNIEnv, arguments: &[JValue]) -> jni::errors::Result<()> {
+    crate::bridge::call_main_activity(
+        env,
+        "updatePlayback",
+        "(ZZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;JJLjava/lang/String;)V",
+        arguments,
+    )
 }

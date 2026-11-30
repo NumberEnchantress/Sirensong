@@ -20,7 +20,7 @@ use std::sync::{Mutex, OnceLock};
 
 use eframe::egui;
 use jni::JNIEnv;
-use jni::objects::{JClass, JObject, JString, JValue};
+use jni::objects::{GlobalRef, JClass, JObject, JString, JValue};
 use jni::sys::jint;
 
 /// What the keyboard did, as `MainActivity` reports it.
@@ -52,13 +52,24 @@ static PENDING: Mutex<Pending> = Mutex::new(Pending {
 /// event loop.
 static CONTEXT: OnceLock<egui::Context> = OnceLock::new();
 
-/// The activity, as a JNI global reference that lives as long as the
-/// process. ndk-context holds the application, not the activity.
-static ACTIVITY: OnceLock<usize> = OnceLock::new();
+/// The `MainActivity` class, for its static methods. They find the activity
+/// there is now, if any: it can go and come back while the process lives.
+static CLASS: OnceLock<GlobalRef> = OnceLock::new();
 
 /// Called from `android_main` with `AndroidApp::activity_as_ptr`.
-pub fn set_activity(activity: *mut std::ffi::c_void) {
-    let _ = ACTIVITY.set(activity as usize);
+pub fn set_class(activity: *mut std::ffi::c_void) {
+    let class = with_env(|env| {
+        // SAFETY: android-activity's own global reference, which it keeps.
+        let activity = unsafe { JObject::from_raw(activity.cast()) };
+        let class = env.get_object_class(&activity)?;
+        env.new_global_ref(class)
+    });
+    match class {
+        Ok(class) => {
+            let _ = CLASS.set(class);
+        }
+        Err(error) => log::error!("MainActivity's class: {error}"),
+    }
 }
 
 /// Called once the window's context exists.
@@ -283,33 +294,44 @@ impl Keyboard {
 
 /// `MainActivity.showKeyboard(show, password)`.
 fn show_keyboard(show: bool, password: bool) {
-    if let Err(error) = call_activity(|env, activity| {
-        env.call_method(
-            activity,
+    if let Err(error) = with_env(|env| {
+        call_main_activity(
+            env,
             "showKeyboard",
             "(ZZ)V",
             &[JValue::Bool(show.into()), JValue::Bool(password.into())],
         )
-        .map(drop)
     }) {
         log::warn!("unable to show or hide the keyboard: {error}");
     }
 }
 
-/// Runs `call` with the activity on this thread's JNI environment.
-pub fn call_activity(
-    call: impl FnOnce(&mut JNIEnv, &JObject) -> jni::errors::Result<()>,
-) -> jni::errors::Result<()> {
-    let Some(&activity) = ACTIVITY.get() else {
-        return Err(jni::errors::Error::NullPtr("activity"));
-    };
+/// Runs `call` on this thread's JNI environment. The local references it
+/// makes are let go when it is done.
+pub fn with_env<T>(
+    call: impl FnOnce(&mut JNIEnv) -> jni::errors::Result<T>,
+) -> jni::errors::Result<T> {
     // SAFETY: android-activity recorded the process's VM before
-    // android_main ran, and the activity reference is a global one that
-    // stays valid while the process lives.
+    // android_main ran.
     let vm = unsafe { jni::JavaVM::from_raw(ndk_context::android_context().vm().cast()) }?;
     let mut env = vm.attach_current_thread_permanently()?;
-    let activity = unsafe { JObject::from_raw(activity as jni::sys::jobject) };
-    let result = call(&mut env, &activity);
+    env.with_local_frame(16, call)
+}
+
+/// Calls a static method of `MainActivity` that returns nothing.
+pub fn call_main_activity(
+    env: &mut JNIEnv,
+    name: &str,
+    signature: &str,
+    arguments: &[JValue],
+) -> jni::errors::Result<()> {
+    let Some(class) = CLASS.get() else {
+        return Err(jni::errors::Error::NullPtr("MainActivity"));
+    };
+    let class: &JClass = class.as_obj().into();
+    let result = env
+        .call_static_method(class, name, signature, arguments)
+        .map(drop);
     if let Ok(thrown) = env.exception_occurred()
         && !thrown.is_null()
     {

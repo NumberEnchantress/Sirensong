@@ -42,15 +42,26 @@ mod android {
     use crate::media::Media;
 
     /// Called by android-activity on its own thread once the activity starts.
+    ///
+    /// It never returns nor unwinds: android-activity would then pass its
+    /// activity, which is not Android's, to `ANativeActivity_finish`
+    /// (lifecycle.rs).
     #[unsafe(no_mangle)]
     fn android_main(android: AndroidApp) {
+        let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(android)));
+        std::process::exit(i32::from(ended.is_err()));
+    }
+
+    /// Runs the app until eframe ends, which winit 0.30 does not let happen
+    /// when an activity is destroyed.
+    fn run(android: AndroidApp) {
         crate::logcat::init();
         // A panic would otherwise vanish with stderr.
         std::panic::set_hook(Box::new(|info| {
             log::error!("panic: {info}");
         }));
 
-        bridge::set_activity(android.activity_as_ptr());
+        bridge::set_class(android.activity_as_ptr());
         let dirs = app_dirs(&android);
         if let Err(error) = dirs.ensure() {
             log::warn!("unable to create the application directories: {error}");
@@ -112,13 +123,9 @@ mod android {
         if let Err(err) = result {
             log::error!("eframe stopped: {err}");
         }
-        // winit 0.30 does not end the loop when the activity is destroyed
-        // (MainActivity.java ends the process then), but if eframe ever
-        // returns: winit allows one event loop per process, so a later
-        // launch into this process could not open a window again. End the
-        // process and let the next launch start a fresh one.
-        log::info!("activity finished, exiting");
-        std::process::exit(0);
+        // winit allows one event loop per process, so a later launch could
+        // not open a window in this one again: the process ends.
+        log::info!("the app ended, exiting");
     }
 
     /// The app's folders in its private storage: settings and state under

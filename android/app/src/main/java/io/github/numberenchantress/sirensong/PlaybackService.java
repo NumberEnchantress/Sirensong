@@ -98,8 +98,8 @@ public class PlaybackService extends Service {
      * Called by the library on its own thread: what this phone plays. The
      * cover is decoded here, off Android's UI thread, when it changes.
      */
-    static void update(MainActivity activity, boolean active, boolean playing, String title,
-            String artist, String album, long durationMs, long positionMs, String artPath) {
+    static void update(boolean active, boolean playing, String title, String artist,
+            String album, long durationMs, long positionMs, String artPath) {
         Song next = new Song();
         next.active = active;
         next.playing = playing;
@@ -112,7 +112,7 @@ public class PlaybackService extends Service {
         next.artPath = artPath;
         Song last = song;
         next.art = Objects.equals(artPath, last.artPath) ? last.art : decode(artPath);
-        main.post(() -> apply(activity, next));
+        main.post(() -> apply(next));
     }
 
     private static Bitmap decode(String path) {
@@ -135,16 +135,20 @@ public class PlaybackService extends Service {
         return art;
     }
 
+    /** From the activity's onCreate, before the library can call {@link #update}. */
+    static void attach(Context activity) {
+        app = activity.getApplicationContext();
+    }
+
     /** Whether a song plays here, which keeps the process without its activity. */
     static boolean keepsProcess() {
         return running != null && song.active && song.playing;
     }
 
     /** On Android's UI thread. */
-    private static void apply(MainActivity activity, Song next) {
+    private static void apply(Song next) {
         Song last = song;
         song = next;
-        app = activity.getApplicationContext();
         if (!next.active) {
             main.removeCallbacks(endPause);
             resumeOnFocus = false;
@@ -191,7 +195,7 @@ public class PlaybackService extends Service {
             requestFocus();
             listenForNoisy(true);
             if (running == null && !starting) {
-                activity.askToNotify();
+                MainActivity.askToNotify();
                 starting = true;
                 try {
                     app.startForegroundService(new Intent(app, PlaybackService.class));

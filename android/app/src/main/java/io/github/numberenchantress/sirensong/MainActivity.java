@@ -8,6 +8,8 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Insets;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Process;
 import android.text.InputType;
 import android.util.Log;
@@ -39,9 +41,9 @@ import android.window.OnBackInvokedDispatcher;
  *       {@link PlaybackService} what plays ({@link #updatePlayback}), and
  *       runs the app itself while the window's surface is gone
  *       ({@link #nativeWindow}), which eframe does not.
- *   <li>The lifecycle: winit ignores the activity's destruction, so
- *       android_main never returns, and NativeActivity's onDestroy waits for
- *       it forever. The next launch into that process then hangs.
+ *   <li>The lifecycle: the process runs the library once, and gives it each
+ *       activity Android makes (lifecycle.rs). While music plays, the process
+ *       outlives the activity; with nothing playing it ends with it.
  * </ul>
  */
 public class MainActivity extends NativeActivity {
@@ -68,6 +70,15 @@ public class MainActivity extends NativeActivity {
 
     private static final int ASK_TO_NOTIFY = 1;
 
+    /** The activity whose window the library draws in, if there is one. */
+    private static MainActivity current;
+
+    /** Whether this process has had an activity. */
+    private static boolean started;
+
+    /** Whether the running library can be given another activity. */
+    private static native boolean nativeReopens();
+
     private boolean resumed;
 
     /** Saves what the app remembers, before the process ends. */
@@ -80,12 +91,21 @@ public class MainActivity extends NativeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        if (gone) {
-            // winit allows one event loop per process, so this one can show
-            // no window again: Android starts the activity in a fresh one.
+        if (started && !nativeReopens()) {
+            // Not expected (lifecycle.rs): Android starts the activity in a
+            // fresh process.
             endProcess(this);
         }
+        boolean replaces = current != null;
+        started = true;
+        gone = false;
+        current = this;
+        PlaybackService.attach(this);
+        // Takes the window, if another activity still has it, from eframe.
         super.onCreate(savedInstanceState);
+        if (replaces) {
+            nativeWindow(false);
+        }
         // Back leaves the app running in the background, as Android does
         // for a root activity, instead of finishing the activity.
         getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
@@ -111,34 +131,42 @@ public class MainActivity extends NativeActivity {
      * Called by the library: shows the keyboard for egui's focused text field,
      * starting it over (a new field, or the cursor moved), or hides it.
      */
-    public void showKeyboard(boolean show, boolean password) {
-        runOnUiThread(() -> {
-            InputMethodManager keyboard = getSystemService(InputMethodManager.class);
-            keyboardView.composing = "";
-            keyboardView.removeCallbacks(revealKeyboard);
-            if (show) {
-                keyboardView.password = password;
-                if (!keyboardView.hasFocus()) {
-                    keyboardView.requestFocus();
-                }
-                keyboard.restartInput(keyboardView);
-                revealKeyboard.run();
-                // A tap in a field makes egui end the word in progress,
-                // which winit does by hiding the keyboard and showing it
-                // again for NativeActivity's own view. The hide applies to
-                // the whole window and finishes after this show; ask again
-                // once it has.
-                keyboardView.postDelayed(revealKeyboard, 300);
-            } else {
-                keyboard.hideSoftInputFromWindow(keyboardView.getWindowToken(), 0);
+    static void showKeyboard(boolean show, boolean password) {
+        new Handler(Looper.getMainLooper()).post(() -> {
+            if (current != null) {
+                current.keyboard(show, password);
             }
         });
+    }
+
+    private void keyboard(boolean show, boolean password) {
+        InputMethodManager keyboard = getSystemService(InputMethodManager.class);
+        keyboardView.composing = "";
+        keyboardView.removeCallbacks(revealKeyboard);
+        if (show) {
+            keyboardView.password = password;
+            if (!keyboardView.hasFocus()) {
+                keyboardView.requestFocus();
+            }
+            keyboard.restartInput(keyboardView);
+            revealKeyboard.run();
+            // A tap in a field makes egui end the word in progress,
+            // which winit does by hiding the keyboard and showing it
+            // again for NativeActivity's own view. The hide applies to
+            // the whole window and finishes after this show; ask again
+            // once it has.
+            keyboardView.postDelayed(revealKeyboard, 300);
+        } else {
+            keyboard.hideSoftInputFromWindow(keyboardView.getWindowToken(), 0);
+        }
     }
 
     @Override
     public void surfaceCreated(SurfaceHolder holder) {
         // Before eframe makes its window on it: the background ticks stop.
-        nativeWindow(true);
+        if (this == current) {
+            nativeWindow(true);
+        }
         super.surfaceCreated(holder);
     }
 
@@ -146,7 +174,9 @@ public class MainActivity extends NativeActivity {
     public void surfaceDestroyed(SurfaceHolder holder) {
         // NativeActivity returns once eframe has dropped its window.
         super.surfaceDestroyed(holder);
-        nativeWindow(false);
+        if (this == current) {
+            nativeWindow(false);
+        }
     }
 
     @Override
@@ -165,10 +195,10 @@ public class MainActivity extends NativeActivity {
      * Called by the library, on its own thread, whenever what this phone
      * plays changes; see media.rs and {@link PlaybackService#update}.
      */
-    public void updatePlayback(boolean active, boolean playing, String title, String artist,
+    static void updatePlayback(boolean active, boolean playing, String title, String artist,
             String album, long durationMs, long positionMs, String artPath) {
-        PlaybackService.update(this, active, playing, title, artist, album, durationMs,
-                positionMs, artPath);
+        PlaybackService.update(active, playing, title, artist, album, durationMs, positionMs,
+                artPath);
     }
 
     /**
@@ -176,10 +206,15 @@ public class MainActivity extends NativeActivity {
      * notifications, for the media notification. Media controls show on
      * the lock screen without it, and the music plays either way.
      */
-    void askToNotify() {
-        if (!resumed
-                || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                        == PackageManager.PERMISSION_GRANTED) {
+    static void askToNotify() {
+        if (current != null && current.resumed) {
+            current.askOnce();
+        }
+    }
+
+    private void askOnce() {
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED) {
             return;
         }
         SharedPreferences asked = getSharedPreferences("asked", MODE_PRIVATE);
@@ -201,14 +236,23 @@ public class MainActivity extends NativeActivity {
 
     @Override
     protected void onDestroy() {
-        if (!PlaybackService.keepsProcess()) {
+        if (this != current) {
+            // A newer activity has taken over.
+            super.onDestroy();
+            return;
+        }
+        // Recreated for a change the manifest does not list: another
+        // activity follows at once.
+        boolean recreated = isChangingConfigurations() && nativeReopens();
+        if (!recreated && !PlaybackService.keepsProcess()) {
             endProcess(this);
         }
         // Music plays: the process and the app go on without an activity.
         // The library's onDestroy does not wait (lifecycle.rs).
-        Log.i(TAG, "activity destroyed, the music plays on");
-        gone = true;
+        Log.i(TAG, recreated ? "activity recreated" : "activity destroyed, the music plays on");
+        gone = !recreated;
         super.onDestroy();
+        current = null;
         nativeWindow(false);
     }
 
