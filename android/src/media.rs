@@ -71,11 +71,15 @@ pub extern "system" fn Java_io_github_numberenchantress_sirensong_PlaybackServic
 }
 
 /// Turns the buttons pressed since the last frame into the player bar's
-/// actions, as the desktop's media controls do.
-pub fn take_commands(app: &mut App) {
+/// actions, as the desktop's media controls do. Returns whether one was a
+/// seek.
+pub fn take_commands(app: &mut App) -> bool {
     let commands = std::mem::take(&mut *lock(&COMMANDS));
+    let seeks = commands
+        .iter()
+        .any(|command| matches!(command, Command::Seek(_)));
     if commands.is_empty() {
-        return;
+        return false;
     }
     let mut playing = app.now_playing().is_some_and(|now| now.playing);
     for command in commands {
@@ -94,6 +98,7 @@ pub fn take_commands(app: &mut App) {
             app.actions.push(action);
         }
     }
+    seeks
 }
 
 /// The song as the notification shows it.
@@ -123,9 +128,17 @@ const POSITION_SLACK_MS: u64 = 1_500;
 #[derive(Default)]
 pub struct Media {
     sent: Option<Sent>,
+    /// Tell the service the position once, however little it moved.
+    moved: bool,
 }
 
 impl Media {
+    /// The media controls sought: they show where the app puts the song, even
+    /// within [`POSITION_SLACK_MS`] of where they had it.
+    pub fn sought(&mut self) {
+        self.moved = true;
+    }
+
     /// After each frame or background tick: tells the service when the
     /// song, play or pause, or the position (a seek) changed.
     pub fn sync(&mut self, app: &App, ctx: &egui::Context) {
@@ -152,8 +165,12 @@ impl Media {
             duration_ms: now.duration_ms,
             art: art_file(app, ctx, &now),
         };
+        let moved = std::mem::take(&mut self.moved);
         let due = self.sent.as_ref().is_none_or(|sent| {
-            sent.song != song || sent.playing != now.playing || strayed(sent, now.position_ms)
+            moved
+                || sent.song != song
+                || sent.playing != now.playing
+                || strayed(sent, now.position_ms)
         });
         if !due {
             return;

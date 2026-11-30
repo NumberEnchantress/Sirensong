@@ -46,7 +46,9 @@ impl Core {
     /// One frame or tick: the media buttons pressed since the last, then
     /// `run`, then what the notification shows.
     pub fn frame<T>(&mut self, ctx: &egui::Context, run: impl FnOnce(&mut App) -> T) -> T {
-        media::take_commands(&mut self.app);
+        if media::take_commands(&mut self.app) {
+            self.media.sought();
+        }
         #[cfg(feature = "demo")]
         self.demo.run(&mut self.app);
         let answer = run(&mut self.app);
