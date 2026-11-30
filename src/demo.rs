@@ -6883,6 +6883,123 @@ mod tests {
         app.backend.shutdown();
     }
 
+    /// A playlist's sort menu offers its own order reversed, which changes
+    /// only what is shown: nothing is sent to Spotify, and choosing its own
+    /// order again puts it back. Other pages have no such menu.
+    #[test]
+    fn a_playlists_sort_menu_reverses_its_own_order_in_view_only() {
+        use egui::accesskit::{Action as AccessibleAction, Role};
+        let (ctx, mut app) = accessible_app("playlist-sort-menu");
+        app.open(Page::Playlist("pl1".into()));
+        let page = Page::Playlist("pl1".into());
+        let press = |app: &mut App, label: &str| {
+            accessible_frame(&ctx, app, vec![]);
+            let tree = accessible_frame(&ctx, app, vec![]);
+            let id = accessible_node(&tree, label, Role::Button);
+            accessible_frame(
+                &ctx,
+                app,
+                vec![accessible_action(id, AccessibleAction::Click, None)],
+            );
+            accessible_frame(&ctx, app, vec![]);
+        };
+        let own: Vec<String> = app.playlist_pages["pl1"]
+            .items
+            .items
+            .iter()
+            .filter_map(|row| row.playable().map(|item| item.uri().to_string()))
+            .collect();
+        press(&mut app, "Order: Custom order");
+        press(&mut app, "Reverse custom");
+        assert_eq!(
+            app.table_sorts.get(&page),
+            Some(&crate::model::TableSort {
+                column: crate::model::SortColumn::Index,
+                ascending: false,
+            })
+        );
+        let now: Vec<String> = app.playlist_pages["pl1"]
+            .items
+            .items
+            .iter()
+            .filter_map(|row| row.playable().map(|item| item.uri().to_string()))
+            .collect();
+        assert_eq!(now, own, "the playlist itself is as it was");
+        assert_eq!(app.playlist_pages["pl1"].pending_writes, 0, "nothing sent");
+        // The # heading reads it as its own reversal, and ends it.
+        press(&mut app, "Order: Reverse custom");
+        press(&mut app, "Title");
+        assert_eq!(
+            app.table_sorts[&page].column,
+            crate::model::SortColumn::Title
+        );
+        press(&mut app, "Order: Title");
+        press(&mut app, "Custom order");
+        assert!(!app.table_sorts.contains_key(&page));
+        app.open(Page::LikedSongs);
+        accessible_frame(&ctx, &mut app, vec![]);
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        assert!(
+            !tree.nodes.iter().any(|(_, node)| node
+                .label()
+                .is_some_and(|label| label.starts_with("Order: "))),
+            "Liked Songs has no order of its own to reverse here"
+        );
+        app.backend.shutdown();
+    }
+
+    /// However narrow the panels leave the page, a playlist's filter and sort
+    /// menu cover none of its buttons.
+    #[test]
+    fn a_narrow_playlists_filter_covers_no_button() {
+        use egui::accesskit::Role;
+        for width in [1000.0, 1060.0, 1120.0, 1240.0, 1500.0] {
+            let (ctx, mut app) = accessible_app(&format!("narrow-filter-{width}"));
+            app.open(Page::Playlist("pl1".into()));
+            app.show_queue_panel = true;
+            let size = egui::vec2(width, 800.0);
+            for _ in 0..3 {
+                sidebar_frame(&ctx, &mut app, size, vec![]);
+            }
+            let (tree, _) = sidebar_frame(&ctx, &mut app, size, vec![]);
+            let bounds = |label: &str, role: Role| {
+                let id = accessible_node(&tree, label, role);
+                let node = tree.nodes.iter().find(|(node, _)| *node == id).unwrap();
+                let at = node.1.bounds().unwrap();
+                egui::Rect::from_min_max(
+                    egui::pos2(at.x0 as f32, at.y0 as f32),
+                    egui::pos2(at.x1 as f32, at.y1 as f32),
+                )
+            };
+            let fields = [
+                bounds("Filter", Role::TextInput),
+                bounds("Order: Custom order", Role::Button),
+            ];
+            let page = egui::PanelState::load(&ctx, egui::Id::new("queue-panel"))
+                .unwrap()
+                .outer_rect
+                .left();
+            assert!(!fields[0].intersects(fields[1]), "{width}");
+            for field in fields {
+                assert!(field.right() <= page, "{width}: inside the page");
+                let button = tree.nodes.iter().find(|(_, node)| {
+                    node.role() == Role::Button
+                        && node
+                            .label()
+                            .is_some_and(|label| label.starts_with("Shuffle"))
+                        && node.bounds().is_some_and(|at| at.y1 < 640.0 && at.x0 > 300.0)
+                });
+                let at = button.expect("Shuffle").1.bounds().unwrap();
+                let shuffle = egui::Rect::from_min_max(
+                    egui::pos2(at.x0 as f32, at.y0 as f32),
+                    egui::pos2(at.x1 as f32, at.y1 as f32),
+                );
+                assert!(!field.intersects(shuffle), "{width}: {field:?} {shuffle:?}");
+            }
+            app.backend.shutdown();
+        }
+    }
+
     /// Over a long playlist, two buttons go to its ends and say which end it
     /// is at; a list that fits, and other pages, have none.
     #[test]

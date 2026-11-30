@@ -5819,3 +5819,28 @@ msgstr "Manter a janela principal aberta"
 #: src/ui/settings.rs
 msgid "The mini player opens beside the main window. Off, it opens in its place."
 msgstr "O mini leitor abre ao lado da janela principal. Desativado, abre no lugar dela."
+
+#. Translators: A playlist's order: the one arranged in Spotify.
+#: src/ui/collection.rs
+msgid "Custom order"
+msgstr "Ordem personalizada"
+
+#. Translators: A playlist's order: the one arranged in Spotify, last song first.
+#: src/ui/collection.rs
+msgid "Reverse custom"
+msgstr "Personalizada invertida"
+
+#. Translators: A playlist's order: by when each song was added.
+#: src/ui/collection.rs
+msgid "Date added"
+msgstr "Data de adição"
+
+#. Translators: A playlist's order: by how long each song is.
+#: src/ui/collection.rs
+msgid "Duration"
+msgstr "Duração"
+
+#. Translators: The button that opens a playlist's orders, for screen readers. {order} is the one chosen, such as Custom order.
+#: src/ui/collection.rs
+msgid "Order: {order}"
+msgstr "Ordem: {order}"

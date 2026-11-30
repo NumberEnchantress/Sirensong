@@ -5732,3 +5732,28 @@ msgstr "기본 창 열어 두기"
 #: src/ui/settings.rs
 msgid "The mini player opens beside the main window. Off, it opens in its place."
 msgstr "미니 플레이어를 기본 창 옆에 엽니다. 끄면 기본 창 대신 열립니다."
+
+#. Translators: A playlist's order: the one arranged in Spotify.
+#: src/ui/collection.rs
+msgid "Custom order"
+msgstr "사용자 지정 순서"
+
+#. Translators: A playlist's order: the one arranged in Spotify, last song first.
+#: src/ui/collection.rs
+msgid "Reverse custom"
+msgstr "사용자 지정 역순"
+
+#. Translators: A playlist's order: by when each song was added.
+#: src/ui/collection.rs
+msgid "Date added"
+msgstr "추가한 날짜"
+
+#. Translators: A playlist's order: by how long each song is.
+#: src/ui/collection.rs
+msgid "Duration"
+msgstr "재생 시간"
+
+#. Translators: The button that opens a playlist's orders, for screen readers. {order} is the one chosen, such as Custom order.
+#: src/ui/collection.rs
+msgid "Order: {order}"
+msgstr "순서: {order}"

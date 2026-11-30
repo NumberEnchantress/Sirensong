@@ -18713,7 +18713,7 @@ fn is_held<T>(result: &Result<T, crate::api::ApiError>) -> bool {
 
 /// This fork's own version, after Spotifast's: one more each round of
 /// changes it ships.
-pub const FORK_VERSION: &str = "mod 82";
+pub const FORK_VERSION: &str = "mod 83";
 
 /// What `vacuum_built` holds while Vacuum is off.
 const VACUUM_OFF: u64 = 0;

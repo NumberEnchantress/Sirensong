@@ -352,10 +352,11 @@ pub fn actions_row(
     app: &mut App,
     ui: &mut egui::Ui,
     actions: Actions<'_>,
-    filter: Option<&mut String>,
+    mut filter: Option<&mut String>,
 ) {
     let palette = app.palette;
     let locale = app.locale;
+    let mut placed = false;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 18.0;
         if let Some(uri) = &actions.play_uri {
@@ -530,21 +531,160 @@ pub fn actions_row(
                     }
                 });
         }
-        if let Some(filter) = filter {
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                widgets::search_field(
-                    ui,
-                    &palette,
-                    locale,
-                    egui::Id::new(("collection-filter", actions.name)),
-                    filter,
-                    &gettext(locale, "Filter"),
-                    220.0,
-                );
-            });
+        if let Some(filter) = filter.as_deref_mut()
+            && ui.available_width() >= FILTER_BESIDE
+        {
+            filter_and_sort(app, ui, actions.name, filter);
+            placed = true;
         }
     });
+    // A page too narrow for both shows them under its buttons.
+    if let Some(filter) = filter
+        && !placed
+    {
+        ui.add_space(10.0);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            filter_and_sort(app, ui, actions.name, filter);
+        });
+    }
     ui.add_space(14.0);
+}
+
+/// The room a page's filter needs beside its buttons, its sort menu's icon
+/// included.
+const FILTER_BESIDE: f32 = 300.0;
+
+/// A page's filter at the right, and a playlist's sort menu before it.
+fn filter_and_sort(app: &mut App, ui: &mut egui::Ui, name: &str, filter: &mut String) {
+    let palette = app.palette;
+    let locale = app.locale;
+    let playlist = matches!(app.page(), Page::Playlist(_)).then(|| app.page().clone());
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        let menu = if playlist.is_some() { 72.0 } else { 0.0 };
+        let width = (ui.available_width() - menu).clamp(60.0, 220.0);
+        widgets::search_field(
+            ui,
+            &palette,
+            locale,
+            egui::Id::new(("collection-filter", name)),
+            filter,
+            &gettext(locale, "Filter"),
+            width,
+        );
+        if let Some(page) = &playlist {
+            playlist_sort_menu(app, ui, page);
+        }
+    });
+}
+
+/// The orders a playlist's sort menu offers, and what each is called. The
+/// first is the playlist's own; `None` is no sort.
+fn playlist_sorts(locale: Locale) -> [(Option<TableSort>, Cow<'static, str>); 6] {
+    let by = |column, ascending| Some(TableSort { column, ascending });
+    [
+        // Translators: A playlist's order: the one arranged in Spotify.
+        (None, gettext(locale, "Custom order")),
+        (
+            by(SortColumn::Index, false),
+            // Translators: A playlist's order: the one arranged in Spotify, last song first.
+            gettext(locale, "Reverse custom"),
+        ),
+        (
+            by(SortColumn::Title, true),
+            crate::i18n::pgettext(locale, "column", "Title"),
+        ),
+        (by(SortColumn::Album, true), gettext(locale, "Album")),
+        // Translators: A playlist's order: by when each song was added.
+        (by(SortColumn::Added, true), gettext(locale, "Date added")),
+        // Translators: A playlist's order: by how long each song is.
+        (by(SortColumn::Duration, true), gettext(locale, "Duration")),
+    ]
+}
+
+/// Shows `page`'s songs in `sort`'s order, or in their own: only here, never
+/// in the playlist itself.
+fn set_sort(app: &mut App, page: &Page, sort: Option<TableSort>) {
+    match sort {
+        Some(sort) => {
+            app.table_sorts.insert(page.clone(), sort);
+            // A sort covers the whole list, so the rest must load.
+            app.actions.push(Action::LoadMore(page.clone()));
+        }
+        None => {
+            app.table_sorts.remove(page);
+        }
+    }
+    app.note_session_change();
+}
+
+/// The button beside a playlist's filter that opens its orders: the order's
+/// name, or an icon alone where there is no room for it.
+fn playlist_sort_menu(app: &mut App, ui: &mut egui::Ui, page: &Page) {
+    let palette = app.palette;
+    let sorts = playlist_sorts(app.locale);
+    let current = app.table_sorts.get(page).copied();
+    // The direction is the headings' to choose, the custom order's apart.
+    let chosen = sorts
+        .iter()
+        .position(|(sort, _)| sort.map(|sort| sort.column) == current.map(|sort| sort.column))
+        .unwrap_or(0);
+    let label = sorts[chosen].1.clone();
+    let measure = |text: &str| {
+        ui.painter()
+            .layout_no_wrap(text.to_owned(), theme::medium(13.0), palette.text)
+            .size()
+            .x
+    };
+    let icon = Icon::SortOneTwo.image(palette.text, 15.0);
+    let chevron = Icon::ChevronDown.image(palette.text, 15.0);
+    let room = ui.available_width();
+    if room < 60.0 {
+        return;
+    }
+    let button = if room < measure(&label) + 80.0 {
+        egui::Button::new((icon, chevron))
+    } else {
+        egui::Button::new((
+            icon,
+            egui::RichText::new(label.as_ref()).font(theme::medium(13.0)),
+            chevron,
+        ))
+    };
+    let response = ui.add(
+        button
+            .fill(palette.surface)
+            .corner_radius(12)
+            .min_size(vec2(0.0, 28.0)),
+    );
+    // Translators: The button that opens a playlist's orders, for screen readers. {order} is the one chosen, such as Custom order.
+    let spoken = gettext(app.locale, "Order: {order}").replace("{order}", &label);
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), &spoken)
+    });
+    let response = response.on_hover_text(label.as_ref());
+    egui::Popup::menu(&response)
+        .frame(widgets::menu_frame(&palette))
+        .show(|ui| {
+            let width = sorts
+                .iter()
+                .map(|(_, label)| {
+                    ui.painter()
+                        .layout_no_wrap(label.to_string(), theme::regular(13.5), palette.text)
+                        .size()
+                        .x
+                })
+                .fold(140.0_f32, f32::max)
+                + 52.0;
+            ui.set_width(width.min(ui.ctx().content_rect().width() - 24.0));
+            for (index, (sort, label)) in sorts.iter().enumerate() {
+                if widgets::menu_item(ui, &palette, (index == chosen).then_some(Icon::Check), label)
+                    && index != chosen
+                {
+                    set_sort(app, page, *sort);
+                }
+            }
+        });
 }
 
 /// A page's **Refresh** menu item, which reloads it from Spotify. It reads
@@ -880,19 +1020,7 @@ fn table_contents(app: &mut App, ui: &mut egui::Ui, table: Table<'_>) {
             sort,
         )
     {
-        let next = next_sort(sort, column);
-        match next {
-            Some(sort) => {
-                app.table_sorts.insert(table.page.clone(), sort);
-                app.note_session_change();
-                // A sort covers the whole list, so the rest must load.
-                app.actions.push(Action::LoadMore(table.page.clone()));
-            }
-            None => {
-                app.table_sorts.remove(&table.page);
-                app.note_session_change();
-            }
-        }
+        set_sort(app, &table.page, next_sort(sort, column));
     }
     // What is displayed is what plays: a sorted view plays in its own
     // order, as a plain list of tracks, and its rows cannot edit server

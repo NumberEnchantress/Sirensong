@@ -1072,6 +1072,14 @@ record its own decisions and three rounds of adversarial grading.
   held until the songs are there (`songs_awaited`), and signing out forgets
   it.
 
+### A playlist's sort menu, 30 November 2026 (mod 83)
+
+- **Requested by the user:** "Reverse custom" as a sort option, for the
+  playlist's own order seen last song first. Beside the filter, a menu
+  (`playlist_sort_menu`) offers the playlist's own order, that order
+  reversed, title, album, date added and duration, as the headings do; the
+  # heading's click stays. A view only: nothing is written to Spotify.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the
