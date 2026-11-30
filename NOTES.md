@@ -989,6 +989,25 @@ record its own decisions and three rounds of adversarial grading.
   saved as a copy (`keep_relation_rows`), and a copy that ends in rows
   without songs is read again (`hollow`).
 
+### Three choices for the session's reads, 30 November 2026 (mod 76)
+
+- **Decided by the user:** Off (default), When Spotify refuses, Always.
+  Mod 74's switch, on, reads as Always. The file keeps two booleans
+  (`more_session_reads`, `session_reads_when_refused`), because a settings
+  file an older version cannot parse loses every setting.
+- **When Spotify refuses:** `moved_until` says whether a read moves: the app
+  that answers it is held for that endpoint's quota (`quota_hold`), no rate
+  limit runs, and the listener chose it. `refusable_path` lists the reads;
+  the queue goes by `queue_allowed`. The hold itself is untouched, so the
+  refused app still asks for nothing, and the first refused request is
+  answered over the session once (`handle`).
+- **Own playlists:** the app asks for songs only where no current copy is
+  saved; while they would move, the wait for the copy and the header is
+  longer (`FIRST_PAGE_WAIT_MOVED`), so a slow disk does not move a read.
+- **Only the listener:** `set_more_reads` has one caller, its control; a test
+  reads the source for that. The banner says when reads are moved, and the
+  setting and what-spotify-allows.md say what this comes close to.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

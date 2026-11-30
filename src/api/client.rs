@@ -296,6 +296,9 @@ pub struct NetActivity {
     /// Until when a source's requests are held back, and whether for an
     /// exhausted quota or a long `Retry-After`, for the interface's banner.
     paused: Mutex<Option<Pause>>,
+    /// Until when what Spotify refused is read over the playback session
+    /// instead, once a read was: for the interface's note.
+    moved: Mutex<Option<Instant>>,
     /// Requests sent, by source and endpoint, since the last summary.
     counts: Mutex<RequestCounts>,
     /// Where holds are kept across restarts, and the holds read from it or
@@ -411,6 +414,7 @@ impl Default for NetActivity {
             busy_since_ms: AtomicU64::new(0),
             shared_rate_limits: AtomicU64::new(0),
             paused: Mutex::new(None),
+            moved: Mutex::new(None),
             counts: Mutex::new(RequestCounts::default()),
             hold_file: None,
             saved_holds: Mutex::new(Vec::new()),
@@ -498,7 +502,8 @@ impl NetActivity {
             .iter()
             .filter(|hold| hold.source == name && hold.until > now)
             .filter(|hold| !hold.quota || hold.endpoint == endpoint)
-            .max_by_key(|hold| hold.until)
+            // A wait over everything is the one to tell, a quota or not.
+            .max_by_key(|hold| (!hold.quota, hold.until))
             .map(|hold| Pause {
                 until: Instant::now()
                     + Duration::from_secs(u64::try_from(hold.until - now).unwrap_or(0)),
@@ -506,11 +511,35 @@ impl NetActivity {
             })
     }
 
-    /// Keep `pause` for `source` across restarts.
+    /// Until when Spotify holds `source`'s requests to `path` back because
+    /// its quota for them is spent; `None` while a rate limit holds them.
+    pub fn quota_hold(&self, source: ApiSource, path: &str) -> Option<Instant> {
+        self.saved_hold(source, &endpoint_of(path))
+            .filter(|pause| pause.quota)
+            .map(|pause| pause.until)
+    }
+
+    /// A read Spotify refused until `until` went over the playback session.
+    pub fn note_moved(&self, until: Instant) {
+        let mut moved = self
+            .moved
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        *moved = Some(moved.map_or(until, |before| before.max(until)));
+    }
+
+    /// Until when what Spotify refused is read over the playback session, if
+    /// any of it was.
+    pub fn moved(&self) -> Option<Instant> {
+        let moved = *self
+            .moved
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        moved.filter(|until| *until > Instant::now())
+    }
+
+    /// Keep `pause` for `source`, across restarts too where there is a file.
     fn save_hold(&self, source: ApiSource, pause: Pause, endpoint: &str) {
-        let Some(file) = &self.hold_file else {
-            return;
-        };
         let name = source.to_string();
         let until = unix_now().saturating_add(
             i64::try_from(pause.until.saturating_duration_since(Instant::now()).as_secs())
@@ -548,6 +577,9 @@ impl NetActivity {
                     .collect(),
             )
             .to_string()
+        };
+        let Some(file) = &self.hold_file else {
+            return;
         };
         if let Some(parent) = file.parent() {
             let _ = std::fs::create_dir_all(parent);
@@ -883,9 +915,22 @@ impl ApiClient {
             .or_else(|| self.activity.saved_hold(self.source, &endpoint))
     }
 
+    /// Until when Spotify holds this source's requests to `path` back because
+    /// its quota for them is spent; `None` while a rate limit holds them all.
+    pub fn quota_hold(&self, path: &str) -> Option<Instant> {
+        self.held(path)
+            .filter(|pause| pause.quota)
+            .map(|pause| pause.until)
+    }
+
+    /// A read Spotify refused until `until` went over the playback session.
+    pub fn note_moved(&self, until: Instant) {
+        self.activity.note_moved(until);
+    }
+
     /// Hold requests back for `wait`, the interface told: for the quota, this
     /// source's to `path`'s endpoint; otherwise all of this source's.
-    fn hold(&self, wait: Duration, quota: bool, path: &str) {
+    pub(crate) fn hold(&self, wait: Duration, quota: bool, path: &str) {
         let pause = Pause {
             until: Instant::now() + wait,
             quota,

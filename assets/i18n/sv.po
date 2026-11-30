@@ -5723,8 +5723,8 @@ msgstr "Läs mer via spelarens anslutning"
 
 #. Translators: Explains the setting Read more through the player's connection.
 #: src/ui/settings.rs
-msgid "Reads the queue, whether songs are saved, song details and your playlist list through the player's connection instead of with your Client ID. That connection uses Spotify's own app ID, not yours, so more of your account's requests go out under it, including some Spotify offers to your own app. Off by default. Sirensong never turns this on by itself."
-msgstr "Läser kön, om låtar är sparade, låtdetaljer och din lista med spellistor via spelarens anslutning i stället för med din Client ID. Den anslutningen använder Spotifys eget app-ID, inte ditt, så fler av kontots förfrågningar går ut under det, även sådana som Spotify erbjuder din egen app. Av som standard. Sirensong slår aldrig på det av sig självt."
+msgid "The player's connection uses Spotify's own app ID, not yours. When Spotify refuses: a kind of read is moved there only after Spotify says your Client ID's allowance for it is used up, and only until Spotify takes it again; your playlists' saved songs come first. Of all Sirensong does, this is the closest to working around a limit. Always: the queue, whether songs are saved, song details and your playlist list are read there all the time, and the rest when Spotify refuses it. Off by default. Sirensong never changes this by itself."
+msgstr "Spelarens anslutning använder Spotifys eget app-ID, inte ditt. När Spotify nekar: en sorts läsning går den vägen först när Spotify säger att ditt Client ID:s kvot för den är slut, och bara tills Spotify tar emot den igen; dina spellistors sparade låtar kommer först. Av allt Sirensong gör är det här närmast att kringgå en gräns. Alltid: kön, om låtar är sparade, låtdetaljer och din lista med spellistor läses den vägen hela tiden, och resten när Spotify nekar. Av som standard. Sirensong ändrar aldrig detta på egen hand."
 
 #. Translators: A setting: the queue is read from Spotify less often.
 #: src/ui/settings.rs
@@ -5745,3 +5745,18 @@ msgstr "Låtar mellan uppdateringar"
 #: src/ui/settings.rs
 msgid "How many songs play before the queue is asked for again."
 msgstr "Hur många låtar som spelas innan kön hämtas igen."
+
+#. Translators: A choice of the setting Read more through the player's connection: only what Spotify refuses the listener's own app.
+#: src/settings.rs
+msgid "When Spotify refuses"
+msgstr "När Spotify nekar"
+
+#. Translators: A choice of the setting Read more through the player's connection.
+#: src/settings.rs
+msgid "Always"
+msgstr "Alltid"
+
+#. Translators: A banner while the setting Read more through the player's connection is in use. {time} is a time of day, such as 14:30.
+#: src/ui/mod.rs
+msgid "Until {time}, what Spotify refused is read through the player's connection, under Spotify's own app ID, as you chose in Settings. Music keeps playing."
+msgstr "Till {time} läses det som Spotify nekade via spelarens anslutning, under Spotifys eget app-ID, som du valde i inställningarna. Musiken fortsätter spela."

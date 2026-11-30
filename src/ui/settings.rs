@@ -930,7 +930,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             gettext(
                 locale,
                 // Translators: Explains the setting Read more through the player's connection.
-                "Reads the queue, whether songs are saved, song details and your playlist list through the player's connection instead of with your Client ID. That connection uses Spotify's own app ID, not yours, so more of your account's requests go out under it, including some Spotify offers to your own app. Off by default. Sirensong never turns this on by itself.",
+                "The player's connection uses Spotify's own app ID, not yours. When Spotify refuses: a kind of read is moved there only after Spotify says your Client ID's allowance for it is used up, and only until Spotify takes it again; your playlists' saved songs come first. Of all Sirensong does, this is the closest to working around a limit. Always: the queue, whether songs are saved, song details and your playlist list are read there all the time, and the rest when Spotify refuses it. Off by default. Sirensong never changes this by itself.",
             ),
         ),
     ];
@@ -2087,18 +2087,13 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     changed = true;
                 }
             });
-            filtered_row(ui, &palette, &needle, &account, &account_rows[6], |ui| {
-                if widgets::switch(
-                    ui,
-                    &palette,
-                    &more_reads,
-                    &mut app.settings.more_session_reads,
-                )
-                .changed()
-                {
-                    changed = true;
-                }
-            });
+            filtered_note(ui, &palette, &needle, &account, &account_rows[6]);
+            if account_rows[6].matches(&needle, &account)
+                && let Some(choice) = more_reads_choices(app, ui, &palette)
+            {
+                app.settings.set_more_reads(choice);
+                changed = true;
+            }
         });
     }
 
@@ -4431,6 +4426,30 @@ fn pair_picker(app: &mut App, ui: &mut egui::Ui, base: fastframe_theme::Base, na
         info.current_text_value = Some(selected.to_string());
         info
     });
+}
+
+/// The three choices of **Read more through the player's connection**, on a
+/// line under its text, which is long; the one newly chosen, if any.
+fn more_reads_choices(
+    app: &App,
+    ui: &mut egui::Ui,
+    palette: &Palette,
+) -> Option<crate::settings::MoreSessionReads> {
+    let current = app.settings.more_reads();
+    let mut chosen = None;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        for choice in crate::settings::MoreSessionReads::ALL {
+            let label = choice.label(app.locale);
+            if theme::soft_button(ui, palette, None, &label, current == choice).clicked()
+                && current != choice
+            {
+                chosen = Some(choice);
+            }
+        }
+    });
+    ui.add_space(10.0);
+    chosen
 }
 
 fn language_picker(app: &mut App, ui: &mut egui::Ui) {

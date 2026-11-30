@@ -710,7 +710,17 @@ fn pause_banner(app: &mut App, ui: &mut egui::Ui, pause: crate::api::client::Pau
     // Gone by itself once the pause ends.
     ui.ctx()
         .request_repaint_after(left + std::time::Duration::from_millis(500));
-    let (title, body) = if pause.quota {
+    let (title, body) = if pause.quota && app.backend.activity().moved().is_some() {
+        (
+            gettext(locale, "Spotify's allowance for your app is used up."),
+            // Translators: A banner while the setting Read more through the player's connection is in use. {time} is a time of day, such as 14:30.
+            gettext(
+                locale,
+                "Until {time}, what Spotify refused is read through the player's connection, under Spotify's own app ID, as you chose in Settings. Music keeps playing.",
+            )
+            .replace("{time}", &at),
+        )
+    } else if pause.quota {
         (
             // Translators: A banner when Spotify's Development Mode quota for the listener's own Client ID is used up.
             gettext(locale, "Spotify's allowance for your app is used up."),

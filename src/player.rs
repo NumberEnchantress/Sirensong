@@ -371,7 +371,7 @@ async fn watch_queue(
         };
         // Only with the listener's setting: these details are read under
         // Spotify's own client ID.
-        if !crate::session_reads::more_allowed() {
+        if !crate::session_reads::queue_allowed() {
             shown = None;
             continue;
         }

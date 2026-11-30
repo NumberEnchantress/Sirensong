@@ -23,6 +23,7 @@ use librespot_protocol::playlist4_external::{Item, ListItems, MetaItem, Selected
 use protobuf::{EnumOrUnknown, Message as _};
 
 use crate::api::ApiError;
+use crate::settings::MoreSessionReads;
 use crate::api::models::{
     Album, Artist, ArtistRef, Episode, Image, Owner, Page, PlayableItem, Playlist, PlaylistItem,
     Show, Track, TrackCount, UserRef,
@@ -530,17 +531,45 @@ pub async fn one_track(session: &Session, id: &str) -> Result<Track, Failure> {
 
 /// Whether the reads a public API covers may go over this session instead,
 /// whose client ID is Spotify's own; see [`allow_more`].
-static MORE_ALLOWED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static MORE_ALLOWED: std::sync::Mutex<MoreSessionReads> =
+    std::sync::Mutex::new(MoreSessionReads::Off);
+
+/// Until when Spotify holds the queue's reads back for its quota.
+static QUEUE_REFUSED: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
 
 /// Follows the **Read more through the player's connection** setting, off by
-/// default. Only the setting may turn it on: never a refusal, a spent quota
-/// or any other code.
-pub fn allow_more(allowed: bool) {
-    MORE_ALLOWED.store(allowed, std::sync::atomic::Ordering::Relaxed);
+/// default. Only the setting may choose another: never a refusal, a spent
+/// quota or any other code.
+pub fn allow_more(allowed: MoreSessionReads) {
+    *MORE_ALLOWED
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = allowed;
 }
 
-pub fn more_allowed() -> bool {
-    MORE_ALLOWED.load(std::sync::atomic::Ordering::Relaxed)
+pub fn more_allowed() -> MoreSessionReads {
+    *MORE_ALLOWED
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Tells the player's queue until when Spotify holds the queue's reads back
+/// for its quota, if it does.
+pub fn note_queue_refused(until: Option<std::time::Instant>) {
+    *QUEUE_REFUSED
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = until;
+}
+
+/// Whether the player's queue may be read over the session now.
+pub fn queue_allowed() -> bool {
+    match more_allowed() {
+        MoreSessionReads::Off => false,
+        MoreSessionReads::Always => true,
+        MoreSessionReads::WhenRefused => QUEUE_REFUSED
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .is_some_and(|until| until > std::time::Instant::now()),
+    }
 }
 
 /// The collection set that says whether `uri` is in the library, for the

@@ -30,7 +30,7 @@ use crate::player::{
     Engine, EngineConfig, EngineEvent, Heard, KeptPlayer, LocalState, PlaybackResume, PlayerCommand,
 };
 use crate::session_reads;
-use crate::settings::ProxyConfig;
+use crate::settings::{MoreSessionReads, ProxyConfig};
 
 /// rfd has no Android backend. This stand-in keeps the dialog code
 /// unchanged there: every dialog answers as if it was cancelled.
@@ -1672,6 +1672,12 @@ impl Backend {
     /// Live network activity, for the interface's busy indicator.
     pub fn activity(&self) -> &NetActivity {
         &self.activity
+    }
+
+    /// The same, for a client a test makes refuse something.
+    #[cfg(test)]
+    pub fn shared_activity(&self) -> Arc<NetActivity> {
+        Arc::clone(&self.activity)
     }
 
     /// Stops Spotify-bound commands from leaving the process; artwork and
@@ -6335,8 +6341,45 @@ where
     }
 }
 
-/// Tries the session Home route before the shared fallback and routes other API work.
+/// Routes a request, and one Spotify refuses for its quota just now once more
+/// over the session where the listener chose that: the refusal is only known
+/// once it is there.
 async fn handle(
+    api: &ApiGateway,
+    made_for_you: &crate::made_for_you::MadeForYou,
+    new_releases: &crate::new_releases::NewReleases,
+    connect: &crate::sonos::Controller,
+    engine: Option<&Engine>,
+    background_session: &tokio::sync::Semaphore,
+    request: ApiRequest,
+) -> (ApiResponse, Vec<ApiSource>) {
+    let mode = session_reads::more_allowed();
+    let held_before = moved_until(api, &request, mode).is_some();
+    let again = (mode != MoreSessionReads::Off
+        && !held_before
+        && refusable_path(&request).is_some())
+    .then(|| request.clone());
+    let (response, expired) = handle_routed(
+        api,
+        made_for_you,
+        new_releases,
+        connect,
+        engine,
+        background_session,
+        request,
+    )
+    .await;
+    if let Some(request) = again
+        && quota_refused(&response)
+        && let Some(answer) = moved_read(api, engine, background_session, &request, mode).await
+    {
+        return (answer, expired);
+    }
+    (response, expired)
+}
+
+/// Tries the session Home route before the shared fallback and routes other API work.
+async fn handle_routed(
     api: &ApiGateway,
     made_for_you: &crate::made_for_you::MadeForYou,
     new_releases: &crate::new_releases::NewReleases,
@@ -6462,7 +6505,8 @@ async fn handle(
     // a read the session truly cannot make falls back to the Web API below.
     // Reads a public API covers go over the session, under Spotify's own
     // client ID, only with the listener's setting.
-    let chosen = chosen_session_read(&request, operation, session_reads::more_allowed());
+    let mode = session_reads::more_allowed();
+    let chosen = chosen_session_read(&request, operation, mode);
     if (api.session_serves(operation) || chosen || library_over_session(api, operation).await)
         && let Some(engine) = engine
             .filter(|engine| same_account(&engine.session().username(), api.account().as_ref()))
@@ -6481,6 +6525,9 @@ async fn handle(
             observe_playlists(api, &response);
             return (response, Vec::new());
         }
+    }
+    if let Some(response) = moved_read(api, engine, background_session, &request, mode).await {
+        return (response, Vec::new());
     }
     if let Some(engine) =
         engine.filter(|engine| same_account(&engine.session().username(), api.account().as_ref()))
@@ -7186,16 +7233,94 @@ async fn library_over_session(api: &ApiGateway, operation: Operation) -> bool {
 }
 
 /// Whether `request` is one the listener chose to have read over the session
-/// though a public API covers it: with `more`, the **Read more through the
-/// player's connection** setting, library checks, a song's details and the
-/// playlist library; without it, none.
-fn chosen_session_read(request: &ApiRequest, operation: Operation, more: bool) -> bool {
-    more && (operation == Operation::PlaylistLibrary
+/// though a public API covers it: with **Read more through the player's
+/// connection** set to Always, library checks, a song's details and the
+/// playlist library; otherwise none.
+fn chosen_session_read(
+    request: &ApiRequest,
+    operation: Operation,
+    mode: MoreSessionReads,
+) -> bool {
+    mode == MoreSessionReads::Always
+        && (operation == Operation::PlaylistLibrary
         || match request {
             ApiRequest::Contains { uris } => session_reads::can_check_library(uris),
             ApiRequest::Track { .. } => true,
             _ => false,
         })
+}
+
+/// The Web API path of a read the session can answer in its place while
+/// Spotify refuses it: what `chosen_session_read` covers, and a playlist's
+/// header and songs, which the app asks for only where no current copy of
+/// them is saved. Not the sample of who added songs, which can wait.
+fn refusable_path(request: &ApiRequest) -> Option<String> {
+    Some(match request {
+        ApiRequest::Contains { uris } if session_reads::can_check_library(uris) => {
+            "/me/library/contains".into()
+        }
+        ApiRequest::Track { id } => format!("/tracks/{id}"),
+        ApiRequest::MyPlaylists { .. } => "/me/playlists".into(),
+        ApiRequest::Playlist { id, .. } => format!("/playlists/{id}"),
+        ApiRequest::PlaylistItems { id, .. } | ApiRequest::PlaylistSongs { id, .. } => {
+            format!("/playlists/{id}/items")
+        }
+        _ => return None,
+    })
+}
+
+/// Whether Spotify refused a read [`refusable_path`] lists for its quota.
+fn quota_refused(response: &ApiResponse) -> bool {
+    let error = match response {
+        ApiResponse::Contains { result, .. } => result.as_ref().err(),
+        ApiResponse::Track { result, .. } => result.as_ref().err(),
+        ApiResponse::MyPlaylists { result, .. } => result.as_ref().err(),
+        ApiResponse::Playlist { result, .. } => result.as_ref().err(),
+        ApiResponse::PlaylistItems { result, .. } | ApiResponse::PlaylistSongs { result, .. } => {
+            result.as_ref().err()
+        }
+        _ => None,
+    };
+    matches!(error, Some(ApiError::QuotaExhausted))
+}
+
+/// Until when `request` goes over the session because Spotify says the quota
+/// for that kind of read is spent: `None` unless the listener chose so, while
+/// a rate limit runs, and once the hold has ended.
+fn moved_until(
+    api: &ApiGateway,
+    request: &ApiRequest,
+    mode: MoreSessionReads,
+) -> Option<std::time::Instant> {
+    if mode == MoreSessionReads::Off {
+        return None;
+    }
+    api.quota_hold(operation_for(api, request), &refusable_path(request)?)
+}
+
+/// Answers `request` over the session while [`moved_until`] says so.
+async fn moved_read(
+    api: &ApiGateway,
+    engine: Option<&Engine>,
+    background_session: &tokio::sync::Semaphore,
+    request: &ApiRequest,
+    mode: MoreSessionReads,
+) -> Option<ApiResponse> {
+    let until = moved_until(api, request, mode)?;
+    let engine =
+        engine.filter(|engine| same_account(&engine.session().username(), api.account().as_ref()))?;
+    let _background_permit = if request.background() {
+        background_session.acquire().await.ok()
+    } else {
+        None
+    };
+    let web = api.prerelease_http_client();
+    let response = over_session(engine, web.as_deref(), request).await?;
+    let operation = operation_for(api, request);
+    log::debug!("Spotify route operation={operation:?} source=session, refused elsewhere");
+    api.note_moved(operation, until);
+    observe_playlists(api, &response);
+    Some(response)
 }
 
 /// Answers a supported read over the streaming session. `None` when the
@@ -10840,7 +10965,10 @@ mod session_tests {
     /// setting, which is off.
     #[test]
     fn reads_with_a_public_api_stay_there_unless_chosen() {
-        assert!(!crate::settings::Settings::default().more_session_reads);
+        assert_eq!(
+            crate::settings::Settings::default().more_reads(),
+            MoreSessionReads::Off
+        );
         let api = ApiGateway::new(reqwest::Client::new(), Arc::new(NetActivity::default()));
         for request in [
             ApiRequest::Contains {
@@ -10853,21 +10981,107 @@ mod session_tests {
             },
         ] {
             let operation = operation_for(&api, &request);
-            assert!(!chosen_session_read(&request, operation, false));
-            assert!(chosen_session_read(&request, operation, true));
+            for mode in [MoreSessionReads::Off, MoreSessionReads::WhenRefused] {
+                assert!(!chosen_session_read(&request, operation, mode));
+            }
+            assert!(chosen_session_read(&request, operation, MoreSessionReads::Always));
         }
         let devices = ApiRequest::Devices;
         let operation = operation_for(&api, &devices);
-        assert!(!chosen_session_read(&devices, operation, true));
+        assert!(!chosen_session_read(&devices, operation, MoreSessionReads::Always));
     }
 
-    /// Nothing but the setting's own switch turns those reads on: the source
-    /// sets neither the setting nor what follows it anywhere else.
+    /// With **When Spotify refuses**, a spent quota moves only the kind of
+    /// read it refused, only of the app it refused, and only until the hold
+    /// ends. A rate limit moves nothing, and nothing moves while it is off.
     #[test]
-    fn only_the_switch_turns_more_session_reads_on() {
+    fn only_what_the_quota_refuses_moves_and_only_until_it_ends() {
+        let items = ApiRequest::PlaylistItems {
+            id: "a".into(),
+            offset: 100,
+            generation: 1,
+        };
+        let others = [
+            ApiRequest::Playlist {
+                id: "a".into(),
+                generation: 1,
+            },
+            ApiRequest::Contains {
+                uris: vec!["spotify:track:a".into()],
+            },
+            ApiRequest::Track { id: "a".into() },
+            ApiRequest::MyPlaylists {
+                offset: 0,
+                generation: 0,
+            },
+            ApiRequest::Devices,
+            ApiRequest::PlaylistSample {
+                id: "a".into(),
+                offset: 100,
+                generation: 1,
+            },
+        ];
+        let start = || {
+            let api = ApiGateway::new(reqwest::Client::new(), Arc::new(NetActivity::default()));
+            api.set_state(
+                ApiSource::Personal,
+                SessionState::Ready {
+                    account: AccountId::new("test-account"),
+                },
+            );
+            api
+        };
+        let refuse = |api: &ApiGateway, source, wait, quota, path: &str| {
+            api.verification_client(source)
+                .hold(Duration::from_secs(wait), quota, path);
+        };
+        let songs = "/playlists/b/items";
+        let chosen = [MoreSessionReads::WhenRefused, MoreSessionReads::Always];
+
+        let api = start();
+        for mode in MoreSessionReads::ALL {
+            assert!(moved_until(&api, &items, mode).is_none(), "not refused");
+        }
+        refuse(&api, ApiSource::Personal, 600, true, songs);
+        for mode in chosen {
+            let until = moved_until(&api, &items, mode).expect("that kind of read");
+            let left = until.saturating_duration_since(std::time::Instant::now());
+            assert!(left <= Duration::from_secs(600), "no longer than the hold");
+            for other in &others {
+                assert!(moved_until(&api, other, mode).is_none(), "{other:?}");
+            }
+        }
+        assert!(moved_until(&api, &items, MoreSessionReads::Off).is_none());
+
+        // Spotify's own wait over everything is waited out, quota or not.
+        refuse(&api, ApiSource::Personal, 300, false, songs);
+        for mode in chosen {
+            assert!(moved_until(&api, &items, mode).is_none(), "a rate limit");
+        }
+
+        // The hold ended: asked as usual.
+        let api = start();
+        refuse(&api, ApiSource::Personal, 0, true, songs);
+        for mode in chosen {
+            assert!(moved_until(&api, &items, mode).is_none(), "ended");
+        }
+
+        // Another app's refusal says nothing about this one.
+        let api = start();
+        refuse(&api, ApiSource::Shared, 600, true, songs);
+        for mode in chosen {
+            assert!(moved_until(&api, &items, mode).is_none(), "the shared app's");
+        }
+    }
+
+    /// Nothing but the setting's own control chooses that: the source sets
+    /// neither the setting nor what follows it anywhere else, and what
+    /// follows it knows no refusal.
+    #[test]
+    fn only_the_listeners_control_chooses_more_session_reads() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        let mut folders = vec![root];
-        let (mut sets, mut follows) = (Vec::new(), Vec::new());
+        let mut folders = vec![root.clone()];
+        let mut found = Vec::new();
         while let Some(folder) = folders.pop() {
             for entry in std::fs::read_dir(folder).unwrap() {
                 let path = entry.unwrap().path();
@@ -10878,28 +11092,76 @@ mod session_tests {
                 let Ok(text) = std::fs::read_to_string(&path) else {
                     continue;
                 };
-                let name = path.file_name().unwrap().to_string_lossy().into_owned();
+                let name = path
+                    .strip_prefix(&root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/");
                 for line in text.lines().map(str::trim) {
-                    let set = concat!("more_session_reads", " = ");
-                    let lent = concat!("&mut app.settings.", "more_session_reads");
-                    if line.contains(set) || line.contains(lent) {
-                        sets.push(format!("{name}: {line}"));
-                    }
-                    if line.contains(concat!("allow_", "more(")) && !line.starts_with("pub fn") {
-                        follows.push(format!("{name}: {line}"));
+                    let sets = [
+                        concat!("more_session", "_reads = "),
+                        concat!("more_session", "_reads: true"),
+                        concat!("&mut app.settings.more_session", "_reads"),
+                        concat!("session_reads_when", "_refused = "),
+                        concat!("session_reads_when", "_refused: true"),
+                        concat!("&mut app.settings.session_reads_when", "_refused"),
+                        concat!("set_more", "_reads("),
+                        concat!("allow", "_more("),
+                    ];
+                    if sets.iter().any(|set| line.contains(set)) && !line.starts_with("pub fn") {
+                        found.push(format!("{name}: {line}"));
                     }
                 }
             }
         }
-        let tests = |line: &&String| !line.contains(concat!("app.settings.more_session_reads", " = true;"));
+        // Tests name the choice they try; the app never does.
+        found.retain(|line| !line.contains(concat!("set_more", "_reads(MoreSessionReads::")));
+        found.sort();
         assert_eq!(
-            sets.iter().filter(tests).collect::<Vec<_>>(),
-            [concat!("settings.rs: &mut app.settings.", "more_session_reads,")]
+            found,
+            [
+                concat!(
+                    "app.rs: crate::session_reads::allow",
+                    "_more(self.settings.more_reads());"
+                ),
+                concat!(
+                    "settings.rs: self.more_session",
+                    "_reads = choice == MoreSessionReads::Always;"
+                ),
+                concat!(
+                    "settings.rs: self.session_reads_when",
+                    "_refused = choice == MoreSessionReads::WhenRefused;"
+                ),
+                concat!("ui/settings.rs: app.settings.set_more", "_reads(choice);"),
+            ]
         );
-        assert_eq!(
-            follows,
-            [concat!("app.rs: crate::session_reads::allow_", "more(self.settings.more_session_reads);")]
-        );
+    }
+
+    /// The file keeps two switches, so an older version still reads it, and
+    /// what it wrote still means Always.
+    #[test]
+    fn the_three_choices_come_back_from_the_settings_file() {
+        use crate::settings::Settings;
+        for choice in MoreSessionReads::ALL {
+            let mut settings = Settings::default();
+            match choice {
+                MoreSessionReads::Off => {}
+                MoreSessionReads::WhenRefused => {
+                    settings.set_more_reads(MoreSessionReads::WhenRefused);
+                }
+                MoreSessionReads::Always => settings.set_more_reads(MoreSessionReads::Always),
+            }
+            let saved: Settings = serde_json::from_str(&settings.encode().unwrap()).unwrap();
+            assert_eq!(saved.more_reads(), choice);
+            let file: serde_json::Value =
+                serde_json::from_str(&settings.encode().unwrap()).unwrap();
+            assert!(file[concat!("more_session", "_reads")].is_boolean());
+        }
+        let old: Settings =
+            serde_json::from_str(concat!(r#"{"more_session"#, r#"_reads": true}"#)).unwrap();
+        assert_eq!(old.more_reads(), MoreSessionReads::Always);
+        let none: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(none.more_reads(), MoreSessionReads::Off);
     }
 
     /// Popular-track responses retain artist identity and the existing fallback/error policy.

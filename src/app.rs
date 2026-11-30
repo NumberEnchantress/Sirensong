@@ -21,7 +21,9 @@ use crate::model::QueueTab;
 use crate::model::*;
 use crate::paths::AppDirs;
 use crate::player::{EngineConfig, LoadSpec, LocalState, Playback, PlayerCommand, RepeatMode};
-use crate::settings::{CachedPins, CachedRootlist, SessionState, Settings, ThemeChoice};
+use crate::settings::{
+    CachedPins, CachedRootlist, MoreSessionReads, SessionState, Settings, ThemeChoice,
+};
 use crate::single_instance::ControlCommand;
 use crate::theme::{self, Palette};
 use crate::util;
@@ -38,6 +40,10 @@ const REMOTE_POLL_MIN: Duration = Duration::from_secs(15);
 /// How long a playlist's first page of songs waits for the copy on disk and
 /// the header that says whether it is current, before it is asked for.
 const FIRST_PAGE_WAIT: Duration = Duration::from_secs(3);
+
+/// The same while the songs would be read over the player's connection: past
+/// the longest a header takes to answer or fail.
+const FIRST_PAGE_WAIT_MOVED: Duration = Duration::from_secs(65);
 /// How long after a command to another device, or a switch to one, polls are
 /// not held to `REMOTE_POLL_MIN`, so the result is confirmed before the
 /// optimistic holds run out.
@@ -3302,6 +3308,7 @@ impl App {
     }
 
     fn handle_backend_events(&mut self, events: Vec<Event>) {
+        crate::session_reads::note_queue_refused(self.queue_refused_until());
         for event in events {
             // Offline, as in demo mode, disk-only audio clearing, colours
             // read from cover art and local update checks still come through.
@@ -8980,8 +8987,13 @@ impl App {
     /// The queue as the built-in player has it, read over the session: while
     /// it has a song, this is the queue, and the Web API is not asked.
     fn take_engine_queue(&mut self, queue: Queue) {
-        if !self.settings.more_session_reads {
+        if !self.engine_queue_allowed() {
             return;
+        }
+        if self.settings.more_reads() == MoreSessionReads::WhenRefused
+            && let Some(until) = self.queue_refused_until()
+        {
+            self.backend.activity().note_moved(until);
         }
         self.engine_queue_at = Some(Instant::now());
         if !self.built_in_player_has_song()
@@ -9014,9 +9026,26 @@ impl App {
     /// The built-in player has a song and its queue comes from it, so the
     /// Web API is not asked for one.
     fn queue_from_engine(&self) -> bool {
-        self.settings.more_session_reads
+        self.engine_queue_allowed()
             && self.built_in_player_has_song()
             && self.engine_queue_at.is_some()
+    }
+
+    /// Until when Spotify holds the queue's reads back for its quota.
+    fn queue_refused_until(&self) -> Option<Instant> {
+        self.backend
+            .activity()
+            .quota_hold(crate::api::ApiSource::Personal, "/me/player/queue")
+    }
+
+    /// Whether the built-in player's own queue may stand in for the Web
+    /// API's: always, or only while Spotify refuses it, as the listener chose.
+    fn engine_queue_allowed(&self) -> bool {
+        match self.settings.more_reads() {
+            MoreSessionReads::Off => false,
+            MoreSessionReads::WhenRefused => self.queue_refused_until().is_some(),
+            MoreSessionReads::Always => true,
+        }
     }
 
     /// Whether the queue is on show.
@@ -12765,6 +12794,7 @@ impl App {
     /// header came. A current copy needs no request at all. One the disk or
     /// the header keeps waiting is asked for after [`FIRST_PAGE_WAIT`].
     fn request_first_page_if_due(&mut self, id: &str) {
+        let longest = self.first_page_wait(id);
         let Some(page) = self.playlist_pages.get_mut(id) else {
             return;
         };
@@ -12778,7 +12808,7 @@ impl App {
         }
         let checking = !page.cache_checked
             || (page.pending_cache.is_some() && page.playlist.is_loading());
-        if checking && since.elapsed() < FIRST_PAGE_WAIT {
+        if checking && since.elapsed() < longest {
             return;
         }
         page.first_page_waits = None;
@@ -12804,9 +12834,28 @@ impl App {
         }
         waiting
             .iter()
-            .filter_map(|id| self.playlist_pages.get(id)?.first_page_waits)
-            .map(|since| FIRST_PAGE_WAIT.saturating_sub(since.elapsed()))
+            .filter_map(|id| {
+                let since = self.playlist_pages.get(id)?.first_page_waits?;
+                Some(self.first_page_wait(id).saturating_sub(since.elapsed()))
+            })
             .min()
+    }
+
+    /// How long a first page waits for the copy on disk and the header. While
+    /// it would go over the player's connection, the copy comes first however
+    /// long they take to answer.
+    fn first_page_wait(&self, id: &str) -> Duration {
+        let moves = self.settings.more_reads() != MoreSessionReads::Off
+            && self
+                .backend
+                .activity()
+                .quota_hold(crate::api::ApiSource::Personal, &format!("/playlists/{id}/items"))
+                .is_some();
+        if moves {
+            FIRST_PAGE_WAIT_MOVED
+        } else {
+            FIRST_PAGE_WAIT
+        }
     }
 
     fn receive_playlist_cache_stored(
@@ -17444,7 +17493,7 @@ impl App {
     /// The lyrics setting reaches the HTTP clients, which refuse LRCLIB
     /// while it is off, and the player's connection its own.
     fn sync_egress(&self) {
-        crate::session_reads::allow_more(self.settings.more_session_reads);
+        crate::session_reads::allow_more(self.settings.more_reads());
         crate::egress::allow_lrclib(self.settings.lyrics_from_lrclib);
     }
 
@@ -18624,7 +18673,7 @@ fn is_held<T>(result: &Result<T, crate::api::ApiError>) -> bool {
 
 /// This fork's own version, after Spotifast's: one more each round of
 /// changes it ships.
-pub const FORK_VERSION: &str = "mod 75";
+pub const FORK_VERSION: &str = "mod 76";
 
 /// What `vacuum_built` holds while Vacuum is off.
 const VACUUM_OFF: u64 = 0;
@@ -31797,8 +31846,13 @@ mod tests {
     }
 
     fn headless_app() -> App {
+        headless_app_in("volume")
+    }
+
+    /// [`headless_app`] with files of its own, for a test that keeps some.
+    fn headless_app_in(name: &str) -> App {
         let root =
-            std::env::temp_dir().join(format!("spotifast-volume-test-{}", std::process::id()));
+            std::env::temp_dir().join(format!("spotifast-{name}-test-{}", std::process::id()));
         let dirs = AppDirs {
             config: root.join("config"),
             state: root.join("state"),
@@ -32732,7 +32786,10 @@ mod tests {
         }))]);
         assert!(app.queue.get().is_none(), "not unless the listener chose it");
         assert!(!app.queue_from_engine());
-        app.settings.more_session_reads = true;
+        // Only while Spotify refuses the queue, then always.
+        app.settings.set_more_reads(MoreSessionReads::WhenRefused);
+        assert!(!app.engine_queue_allowed(), "not refused");
+        app.settings.set_more_reads(MoreSessionReads::Always);
         app.handle_backend_events(vec![Event::EngineQueue(Box::new(Queue {
             currently_playing: Some(queued_song("spotify:track:a")),
             queue: vec![queued_song("spotify:track:b")],
@@ -32744,6 +32801,58 @@ mod tests {
         assert_eq!(app.queue_seq, asked, "no Web API read");
         app.local.playback = Playback::Stopped;
         assert!(!app.queue_from_engine(), "stopped: the Web API is asked again");
+    }
+
+    /// With **When Spotify refuses**, the player's queue stands in only while
+    /// Spotify refuses the queue, the interface is told, and a playlist's
+    /// songs wait for the saved copy however long it takes to check.
+    #[test]
+    fn a_refused_quota_moves_the_queue_and_puts_saved_songs_first() {
+        let mut app = headless_app_in("refused-quota");
+        app.auth = AuthStatus::Connected {
+            username: "alice".into(),
+        };
+        app.local.track = Some(crate::player::LocalTrack {
+            uri: "spotify:track:a".into(),
+            ..Default::default()
+        });
+        app.local.playback = Playback::Playing;
+        let client = crate::api::ApiClient::new(
+            reqwest::Client::new(),
+            app.backend.shared_activity(),
+            20,
+            50,
+            crate::api::ApiSource::Personal,
+        );
+        let queue = || {
+            Event::EngineQueue(Box::new(Queue {
+                currently_playing: Some(queued_song("spotify:track:a")),
+                queue: vec![queued_song("spotify:track:b")],
+            }))
+        };
+        app.settings.set_more_reads(MoreSessionReads::WhenRefused);
+        app.handle_backend_events(vec![queue()]);
+        assert!(app.queue.get().is_none(), "nothing was refused");
+        client.hold(Duration::from_secs(600), true, "/me/player");
+        app.handle_backend_events(vec![queue()]);
+        assert!(app.queue.get().is_none(), "another kind was refused");
+        assert!(app.backend.activity().moved().is_none(), "no note");
+
+        client.hold(Duration::from_secs(600), true, "/me/player/queue");
+        app.handle_backend_events(vec![queue()]);
+        assert_eq!(
+            app.queue.get().expect("it shows").queue[0].uri(),
+            "spotify:track:b"
+        );
+        assert!(app.queue_from_engine());
+        assert!(app.backend.activity().moved().is_some(), "the note");
+
+        assert_eq!(app.first_page_wait("p"), FIRST_PAGE_WAIT);
+        client.hold(Duration::from_secs(600), true, "/playlists/p/items");
+        assert_eq!(app.first_page_wait("p"), FIRST_PAGE_WAIT_MOVED);
+        app.settings.set_more_reads(MoreSessionReads::Off);
+        assert_eq!(app.first_page_wait("p"), FIRST_PAGE_WAIT);
+        assert!(!app.queue_from_engine(), "off: never");
     }
 
     /// While the same playlist plays on untouched the rows move by themselves

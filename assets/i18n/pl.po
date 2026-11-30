@@ -5784,8 +5784,8 @@ msgstr "Czytaj więcej przez połączenie odtwarzacza"
 
 #. Translators: Explains the setting Read more through the player's connection.
 #: src/ui/settings.rs
-msgid "Reads the queue, whether songs are saved, song details and your playlist list through the player's connection instead of with your Client ID. That connection uses Spotify's own app ID, not yours, so more of your account's requests go out under it, including some Spotify offers to your own app. Off by default. Sirensong never turns this on by itself."
-msgstr "Czyta kolejkę, to, czy utwory są zapisane, szczegóły utworów i twoją listę playlist przez połączenie odtwarzacza zamiast z twoim Client ID. To połączenie używa identyfikatora własnej aplikacji Spotify, nie twojego, więc więcej zapytań z twojego konta wychodzi pod nim, także takie, które Spotify udostępnia twojej aplikacji. Domyślnie wyłączone. Sirensong nigdy nie włącza tego samodzielnie."
+msgid "The player's connection uses Spotify's own app ID, not yours. When Spotify refuses: a kind of read is moved there only after Spotify says your Client ID's allowance for it is used up, and only until Spotify takes it again; your playlists' saved songs come first. Of all Sirensong does, this is the closest to working around a limit. Always: the queue, whether songs are saved, song details and your playlist list are read there all the time, and the rest when Spotify refuses it. Off by default. Sirensong never changes this by itself."
+msgstr "Połączenie odtwarzacza używa identyfikatora własnej aplikacji Spotify, nie twojego. Gdy Spotify odmawia: dany rodzaj odczytu przechodzi tam dopiero wtedy, gdy Spotify powie, że limit twojego Client ID dla niego się wyczerpał, i tylko do czasu, gdy Spotify znów go przyjmie; zapisane utwory twoich playlist mają pierwszeństwo. Ze wszystkiego, co robi Sirensong, to jest najbliższe obchodzeniu limitu. Zawsze: kolejka, to, czy utwory są zapisane, szczegóły utworów i twoja lista playlist są czytane tam przez cały czas, a reszta, gdy Spotify jej odmówi. Domyślnie wyłączone. Sirensong nigdy nie zmienia tego samodzielnie."
 
 #. Translators: A setting: the queue is read from Spotify less often.
 #: src/ui/settings.rs
@@ -5806,3 +5806,18 @@ msgstr "Utwory między odświeżeniami"
 #: src/ui/settings.rs
 msgid "How many songs play before the queue is asked for again."
 msgstr "Ile utworów zagra, zanim kolejka zostanie ponownie pobrana."
+
+#. Translators: A choice of the setting Read more through the player's connection: only what Spotify refuses the listener's own app.
+#: src/settings.rs
+msgid "When Spotify refuses"
+msgstr "Gdy Spotify odmawia"
+
+#. Translators: A choice of the setting Read more through the player's connection.
+#: src/settings.rs
+msgid "Always"
+msgstr "Zawsze"
+
+#. Translators: A banner while the setting Read more through the player's connection is in use. {time} is a time of day, such as 14:30.
+#: src/ui/mod.rs
+msgid "Until {time}, what Spotify refused is read through the player's connection, under Spotify's own app ID, as you chose in Settings. Music keeps playing."
+msgstr "Do {time} to, czego Spotify odmówił, jest czytane przez połączenie odtwarzacza, pod identyfikatorem własnej aplikacji Spotify, zgodnie z twoim wyborem w Ustawieniach. Muzyka gra dalej."

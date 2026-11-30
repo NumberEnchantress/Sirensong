@@ -370,6 +370,35 @@ pub enum MapFocus {
     Only,
 }
 
+/// When reads a public API covers go over the playback session instead,
+/// under Spotify's own client ID. Only the listener chooses it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MoreSessionReads {
+    #[default]
+    Off,
+    /// Only a kind of read whose quota Spotify says is spent, and only until
+    /// that hold ends.
+    WhenRefused,
+    /// The queue, library checks, song details and the playlist library at
+    /// all times, and the rest as for `WhenRefused`.
+    Always,
+}
+
+impl MoreSessionReads {
+    pub const ALL: [Self; 3] = [Self::Off, Self::WhenRefused, Self::Always];
+
+    pub fn label(self, locale: crate::i18n::Locale) -> std::borrow::Cow<'static, str> {
+        use crate::i18n::gettext;
+        match self {
+            Self::Off => gettext(locale, "Off"),
+            // Translators: A choice of the setting Read more through the player's connection: only what Spotify refuses the listener's own app.
+            Self::WhenRefused => gettext(locale, "When Spotify refuses"),
+            // Translators: A choice of the setting Read more through the player's connection.
+            Self::Always => gettext(locale, "Always"),
+        }
+    }
+}
+
 /// The fewest and the most songs the queue may go unread for.
 pub const QUEUE_REFRESH_SONGS: std::ops::RangeInclusive<u32> = 2..=20;
 
@@ -655,8 +684,14 @@ pub struct Settings {
     pub queue_refresh_songs: u32,
     /// Read the queue, library checks, song details and the playlist library
     /// over the playback session, under Spotify's own client ID, instead of
-    /// with the listener's app. Off, and turned on only by the listener.
+    /// with the listener's app, at all times. Off, and turned on only by the
+    /// listener; see [`Settings::more_reads`].
     pub more_session_reads: bool,
+    /// Read that way only what Spotify refuses the listener's app for its
+    /// quota, until that hold ends. Off, and turned on only by the listener.
+    /// Apart from `more_session_reads`, so an older version still reads the
+    /// file.
+    pub session_reads_when_refused: bool,
     /// Last local volume, 0..=65535.
     pub volume: u16,
     /// Whether the library sidebar is visible.
@@ -939,6 +974,7 @@ impl Default for Settings {
             queue_refresh_spaced: true,
             queue_refresh_songs: 5,
             more_session_reads: false,
+            session_reads_when_refused: false,
             volume: (u16::MAX as u32 * 70 / 100) as u16,
             sidebar_visible: true,
             art_expanded: false,
@@ -1168,6 +1204,24 @@ impl Settings {
             }
             Err(_) => Self::default(),
         }
+    }
+
+    /// What **Read more through the player's connection** is set to.
+    pub fn more_reads(&self) -> MoreSessionReads {
+        if self.more_session_reads {
+            MoreSessionReads::Always
+        } else if self.session_reads_when_refused {
+            MoreSessionReads::WhenRefused
+        } else {
+            MoreSessionReads::Off
+        }
+    }
+
+    /// Only its own control in Settings calls this; a test reads the source
+    /// for that.
+    pub fn set_more_reads(&mut self, choice: MoreSessionReads) {
+        self.more_session_reads = choice == MoreSessionReads::Always;
+        self.session_reads_when_refused = choice == MoreSessionReads::WhenRefused;
     }
 
     /// The settings as their file holds them.

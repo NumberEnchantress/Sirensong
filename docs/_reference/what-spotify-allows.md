@@ -47,13 +47,23 @@ endpoints](https://developer.spotify.com/documentation/web-api/concepts/quota-mo
 so a spent quota holds back the endpoint refused, and a rate limit's
 `Retry-After` holds back everything of that app, each for as long as Spotify
 says and across restarts. Meanwhile a playlist shows the songs saved on this
-computer. A read Spotify refuses the listener's own app is never moved to
-another identity because of it. One setting, **Read more through the player's
-connection**, off unless you turn it on, reads the queue, library checks, song
-details and the playlist library over the librespot session. Three of those
-have a public API, so with it on Sirensong goes beyond what this page says of
-private requests below, and more of your account's requests go out under
-Spotify's own client ID.
+computer. Unless you choose otherwise, a read Spotify refuses the listener's
+own app is never moved to another identity because of it. One setting, **Read
+more through the player's connection**, off unless you change it, does that:
+
+- **Always** reads the queue, library checks, song details and the playlist
+  library over the librespot session.
+- **When Spotify refuses** moves a kind of read there only after Spotify says
+  the app's quota for it is spent, and only until that hold ends. It covers
+  those four and your own playlists' headers and songs, which are read there
+  only where no current copy is saved on this computer. A banner says so while
+  it happens. A rate limit moves nothing.
+
+Every hold is still obeyed: the refused app asks for nothing meanwhile. These
+reads have a public API, so with either choice Sirensong goes beyond what this
+page says of private requests below, and more of your account's requests go
+out under Spotify's own client ID. **When Spotify refuses** is the part of
+Sirensong closest to working around a limit.
 [Spotify is being slow](/troubleshooting/#rate-limits) explains it for
 listeners.
 
