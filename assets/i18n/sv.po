@@ -5678,8 +5678,8 @@ msgstr[0] "Relationer placerar spellistor efter låtarna de delar, så den läse
 msgstr[1] "Relationer placerar spellistor efter låtarna de delar, så den läser låtarna i {count} spellistor: ungefär {requests} förfrågningar till Spotify."
 
 #: src/ui/dialogs.rs
-msgid "Sirensong reads them through the player's own connection where it can, which does not count against your Client ID's Web API quota; what it cannot read there does. What is read is kept until Sirensong closes or a playlist changes."
-msgstr "Sirensong läser dem via spelarens egen anslutning där det går, vilket inte räknas mot din Client ID:s Web API-kvot; det som inte kan läsas där räknas. Det som lästs sparas tills Sirensong stängs eller en spellista ändras."
+msgid "It may take fewer: a playlist saved on this computer and unchanged since is read from there. Reading your own playlists uses your Client ID and counts against its quota; other people's are read through the player's connection. What is read is saved, and read again only when a playlist changes."
+msgstr "Det kan bli färre: en spellista som sparats på den här datorn och inte ändrats sedan dess läses därifrån. Dina egna spellistor läses med din Client ID och räknas mot dess kvot; andras läses via spelarens anslutning. Det som lästs sparas och läses igen först när en spellista ändras."
 
 #: src/ui/dialogs.rs
 msgid "Don't ask again"

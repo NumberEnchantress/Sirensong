@@ -5548,8 +5548,8 @@ msgid_plural "Relations places playlists by the songs they share, so it reads th
 msgstr[0] "Relations 依播放清單共有的歌曲來排列播放清單，因此要讀取 {count} 個播放清單的歌曲：約 {requests} 次 Spotify 請求。"
 
 #: src/ui/dialogs.rs
-msgid "Sirensong reads them through the player's own connection where it can, which does not count against your Client ID's Web API quota; what it cannot read there does. What is read is kept until Sirensong closes or a playlist changes."
-msgstr "Sirensong 會盡量透過播放器自己的連線讀取，這不計入你的 Client ID 的 Web API 配額；那裡讀不到的才計入。讀取的內容會保留到 Sirensong 關閉或播放清單變更為止。"
+msgid "It may take fewer: a playlist saved on this computer and unchanged since is read from there. Reading your own playlists uses your Client ID and counts against its quota; other people's are read through the player's connection. What is read is saved, and read again only when a playlist changes."
+msgstr "實際可能更少：儲存在這台電腦上且之後沒有變更的播放清單會直接從本機讀取。讀取你自己的播放清單會使用你的 Client ID 並計入其配額；其他人的播放清單透過播放器的連線讀取。讀取的內容會儲存下來，只有播放清單變更時才會再次讀取。"
 
 #: src/ui/dialogs.rs
 msgid "Don't ask again"

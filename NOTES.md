@@ -688,7 +688,7 @@ record its own decisions and three rounds of adversarial grading.
 
 - **Fix 4, first cut, from the per-endpoint counts:** the first count, 96
   requests in the seven minutes before the quota ran out, had
-  `/me/player/queue` 22 and `/me/player` 21 of the 57 on the personal app;
+  `/me/player/queue` 22 and `/me/player` 21 of the 52 on the personal app;
   shared `/me/playlists` 39 was the library read, on the shared grant. So
   playback polling was the largest personal spender.
 - While the built-in player has a song (`built_in_player_has_song`), the
@@ -706,7 +706,7 @@ record its own decisions and three rounds of adversarial grading.
 
 - **Requested by the user, to keep the quota from running out:** each
   restart forgot the hold and spent requests finding the quota gone again
-  (57 personal requests in seven minutes on one restart). `NetActivity::
+  (52 personal requests in seven minutes on one restart). `NetActivity::
   remembering_holds(dirs.quota_hold_file())` reads `quota-hold.json` in the
   state folder: each source's hold, as Unix seconds and whether for the
   quota. `ApiClient::held` falls back to it, `hold` writes it, and the
@@ -917,6 +917,29 @@ record its own decisions and three rounds of adversarial grading.
 - While a playlist's songs or header are held, its saved copy shows. One
   that does not match the header, or has none to match, is marked, can be
   played but not edited, and is never saved again (`unconfirmed_copies`).
+
+### Reads back under their own identity, 30 November 2026 (mod 73)
+
+- **Decided by the user.** Mods 63 to 66 moved the queue, library checks,
+  song details and the playlist library to the playback session, whose
+  client ID is Spotify's own, to spend less of the listener's. They are
+  reverted, code only: the reads go out as before, under the listener's app
+  or, for the library, the shared one. Three of them had a public API, and
+  What Spotify Lets a Client Do allows private reads only where there is
+  none. No read moves to another identity because a quota ran out.
+- **What had been wrong:** the quota was taken for one allowance, and what
+  was sent most for what had spent it. Spotify counts groups of endpoints
+  apart, and the only requests refused were for a playlist's songs. Mods 56
+  and 61 held back everything for that one refusal. The hold is now the
+  refused endpoint's (mod 70.1's fix, brought in here). Estimates of
+  requests an hour in the entries for mods 60 to 66 counted only the
+  personal app's, and their causes are superseded by this.
+- **Less of what was refused:** an opened playlist's first page waits until
+  its copy on disk is checked against the header, at most `FIRST_PAGE_WAIT`,
+  and is not asked for when the copy is current. Relations takes a copy of
+  the snapshot and count the library lists, asks for what it lacks, and
+  saves what it reads (`receive_playlist_copy`, `keep_relation_rows`); its
+  question no longer says its reads spend nothing.
 
 ### Still open
 

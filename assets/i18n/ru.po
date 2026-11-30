@@ -5736,8 +5736,8 @@ msgstr[1] "«Связи» располагают плейлисты по общ�
 msgstr[2] "«Связи» располагают плейлисты по общим трекам, поэтому читают треки {count} плейлистов: около {requests} запросов к Spotify."
 
 #: src/ui/dialogs.rs
-msgid "Sirensong reads them through the player's own connection where it can, which does not count against your Client ID's Web API quota; what it cannot read there does. What is read is kept until Sirensong closes or a playlist changes."
-msgstr "Sirensong читает их, где может, через собственное соединение плеера, которое не учитывается в квоте Web API вашего Client ID; то, что там прочитать нельзя, учитывается. Прочитанное хранится, пока Sirensong не закроется или плейлист не изменится."
+msgid "It may take fewer: a playlist saved on this computer and unchanged since is read from there. Reading your own playlists uses your Client ID and counts against its quota; other people's are read through the player's connection. What is read is saved, and read again only when a playlist changes."
+msgstr "Может понадобиться меньше: плейлист, сохранённый на этом компьютере и с тех пор не изменившийся, читается отсюда. Чтение ваших собственных плейлистов использует ваш Client ID и учитывается в его квоте; чужие читаются через соединение плеера. Прочитанное сохраняется и читается снова, только когда плейлист меняется."
 
 #: src/ui/dialogs.rs
 msgid "Don't ask again"

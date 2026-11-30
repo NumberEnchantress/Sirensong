@@ -24,7 +24,7 @@ Sirensong follows each platform's conventions. On Linux:
 | Legacy proxy password | `~/.local/state/sirensong/proxy_password` | Removed after protected migration |
 | Last session | `~/.local/state/sirensong/session.json` | Yes |
 | Play history | `~/.local/state/sirensong/history.json` | Yes |
-| Until when Spotify asked each sign-in to wait | `~/.local/state/sirensong/quota-hold.json` | Yes, the next start asks Spotify again and is refused if the wait is still on |
+| What Spotify asked each sign-in to wait with, and until when | `~/.local/state/sirensong/quota-hold.json` | Yes, the next start asks Spotify again and is refused if the wait is still on |
 | Search log, with **Keep a search log** on | `~/.local/state/sirensong/search-log.json` | Yes, you lose the log |
 | Older plays, with Keep every play | `~/.local/state/sirensong/plays/` | Yes, those plays and their listening time are gone |
 | Vacuum's museum picks and learnt stand-ins, by seed id | `~/.local/state/sirensong/vacuum/` | Yes, pictures are looked up again; searching an old stand-in no longer finds its real name |
@@ -650,18 +650,19 @@ stronger one sits proportionally closer, and playlists that share nothing
 stay further apart than any relation. **Closer by:** under the map measures
 a relation by **Songs shared**, the number in common, or **Share of each**,
 the average of the share of each playlist the other holds. To know the
-songs, Sirensong reads each playlist a page at a time while the view is
-open, one after another, and says how far it has got; the songs are kept
-until Sirensong closes, and a playlist is read again only when its song
-count changes.
+songs, Sirensong takes each playlist from its copy on disk when that is
+current, and reads the rest a page at a time while the view is open, one
+after another, and says how far it has got; what it reads joins the copies on
+disk, and a playlist is read again only when it changes.
 
 When that would take about 40 requests to Spotify or more, Sirensong asks
 first, saying how many playlists and about how many requests. **Read them**
 goes ahead; **Not now** leaves the map as it is, with **Read songs...** under
 it to be asked again. **Don't ask again** turns off **Ask before reading a
-lot from Spotify** in **Settings > Account**. These reads go through the
-player's own connection where they can, which does not count against your
-Client ID's Web API quota; only what falls back to the Web API does.
+lot from Spotify** in **Settings > Account**. It may take fewer requests than
+it says: a playlist saved on disk and unchanged since is read from there.
+Your own playlists are read with your Client ID and count against its quota;
+other people's are read through the player's connection.
 
 Scroll or pinch to zoom and drag the background to move. Scroll with Shift
 held to turn the map: down turns it clockwise, up counter-clockwise. With

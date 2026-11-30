@@ -5747,8 +5747,8 @@ msgstr[1] "«Зв'язки» розташовують плейлисти за с
 msgstr[2] "«Зв'язки» розташовують плейлисти за спільними треками, тож читають треки {count} плейлистів: близько {requests} запитів до Spotify."
 
 #: src/ui/dialogs.rs
-msgid "Sirensong reads them through the player's own connection where it can, which does not count against your Client ID's Web API quota; what it cannot read there does. What is read is kept until Sirensong closes or a playlist changes."
-msgstr "Sirensong читає їх, де може, через власне з'єднання плеєра, яке не враховується в квоті Web API вашого Client ID; те, що там прочитати не вдається, враховується. Прочитане зберігається, доки Sirensong не закриється або плейлист не зміниться."
+msgid "It may take fewer: a playlist saved on this computer and unchanged since is read from there. Reading your own playlists uses your Client ID and counts against its quota; other people's are read through the player's connection. What is read is saved, and read again only when a playlist changes."
+msgstr "Може знадобитися менше: плейлист, збережений на цьому комп'ютері й відтоді не змінений, читається звідси. Читання ваших власних плейлистів використовує ваш Client ID і враховується в його квоті; чужі читаються через з'єднання плеєра. Прочитане зберігається й читається знову, лише коли плейлист змінюється."
 
 #: src/ui/dialogs.rs
 msgid "Don't ask again"

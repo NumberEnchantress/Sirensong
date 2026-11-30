@@ -5718,8 +5718,8 @@ msgstr[0] "Relazioni dispone le playlist in base ai brani che condividono, quind
 msgstr[1] "Relazioni dispone le playlist in base ai brani che condividono, quindi legge i brani di {count} playlist: circa {requests} richieste a Spotify."
 
 #: src/ui/dialogs.rs
-msgid "Sirensong reads them through the player's own connection where it can, which does not count against your Client ID's Web API quota; what it cannot read there does. What is read is kept until Sirensong closes or a playlist changes."
-msgstr "Sirensong li legge tramite la connessione propria del player quando può, che non conta nella quota Web API del tuo Client ID; ciò che non riesce a leggere lì conta. Ciò che è stato letto resta finché Sirensong non si chiude o una playlist non cambia."
+msgid "It may take fewer: a playlist saved on this computer and unchanged since is read from there. Reading your own playlists uses your Client ID and counts against its quota; other people's are read through the player's connection. What is read is saved, and read again only when a playlist changes."
+msgstr "Potrebbero essere meno: una playlist salvata su questo computer e da allora invariata viene letta da lì. La lettura delle tue playlist usa il tuo Client ID e conta nella sua quota; quelle di altri si leggono tramite la connessione del player. Ciò che viene letto è salvato e riletto solo quando una playlist cambia."
 
 #: src/ui/dialogs.rs
 msgid "Don't ask again"

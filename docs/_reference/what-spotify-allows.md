@@ -41,8 +41,14 @@ five accounts, and an extension needs a registered business with hundreds of
 thousands of monthly listeners. Spotify's desktop client identity, the one
 librespot streams with, signs in to the Web API, but every request it makes
 there is answered with "too many requests" from the first one (tried
-2026-10-25). Sirensong limits heavy requests and pauses a session when
-Spotify sends a `Retry-After` response.
+2026-10-25). Sirensong limits heavy requests and obeys every refusal: Spotify
+[counts an app's quota by groups of
+endpoints](https://developer.spotify.com/documentation/web-api/concepts/quota-modes),
+so a spent quota holds back the endpoint refused, and a rate limit's
+`Retry-After` holds back everything of that app, each for as long as Spotify
+says and across restarts. Meanwhile a playlist shows the songs saved on this
+computer. A read Spotify refuses the listener's own app is never moved to
+another identity because of it.
 [Spotify is being slow](/troubleshooting/#rate-limits) explains it for
 listeners.
 

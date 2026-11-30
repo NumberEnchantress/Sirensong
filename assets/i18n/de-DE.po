@@ -5737,8 +5737,8 @@ msgstr[0] "Beziehungen ordnet Playlists nach den Titeln, die sie teilen, und lie
 msgstr[1] "Beziehungen ordnet Playlists nach den Titeln, die sie teilen, und liest dafür die Titel von {count} Playlists: etwa {requests} Anfragen an Spotify."
 
 #: src/ui/dialogs.rs
-msgid "Sirensong reads them through the player's own connection where it can, which does not count against your Client ID's Web API quota; what it cannot read there does. What is read is kept until Sirensong closes or a playlist changes."
-msgstr "Sirensong liest sie, wo es geht, über die eigene Verbindung des Players, die nicht auf das Web-API-Kontingent deiner Client ID zählt; was dort nicht lesbar ist, zählt. Gelesenes bleibt, bis Sirensong schließt oder sich eine Playlist ändert."
+msgid "It may take fewer: a playlist saved on this computer and unchanged since is read from there. Reading your own playlists uses your Client ID and counts against its quota; other people's are read through the player's connection. What is read is saved, and read again only when a playlist changes."
+msgstr "Es können weniger sein: Eine auf diesem Computer gespeicherte und seither unveränderte Playlist wird von dort gelesen. Deine eigenen Playlists werden mit deiner Client ID gelesen und zählen auf deren Kontingent; die anderer werden über die Verbindung des Players gelesen. Gelesenes wird gespeichert und erst wieder gelesen, wenn sich eine Playlist ändert."
 
 #: src/ui/dialogs.rs
 msgid "Don't ask again"

@@ -5701,8 +5701,8 @@ msgstr[0] "İlişkiler çalma listelerini paylaştıkları şarkılara göre yer
 msgstr[1] "İlişkiler çalma listelerini paylaştıkları şarkılara göre yerleştirir, bu yüzden {count} çalma listesinin şarkılarını okur: Spotify'a yaklaşık {requests} istek."
 
 #: src/ui/dialogs.rs
-msgid "Sirensong reads them through the player's own connection where it can, which does not count against your Client ID's Web API quota; what it cannot read there does. What is read is kept until Sirensong closes or a playlist changes."
-msgstr "Sirensong bunları mümkün olduğunda oynatıcının kendi bağlantısıyla okur; bu, Client ID'nizin Web API kotasına sayılmaz. Orada okuyamadıkları sayılır. Okunanlar Sirensong kapanana veya bir çalma listesi değişene kadar saklanır."
+msgid "It may take fewer: a playlist saved on this computer and unchanged since is read from there. Reading your own playlists uses your Client ID and counts against its quota; other people's are read through the player's connection. What is read is saved, and read again only when a playlist changes."
+msgstr "Daha az olabilir: bu bilgisayarda kayıtlı olan ve o zamandan beri değişmeyen bir çalma listesi buradan okunur. Kendi çalma listelerinizi okumak Client ID'nizi kullanır ve onun kotasına sayılır; başkalarınınkiler oynatıcının bağlantısıyla okunur. Okunanlar kaydedilir ve yalnızca bir çalma listesi değiştiğinde yeniden okunur."
 
 #: src/ui/dialogs.rs
 msgid "Don't ask again"

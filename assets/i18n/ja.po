@@ -5680,8 +5680,8 @@ msgid_plural "Relations places playlists by the songs they share, so it reads th
 msgstr[0] "Relations は共有する曲でプレイリストを配置するため、{count} 件のプレイリストの曲を読みます。Spotify へのリクエストは約 {requests} 件です。"
 
 #: src/ui/dialogs.rs
-msgid "Sirensong reads them through the player's own connection where it can, which does not count against your Client ID's Web API quota; what it cannot read there does. What is read is kept until Sirensong closes or a playlist changes."
-msgstr "Sirensong は可能な限りプレーヤー自身の接続で読み込みます。これは Client ID の Web API クォータに数えられません。そこで読めないものは数えられます。読んだ内容は Sirensong を閉じるかプレイリストが変わるまで保持されます。"
+msgid "It may take fewer: a playlist saved on this computer and unchanged since is read from there. Reading your own playlists uses your Client ID and counts against its quota; other people's are read through the player's connection. What is read is saved, and read again only when a playlist changes."
+msgstr "実際にはこれより少ないことがあります。このコンピューターに保存され、その後変更のないプレイリストはそこから読み込みます。自分のプレイリストの読み込みには自分の Client ID を使い、そのクォータに数えられます。他の人のプレイリストはプレーヤーの接続で読み込みます。読んだ内容は保存され、プレイリストが変わったときだけ再び読み込みます。"
 
 #: src/ui/dialogs.rs
 msgid "Don't ask again"

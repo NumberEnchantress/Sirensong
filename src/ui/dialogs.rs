@@ -198,7 +198,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     )
                     .replace("{count}", &playlists.to_string())
                     .replace("{requests}", &requests.to_string());
-                    let quota = gettext(locale, "Sirensong reads them through the player's own connection where it can, which does not count against your Client ID's Web API quota; what it cannot read there does. What is read is kept until Sirensong closes or a playlist changes.");
+                    let quota = gettext(locale, "It may take fewer: a playlist saved on this computer and unchanged since is read from there. Reading your own playlists uses your Client ID and counts against its quota; other people's are read through the player's connection. What is read is saved, and read again only when a playlist changes.");
                     for text in [body.as_ref(), quota.as_ref()] {
                         ui.add(
                             egui::Label::new(
