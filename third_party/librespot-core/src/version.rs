@@ -1,17 +1,20 @@
-/// What the login packet's system information and the HTTP user agent say
-/// in place of a library name and revision: the same for every copy.
-pub const VERSION_STRING: &str = "PC desktop";
+/// Version string of the form "librespot-\<sha\>"
+pub const VERSION_STRING: &str = concat!("librespot-", env!("VERGEN_GIT_SHA"));
 
-/// The operating system the client token request names, the same for every
-/// copy whatever the computer runs.
-pub const GENERIC_WINDOWS_VERSION: i32 = 10;
-pub const GENERIC_WINDOWS_BUILD: i32 = 26100;
-pub const GENERIC_MACOS_VERSION: &str = "15.5";
-pub const GENERIC_LINUX_RELEASE: &str = "6.8.0";
-pub const GENERIC_LINUX_VERSION: &str = "24.04";
+/// Generate a timestamp string representing the build date (UTC).
+pub const BUILD_DATE: &str = env!("VERGEN_BUILD_DATE");
+
+/// Short sha of the latest git commit.
+pub const SHA_SHORT: &str = env!("VERGEN_GIT_SHA");
+
+/// Date of the latest git commit.
+pub const COMMIT_DATE: &str = env!("VERGEN_GIT_COMMIT_DATE");
 
 /// Librespot crate version.
 pub const SEMVER: &str = env!("CARGO_PKG_VERSION");
+
+/// A random build id.
+pub const BUILD_ID: &str = env!("LIBRESPOT_BUILD_ID");
 
 /// The protocol version of the Spotify desktop client.
 pub const SPOTIFY_VERSION: u64 = 124200290;
@@ -33,7 +36,7 @@ pub const SPOTIFY_MOBILE_PROPERTY_SET_ID: &str =
 pub const SPOTIFY_SPIRC_VERSION: &str = "3.2.6";
 
 /// The user agent to fall back to, if one could not be determined dynamically.
-pub const FALLBACK_USER_AGENT: &str = "Spotify/124200290 Linux/0 (PC desktop)";
+pub const FALLBACK_USER_AGENT: &str = "Spotify/124200290 Linux/0 (librespot)";
 
 pub fn spotify_version() -> String {
     match crate::config::OS {

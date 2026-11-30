@@ -148,12 +148,16 @@ pub async fn authenticate(
     packet
         .system_info
         .mut_or_insert_default()
-        .set_system_information_string(version::VERSION_STRING.to_string());
+        .set_system_information_string(format!(
+            "librespot-{}-{}",
+            version::SHA_SHORT,
+            version::BUILD_ID
+        ));
     packet
         .system_info
         .mut_or_insert_default()
         .set_device_id(device_id.to_string());
-    packet.set_version_string(version::spotify_semantic_version());
+    packet.set_version_string(format!("librespot {}", version::SEMVER));
 
     let cmd = PacketType::Login;
     let data = packet.write_to_bytes()?;

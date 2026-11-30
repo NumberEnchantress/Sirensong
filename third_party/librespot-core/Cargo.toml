@@ -7,6 +7,7 @@ license = "MIT"
 description = "The core functionality provided by librespot"
 repository = "https://github.com/librespot-org/librespot"
 edition = "2024"
+build = "build.rs"
 
 [features]
 # Refer to the workspace Cargo.toml for the list of features
@@ -109,6 +110,15 @@ tokio-util = { version = "0.7", default-features = false }
 tower-service = "0.3"
 url = "2"
 uuid = { version = "1", default-features = false, features = ["v4"] }
+
+[build-dependencies]
+rand = { version = "0.9", default-features = false, features = ["thread_rng"] }
+rand_distr = "0.5"
+vergen-gitcl = { version = "1.0.8", default-features = false, features = [
+    "build",
+] }
+# fix for https://github.com/rustyhorde/vergen/issues/478#issuecomment-3769340357
+vergen = "=9.0.6"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "test-util"] }

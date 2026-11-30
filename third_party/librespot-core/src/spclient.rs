@@ -26,7 +26,7 @@ use crate::{
     },
     token::Token,
     util,
-    version::{self, spotify_semantic_version},
+    version::spotify_semantic_version,
 };
 use bytes::Bytes;
 use data_encoding::HEXUPPER_PERMISSIVE;
@@ -40,6 +40,7 @@ use hyper_util::client::legacy::ResponseFuture;
 use protobuf::{Enum, EnumOrUnknown, Message, MessageFull};
 use rand::RngCore;
 use serde::Serialize;
+use sysinfo::System;
 use thiserror::Error;
 
 component! {
@@ -204,10 +205,14 @@ impl SpClient {
             .platform_specific_data
             .mut_or_insert_default();
 
-        // The desktop values are fixed, the same for every copy: the exact
-        // build or kernel would only single this computer out.
+        let os_version = os_version();
+        let kernel_version = System::kernel_version().unwrap_or_else(|| String::from("0"));
+
         match os {
             "windows" => {
+                let os_version = os_version.parse::<f32>().unwrap_or(10.) as i32;
+                let kernel_version = kernel_version.parse::<i32>().unwrap_or(21370);
+
                 let (pe, image_file) = match std::env::consts::ARCH {
                     "arm" => (448, 452),
                     "aarch64" => (43620, 452),
@@ -216,8 +221,8 @@ impl SpClient {
                 };
 
                 let windows_data = platform_data.mut_desktop_windows();
-                windows_data.os_version = version::GENERIC_WINDOWS_VERSION;
-                windows_data.os_build = version::GENERIC_WINDOWS_BUILD;
+                windows_data.os_version = os_version;
+                windows_data.os_build = kernel_version;
                 windows_data.platform_id = 2;
                 windows_data.unknown_value_6 = 9;
                 windows_data.image_file_machine = image_file;
@@ -229,11 +234,11 @@ impl SpClient {
                 ios_data.user_interface_idiom = 0;
                 ios_data.target_iphone_simulator = false;
                 ios_data.hw_machine = "iPhone14,5".to_string();
-                ios_data.system_version = os_version();
+                ios_data.system_version = os_version;
             }
             "android" => {
                 let android_data = platform_data.mut_android();
-                android_data.android_version = os_version();
+                android_data.android_version = os_version;
                 android_data.api_version = 31;
                 "Pixel".clone_into(&mut android_data.device_name);
                 "GF5KQ".clone_into(&mut android_data.model_str);
@@ -241,15 +246,15 @@ impl SpClient {
             }
             "macos" => {
                 let macos_data = platform_data.mut_desktop_macos();
-                macos_data.system_version = version::GENERIC_MACOS_VERSION.to_string();
+                macos_data.system_version = os_version;
                 macos_data.hw_model = "iMac21,1".to_string();
                 macos_data.compiled_cpu_type = std::env::consts::ARCH.to_string();
             }
             _ => {
                 let linux_data = platform_data.mut_desktop_linux();
                 linux_data.system_name = "Linux".to_string();
-                linux_data.system_release = version::GENERIC_LINUX_RELEASE.to_string();
-                linux_data.system_version = version::GENERIC_LINUX_VERSION.to_string();
+                linux_data.system_release = kernel_version;
+                linux_data.system_version = os_version;
                 linux_data.hardware = std::env::consts::ARCH.to_string();
             }
         }
