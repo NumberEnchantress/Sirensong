@@ -903,6 +903,21 @@ record its own decisions and three rounds of adversarial grading.
   guessing game, which times a song by its lyrics, ask it too, and the note
   now says so.
 
+### Holding back only what was refused, 30 November 2026 (mod 70.1)
+
+- **Reported by the user:** nothing could be played from a playlist's page.
+  One refusal, of `/playlists/:id/items`, held back every request of the
+  personal app (mods 56 and 61), a playlist's header among them, and without
+  its header the copy on disk was never shown. Spotify counts its quota by
+  groups of endpoints, and after the first logged refusal every other
+  request was answered. A quota hold now covers the endpoint refused, for as
+  long as Spotify said; one saved before holds named an endpoint is for
+  `/playlists/:id/items`. A rate limit still holds everything of that app,
+  now for its whole `Retry-After` (mod 56 cut a long one to an hour).
+- While a playlist's songs or header are held, its saved copy shows. One
+  that does not match the header, or has none to match, is marked, can be
+  played but not edited, and is never saved again (`unconfirmed_copies`).
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

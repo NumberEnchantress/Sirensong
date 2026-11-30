@@ -2244,6 +2244,18 @@ pub fn playlist(app: &mut App, ui: &mut egui::Ui, id: &str) {
                 items
             };
             let items_revision = page.items.revision.wrapping_add(app.hidden_songs_revision);
+            if app.unconfirmed_copies.contains(id) && !items.is_empty() {
+                // Translators: Over a playlist's songs while Spotify holds requests back.
+                let text = gettext(app.locale, "Spotify can't be asked about this playlist yet. These are the songs saved on this computer, which may be out of date, so they can be played but not edited.");
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(text)
+                            .font(theme::regular(13.0))
+                            .color(app.palette.secondary),
+                    )
+                    .wrap(),
+                );
+            }
             if items.is_empty() && !app.network_reachable {
                 widgets::empty_state(
                     ui,

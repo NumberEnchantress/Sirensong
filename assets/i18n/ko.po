@@ -5662,3 +5662,8 @@ msgstr "LRCLIB 가사"
 #: src/ui/settings.rs
 msgid "When Spotify has no lyrics for a song, its artist, title, album and length are sent to LRCLIB, a third-party lyrics service. Sirensong asks only while lyrics are open, in the panel or full screen, or while the guessing game plays, which times a song by its lyrics."
 msgstr "Spotify에 곡의 가사가 없으면 아티스트, 제목, 앨범, 길이가 타사 가사 서비스인 LRCLIB로 전송됩니다. Sirensong은 패널이나 전체 화면에 가사가 열려 있거나 가사로 곡의 시간을 재는 맞히기 게임을 하는 동안에만 요청합니다."
+
+#. Translators: Over a playlist's songs while Spotify holds requests back.
+#: src/ui/collection.rs
+msgid "Spotify can't be asked about this playlist yet. These are the songs saved on this computer, which may be out of date, so they can be played but not edited."
+msgstr "아직 이 플레이리스트를 Spotify에 물어볼 수 없습니다. 이 컴퓨터에 저장된 곡입니다. 최신이 아닐 수 있어 재생할 수는 있지만 편집할 수는 없습니다."

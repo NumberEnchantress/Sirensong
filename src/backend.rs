@@ -3765,7 +3765,7 @@ impl Worker {
                             attempt,
                         });
                         // Once the hold ends, ask Spotify once who this is.
-                        if let Some(until) = client.held_until() {
+                        if let Some(until) = client.held_until("/me") {
                             tokio::time::sleep_until(tokio::time::Instant::from_std(until)).await;
                         }
                         if lease.current()

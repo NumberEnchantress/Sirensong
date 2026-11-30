@@ -1119,6 +1119,12 @@ pub struct App {
     start_folder_pending: bool,
     /// The songs of the playlists the relation graph shows, as read.
     pub relation_songs: crate::relations::RelationSongs,
+    /// Playlists whose songs or header Spotify holds back: their saved copy
+    /// may show unconfirmed.
+    held_playlists: HashSet<String>,
+    /// Of those, the ones showing a copy Spotify has not confirmed: marked,
+    /// not editable, and never saved again.
+    pub unconfirmed_copies: HashSet<String>,
     /// Relations may read songs this run without asking: said yes to.
     pub relations_read_allowed: bool,
     /// Relations was told not now this run: it reads nothing until asked.
@@ -1793,6 +1799,8 @@ impl App {
             library_folder: None,
             start_folder_pending: true,
             relation_songs: crate::relations::RelationSongs::default(),
+            held_playlists: HashSet::new(),
+            unconfirmed_copies: HashSet::new(),
             relations_read_allowed: false,
             relations_read_declined: false,
             update: None,
@@ -10443,6 +10451,18 @@ impl App {
                     }
                     return;
                 }
+                // Held back, the header the library list already has stands
+                // in for it, so the saved songs can show.
+                if is_held(&result) {
+                    self.held_playlists.insert(id.clone());
+                    if let Some(listed) = self.library_entry(&id).cloned() {
+                        self.unconfirmed_copies.insert(id.clone());
+                        result = Ok(listed);
+                    }
+                } else if result.is_ok() {
+                    // Adopting a copy that does not match marks it again.
+                    self.unconfirmed_copies.remove(&id);
+                }
                 if let Ok(playlist) = &mut result {
                     // A header read over the streaming session lacks what
                     // the Web API gave: the account's own name, and the
@@ -10518,6 +10538,8 @@ impl App {
                 }) {
                     return;
                 }
+                let held = is_held(&result);
+                let fresh = result.is_ok() && offset == 0;
                 let mut uris = Vec::new();
                 let mut adders: Vec<String> = Vec::new();
                 let mut tracks = Vec::new();
@@ -10595,6 +10617,13 @@ impl App {
                         }
                         Err(error) => page.items.fail(friendly_page_error(self.locale, &error)),
                     }
+                }
+                if held {
+                    self.held_playlists.insert(id.clone());
+                    self.load_saved_copy(&id);
+                } else if fresh {
+                    self.held_playlists.remove(&id);
+                    self.unconfirmed_copies.remove(&id);
                 }
                 for track in &tracks {
                     self.remember_track_recording(track);
@@ -12577,8 +12606,27 @@ impl App {
         }
     }
 
-    /// Adopt a playlist's cached prefix once Spotify confirms its snapshot.
+    /// Reads `id`'s saved copy again, when nothing of it shows: what was
+    /// read may have been put aside before Spotify held its songs back.
+    fn load_saved_copy(&mut self, id: &str) {
+        let Some(page) = self.playlist_pages.get_mut(id) else {
+            return;
+        };
+        if page.items.loaded_once && !page.items.items.is_empty() {
+            return;
+        }
+        let generation = page.generation;
+        page.cache_requested = Some(generation);
+        self.backend.send(Command::LoadPlaylistCache {
+            id: id.to_string(),
+            generation,
+        });
+    }
+
+    /// Adopt a playlist's cached prefix once Spotify confirms its snapshot,
+    /// or, while Spotify holds its songs back, marked as unconfirmed.
     fn try_adopt_playlist_cache(&mut self, id: &str) {
+        let held = self.held_playlists.contains(id);
         let mut uris = Vec::new();
         let mut adders: Vec<String> = Vec::new();
         let mut tracks = Vec::new();
@@ -12604,6 +12652,11 @@ impl App {
                 Some(cache)
                     if cache.snapshot == snapshot_now
                         && confirmed_total.is_none_or(|total| cache.total == total) => {}
+                // Spotify holds the songs back: what was saved shows, marked
+                // as unconfirmed, rather than nothing to play.
+                Some(_) if held => {
+                    self.unconfirmed_copies.insert(id.to_string());
+                }
                 Some(_) => {
                     // A revision alone cannot validate an inconsistent cache.
                     // Let the live item request establish the rows and order.
@@ -12708,7 +12761,7 @@ impl App {
     fn checkpoint_playlist_cache(&mut self, id: &str) {
         const CHECKPOINT_ITEMS: u32 = PLAYLIST_PAGE_SIZE * 10;
 
-        if self.playlist_cache_write_in_flight {
+        if self.playlist_cache_write_in_flight || self.unconfirmed_copies.contains(id) {
             return;
         }
         let command = self.playlist_pages.get_mut(id).and_then(|page| {
@@ -16743,6 +16796,11 @@ impl App {
     /// owns it, Spotify flags it collaborative, or the rootlist says the
     /// account was invited to it.
     pub fn can_edit_playlist(&self, playlist: &Playlist) -> bool {
+        // A copy Spotify has not confirmed may be out of date: its rows are
+        // played, never moved or removed by place.
+        if self.unconfirmed_copies.contains(&playlist.id) {
+            return false;
+        }
         let owned = self.user_id().is_some_and(|user| playlist.owned_by(user));
         owned || playlist.collaborative || self.editable_by_grant.contains(&playlist.uri)
     }
@@ -18276,6 +18334,14 @@ fn increase_playlist_total(playlist: &mut Playlist, added: u32) {
     } else {
         playlist.items_count = Some(TrackCount { total: added });
     }
+}
+
+/// Whether Spotify, or Sirensong on its word, holds this answer back.
+fn is_held<T>(result: &Result<T, crate::api::ApiError>) -> bool {
+    matches!(
+        result,
+        Err(crate::api::ApiError::QuotaExhausted | crate::api::ApiError::RateLimited)
+    )
 }
 
 /// This fork's own version, after Spotifast's: one more each round of
@@ -32215,6 +32281,101 @@ mod tests {
         assert_eq!(app.queue_seq, asked, "no Web API read");
         app.local.playback = Playback::Stopped;
         assert!(!app.queue_from_engine(), "stopped: the Web API is asked again");
+    }
+
+    /// While Spotify holds a playlist's songs or header back, its saved copy
+    /// shows and plays. One that does not match what Spotify last said, or
+    /// cannot be checked, is marked, cannot be edited and is never saved
+    /// again; one that matches is as good as read. Songs from Spotify end it.
+    #[test]
+    fn a_held_playlist_plays_its_saved_copy() {
+        use crate::api::ApiError;
+        for (header, snapshot, marked) in [
+            (true, "saved", false),
+            (true, "newer", true),
+            (false, "saved", true),
+        ] {
+            let mut app = headless_app();
+            app.auth = AuthStatus::Connected {
+                username: "alice".into(),
+            };
+            app.user = Some(crate::api::models::User {
+                id: "alice".into(),
+                ..Default::default()
+            });
+            let playlist = Playlist {
+                id: "mine".into(),
+                uri: "spotify:playlist:mine".into(),
+                name: "Mine".into(),
+                owner: crate::api::models::Owner {
+                    id: Some("alice".into()),
+                    ..Default::default()
+                },
+                snapshot_id: Some(snapshot.into()),
+                items_count: Some(TrackCount { total: 2 }),
+                ..Default::default()
+            };
+            app.library.playlists = Loadable::Loaded(vec![playlist.clone()]);
+            app.playlist_pages.insert(
+                "mine".into(),
+                PlaylistPage {
+                    generation: 1,
+                    ..Default::default()
+                },
+            );
+            let copy = || PlaylistCache {
+                snapshot: "saved".into(),
+                total: 2,
+                next_offset: None,
+                items: vec![
+                    cached_playlist_row("spotify:track:one"),
+                    cached_playlist_row("spotify:track:two"),
+                ],
+                appendable: true,
+            };
+            let items = |result| ApiResponse::PlaylistItems {
+                id: "mine".into(),
+                offset: 0,
+                generation: 1,
+                result,
+            };
+            app.receive_playlist_cache("alice", "mine", 1, Some(copy()));
+            app.handle_api(items(Err(ApiError::QuotaExhausted)));
+            app.handle_api(ApiResponse::Playlist {
+                id: "mine".into(),
+                generation: 1,
+                result: if header {
+                    Ok(playlist.clone())
+                } else {
+                    Err(ApiError::QuotaExhausted)
+                },
+            });
+            app.receive_playlist_cache("alice", "mine", 1, Some(copy()));
+            let case = format!("header {header}, {snapshot}");
+            let page = &app.playlist_pages["mine"];
+            assert!(page.playlist.get().is_some(), "{case}: a header shows");
+            assert_eq!(page.items.items.len(), 2, "{case}: the saved songs show");
+            assert!(page.items.error.is_none(), "{case}: and no error over them");
+            assert_eq!(app.unconfirmed_copies.contains("mine"), marked, "{case}");
+            assert_eq!(app.can_edit_playlist(&playlist), !marked, "{case}");
+            if marked {
+                let saved = app.playlist_pages["mine"].cache_write_pending.is_some();
+                app.checkpoint_playlist_cache("mine");
+                assert!(!saved, "{case}");
+                assert!(
+                    app.playlist_pages["mine"].cache_write_pending.is_none(),
+                    "{case}: an unconfirmed copy is never saved again"
+                );
+            }
+            app.playlist_pages.get_mut("mine").unwrap().cache_restored_through = None;
+            app.handle_api(items(Ok(crate::api::models::Page {
+                total: 1,
+                items: vec![cached_playlist_row("spotify:track:new")],
+                ..Default::default()
+            })));
+            assert!(!app.unconfirmed_copies.contains("mine"), "{case}: confirmed");
+            assert!(app.can_edit_playlist(&playlist), "{case}");
+        }
     }
 
     /// A poll asked for soon, after a transfer or a remote command, stays

@@ -302,7 +302,7 @@ pub struct NetActivity {
     /// made since, by source: until when, as Unix seconds, and whether for
     /// the quota.
     hold_file: Option<std::path::PathBuf>,
-    saved_holds: Mutex<Vec<(String, i64, bool)>>,
+    saved_holds: Mutex<Vec<SavedHold>>,
 }
 
 /// Requests held back from Spotify: until `until`, and why.
@@ -424,47 +424,70 @@ fn unix_now() -> i64 {
         .map_or(0, |since| i64::try_from(since.as_secs()).unwrap_or(i64::MAX))
 }
 
+/// A hold kept across restarts: whose requests wait, until when (Unix
+/// seconds), whether for the quota, and, for the quota, for which endpoint.
+#[derive(Clone, Debug, PartialEq)]
+struct SavedHold {
+    source: String,
+    until: i64,
+    quota: bool,
+    endpoint: String,
+}
+
+/// The endpoint a quota hold saved before holds named one belongs to: the
+/// one Spotify had refused.
+const REFUSED_BEFORE: &str = "/playlists/:id/items";
+
 impl NetActivity {
     /// Activity that keeps each source's hold in `file` across restarts:
     /// one still running when Sirensong starts holds its requests back at
     /// once, so a restart sends nothing only to be refused again.
     pub fn remembering_holds(file: std::path::PathBuf) -> Self {
-        let saved: Vec<(String, i64, bool)> = std::fs::read_to_string(&file)
+        let saved: Vec<SavedHold> = std::fs::read_to_string(&file)
             .ok()
             .and_then(|text| serde_json::from_str::<Value>(&text).ok())
             .and_then(|value| value.as_array().cloned())
             .unwrap_or_default()
             .iter()
             .filter_map(|hold| {
-                Some((
-                    hold.get("source")?.as_str()?.to_string(),
-                    hold.get("until")?.as_i64()?,
-                    hold.get("quota")?.as_bool()?,
-                ))
+                let quota = hold.get("quota")?.as_bool()?;
+                Some(SavedHold {
+                    source: hold.get("source")?.as_str()?.to_string(),
+                    until: hold.get("until")?.as_i64()?,
+                    quota,
+                    endpoint: match hold.get("endpoint").and_then(Value::as_str) {
+                        Some(endpoint) => endpoint.to_string(),
+                        None if quota => REFUSED_BEFORE.to_string(),
+                        None => String::new(),
+                    },
+                })
             })
-            .filter(|(_, until, _)| *until > unix_now())
+            .filter(|hold| hold.until > unix_now())
             .collect();
         let activity = Self {
             hold_file: Some(file),
             saved_holds: Mutex::new(saved.clone()),
             ..Self::default()
         };
-        for (source, until, quota) in &saved {
-            let left = Duration::from_secs(u64::try_from(until - unix_now()).unwrap_or(0));
+        for hold in &saved {
+            let left = Duration::from_secs(u64::try_from(hold.until - unix_now()).unwrap_or(0));
             log::info!(
-                "Spotify requests for {source} held back from before the restart for {}s",
+                "Spotify requests for {} {} held back from before the restart for {}s",
+                hold.source,
+                hold.endpoint,
                 left.as_secs()
             );
             activity.note_pause(Pause {
                 until: Instant::now() + left,
-                quota: *quota,
+                quota: hold.quota,
             });
         }
         activity
     }
 
-    /// The hold kept for `source` from before, if it is still running.
-    fn saved_hold(&self, source: ApiSource) -> Option<Pause> {
+    /// The hold kept from before that stops `source`'s requests to
+    /// `endpoint`, if one still runs.
+    fn saved_hold(&self, source: ApiSource, endpoint: &str) -> Option<Pause> {
         let name = source.to_string();
         let saved = self
             .saved_holds
@@ -473,16 +496,18 @@ impl NetActivity {
         let now = unix_now();
         saved
             .iter()
-            .find(|(held, until, _)| *held == name && *until > now)
-            .map(|(_, until, quota)| Pause {
+            .filter(|hold| hold.source == name && hold.until > now)
+            .filter(|hold| !hold.quota || hold.endpoint == endpoint)
+            .max_by_key(|hold| hold.until)
+            .map(|hold| Pause {
                 until: Instant::now()
-                    + Duration::from_secs(u64::try_from(until - now).unwrap_or(0)),
-                quota: *quota,
+                    + Duration::from_secs(u64::try_from(hold.until - now).unwrap_or(0)),
+                quota: hold.quota,
             })
     }
 
     /// Keep `pause` for `source` across restarts.
-    fn save_hold(&self, source: ApiSource, pause: Pause) {
+    fn save_hold(&self, source: ApiSource, pause: Pause, endpoint: &str) {
         let Some(file) = &self.hold_file else {
             return;
         };
@@ -497,13 +522,28 @@ impl NetActivity {
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             let now = unix_now();
-            saved.retain(|(held, ends, _)| *held != name && *ends > now);
-            saved.push((name, until, pause.quota));
+            saved.retain(|hold| {
+                hold.until > now
+                    && !(hold.source == name
+                        && hold.quota == pause.quota
+                        && hold.endpoint == endpoint)
+            });
+            saved.push(SavedHold {
+                source: name,
+                until,
+                quota: pause.quota,
+                endpoint: endpoint.to_string(),
+            });
             Value::Array(
                 saved
                     .iter()
-                    .map(|(source, until, quota)| {
-                        json!({ "source": source, "until": until, "quota": quota })
+                    .map(|hold| {
+                        json!({
+                            "source": hold.source,
+                            "until": hold.until,
+                            "quota": hold.quota,
+                            "endpoint": hold.endpoint,
+                        })
                     })
                     .collect(),
             )
@@ -673,6 +713,10 @@ pub struct ApiClient {
     /// Requests are held back until then: the quota is exhausted, or
     /// Spotify asked for a long wait. They fail at once rather than ask.
     held_until: Mutex<Option<Pause>>,
+    /// Endpoints whose quota Spotify said is spent, and until when. Spotify
+    /// counts groups of endpoints apart, so only the one refused waits; any
+    /// other it also refuses is then held the same way.
+    quota_held: Mutex<std::collections::HashMap<String, Pause>>,
     search_limit: u32,
     artist_albums_limit: u32,
     source: ApiSource,
@@ -699,6 +743,7 @@ impl ApiClient {
             cooldown_until: tokio::sync::Mutex::new(Instant::now()),
             partner_cooldown_until: tokio::sync::Mutex::new(Instant::now()),
             held_until: Mutex::new(None),
+            quota_held: Mutex::new(std::collections::HashMap::new()),
             search_limit,
             artist_albums_limit,
             source,
@@ -810,42 +855,66 @@ impl ApiClient {
         }
     }
 
-    /// When the pause holding this source's requests back ends, if one is
-    /// running.
-    pub fn held_until(&self) -> Option<Instant> {
-        self.held().map(|pause| pause.until)
+    /// When the pause holding this source's requests to `path` back ends, if
+    /// one is running.
+    pub fn held_until(&self, path: &str) -> Option<Instant> {
+        self.held(path).map(|pause| pause.until)
     }
 
-    /// The pause holding this source's requests back, if one is running.
-    fn held(&self) -> Option<Pause> {
-        let held = *self
-            .held_until
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        held.filter(|pause| pause.until > Instant::now())
-            .or_else(|| self.activity.saved_hold(self.source))
+    /// The pause holding this source's requests to `path` back, if one is
+    /// running: for that endpoint's quota, or a wait over all of them.
+    fn held(&self, path: &str) -> Option<Pause> {
+        let endpoint = endpoint_of(path);
+        let running = |pause: Option<Pause>| pause.filter(|pause| pause.until > Instant::now());
+        let all = running(
+            *self
+                .held_until
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()),
+        );
+        let quota = running(
+            self.quota_held
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .get(&endpoint)
+                .copied(),
+        );
+        all.or(quota)
+            .or_else(|| self.activity.saved_hold(self.source, &endpoint))
     }
 
-    /// Hold this source's requests back for `wait`; the interface is told.
-    fn hold(&self, wait: Duration, quota: bool) {
+    /// Hold requests back for `wait`, the interface told: for the quota, this
+    /// source's to `path`'s endpoint; otherwise all of this source's.
+    fn hold(&self, wait: Duration, quota: bool, path: &str) {
         let pause = Pause {
             until: Instant::now() + wait,
             quota,
         };
-        {
+        let longer = |held: Option<Pause>| match held {
+            Some(running) if running.until > pause.until => running,
+            _ => pause,
+        };
+        let endpoint = if quota {
+            endpoint_of(path)
+        } else {
+            String::new()
+        };
+        if quota {
+            let mut held = self
+                .quota_held
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let kept = longer(held.get(&endpoint).copied());
+            held.insert(endpoint.clone(), kept);
+        } else {
             let mut held = self
                 .held_until
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
-            *held = Some(match *held {
-                Some(running) if running.until > pause.until && running.until > Instant::now() => {
-                    running
-                }
-                _ => pause,
-            });
+            *held = Some(longer(*held));
         }
         self.activity.note_pause(pause);
-        self.activity.save_hold(self.source, pause);
+        self.activity.save_hold(self.source, pause, &endpoint);
     }
 
     pub(super) async fn extend_cooldown(&self, wait: Duration) {
@@ -900,7 +969,7 @@ impl ApiClient {
                 .map_err(|_| ApiError::NotSignedIn)?;
             // Held back by an exhausted quota or a long wait: fail at once,
             // sending nothing that would only be refused.
-            if let Some(pause) = self.held() {
+            if let Some(pause) = self.held(path) {
                 return Err(if pause.quota {
                     ApiError::QuotaExhausted
                 } else {
@@ -952,13 +1021,14 @@ impl ApiClient {
                         .filter(|wait| *wait > Duration::from_secs(1))
                         .unwrap_or(QUOTA_PAUSE);
                     log::warn!(
-                        "Spotify quota exhausted source={}; holding requests for {}s",
+                        "Spotify quota exhausted source={} endpoint={}; holding its requests for {}s",
                         self.source,
+                        endpoint_of(path),
                         pause.as_secs()
                     );
                     self.activity
                         .log_counts_now("the time before the quota ran out");
-                    self.hold(pause, true);
+                    self.hold(pause, true, path);
                     return Err(ApiError::QuotaExhausted);
                 }
                 // Spotify's wait is waited out in full, by every request
@@ -970,9 +1040,7 @@ impl ApiClient {
                         self.source
                     );
                     self.activity.note_rate_limit(self.source);
-                    // An extreme header holds them back an hour at most,
-                    // then they ask again.
-                    self.hold(wait.min(QUOTA_PAUSE), false);
+                    self.hold(wait, false, path);
                     return Err(ApiError::RateLimited);
                 }
                 log::warn!("Spotify rate limit source={} wait={wait:?}", self.source);
@@ -1897,13 +1965,18 @@ mod tests {
             (activity.clone(), client(ApiSource::Personal), client(ApiSource::Shared))
         };
         let (_, personal, _) = start();
-        assert!(personal.held().is_none());
-        personal.hold(Duration::from_secs(3600), true);
+        let items = "/playlists/37i9dQZF1DX0XUsuxWHRQd/items";
+        assert!(personal.held(items).is_none());
+        personal.hold(Duration::from_secs(3600), true, items);
+        assert!(personal.held("/me/player").is_none(), "only what was refused");
         let (activity, personal, shared) = start();
-        let held = personal.held().expect("held after the restart");
+        let held = personal.held(items).expect("held after the restart");
+        for other in ["/me", "/me/player", "/playlists/37i9dQZF1DX0XUsuxWHRQd"] {
+            assert!(personal.held(other).is_none(), "{other} was not refused");
+        }
         assert!(held.quota);
         assert!(held.until > Instant::now() + Duration::from_secs(3500));
-        assert!(shared.held().is_none(), "another source asks as usual");
+        assert!(shared.held(items).is_none(), "another source asks as usual");
         assert!(activity.paused().is_some_and(|pause| pause.quota), "banner");
         std::fs::write(
             &file,
@@ -1911,7 +1984,20 @@ mod tests {
         )
         .unwrap();
         let (_, personal, _) = start();
-        assert!(personal.held().is_none(), "an ended hold is forgotten");
+        assert!(personal.held(items).is_none(), "an ended hold is forgotten");
+        // One saved before holds named an endpoint is for what was refused.
+        std::fs::write(
+            &file,
+            json!([{ "source": "personal", "until": unix_now() + 900, "quota": true }]).to_string(),
+        )
+        .unwrap();
+        let (_, personal, _) = start();
+        assert!(personal.held(items).is_some(), "still obeyed");
+        assert!(personal.held("/me/player").is_none());
+        // A rate limit's wait covers every endpoint, whole, as Spotify counts it.
+        personal.hold(Duration::from_secs(7200), false, items);
+        let held = personal.held("/me/player").expect("a rate limit is for all");
+        assert!(held.until > Instant::now() + Duration::from_secs(7100));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

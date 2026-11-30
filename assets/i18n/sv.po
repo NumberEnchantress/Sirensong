@@ -5710,3 +5710,8 @@ msgstr "Låttexter från LRCLIB"
 #: src/ui/settings.rs
 msgid "When Spotify has no lyrics for a song, its artist, title, album and length are sent to LRCLIB, a third-party lyrics service. Sirensong asks only while lyrics are open, in the panel or full screen, or while the guessing game plays, which times a song by its lyrics."
 msgstr "När Spotify saknar låttext skickas låtens artist, titel, album och längd till LRCLIB, en låttextstjänst från tredje part. Sirensong frågar bara medan låttexten är öppen, i panelen eller i helskärm, eller under gissningsleken, som tajmar låten efter dess text."
+
+#. Translators: Over a playlist's songs while Spotify holds requests back.
+#: src/ui/collection.rs
+msgid "Spotify can't be asked about this playlist yet. These are the songs saved on this computer, which may be out of date, so they can be played but not edited."
+msgstr "Spotify kan inte tillfrågas om den här spellistan än. Det här är låtarna som sparats på den här datorn. De kan vara inaktuella, så de går att spela men inte att redigera."
