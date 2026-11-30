@@ -370,6 +370,14 @@ pub enum MapFocus {
     Only,
 }
 
+/// The fewest and the most songs the queue may go unread for.
+pub const QUEUE_REFRESH_SONGS: std::ops::RangeInclusive<u32> = 2..=20;
+
+/// `songs` within [`QUEUE_REFRESH_SONGS`].
+pub fn queue_refresh_songs(songs: u32) -> u32 {
+    songs.clamp(*QUEUE_REFRESH_SONGS.start(), *QUEUE_REFRESH_SONGS.end())
+}
+
 /// What moves behind the player bar's controls.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -640,6 +648,11 @@ pub struct Settings {
     /// that takes many requests to Spotify, such as Relations reading every
     /// playlist's songs.
     pub ask_before_heavy_reads: bool,
+    /// Read the queue once in so many songs while the same playlist or album
+    /// plays untouched, the rows moving by themselves in between.
+    pub queue_refresh_spaced: bool,
+    /// In how many; see [`queue_refresh_songs`].
+    pub queue_refresh_songs: u32,
     /// Read the queue, library checks, song details and the playlist library
     /// over the playback session, under Spotify's own client ID, instead of
     /// with the listener's app. Off, and turned on only by the listener.
@@ -923,6 +936,8 @@ impl Default for Settings {
             visualizer_fps: crate::milkdrop::DEFAULT_FPS,
             full_rate_unfocused: true,
             ask_before_heavy_reads: true,
+            queue_refresh_spaced: true,
+            queue_refresh_songs: 5,
             more_session_reads: false,
             volume: (u16::MAX as u32 * 70 / 100) as u16,
             sidebar_visible: true,

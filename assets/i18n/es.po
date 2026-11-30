@@ -5764,3 +5764,23 @@ msgstr "Leer más por la conexión del reproductor"
 #: src/ui/settings.rs
 msgid "Reads the queue, whether songs are saved, song details and your playlist list through the player's connection instead of with your Client ID. That connection uses Spotify's own app ID, not yours, so more of your account's requests go out under it, including some Spotify offers to your own app. Off by default. Sirensong never turns this on by itself."
 msgstr "Lee la cola, si las canciones están guardadas, sus detalles y tu lista de playlists por la conexión del reproductor en lugar de con tu Client ID. Esa conexión usa el ID de la propia app de Spotify, no el tuyo, así que más solicitudes de tu cuenta salen con él, incluidas algunas que Spotify ofrece a tu propia app. Desactivado de forma predeterminada. Sirensong nunca lo activa por su cuenta."
+
+#. Translators: A setting: the queue is read from Spotify less often.
+#: src/ui/settings.rs
+msgid "Refresh the queue less often"
+msgstr "Actualizar la cola con menos frecuencia"
+
+#. Translators: Explains the setting Refresh the queue less often.
+#: src/ui/settings.rs
+msgid "While the same playlist or album plays untouched, the queue moves by itself and Spotify is asked only once in so many songs. Starting something else, shuffling, changing the queue, or a change from another device refreshes it at once."
+msgstr "Mientras suena la misma playlist o el mismo álbum sin cambios, la cola avanza sola y solo se pregunta a Spotify una vez cada cierto número de canciones. Iniciar otra cosa, mezclar, cambiar la cola o un cambio desde otro dispositivo la actualiza enseguida."
+
+#. Translators: A setting: after how many songs the queue is read from Spotify again.
+#: src/ui/settings.rs
+msgid "Songs between refreshes"
+msgstr "Canciones entre actualizaciones"
+
+#. Translators: Explains the setting Songs between refreshes.
+#: src/ui/settings.rs
+msgid "How many songs play before the queue is asked for again."
+msgstr "Cuántas canciones suenan antes de volver a pedir la cola."

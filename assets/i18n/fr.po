@@ -5798,3 +5798,23 @@ msgstr "Lire davantage par la connexion du lecteur"
 #: src/ui/settings.rs
 msgid "Reads the queue, whether songs are saved, song details and your playlist list through the player's connection instead of with your Client ID. That connection uses Spotify's own app ID, not yours, so more of your account's requests go out under it, including some Spotify offers to your own app. Off by default. Sirensong never turns this on by itself."
 msgstr "Lit la file d'attente, l'état enregistré des titres, leurs détails et ta liste de playlists par la connexion du lecteur plutôt qu'avec ton Client ID. Cette connexion utilise l'ID de l'application de Spotify, pas le tien : davantage de requêtes de ton compte partent sous cet ID, y compris certaines que Spotify offre à ta propre application. Désactivé par défaut. Sirensong ne l'active jamais de lui-même."
+
+#. Translators: A setting: the queue is read from Spotify less often.
+#: src/ui/settings.rs
+msgid "Refresh the queue less often"
+msgstr "Actualiser la file moins souvent"
+
+#. Translators: Explains the setting Refresh the queue less often.
+#: src/ui/settings.rs
+msgid "While the same playlist or album plays untouched, the queue moves by itself and Spotify is asked only once in so many songs. Starting something else, shuffling, changing the queue, or a change from another device refreshes it at once."
+msgstr "Tant que la même playlist ou le même album joue sans changement, la file avance d'elle-même et Spotify n'est interrogé qu'une fois tous les quelques titres. Lancer autre chose, mélanger, modifier la file ou un changement depuis un autre appareil l'actualise aussitôt."
+
+#. Translators: A setting: after how many songs the queue is read from Spotify again.
+#: src/ui/settings.rs
+msgid "Songs between refreshes"
+msgstr "Titres entre deux actualisations"
+
+#. Translators: Explains the setting Songs between refreshes.
+#: src/ui/settings.rs
+msgid "How many songs play before the queue is asked for again."
+msgstr "Combien de titres passent avant que la file soit redemandée."

@@ -127,8 +127,19 @@ const QUEUE_RECHECK: Duration = Duration::from_millis(700);
 /// Delay before reading a playlist's metadata again while Spotify still
 /// reports the snapshot from before a write.
 const PLAYLIST_SNAPSHOT_RECHECK: Duration = Duration::from_secs(1);
-/// Number of stale queue responses accepted before trusting Spotify's state.
-const QUEUE_STALE_RETRIES: u8 = 6;
+/// Number of stale queue responses accepted before trusting Spotify's state:
+/// with the first, at most three reads a song.
+const QUEUE_STALE_RETRIES: u8 = 2;
+/// How long after a song simply following the one before the queue is first
+/// read: Spotify lags, and the rows have moved by themselves already.
+const QUEUE_FOLLOWED: Duration = Duration::from_millis(1500);
+/// How long after a stale answer the queue is read again, the first time and
+/// the second: after a song that simply followed, and after a change the
+/// rows on show may not have, such as something new started.
+const QUEUE_GAPS_FOLLOWED: [Duration; 2] =
+    [Duration::from_millis(2500), Duration::from_millis(6000)];
+const QUEUE_GAPS_CHANGED: [Duration; 2] =
+    [Duration::from_millis(1800), Duration::from_millis(3500)];
 /// Duplicate queue requests within this window count as one click.
 const QUEUE_ADD_DEBOUNCE: Duration = Duration::from_millis(1500);
 /// How many played contexts the sidebar's Recently played order keeps.
@@ -663,6 +674,10 @@ pub struct App {
     /// When to retry after a stale queue response.
     queue_recheck_at: Option<Instant>,
     queue_stale_retries: u8,
+    /// Songs that followed one another since the queue was last read.
+    queue_songs_moved: u32,
+    /// The last song change only followed the one before.
+    queue_followed: bool,
     /// Rows removed by Clear queue, used to detect stale responses.
     queue_cleared: Option<(std::collections::HashSet<String>, Instant)>,
     /// Upcoming context order before shuffle was toggled, used to detect lagging responses.
@@ -1574,6 +1589,8 @@ impl App {
             queue_seq: 0,
             queue_recheck_at: None,
             queue_stale_retries: 0,
+            queue_songs_moved: 0,
+            queue_followed: false,
             queue_cleared: None,
             queue_shuffle_pending: None,
             queue_reorder_pending: None,
@@ -3480,6 +3497,19 @@ impl App {
                 Event::Local(state) => self.handle_local(*state),
                 Event::RemoteChanged => {
                     self.remote_pushed_at.get_or_insert_with(Instant::now);
+                    // Another device changed something: the queue on show
+                    // may be one of them.
+                    self.queue_songs_moved = u32::MAX;
+                    if self.queue_on_show()
+                        && self.built_in_player_has_song()
+                        && self.queue_recheck_at.is_none()
+                        && self
+                            .queue_fetched_at
+                            .is_none_or(|at| at.elapsed() > Duration::from_secs(5))
+                    {
+                        self.queue_followed = false;
+                        self.queue_recheck_at = Some(Instant::now() + QUEUE_RECHECK);
+                    }
                 }
                 Event::EngineQueue(queue) => self.take_engine_queue(*queue),
                 Event::RemoteVolume { device_id, volume } => {
@@ -5031,16 +5061,15 @@ impl App {
         if !queue_already_updated && !repeating {
             self.consume_manual_queue_head(&now.uri);
         }
-        if !queue_already_updated
-            && !repeating
-            && let Loadable::Loaded(queue) = &mut self.queue
-        {
+        let mut row_known = repeating;
+        if !repeating && let Loadable::Loaded(queue) = &mut self.queue {
             let accounted = queue
                 .currently_playing
                 .as_ref()
                 .is_some_and(|item| item.uri() == now.uri)
                 && !(same_uri && new_occurrence);
-            if !accounted
+            if !queue_already_updated
+                && !accounted
                 && queue
                     .queue
                     .first()
@@ -5049,7 +5078,23 @@ impl App {
                 let item = queue.queue.remove(0);
                 queue.currently_playing = Some(item);
             }
+            row_known = !queue.queue.is_empty()
+                && queue
+                    .currently_playing
+                    .as_ref()
+                    .is_some_and(|item| item.uri() == now.uri);
         }
+        // The same playlist or album plays on, untouched, and the rows on
+        // show already have the song and what follows it.
+        let followed = now.local
+            && row_known
+            && self.resume_context.is_some()
+            && self.resume_context == self.playing_context_uri()
+            && self.queue_recheck_at.is_none()
+            && self.queue_shuffle_pending.is_none()
+            && self.queue_reorder_pending.is_none()
+            && self.queue_cleared.is_none()
+            && self.queue_removed.is_none();
         self.last_now_playing_uri = Some(now.uri.clone());
         if now.local {
             self.last_now_playing_sequence = self.local.track_sequence;
@@ -5074,12 +5119,7 @@ impl App {
         if let Some(url) = now.art_small.or(now.art_url) {
             self.tint_for(Some(&url));
         }
-        if matches!(self.page(), Page::Queue)
-            || self.show_queue_panel
-            || (self.settings.winamp_window && self.settings.playlist_open)
-        {
-            self.refresh_queue(true);
-        }
+        self.read_queue_after_song(followed);
         if self.show_lyrics_panel || self.lyrics_fullscreen.is_some() {
             // Fullscreen shows lyrics without the panel flag when the
             // queue column is open; a track change must refresh them.
@@ -8973,6 +9013,47 @@ impl App {
             && self.engine_queue_at.is_some()
     }
 
+    /// Whether the queue is on show.
+    fn queue_on_show(&self) -> bool {
+        matches!(self.page(), Page::Queue)
+            || self.show_queue_panel
+            || (self.settings.winamp_window && self.settings.playlist_open)
+    }
+
+    /// Reads the queue for a song that began. One that only followed the one
+    /// before, in the same playlist or album, moved its row by itself, and
+    /// with Refresh the queue less often Spotify is asked once in so many of
+    /// them; anything else is asked for soon.
+    fn read_queue_after_song(&mut self, followed: bool) {
+        self.queue_followed = followed;
+        self.queue_stale_retries = 0;
+        if !followed {
+            self.queue_songs_moved = u32::MAX;
+        }
+        if !self.queue_on_show() {
+            return;
+        }
+        self.queue_songs_moved = self.queue_songs_moved.saturating_add(1);
+        let every = crate::settings::queue_refresh_songs(self.settings.queue_refresh_songs);
+        if followed && self.settings.queue_refresh_spaced && self.queue_songs_moved < every {
+            return;
+        }
+        if !matches!(self.queue, Loadable::Loaded(_)) {
+            self.refresh_queue(true);
+            return;
+        }
+        // An answer on its way is for the song before.
+        self.queue_seq += 1;
+        self.queue_recheck_at = Some(
+            Instant::now()
+                + if followed {
+                    QUEUE_FOLLOWED
+                } else {
+                    QUEUE_RECHECK
+                },
+        );
+    }
+
     fn refresh_queue(&mut self, force: bool) {
         if !self.is_connected() || !self.network_reachable {
             return;
@@ -10154,12 +10235,19 @@ impl App {
                 {
                     // Keep the optimistic queue and retry after a stale
                     // response. Accept Spotify's state after the retry limit.
+                    let gaps = if self.queue_followed {
+                        QUEUE_GAPS_FOLLOWED
+                    } else {
+                        QUEUE_GAPS_CHANGED
+                    };
+                    let gap = gaps[usize::from(self.queue_stale_retries).min(1)];
                     self.queue_stale_retries = self.queue_stale_retries.saturating_add(1);
-                    self.queue_recheck_at = Some(Instant::now() + QUEUE_RECHECK);
+                    self.queue_recheck_at = Some(Instant::now() + gap);
                     return;
                 }
                 self.queue_stale_retries = 0;
                 if result.is_ok() {
+                    self.queue_songs_moved = 0;
                     self.queue_cleared = None;
                     self.queue_shuffle_pending = None;
                     self.queue_reorder_pending = None;
@@ -18514,7 +18602,7 @@ fn is_held<T>(result: &Result<T, crate::api::ApiError>) -> bool {
 
 /// This fork's own version, after Spotifast's: one more each round of
 /// changes it ships.
-pub const FORK_VERSION: &str = "mod 74";
+pub const FORK_VERSION: &str = "mod 75";
 
 /// What `vacuum_built` holds while Vacuum is off.
 const VACUUM_OFF: u64 = 0;
@@ -32603,6 +32691,108 @@ mod tests {
         assert_eq!(app.queue_seq, asked, "no Web API read");
         app.local.playback = Playback::Stopped;
         assert!(!app.queue_from_engine(), "stopped: the Web API is asked again");
+    }
+
+    /// While the same playlist plays on untouched the rows move by themselves
+    /// and Spotify is asked once in five songs, or however many are set. A
+    /// new source, shuffle, an edit, another device's change, or rows that do
+    /// not know the song are asked for soon, and a closed queue never is.
+    #[test]
+    fn an_untouched_queue_is_read_once_in_so_many_songs() {
+        let song = |n: usize| format!("spotify:track:s{n}");
+        let start = || {
+            let mut app = headless_app();
+            assert!(app.settings.queue_refresh_spaced, "on by default");
+            assert_eq!(app.settings.queue_refresh_songs, 5);
+            app.auth = AuthStatus::Connected {
+                username: "alice".into(),
+            };
+            app.network_reachable = true;
+            app.show_queue_panel = true;
+            app.resume_context = Some("spotify:playlist:p".into());
+            app.assumed_context = Some(AssumedContext {
+                uri: "spotify:playlist:p".into(),
+                shuffle: None,
+                at: Instant::now(),
+            });
+            app.local.playback = Playback::Playing;
+            app.queue = Loadable::Loaded(Queue {
+                currently_playing: Some(queued_song(&song(0))),
+                queue: (1..=20).map(|n| queued_song(&song(n))).collect(),
+            });
+            app
+        };
+        // Plays song `n`; whether the queue is then to be read.
+        let play = |app: &mut App, n: usize| {
+            app.queue_recheck_at = None;
+            app.local.track = Some(crate::player::LocalTrack {
+                uri: song(n),
+                ..Default::default()
+            });
+            app.local.track_sequence += 1;
+            let before = app.queue_seq;
+            app.on_now_playing_changed();
+            app.queue_recheck_at.is_some() || app.queue_seq != before
+        };
+        let read = |app: &mut App, n: usize| {
+            app.handle_api(ApiResponse::Queue {
+                seq: app.queue_seq,
+                result: Ok(Queue {
+                    currently_playing: Some(queued_song(&song(n))),
+                    queue: (n + 1..=n + 20).map(|n| queued_song(&song(n))).collect(),
+                }),
+            });
+        };
+        let mut app = start();
+        let asked: Vec<bool> = (1..=4).map(|n| play(&mut app, n)).collect();
+        assert_eq!(asked, [false; 4], "moved by themselves");
+        assert_eq!(queue_uris(&app).1[0], song(5), "and in step");
+        assert!(play(&mut app, 5), "the fifth asks");
+        read(&mut app, 5);
+        let asked: Vec<bool> = (6..=10).map(|n| play(&mut app, n)).collect();
+        assert_eq!(asked, [false, false, false, false, true], "and the tenth");
+
+        let mut app = start();
+        app.settings.queue_refresh_songs = 2;
+        assert!(!play(&mut app, 1));
+        assert!(play(&mut app, 2), "a number of one's own");
+        let mut app = start();
+        app.settings.queue_refresh_spaced = false;
+        assert!(play(&mut app, 1), "off: every song");
+        let mut app = start();
+        app.show_queue_panel = false;
+        assert!(!play(&mut app, 30), "closed: never");
+
+        let mut app = start();
+        assert!(play(&mut app, 9), "a song the rows do not have next");
+        let mut app = start();
+        app.assumed_context = Some(AssumedContext {
+                uri: "spotify:playlist:other".into(),
+                shuffle: None,
+                at: Instant::now(),
+            });
+        assert!(play(&mut app, 1), "another source");
+        let mut app = start();
+        if let Loadable::Loaded(queue) = &mut app.queue {
+            queue.queue.truncate(1);
+        }
+        assert!(play(&mut app, 1), "nothing known to follow");
+        let mut app = start();
+        assert!(!play(&mut app, 1));
+        app.queue_fetched_at = None;
+        app.handle_backend_events(vec![Event::RemoteChanged]);
+        assert!(app.queue_recheck_at.is_some(), "another device");
+        let mut app = start();
+        app.queue_removed = Some((HashSet::from([song(3)]), Instant::now()));
+        assert!(play(&mut app, 1), "an edit not confirmed yet");
+        // A stale answer is asked again at most twice.
+        let mut app = start();
+        assert!(play(&mut app, 9));
+        for again in [true, true, false] {
+            app.queue_recheck_at = None;
+            read(&mut app, 8);
+            assert_eq!(app.queue_recheck_at.is_some(), again);
+        }
     }
 
     /// While Spotify holds a playlist's songs or header back, its saved copy

@@ -965,6 +965,20 @@ record its own decisions and three rounds of adversarial grading.
   7.6 to 14.5 px, the second's smallest 3.9 to 5.2, nothing further out
   larger than anything nearer. Circles and Time listened keep their rule.
 
+### Reading the queue less often, 30 November 2026 (mod 75)
+
+- **Requested by the user, on by default:** `queue_refresh_spaced`. While
+  the same playlist or album plays on the built-in player and the rows on
+  show already have the song and what follows it, they move by themselves
+  and Spotify is asked once in `queue_refresh_songs` (5) songs. A new
+  source, shuffle, a queue edit, another device's push, or rows that do not
+  know the song ask soon (`read_queue_after_song`).
+- **Re-reads:** a queue answer that still names the song before was asked
+  for again up to six times, 0.7 s apart. Now at most twice, after 2.5 and
+  6 s for a song that only followed, 1.8 and 3.5 s for anything else: after
+  something new is started the old rows stay until Spotify names it, so
+  that is not made to wait as long.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

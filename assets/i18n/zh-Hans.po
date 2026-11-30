@@ -5589,3 +5589,23 @@ msgstr "通过播放器的连接读取更多内容"
 #: src/ui/settings.rs
 msgid "Reads the queue, whether songs are saved, song details and your playlist list through the player's connection instead of with your Client ID. That connection uses Spotify's own app ID, not yours, so more of your account's requests go out under it, including some Spotify offers to your own app. Off by default. Sirensong never turns this on by itself."
 msgstr "通过播放器的连接（而不是你的 Client ID）读取队列、歌曲是否已保存、歌曲详情和你的歌单列表。该连接使用 Spotify 自己的应用 ID，而不是你的，因此你账户的更多请求会以它的名义发出，包括一些 Spotify 已向你自己的应用提供的请求。默认关闭。Sirensong 绝不会自行开启。"
+
+#. Translators: A setting: the queue is read from Spotify less often.
+#: src/ui/settings.rs
+msgid "Refresh the queue less often"
+msgstr "减少刷新队列的次数"
+
+#. Translators: Explains the setting Refresh the queue less often.
+#: src/ui/settings.rs
+msgid "While the same playlist or album plays untouched, the queue moves by itself and Spotify is asked only once in so many songs. Starting something else, shuffling, changing the queue, or a change from another device refreshes it at once."
+msgstr "同一歌单或专辑不变地播放时，队列会自行前移，每隔若干首歌才询问一次 Spotify。播放其他内容、随机播放、更改队列或其他设备上的更改会立即刷新队列。"
+
+#. Translators: A setting: after how many songs the queue is read from Spotify again.
+#: src/ui/settings.rs
+msgid "Songs between refreshes"
+msgstr "两次刷新之间的歌曲数"
+
+#. Translators: Explains the setting Songs between refreshes.
+#: src/ui/settings.rs
+msgid "How many songs play before the queue is asked for again."
+msgstr "播放多少首歌后再次询问队列。"

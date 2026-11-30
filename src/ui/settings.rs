@@ -2347,6 +2347,65 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         });
     }
 
+    // The queue's own, which decides how often Spotify is asked for it.
+    // Translators: A setting: the queue is read from Spotify less often.
+    let queue_spaced = gettext(locale, "Refresh the queue less often");
+    // Translators: A setting: after how many songs the queue is read from Spotify again.
+    let queue_songs = gettext(locale, "Songs between refreshes");
+    let queue_title = gettext(locale, "Queue");
+    let queue_rows = [
+        RowText::new(
+            queue_spaced.clone(),
+            gettext(
+                locale,
+                // Translators: Explains the setting Refresh the queue less often.
+                "While the same playlist or album plays untouched, the queue moves by itself and Spotify is asked only once in so many songs. Starting something else, shuffling, changing the queue, or a change from another device refreshes it at once.",
+            ),
+        ),
+        RowText::new(
+            queue_songs,
+            gettext(
+                locale,
+                // Translators: Explains the setting Songs between refreshes.
+                "How many songs play before the queue is asked for again.",
+            ),
+        ),
+    ];
+    if shows(SettingsCategory::Listening) && section_matches(&needle, &queue_title, &queue_rows) {
+        any_visible = true;
+        heading.show(ui, &palette, locale, SettingsCategory::Listening);
+        section(ui, &palette, &queue_title, |ui| {
+            filtered_row(ui, &palette, &needle, &queue_title, &queue_rows[0], |ui| {
+                if widgets::switch(
+                    ui,
+                    &palette,
+                    &queue_spaced,
+                    &mut app.settings.queue_refresh_spaced,
+                )
+                .changed()
+                {
+                    changed = true;
+                }
+            });
+            if app.settings.queue_refresh_spaced {
+                filtered_row(ui, &palette, &needle, &queue_title, &queue_rows[1], |ui| {
+                    if setting_slider(
+                        ui,
+                        &palette,
+                        &mut app.settings.queue_refresh_songs,
+                        crate::settings::QUEUE_REFRESH_SONGS,
+                        |slider| slider,
+                        |value| value,
+                    )
+                    .changed()
+                    {
+                        changed = true;
+                    }
+                });
+            }
+        });
+    }
+
     if shows(SettingsCategory::Listening) && (audio_processing && section_matches(&needle, &equalizer, &equalizer_rows)) {
         any_visible = true;
         heading.show(ui, &palette, locale, SettingsCategory::Listening);

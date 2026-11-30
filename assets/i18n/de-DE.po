@@ -5784,3 +5784,23 @@ msgstr "Mehr über die Verbindung des Players lesen"
 #: src/ui/settings.rs
 msgid "Reads the queue, whether songs are saved, song details and your playlist list through the player's connection instead of with your Client ID. That connection uses Spotify's own app ID, not yours, so more of your account's requests go out under it, including some Spotify offers to your own app. Off by default. Sirensong never turns this on by itself."
 msgstr "Liest die Warteschlange, ob Titel gespeichert sind, Titeldetails und deine Playlist-Liste über die Verbindung des Players statt mit deiner Client ID. Diese Verbindung verwendet Spotifys eigene App-ID, nicht deine. Mehr Anfragen deines Kontos laufen dann darunter, auch solche, die Spotify deiner eigenen App anbietet. Standardmäßig aus. Sirensong schaltet das nie von selbst ein."
+
+#. Translators: A setting: the queue is read from Spotify less often.
+#: src/ui/settings.rs
+msgid "Refresh the queue less often"
+msgstr "Warteschlange seltener aktualisieren"
+
+#. Translators: Explains the setting Refresh the queue less often.
+#: src/ui/settings.rs
+msgid "While the same playlist or album plays untouched, the queue moves by itself and Spotify is asked only once in so many songs. Starting something else, shuffling, changing the queue, or a change from another device refreshes it at once."
+msgstr "Solange dieselbe Playlist oder dasselbe Album unverändert läuft, rückt die Warteschlange von selbst weiter und Spotify wird nur einmal in so vielen Titeln gefragt. Etwas anderes zu starten, zu mischen, die Warteschlange zu ändern oder eine Änderung von einem anderen Gerät aktualisiert sie sofort."
+
+#. Translators: A setting: after how many songs the queue is read from Spotify again.
+#: src/ui/settings.rs
+msgid "Songs between refreshes"
+msgstr "Titel zwischen Aktualisierungen"
+
+#. Translators: Explains the setting Songs between refreshes.
+#: src/ui/settings.rs
+msgid "How many songs play before the queue is asked for again."
+msgstr "Wie viele Titel laufen, bevor die Warteschlange erneut abgefragt wird."

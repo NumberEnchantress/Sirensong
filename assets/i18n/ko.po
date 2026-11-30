@@ -5677,3 +5677,23 @@ msgstr "플레이어 연결로 더 많이 읽기"
 #: src/ui/settings.rs
 msgid "Reads the queue, whether songs are saved, song details and your playlist list through the player's connection instead of with your Client ID. That connection uses Spotify's own app ID, not yours, so more of your account's requests go out under it, including some Spotify offers to your own app. Off by default. Sirensong never turns this on by itself."
 msgstr "대기열, 곡 저장 여부, 곡 정보, 플레이리스트 목록을 내 Client ID 대신 플레이어 연결로 읽습니다. 이 연결은 내 것이 아니라 Spotify 자체 앱 ID를 사용하므로, Spotify가 내 앱에 제공하는 것을 포함해 내 계정의 요청이 더 많이 그 ID로 나갑니다. 기본값은 꺼짐입니다. Sirensong이 스스로 켜는 일은 없습니다."
+
+#. Translators: A setting: the queue is read from Spotify less often.
+#: src/ui/settings.rs
+msgid "Refresh the queue less often"
+msgstr "대기열을 덜 자주 새로 고침"
+
+#. Translators: Explains the setting Refresh the queue less often.
+#: src/ui/settings.rs
+msgid "While the same playlist or album plays untouched, the queue moves by itself and Spotify is asked only once in so many songs. Starting something else, shuffling, changing the queue, or a change from another device refreshes it at once."
+msgstr "같은 플레이리스트나 앨범이 그대로 재생되는 동안 대기열은 스스로 넘어가고 Spotify에는 몇 곡에 한 번만 묻습니다. 다른 것을 재생하거나, 셔플하거나, 대기열을 바꾸거나, 다른 기기에서 바뀌면 바로 새로 고칩니다."
+
+#. Translators: A setting: after how many songs the queue is read from Spotify again.
+#: src/ui/settings.rs
+msgid "Songs between refreshes"
+msgstr "새로 고침 사이의 곡 수"
+
+#. Translators: Explains the setting Songs between refreshes.
+#: src/ui/settings.rs
+msgid "How many songs play before the queue is asked for again."
+msgstr "대기열을 다시 묻기 전에 재생되는 곡 수입니다."

@@ -5786,3 +5786,23 @@ msgstr "Czytaj więcej przez połączenie odtwarzacza"
 #: src/ui/settings.rs
 msgid "Reads the queue, whether songs are saved, song details and your playlist list through the player's connection instead of with your Client ID. That connection uses Spotify's own app ID, not yours, so more of your account's requests go out under it, including some Spotify offers to your own app. Off by default. Sirensong never turns this on by itself."
 msgstr "Czyta kolejkę, to, czy utwory są zapisane, szczegóły utworów i twoją listę playlist przez połączenie odtwarzacza zamiast z twoim Client ID. To połączenie używa identyfikatora własnej aplikacji Spotify, nie twojego, więc więcej zapytań z twojego konta wychodzi pod nim, także takie, które Spotify udostępnia twojej aplikacji. Domyślnie wyłączone. Sirensong nigdy nie włącza tego samodzielnie."
+
+#. Translators: A setting: the queue is read from Spotify less often.
+#: src/ui/settings.rs
+msgid "Refresh the queue less often"
+msgstr "Rzadziej odświeżaj kolejkę"
+
+#. Translators: Explains the setting Refresh the queue less often.
+#: src/ui/settings.rs
+msgid "While the same playlist or album plays untouched, the queue moves by itself and Spotify is asked only once in so many songs. Starting something else, shuffling, changing the queue, or a change from another device refreshes it at once."
+msgstr "Dopóki ta sama playlista lub album gra bez zmian, kolejka przesuwa się sama, a Spotify jest pytane tylko raz na kilka utworów. Włączenie czegoś innego, losowanie, zmiana kolejki lub zmiana z innego urządzenia odświeża ją od razu."
+
+#. Translators: A setting: after how many songs the queue is read from Spotify again.
+#: src/ui/settings.rs
+msgid "Songs between refreshes"
+msgstr "Utwory między odświeżeniami"
+
+#. Translators: Explains the setting Songs between refreshes.
+#: src/ui/settings.rs
+msgid "How many songs play before the queue is asked for again."
+msgstr "Ile utworów zagra, zanim kolejka zostanie ponownie pobrana."
