@@ -218,3 +218,119 @@ fn listening_sizes_weigh_like_against_like() {
     assert_eq!(nodes[leaves[2]].radius, QUIET, "never heard");
     assert_eq!(nodes[away].radius, 12.0, "the Library keeps its size");
 }
+
+/// A library shaped as one kept by hand: loose playlists beside the root,
+/// folders of hundreds and of a few on the first ring, and folders within
+/// folders further out, sized as `graph` sizes them.
+fn shaped() -> Vec<Node> {
+    let mut n: Vec<Node> = Vec::new();
+    let mut proto = big_library();
+    let (folder, item) = (proto.remove(0), proto.remove(1));
+    let add = |n: &mut Vec<Node>, parent: Option<usize>, holds: bool, songs: u32| {
+        let mut node = if holds { folder.clone() } else { item.clone() };
+        node.children.clear();
+        node.parent = parent;
+        node.depth = parent.map_or(0, |p: usize| n[p].depth + 1);
+        node.songs = Some(songs);
+        node.key = format!("k{}", n.len());
+        let at = n.len();
+        n.push(node);
+        if let Some(p) = parent {
+            n[p].children.push(at);
+        }
+        at
+    };
+    let root = add(&mut n, None, true, 0);
+    for s in 0..3 {
+        add(&mut n, Some(root), false, 40 * s);
+    }
+    for count in [300usize, 110, 25, 6] {
+        let f = add(&mut n, Some(root), true, 0);
+        for s in 0..count {
+            add(&mut n, Some(f), false, (s as u32 * 13) % 300);
+        }
+    }
+    for (subs, each, deep) in [(6usize, 8usize, 0usize), (9, 5, 2), (4, 22, 3)] {
+        let f = add(&mut n, Some(root), true, 0);
+        for s in 0..4 {
+            add(&mut n, Some(f), false, s * 50);
+        }
+        for k in 0..subs {
+            let g = add(&mut n, Some(f), true, 0);
+            for s in 0..(each + k) {
+                add(&mut n, Some(g), false, (s as u32 * 31) % 260);
+            }
+            if k < deep {
+                for j in 0..4 {
+                    let h = add(&mut n, Some(g), true, 0);
+                    for s in 0..(3 + j) {
+                        add(&mut n, Some(h), false, (s as u32 * 47) % 260);
+                    }
+                    if j == 0 {
+                        let i = add(&mut n, Some(h), true, 0);
+                        for s in 0..5 {
+                            add(&mut n, Some(i), false, s * 40);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let deepest = n.iter().map(|x| x.depth).max().unwrap().min(6);
+    for x in &mut n {
+        let h = deepest.saturating_sub(x.depth) as f32;
+        x.radius = if x.depth == 0 {
+            10.0 + 3.0 * h
+        } else if x.holds() {
+            7.0 + 3.0 * h
+        } else {
+            4.5 + 1.6 * h + (x.songs.map_or(0.0, |s| (s as f32).sqrt() * 0.2)).min(3.0)
+        };
+    }
+    n
+}
+
+/// With Bigger nodes near the centre, a playlist's size goes by its ring:
+/// every one nearer the centre is larger than any further out, in a folder
+/// of hundreds or of three, and smaller than its own ring's folders. One
+/// beside the root is nearly as large as the folders there.
+#[test]
+fn playlists_step_down_ring_by_ring_whatever_their_folder() {
+    let nodes = grow_near_centre(shaped(), true);
+    let places = radial(&nodes, 2.0);
+    let sizes = |depth: usize, holds: bool| {
+        nodes
+            .iter()
+            .zip(&places)
+            .filter(|(node, _)| node.depth == depth && node.holds() == holds)
+            .map(|(_, place)| place.radius)
+            .collect::<Vec<f32>>()
+    };
+    let most = |sizes: &[f32]| sizes.iter().copied().fold(0.0f32, f32::max);
+    let least = |sizes: &[f32]| sizes.iter().copied().fold(f32::INFINITY, f32::min);
+    let deepest = nodes.iter().map(|node| node.depth).max().unwrap();
+    for depth in 1..deepest {
+        let (near, far) = (sizes(depth, false), sizes(depth + 1, false));
+        assert!(
+            least(&near) > most(&far),
+            "ring {depth}: {} over {}",
+            least(&near),
+            most(&far)
+        );
+        let folders = sizes(depth, true);
+        if !folders.is_empty() {
+            assert!(most(&near) < most(&folders), "ring {depth}");
+        }
+    }
+    assert!(most(&sizes(1, false)) > most(&sizes(1, true)) * 0.75);
+    assert!(nodes[0].radius > most(&sizes(1, true)));
+    for a in 0..places.len() {
+        for b in 0..a {
+            let apart = (places[a].at - places[b].at).length();
+            assert!(
+                apart >= places[a].radius + places[b].radius,
+                "{a} and {b} overlap"
+            );
+        }
+    }
+}

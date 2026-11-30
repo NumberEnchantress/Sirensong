@@ -10587,10 +10587,8 @@ mod tests {
                 size.unwrap_or_else(|| panic!("{layout:?} {on}: {name}"))
             };
             let (top_on, top_off) = (size(true, "Release Radar"), size(false, "Release Radar"));
-            // Folders and the root grow more still, so a small map zooms
-            // out a little; a large one is measured below.
             assert!(
-                top_on > top_off * 1.15,
+                top_on > top_off * 1.4,
                 "{layout:?}: a top playlist grows: {top_off} to {top_on}"
             );
             let (inner_on, inner_off) = (

@@ -637,9 +637,10 @@ In Tree and Circles, **Bigger nodes near the centre** (on by default) draws
 playlists and folders larger the nearer the centre of the map they sit: the
 Library's own rows most, folders more than their playlists, and each level
 further in less, so sizes step down from the root outward: the root is the
-largest, then the first ring, then the next. In Tree each folder's playlists
-then grow into the room around them, kept smaller than their folder and
-inside the map's outline. Relations is left as it is: there, distance shows how
+largest, then the first ring, then the next. In Tree a playlist's size goes by
+its ring, whichever folder holds it: every one nearer the centre is larger
+than any further out, and smaller than its own ring's folders. Sized by
+**Time listened**, playlists keep the sizes their listening gives them. Relations is left as it is: there, distance shows how
 related two playlists are, and larger nodes at its middle would crowd the
 closest relations together.
 

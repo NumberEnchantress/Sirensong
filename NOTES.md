@@ -952,6 +952,19 @@ record its own decisions and three rounds of adversarial grading.
   turn it on, no refusal and no spent quota; a test reads the source for
   that. Mod 71's login patch is no part of it.
 
+### Playlists sized by their ring, 30 November 2026 (on mod 70, not yet numbered)
+
+- **Reported by the user:** in Tree, folders step down from the centre but
+  playlists did not. `fill_room` (mod 67) grew each folder's playlists into
+  whatever room was beside them, so a pile of hundreds on the second ring
+  stayed at 3.9 px while one of a few on the fourth reached 6.6, and the
+  Library's own playlists could never grow, since their pile surrounds the
+  root, which counted as in the way. Removed. In Tree `grow_near_centre` now
+  sizes a ring's playlists by that ring's folders (`PLAYLIST_SHARE`,
+  `SHARE_FALLOFF`). In a library of that shape at 368 by 514: the first ring
+  7.6 to 14.5 px, the second's smallest 3.9 to 5.2, nothing further out
+  larger than anything nearer. Circles and Time listened keep their rule.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the
