@@ -99,6 +99,33 @@ pub fn contains_request(username: &str, uri: &str) -> anyhow::Result<Vec<u8>> {
     Ok(bytes)
 }
 
+#[cfg(test)]
+mod many_tests {
+    /// A check of several items asks each in the set, and the answer is one
+    /// bool for each, packed or not; a short answer is refused.
+    #[test]
+    fn several_library_checks_go_in_one_request() {
+        let body = super::contains_many_request(
+            "user",
+            "collection",
+            &["spotify:track:a", "spotify:album:b"],
+        )
+        .unwrap();
+        let text = String::from_utf8_lossy(&body);
+        assert!(text.contains("collection"));
+        assert!(text.contains("spotify:track:a") && text.contains("spotify:album:b"));
+        assert_eq!(
+            super::contains_many_response(&[8, 1, 8, 0], 2).unwrap(),
+            [true, false]
+        );
+        assert_eq!(
+            super::contains_many_response(&[10, 2, 0, 1], 2).unwrap(),
+            [false, true]
+        );
+        assert!(super::contains_many_response(&[8, 1], 2).is_err());
+    }
+}
+
 /// Spotify has returned both packed and unpacked protobuf bool fields.
 pub fn contains_response(bytes: &[u8]) -> anyhow::Result<bool> {
     let mut found = Vec::new();
@@ -115,6 +142,41 @@ pub fn contains_response(bytes: &[u8]) -> anyhow::Result<bool> {
         "Spotify did not confirm this prerelease's saved state"
     );
     Ok(found[0])
+}
+
+/// Asks a collection set (`collection` for songs and albums, `artist` for
+/// artists) whether it holds each of `uris`, in one request.
+pub fn contains_many_request(username: &str, set: &str, uris: &[&str]) -> anyhow::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    let mut writer = protobuf::CodedOutputStream::vec(&mut bytes);
+    writer.write_string(1, username)?;
+    writer.write_string(2, set)?;
+    for uri in uris {
+        writer.write_bytes(3, &collection_item(uri, None)?)?;
+    }
+    writer.flush()?;
+    drop(writer);
+    Ok(bytes)
+}
+
+/// The answer to [`contains_many_request`]: one bool for each item asked,
+/// in order.
+pub fn contains_many_response(bytes: &[u8], asked: usize) -> anyhow::Result<Vec<bool>> {
+    let mut found = Vec::new();
+    let mut input = CodedInputStream::from_bytes(bytes);
+    while let Some(tag) = input.read_raw_tag_or_eof()? {
+        match tag {
+            8 => found.push(input.read_bool()?),
+            10 => input.read_repeated_packed_bool_into(&mut found)?,
+            _ => protobuf::rt::skip_field_for_tag(tag, &mut input)?,
+        }
+    }
+    ensure!(
+        found.len() == asked,
+        "Spotify answered {} of {asked} library checks",
+        found.len()
+    );
+    Ok(found)
 }
 
 /// One explicit user mutation. No pre-save is sent by opening or testing a page.

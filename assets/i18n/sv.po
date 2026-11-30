@@ -5715,3 +5715,13 @@ msgstr "När Spotify saknar låttext skickas låtens artist, titel, album och l�
 #: src/ui/collection.rs
 msgid "Spotify can't be asked about this playlist yet. These are the songs saved on this computer, which may be out of date, so they can be played but not edited."
 msgstr "Spotify kan inte tillfrågas om den här spellistan än. Det här är låtarna som sparats på den här datorn. De kan vara inaktuella, så de går att spela men inte att redigera."
+
+#. Translators: A setting: read more of the account over the built-in player's own connection to Spotify.
+#: src/ui/settings.rs
+msgid "Read more through the player's connection"
+msgstr "Läs mer via spelarens anslutning"
+
+#. Translators: Explains the setting Read more through the player's connection.
+#: src/ui/settings.rs
+msgid "Reads the queue, whether songs are saved, song details and your playlist list through the player's connection instead of with your Client ID. That connection uses Spotify's own app ID, not yours, so more of your account's requests go out under it, including some Spotify offers to your own app. Off by default. Sirensong never turns this on by itself."
+msgstr "Läser kön, om låtar är sparade, låtdetaljer och din lista med spellistor via spelarens anslutning i stället för med din Client ID. Den anslutningen använder Spotifys eget app-ID, inte ditt, så fler av kontots förfrågningar går ut under det, även sådana som Spotify erbjuder din egen app. Av som standard. Sirensong slår aldrig på det av sig självt."

@@ -5784,3 +5784,13 @@ msgstr "Якщо Spotify не має тексту пісні, виконавец
 #: src/ui/collection.rs
 msgid "Spotify can't be asked about this playlist yet. These are the songs saved on this computer, which may be out of date, so they can be played but not edited."
 msgstr "Поки що не можна запитати Spotify про цей плейлист. Це треки, збережені на цьому комп'ютері. Вони можуть бути застарілими, тож їх можна слухати, але не змінювати."
+
+#. Translators: A setting: read more of the account over the built-in player's own connection to Spotify.
+#: src/ui/settings.rs
+msgid "Read more through the player's connection"
+msgstr "Читати більше через з'єднання плеєра"
+
+#. Translators: Explains the setting Read more through the player's connection.
+#: src/ui/settings.rs
+msgid "Reads the queue, whether songs are saved, song details and your playlist list through the player's connection instead of with your Client ID. That connection uses Spotify's own app ID, not yours, so more of your account's requests go out under it, including some Spotify offers to your own app. Off by default. Sirensong never turns this on by itself."
+msgstr "Читає чергу, чи збережено треки, відомості про треки та список ваших плейлистів через з'єднання плеєра, а не з вашим Client ID. Це з'єднання використовує ID власного застосунку Spotify, а не ваш, тож більше запитів вашого акаунта надходить під ним, зокрема й ті, які Spotify надає вашому застосунку. Типово вимкнено. Sirensong ніколи не вмикає це самостійно."

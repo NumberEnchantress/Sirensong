@@ -941,6 +941,17 @@ record its own decisions and three rounds of adversarial grading.
   saves what it reads (`receive_playlist_copy`, `keep_relation_rows`); its
   question no longer says its reads spend nothing.
 
+### A switch for the session's reads, 30 November 2026 (mod 74)
+
+- **Decided by the user:** read carefully under the listener's own app
+  first, and keep what mods 63 to 66 did as a fallback they can choose. It
+  is one setting, `more_session_reads`, off by default, in Settings >
+  Account, which says that it uses Spotify's own app ID. `chosen_session_read`
+  gates library checks, song details and the playlist library, and
+  `player::watch_queue` and `take_engine_queue` the queue. Nothing else may
+  turn it on, no refusal and no spent quota; a test reads the source for
+  that. Mod 71's login patch is no part of it.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

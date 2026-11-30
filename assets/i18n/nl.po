@@ -5748,3 +5748,13 @@ msgstr "Als Spotify geen songtekst voor een nummer heeft, worden artiest, titel,
 #: src/ui/collection.rs
 msgid "Spotify can't be asked about this playlist yet. These are the songs saved on this computer, which may be out of date, so they can be played but not edited."
 msgstr "Spotify kan nog niet naar deze playlist worden gevraagd. Dit zijn de nummers die op deze computer zijn opgeslagen. Ze zijn misschien verouderd, dus je kunt ze afspelen maar niet bewerken."
+
+#. Translators: A setting: read more of the account over the built-in player's own connection to Spotify.
+#: src/ui/settings.rs
+msgid "Read more through the player's connection"
+msgstr "Meer lezen via de verbinding van de speler"
+
+#. Translators: Explains the setting Read more through the player's connection.
+#: src/ui/settings.rs
+msgid "Reads the queue, whether songs are saved, song details and your playlist list through the player's connection instead of with your Client ID. That connection uses Spotify's own app ID, not yours, so more of your account's requests go out under it, including some Spotify offers to your own app. Off by default. Sirensong never turns this on by itself."
+msgstr "Leest de wachtrij, of nummers zijn opgeslagen, nummerdetails en je playlistlijst via de verbinding van de speler in plaats van met je Client ID. Die verbinding gebruikt de app-ID van Spotify zelf, niet de jouwe, dus meer verzoeken van je account gaan daaronder uit, ook verzoeken die Spotify je eigen app biedt. Standaard uit. Sirensong zet dit nooit zelf aan."

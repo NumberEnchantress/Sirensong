@@ -5667,3 +5667,13 @@ msgstr "Spotify에 곡의 가사가 없으면 아티스트, 제목, 앨범, 길�
 #: src/ui/collection.rs
 msgid "Spotify can't be asked about this playlist yet. These are the songs saved on this computer, which may be out of date, so they can be played but not edited."
 msgstr "아직 이 플레이리스트를 Spotify에 물어볼 수 없습니다. 이 컴퓨터에 저장된 곡입니다. 최신이 아닐 수 있어 재생할 수는 있지만 편집할 수는 없습니다."
+
+#. Translators: A setting: read more of the account over the built-in player's own connection to Spotify.
+#: src/ui/settings.rs
+msgid "Read more through the player's connection"
+msgstr "플레이어 연결로 더 많이 읽기"
+
+#. Translators: Explains the setting Read more through the player's connection.
+#: src/ui/settings.rs
+msgid "Reads the queue, whether songs are saved, song details and your playlist list through the player's connection instead of with your Client ID. That connection uses Spotify's own app ID, not yours, so more of your account's requests go out under it, including some Spotify offers to your own app. Off by default. Sirensong never turns this on by itself."
+msgstr "대기열, 곡 저장 여부, 곡 정보, 플레이리스트 목록을 내 Client ID 대신 플레이어 연결로 읽습니다. 이 연결은 내 것이 아니라 Spotify 자체 앱 ID를 사용하므로, Spotify가 내 앱에 제공하는 것을 포함해 내 계정의 요청이 더 많이 그 ID로 나갑니다. 기본값은 꺼짐입니다. Sirensong이 스스로 켜는 일은 없습니다."

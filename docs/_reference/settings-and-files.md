@@ -423,6 +423,7 @@ main fields are:
 | `search_default` | `"all"` | The results a new search opens on: `all`, `songs`, `artists`, `albums`, `playlists`, `podcasts` or `episodes` |
 | `player_bar_vis_click` | `true` | Allow clicks on empty player bar space to cycle visualizer modes |
 | `visualizer_fps` | `60` | Frame rate of the player bar and mini player visualizers; `0` is uncapped. Half that out of focus when `full_rate_unfocused` is off, at most 30 while the system saves energy, none while the window is hidden. MilkDrop uses `milkdrop_fps` |
+| `more_session_reads` | `false` | **Read more through the player's connection**: reads the queue, whether songs are saved, song details and the playlist list over the playback session, whose client ID is Spotify's own, instead of with your Client ID. Nothing but this switch turns it on |
 | `ask_before_heavy_reads` | `true` | Ask before reading a lot from Spotify: before a read of about 40 requests or more, such as Relations reading every playlist's songs, say about how many and ask first. Its dialog's Don't ask again turns this off |
 | `full_rate_unfocused` | `true` | Full frame rate when unfocused: the visualizers keep `visualizer_fps` while another window has focus. Off halves it. Hidden, locked and display-off still stop them |
 | `library_sort` | `{}` | Per-section Library order overrides, since 0.8.0: `library`, `recently_played`, `name`, `recently_added`, `local`, or `spotify`, where supported |

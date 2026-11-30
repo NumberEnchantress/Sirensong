@@ -5585,3 +5585,13 @@ msgstr "當 Spotify 沒有某首歌的歌詞時，會將其藝人、歌名、專
 #: src/ui/collection.rs
 msgid "Spotify can't be asked about this playlist yet. These are the songs saved on this computer, which may be out of date, so they can be played but not edited."
 msgstr "目前還無法向 Spotify 查詢此播放清單。這些是儲存在這台電腦上的歌曲，可能不是最新的，因此可以播放但無法編輯。"
+
+#. Translators: A setting: read more of the account over the built-in player's own connection to Spotify.
+#: src/ui/settings.rs
+msgid "Read more through the player's connection"
+msgstr "透過播放器的連線讀取更多內容"
+
+#. Translators: Explains the setting Read more through the player's connection.
+#: src/ui/settings.rs
+msgid "Reads the queue, whether songs are saved, song details and your playlist list through the player's connection instead of with your Client ID. That connection uses Spotify's own app ID, not yours, so more of your account's requests go out under it, including some Spotify offers to your own app. Off by default. Sirensong never turns this on by itself."
+msgstr "透過播放器的連線（而不是你的 Client ID）讀取佇列、歌曲是否已儲存、歌曲詳情和你的播放清單列表。該連線使用 Spotify 自己的應用程式 ID，而不是你的，因此你帳戶的更多請求會以它的名義發出，包括一些 Spotify 已提供給你自己的應用程式的請求。預設關閉。Sirensong 絕不會自行開啟。"

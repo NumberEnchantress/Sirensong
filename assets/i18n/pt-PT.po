@@ -5754,3 +5754,13 @@ msgstr "Quando o Spotify não tem a letra de uma música, o artista, o título, 
 #: src/ui/collection.rs
 msgid "Spotify can't be asked about this playlist yet. These are the songs saved on this computer, which may be out of date, so they can be played but not edited."
 msgstr "Ainda não é possível consultar o Spotify sobre esta playlist. Estas são as músicas guardadas neste computador. Podem estar desatualizadas, por isso podem ser reproduzidas, mas não editadas."
+
+#. Translators: A setting: read more of the account over the built-in player's own connection to Spotify.
+#: src/ui/settings.rs
+msgid "Read more through the player's connection"
+msgstr "Ler mais pela ligação do leitor"
+
+#. Translators: Explains the setting Read more through the player's connection.
+#: src/ui/settings.rs
+msgid "Reads the queue, whether songs are saved, song details and your playlist list through the player's connection instead of with your Client ID. That connection uses Spotify's own app ID, not yours, so more of your account's requests go out under it, including some Spotify offers to your own app. Off by default. Sirensong never turns this on by itself."
+msgstr "Lê a fila, se as músicas estão guardadas, os detalhes das músicas e a tua lista de playlists pela ligação do leitor em vez de com o teu Client ID. Essa ligação usa o ID da aplicação do próprio Spotify, não o teu, por isso mais pedidos da tua conta saem com ele, incluindo alguns que o Spotify oferece à tua própria aplicação. Desligado por predefinição. O Sirensong nunca liga isto sozinho."

@@ -5717,3 +5717,13 @@ msgstr "Spotify に歌詞がない曲では、アーティスト、タイトル�
 #: src/ui/collection.rs
 msgid "Spotify can't be asked about this playlist yet. These are the songs saved on this computer, which may be out of date, so they can be played but not edited."
 msgstr "このプレイリストについて、まだ Spotify に問い合わせできません。このコンピューターに保存された曲を表示しています。最新でない可能性があるため、再生はできますが編集はできません。"
+
+#. Translators: A setting: read more of the account over the built-in player's own connection to Spotify.
+#: src/ui/settings.rs
+msgid "Read more through the player's connection"
+msgstr "プレーヤーの接続でより多く読み込む"
+
+#. Translators: Explains the setting Read more through the player's connection.
+#: src/ui/settings.rs
+msgid "Reads the queue, whether songs are saved, song details and your playlist list through the player's connection instead of with your Client ID. That connection uses Spotify's own app ID, not yours, so more of your account's requests go out under it, including some Spotify offers to your own app. Off by default. Sirensong never turns this on by itself."
+msgstr "キュー、曲が保存済みか、曲の詳細、プレイリスト一覧を、自分の Client ID ではなくプレーヤーの接続で読み込みます。この接続は自分のではなく Spotify 自身のアプリ ID を使うため、自分のアプリに提供されているものも含め、アカウントのリクエストがより多くその ID で送られます。既定ではオフです。Sirensong が自動でオンにすることはありません。"

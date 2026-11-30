@@ -1340,6 +1340,9 @@ pub enum Event {
     Local(Box<LocalState>),
     /// Playback on another device changed; poll it now rather than later.
     RemoteChanged,
+    /// The queue as the built-in player's Connect state has it, read over
+    /// the session.
+    EngineQueue(Box<crate::api::models::Queue>),
     /// The volume Spotify pushed for the device playing elsewhere, by its
     /// Connect id, on librespot's 0 to 65535 scale.
     RemoteVolume {
@@ -4234,6 +4237,10 @@ impl Worker {
                     let _ = events.send(Event::RemoteVolume { device_id, volume });
                     waker.wake();
                 }
+                EngineEvent::Queue(queue) => {
+                    let _ = events.send(Event::EngineQueue(queue));
+                    waker.wake();
+                }
             }
         })
     }
@@ -6453,7 +6460,10 @@ async fn handle(
     // A session whose long-lived connection has dropped still answers over
     // its HTTP client, so the engine's presence is the only liveness test;
     // a read the session truly cannot make falls back to the Web API below.
-    if (api.session_serves(operation) || library_over_session(api, operation).await)
+    // Reads a public API covers go over the session, under Spotify's own
+    // client ID, only with the listener's setting.
+    let chosen = chosen_session_read(&request, operation, session_reads::more_allowed());
+    if (api.session_serves(operation) || chosen || library_over_session(api, operation).await)
         && let Some(engine) = engine
             .filter(|engine| same_account(&engine.session().username(), api.account().as_ref()))
     {
@@ -7175,6 +7185,19 @@ async fn library_over_session(api: &ApiGateway, operation: Operation) -> bool {
     operation == Operation::PlaylistLibrary && !api.shared_available().await
 }
 
+/// Whether `request` is one the listener chose to have read over the session
+/// though a public API covers it: with `more`, the **Read more through the
+/// player's connection** setting, library checks, a song's details and the
+/// playlist library; without it, none.
+fn chosen_session_read(request: &ApiRequest, operation: Operation, more: bool) -> bool {
+    more && (operation == Operation::PlaylistLibrary
+        || match request {
+            ApiRequest::Contains { uris } => session_reads::can_check_library(uris),
+            ApiRequest::Track { .. } => true,
+            _ => false,
+        })
+}
+
 /// Answers a supported read over the streaming session. `None` when the
 /// session could not, leaving the request to the Web API.
 async fn over_session(
@@ -7203,6 +7226,12 @@ async fn over_session(
             SessionRead::Library => {
                 SessionAnswer::Library(settle(session_reads::library(session).await)?)
             }
+            SessionRead::Contains { uris } => SessionAnswer::Contains(settle(
+                session_reads::library_contains(session, uris).await,
+            )?),
+            SessionRead::Track { id } => SessionAnswer::Track(Box::new(settle(
+                session_reads::one_track(session, id).await,
+            )?)),
         })
     };
     let Ok(answer) = tokio::time::timeout(SESSION_READ_TIMEOUT, read).await else {
@@ -7237,6 +7266,14 @@ enum SessionRead<'a> {
     },
     /// The whole playlist library, whichever page was asked for.
     Library,
+    /// Whether each is in the library.
+    Contains {
+        uris: &'a [String],
+    },
+    /// One song's details.
+    Track {
+        id: &'a str,
+    },
 }
 
 fn session_read(request: &ApiRequest) -> Option<SessionRead<'_>> {
@@ -7254,6 +7291,10 @@ fn session_read(request: &ApiRequest) -> Option<SessionRead<'_>> {
             offset: *offset,
         },
         ApiRequest::MyPlaylists { .. } => SessionRead::Library,
+        ApiRequest::Contains { uris } if session_reads::can_check_library(uris) => {
+            SessionRead::Contains { uris }
+        }
+        ApiRequest::Track { id } => SessionRead::Track { id },
         _ => return None,
     })
 }
@@ -7266,12 +7307,22 @@ enum SessionAnswer {
     Header(Box<ApiResult<Playlist>>),
     Rows(ApiResult<Page<PlaylistItem>>),
     Library(ApiResult<Vec<Playlist>>),
+    Contains(ApiResult<Vec<bool>>),
+    Track(Box<ApiResult<Track>>),
 }
 
 /// The response a session answer becomes, carrying the request's own id,
 /// offset, and generation so the app matches it to the page that asked.
 fn session_response(request: &ApiRequest, answer: SessionAnswer) -> Option<ApiResponse> {
     Some(match (request, answer) {
+        (ApiRequest::Contains { uris }, SessionAnswer::Contains(result)) => ApiResponse::Contains {
+            uris: uris.clone(),
+            result,
+        },
+        (ApiRequest::Track { id }, SessionAnswer::Track(result)) => ApiResponse::Track {
+            id: id.clone(),
+            result: *result,
+        },
         (ApiRequest::RelatedArtists { id }, SessionAnswer::RelatedArtists(result)) => {
             ApiResponse::RelatedArtists {
                 id: id.clone(),
@@ -10782,6 +10833,73 @@ mod session_tests {
         assert_eq!(found.product.as_deref(), Some("premium"));
         assert_eq!(known_account(&known, &session, "other").unwrap().id, "listener");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Library checks, song details and the playlist library go over the
+    /// session, under Spotify's own client ID, only with the listener's
+    /// setting, which is off.
+    #[test]
+    fn reads_with_a_public_api_stay_there_unless_chosen() {
+        assert!(!crate::settings::Settings::default().more_session_reads);
+        let api = ApiGateway::new(reqwest::Client::new(), Arc::new(NetActivity::default()));
+        for request in [
+            ApiRequest::Contains {
+                uris: vec!["spotify:track:a".into()],
+            },
+            ApiRequest::Track { id: "a".into() },
+            ApiRequest::MyPlaylists {
+                offset: 0,
+                generation: 0,
+            },
+        ] {
+            let operation = operation_for(&api, &request);
+            assert!(!chosen_session_read(&request, operation, false));
+            assert!(chosen_session_read(&request, operation, true));
+        }
+        let devices = ApiRequest::Devices;
+        let operation = operation_for(&api, &devices);
+        assert!(!chosen_session_read(&devices, operation, true));
+    }
+
+    /// Nothing but the setting's own switch turns those reads on: the source
+    /// sets neither the setting nor what follows it anywhere else.
+    #[test]
+    fn only_the_switch_turns_more_session_reads_on() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut folders = vec![root];
+        let (mut sets, mut follows) = (Vec::new(), Vec::new());
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    folders.push(path);
+                    continue;
+                }
+                let Ok(text) = std::fs::read_to_string(&path) else {
+                    continue;
+                };
+                let name = path.file_name().unwrap().to_string_lossy().into_owned();
+                for line in text.lines().map(str::trim) {
+                    let set = concat!("more_session_reads", " = ");
+                    let lent = concat!("&mut app.settings.", "more_session_reads");
+                    if line.contains(set) || line.contains(lent) {
+                        sets.push(format!("{name}: {line}"));
+                    }
+                    if line.contains(concat!("allow_", "more(")) && !line.starts_with("pub fn") {
+                        follows.push(format!("{name}: {line}"));
+                    }
+                }
+            }
+        }
+        let tests = |line: &&String| !line.contains(concat!("app.settings.more_session_reads", " = true;"));
+        assert_eq!(
+            sets.iter().filter(tests).collect::<Vec<_>>(),
+            [concat!("settings.rs: &mut app.settings.", "more_session_reads,")]
+        );
+        assert_eq!(
+            follows,
+            [concat!("app.rs: crate::session_reads::allow_", "more(self.settings.more_session_reads);")]
+        );
     }
 
     /// Popular-track responses retain artist identity and the existing fallback/error policy.

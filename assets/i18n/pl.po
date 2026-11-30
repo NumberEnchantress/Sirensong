@@ -5776,3 +5776,13 @@ msgstr "Gdy Spotify nie ma tekstu utworu, jego wykonawca, tytuł, album i długo
 #: src/ui/collection.rs
 msgid "Spotify can't be asked about this playlist yet. These are the songs saved on this computer, which may be out of date, so they can be played but not edited."
 msgstr "Nie można jeszcze zapytać Spotify o tę playlistę. To utwory zapisane na tym komputerze. Mogą być nieaktualne, więc można je odtwarzać, ale nie edytować."
+
+#. Translators: A setting: read more of the account over the built-in player's own connection to Spotify.
+#: src/ui/settings.rs
+msgid "Read more through the player's connection"
+msgstr "Czytaj więcej przez połączenie odtwarzacza"
+
+#. Translators: Explains the setting Read more through the player's connection.
+#: src/ui/settings.rs
+msgid "Reads the queue, whether songs are saved, song details and your playlist list through the player's connection instead of with your Client ID. That connection uses Spotify's own app ID, not yours, so more of your account's requests go out under it, including some Spotify offers to your own app. Off by default. Sirensong never turns this on by itself."
+msgstr "Czyta kolejkę, to, czy utwory są zapisane, szczegóły utworów i twoją listę playlist przez połączenie odtwarzacza zamiast z twoim Client ID. To połączenie używa identyfikatora własnej aplikacji Spotify, nie twojego, więc więcej zapytań z twojego konta wychodzi pod nim, także takie, które Spotify udostępnia twojej aplikacji. Domyślnie wyłączone. Sirensong nigdy nie włącza tego samodzielnie."

@@ -868,6 +868,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let sign_out = gettext(locale, "Sign out");
     // Translators: A setting: ask first before a read that takes many requests to Spotify.
     let ask_heavy = gettext(locale, "Ask before reading a lot from Spotify");
+    // Translators: A setting: read more of the account over the built-in player's own connection to Spotify.
+    let more_reads = gettext(locale, "Read more through the player's connection");
     let account_rows = [
         RowText::new(
             gettext(locale, "Spotify registration"),
@@ -921,6 +923,14 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 locale,
                 // Translators: Explains the setting Ask before reading a lot from Spotify.
                 "Before something reads many pages from Spotify at once, such as Relations reading every playlist's songs, Sirensong says about how many requests it takes and asks first.",
+            ),
+        ),
+        RowText::new(
+            more_reads.clone(),
+            gettext(
+                locale,
+                // Translators: Explains the setting Read more through the player's connection.
+                "Reads the queue, whether songs are saved, song details and your playlist list through the player's connection instead of with your Client ID. That connection uses Spotify's own app ID, not yours, so more of your account's requests go out under it, including some Spotify offers to your own app. Off by default. Sirensong never turns this on by itself.",
             ),
         ),
     ];
@@ -2071,6 +2081,18 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     &palette,
                     &ask_heavy,
                     &mut app.settings.ask_before_heavy_reads,
+                )
+                .changed()
+                {
+                    changed = true;
+                }
+            });
+            filtered_row(ui, &palette, &needle, &account, &account_rows[6], |ui| {
+                if widgets::switch(
+                    ui,
+                    &palette,
+                    &more_reads,
+                    &mut app.settings.more_session_reads,
                 )
                 .changed()
                 {

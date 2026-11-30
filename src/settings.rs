@@ -640,6 +640,10 @@ pub struct Settings {
     /// that takes many requests to Spotify, such as Relations reading every
     /// playlist's songs.
     pub ask_before_heavy_reads: bool,
+    /// Read the queue, library checks, song details and the playlist library
+    /// over the playback session, under Spotify's own client ID, instead of
+    /// with the listener's app. Off, and turned on only by the listener.
+    pub more_session_reads: bool,
     /// Last local volume, 0..=65535.
     pub volume: u16,
     /// Whether the library sidebar is visible.
@@ -919,6 +923,7 @@ impl Default for Settings {
             visualizer_fps: crate::milkdrop::DEFAULT_FPS,
             full_rate_unfocused: true,
             ask_before_heavy_reads: true,
+            more_session_reads: false,
             volume: (u16::MAX as u32 * 70 / 100) as u16,
             sidebar_visible: true,
             art_expanded: false,
