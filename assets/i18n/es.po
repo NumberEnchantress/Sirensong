@@ -4674,8 +4674,8 @@ msgid "Show version"
 msgstr "Mostrar versión"
 
 #: src/ui/settings.rs:1339
-msgid "With the custom title bar, show Spotifast's version and this fork's beside the update button."
-msgstr "Con la barra de título propia, muestra la versión de Spotifast y la de esta bifurcación junto al botón de actualización."
+msgid "With the custom title bar, show Spotifast's version and this fork's at the end of the top bar."
+msgstr "Con la barra de título propia, muestra la versión de Spotifast y la de esta bifurcación al final de la barra superior."
 
 #. Translators: A setting: show only what you look for, click or open, none of Spotify's suggestions.
 #: src/ui/settings.rs:2377

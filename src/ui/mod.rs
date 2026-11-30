@@ -101,6 +101,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     if app.lyrics_fullscreen.is_some() {
         lyrics::fullscreen(app, ui);
     } else {
+        topbar::panel(app, ui);
         if app.settings.sidebar_visible {
             sidebar::show(app, ui);
         }
@@ -485,7 +486,6 @@ fn central(app: &mut App, ui: &mut egui::Ui) {
             // colour, which shows as a pale band over a cover's tint; the
             // page casts a shadow under the header instead.
             ui.spacing_mut().scroll.fade.strength = 0.0;
-            topbar::show(app, ui);
             // One banner at a time: a song that will not play matters more
             // than a slow app, which waits its turn.
             if app.dialog.is_none() && page != Page::Settings {
@@ -546,7 +546,7 @@ fn central(app: &mut App, ui: &mut egui::Ui) {
                     .inner_margin(Margin {
                         left: widgets::PAGE_PADDING as i8,
                         right: widgets::PAGE_PADDING as i8,
-                        top: 4,
+                        top: 16,
                         bottom: 48,
                     })
                     .show(ui, |ui| {
@@ -928,41 +928,28 @@ const TOPBAR_MIN_CONTENT: f32 = 510.0;
 pub(super) struct WindowControlsReservation {
     pub topbar_width: f32,
     pub topbar_top: f32,
-    pub queue_top: f32,
-    pub lyrics_top: f32,
 }
 
-/// The caption buttons on the right belong to the outermost header: the
-/// queue's or the lyrics' when either panel is open, otherwise the top bar,
-/// beside its controls or above them when the page is too narrow.
+/// The caption buttons on the right belong to the top bar, which spans the
+/// window: beside its controls, or above them in a window too narrow.
 fn controls_reservation(
     footprint: fastframe_titlebar::Footprint,
-    queue: bool,
-    lyrics: bool,
     topbar_width: f32,
 ) -> WindowControlsReservation {
     let mut space = WindowControlsReservation {
         topbar_width: 0.0,
         topbar_top: 0.0,
-        queue_top: 0.0,
-        lyrics_top: 0.0,
     };
     if footprint.right <= 0.0 {
         return space;
     }
-    if queue {
-        space.queue_top = footprint.height;
-    } else if lyrics {
-        space.lyrics_top = footprint.height;
-    } else {
-        let reserve = footprint.reserve(topbar_width, TOPBAR_MIN_CONTENT);
-        space.topbar_width = reserve.inline_width;
-        space.topbar_top = reserve.push_down;
-    }
+    let reserve = footprint.reserve(topbar_width, TOPBAR_MIN_CONTENT);
+    space.topbar_width = reserve.inline_width;
+    space.topbar_top = reserve.push_down;
     space
 }
 
-/// Left-hand Linux controls sit above the sidebar's navigation rows.
+/// Left-hand Linux controls sit above the top bar's own.
 pub(super) fn linux_left_controls_inset(ctx: &egui::Context) -> f32 {
     if !cfg!(target_os = "linux") {
         return 0.0;
@@ -977,14 +964,10 @@ pub(super) fn linux_left_controls_inset(ctx: &egui::Context) -> f32 {
 
 pub(super) fn window_controls_reservation(
     ctx: &egui::Context,
-    queue: bool,
-    lyrics: bool,
     topbar_width: f32,
 ) -> WindowControlsReservation {
     controls_reservation(
         fastframe_titlebar::footprint(ctx, theme::CUSTOM_TOP_BAR_HEIGHT),
-        queue,
-        lyrics,
         topbar_width,
     )
 }
@@ -1101,42 +1084,32 @@ mod window_chrome_tests {
         assert!(!titlebar_spans_window(false, false));
     }
 
+    /// The bar spans the window, so the caption buttons are always its.
     #[test]
-    fn caption_space_belongs_to_the_outermost_header() {
-        let values = |footprint, queue, lyrics| {
-            let space = controls_reservation(footprint, queue, lyrics, f32::INFINITY);
-            [
-                space.topbar_width,
-                space.topbar_top,
-                space.queue_top,
-                space.lyrics_top,
-            ]
+    fn caption_space_belongs_to_the_top_bar() {
+        let values = |footprint| {
+            let space = controls_reservation(footprint, f32::INFINITY);
+            [space.topbar_width, space.topbar_top]
         };
-        let [width, height] = [BUTTONS.right, BUTTONS.height];
-        assert_eq!(values(BUTTONS, false, false), [width, 0.0, 0.0, 0.0]);
-        assert_eq!(values(BUTTONS, true, false), [0.0, 0.0, height, 0.0]);
-        assert_eq!(values(BUTTONS, false, true), [0.0, 0.0, 0.0, height]);
-        assert_eq!(values(BUTTONS, true, true), [0.0, 0.0, height, 0.0]);
+        assert_eq!(values(BUTTONS), [BUTTONS.right, 0.0]);
         // No buttons on the right: full screen, the native frame, macOS's
         // traffic lights, or a GNOME layout with them all on the left.
         let none = Footprint {
             left: 50.0,
             ..Footprint::default()
         };
-        for (queue, lyrics) in [(false, false), (true, false), (false, true)] {
-            assert_eq!(values(none, queue, lyrics), [0.0; 4]);
-        }
+        assert_eq!(values(none), [0.0; 2]);
     }
 
     #[test]
     fn minimum_windows_window_stacks_caption_space_above_the_topbar() {
         let available = 760.0 - 250.0;
-        let space = controls_reservation(BUTTONS, false, false, available);
+        let space = controls_reservation(BUTTONS, available);
         assert_eq!(space.topbar_width, 0.0);
         assert_eq!(space.topbar_top, BUTTONS.height);
 
         let inline =
-            controls_reservation(BUTTONS, false, false, TOPBAR_MIN_CONTENT + BUTTONS.right);
+            controls_reservation(BUTTONS, TOPBAR_MIN_CONTENT + BUTTONS.right);
         assert_eq!(inline.topbar_width, BUTTONS.right);
         assert_eq!(inline.topbar_top, 0.0);
     }

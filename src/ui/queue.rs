@@ -75,13 +75,6 @@ pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
                 .inner_margin(Margin::symmetric(12, 12)),
         );
     let response = panel.show(ui, |ui| {
-        let window_controls = super::window_controls_reservation(
-            ui.ctx(),
-            app.outer_right_panel() == Some(crate::settings::SidePanel::Queue),
-            false,
-            ui.available_width(),
-        );
-        ui.add_space(window_controls.queue_top);
         // Measure buttons first and give the remaining width to the chips.
         // Without `shrink_left`, wrapped chips can overlap the close button.
         let tab = app.queue_tab;

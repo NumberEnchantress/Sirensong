@@ -1020,6 +1020,17 @@ record its own decisions and three rounds of adversarial grading.
   pages, Relations and the queue ask of it. librespot's own traffic can't be
   counted; the file's first line says so.
 
+### A top bar across the window, 30 November 2026 (mod 78)
+
+- **Requested by the user:** the top bar spans all the panes, with Back and
+  Forward in the top-left corner, then search, the buttons and the version;
+  the Home and Search buttons are gone, from the sidebar and from the bar
+  with the sidebar hidden. `topbar::panel` draws it before every other panel,
+  in the panels' own colour, so the window's controls are always the bar's
+  (`controls_reservation`) and no panel leaves room for them.
+- **Added so Home stays a click away:** it heads the account menu. Ctrl+H
+  still opens it.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

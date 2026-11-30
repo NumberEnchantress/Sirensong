@@ -4500,8 +4500,8 @@ msgid "Show version"
 msgstr "显示版本"
 
 #: src/ui/settings.rs:1339
-msgid "With the custom title bar, show Spotifast's version and this fork's beside the update button."
-msgstr "使用自定义标题栏时，在更新按钮旁显示 Spotifast 及此分支的版本。"
+msgid "With the custom title bar, show Spotifast's version and this fork's at the end of the top bar."
+msgstr "使用自定义标题栏时，在顶栏末端显示 Spotifast 及此分支的版本。"
 
 #. Translators: A setting: show only what you look for, click or open, none of Spotify's suggestions.
 #: src/ui/settings.rs:2377

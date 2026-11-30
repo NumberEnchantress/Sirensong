@@ -3077,15 +3077,6 @@ impl App {
             .collect()
     }
 
-    /// The open side panel at the window's right edge, under the window's
-    /// controls.
-    pub fn outer_right_panel(&self) -> Option<crate::settings::SidePanel> {
-        self.open_side_panels()
-            .into_iter()
-            .find(|place| place.edge == crate::settings::PanelEdge::Right)
-            .map(|place| place.panel)
-    }
-
     /// The playing art's colours, the accent first, for the visualizer.
     pub fn now_playing_palette(&self) -> Option<&[[u8; 3]]> {
         if !self.settings.accent_from_art || crate::vacuum::gate::on() {
@@ -18682,7 +18673,7 @@ fn is_held<T>(result: &Result<T, crate::api::ApiError>) -> bool {
 
 /// This fork's own version, after Spotifast's: one more each round of
 /// changes it ships.
-pub const FORK_VERSION: &str = "mod 77";
+pub const FORK_VERSION: &str = "mod 78";
 
 /// What `vacuum_built` holds while Vacuum is off.
 const VACUUM_OFF: u64 = 0;
@@ -19671,7 +19662,8 @@ mod tests {
                     .rect
                     .center()
             } else {
-                egui::pos2(1120.0, 100.0)
+                // In the lyrics, under the top bar and the panel's heading.
+                egui::pos2(1120.0, 156.0)
             };
             let press = |button, pressed| egui::Event::PointerButton {
                 pos: anchor,
@@ -27833,10 +27825,6 @@ mod tests {
         app.apply(Action::ToggleFriendsPanel, &ctx);
         assert!(app.show_queue_panel && app.show_lyrics_panel && app.show_friends_panel);
         assert_eq!(app.open_side_panels().len(), 3);
-        assert_eq!(
-            app.outer_right_panel(),
-            Some(crate::settings::SidePanel::Queue)
-        );
         app.apply(
             Action::PlaceSidePanel {
                 panel: crate::settings::SidePanel::Queue,
@@ -27845,10 +27833,18 @@ mod tests {
             },
             &ctx,
         );
+        let edges: Vec<_> = app
+            .open_side_panels()
+            .into_iter()
+            .map(|place| place.edge)
+            .collect();
         assert_eq!(
-            app.outer_right_panel(),
-            Some(crate::settings::SidePanel::Lyrics),
-            "the Queue moved left; Lyrics is under the window's controls"
+            edges
+                .iter()
+                .filter(|edge| **edge == crate::settings::PanelEdge::Left)
+                .count(),
+            1,
+            "the Queue moved left, and both others stay"
         );
         app.apply(Action::ToggleLyricsPanel, &ctx);
         assert!(app.show_queue_panel && !app.show_lyrics_panel && app.show_friends_panel);

@@ -1289,7 +1289,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             show_version.clone(),
             gettext(
                 locale,
-                "With the custom title bar, show Spotifast's version and this fork's beside the update button.",
+                "With the custom title bar, show Spotifast's version and this fork's at the end of the top bar.",
             ),
         )
         .when(show_custom_titlebar),

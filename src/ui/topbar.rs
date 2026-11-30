@@ -1,4 +1,5 @@
-//! Navigation arrows, search, and the account menu above every page.
+//! Navigation arrows, search, and the account menu, across the whole window
+//! above the Library, the page and the side panels.
 
 use std::sync::Arc;
 
@@ -40,9 +41,11 @@ const SEARCH_MIN: f32 = 80.0;
 const RIGHT_CONTROLS_WIDTH: f32 =
     super::widgets::PAGE_PADDING + AVATAR_SIZE + 4.0 + 3.0 * ICON_BUTTON_SIZE + 3.0 * ITEM_SPACING;
 
-/// What precedes the field until the bar has drawn once: the page padding,
-/// the back and forward buttons and the gaps after them.
-const LEAD_GUESS: f32 = super::widgets::PAGE_PADDING + 2.0 * 32.0 + 3.0 * ITEM_SPACING + 8.0;
+/// What precedes the field until the bar has drawn once: the padding, the
+/// back and forward buttons and the gaps after them.
+const LEAD_GUESS: f32 = LEFT_PADDING + 2.0 * 32.0 + 3.0 * ITEM_SPACING + 8.0;
+/// Before the back button, in the window's corner: the Library's own margin.
+const LEFT_PADDING: f32 = 12.0;
 /// A badge collapsed to its icon: a square as tall as its 12.5 pt label.
 const BADGE_CHIP: f32 = 15.0 + BADGE_PADDING_Y;
 
@@ -193,22 +196,35 @@ fn nav_button(
     }
 }
 
+/// The bar as the window's top panel, over the Library and the side panels
+/// too: drawn before them, in the colour they share.
+pub fn panel(app: &mut App, ui: &mut egui::Ui) {
+    let window_controls = reservation(ui.ctx(), ui.available_width());
+    let height =
+        theme::top_bar_height() + theme::titlebar_inset(ui.ctx()) + window_controls.topbar_top;
+    egui::Panel::top("top-bar")
+        .exact_size(height)
+        .resizable(false)
+        .show_separator_line(false)
+        .frame(egui::Frame::new().fill(app.palette.panel))
+        .show(ui, |ui| show(app, ui));
+}
+
+/// The room the window's own controls take from the bar: beside its controls
+/// on the right, above them where they don't fit or sit on the left.
+fn reservation(ctx: &egui::Context, width: f32) -> super::WindowControlsReservation {
+    let mut controls = super::window_controls_reservation(ctx, width);
+    controls.topbar_top = controls
+        .topbar_top
+        .max(super::linux_left_controls_inset(ctx));
+    controls
+}
+
 pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     let locale = app.locale;
     let width = ui.available_width();
-    // A panel at the window's right edge sits under its controls instead.
-    let mut window_controls = super::window_controls_reservation(
-        ui.ctx(),
-        app.outer_right_panel().is_some(),
-        false,
-        width,
-    );
-    if !app.settings.sidebar_visible {
-        window_controls.topbar_top = window_controls
-            .topbar_top
-            .max(super::linux_left_controls_inset(ui.ctx()));
-    }
+    let window_controls = reservation(ui.ctx(), width);
     // Where the titlebar used to be: the bar grows upwards into that space and
     // its empty parts drag the window.
     let inset = theme::titlebar_inset(ui.ctx());
@@ -234,30 +250,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         vec2(width, content_height - top_padding),
         Layout::left_to_right(Align::Center),
         |ui| {
-            ui.add_space(super::widgets::PAGE_PADDING);
+            ui.add_space(LEFT_PADDING);
             ui.spacing_mut().item_spacing.x = ITEM_SPACING;
-            if !app.settings.sidebar_visible {
-                if nav_button(
-                    ui,
-                    &palette,
-                    Icon::PanelLeft,
-                    true,
-                    super::keys::platform_shortcut(
-                        &gettext(locale, "Show sidebar (Ctrl+B)"),
-                        &gettext(locale, "Show sidebar (Cmd+B)"),
-                    ),
-                )
-                .clicked()
-                {
-                    app.actions.push(Action::ToggleSidebar);
-                }
-                ui.add_space(2.0);
-            }
-            if !app.settings.sidebar_visible
-                && nav_button(ui, &palette, Icon::House, true, &gettext(locale, "Home")).clicked()
-            {
-                app.actions.push(Action::Open(Page::Home));
-            }
             if nav_button(
                 ui,
                 &palette,
@@ -279,6 +273,22 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             .clicked()
             {
                 app.actions.push(Action::Forward);
+            }
+            if !app.settings.sidebar_visible {
+                if nav_button(
+                    ui,
+                    &palette,
+                    Icon::PanelLeft,
+                    true,
+                    super::keys::platform_shortcut(
+                        &gettext(locale, "Show sidebar (Ctrl+B)"),
+                        &gettext(locale, "Show sidebar (Cmd+B)"),
+                    ),
+                )
+                .clicked()
+                {
+                    app.actions.push(Action::ToggleSidebar);
+                }
             }
             ui.add_space(8.0);
 
@@ -476,6 +486,18 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.add_space(window_controls.topbar_width);
                 ui.add_space(super::widgets::PAGE_PADDING);
+                // The version ends the bar.
+                if let Some(galley) = version_galley
+                    && show_version
+                {
+                    let text = galley.text().to_owned();
+                    let (rect, response) =
+                        ui.allocate_exact_size(galley.size(), egui::Sense::hover());
+                    response.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &text)
+                    });
+                    ui.painter().galley(rect.min, galley, palette.dim);
+                }
                 // Account.
                 let (name, avatar) = app
                     .user
@@ -567,6 +589,14 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                             });
                         });
                         super::widgets::menu_separator(ui, &palette);
+                        if super::widgets::menu_item(
+                            ui,
+                            &palette,
+                            Some(Icon::House),
+                            &gettext(locale, "Home"),
+                        ) {
+                            app.actions.push(Action::Open(Page::Home));
+                        }
                         if super::widgets::menu_item(
                             ui,
                             &palette,
@@ -747,17 +777,6 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     .clicked()
                 {
                     app.actions.push(Action::ShowUpdate);
-                }
-                if let Some(galley) = version_galley
-                    && show_version
-                {
-                    let text = galley.text().to_owned();
-                    let (rect, response) =
-                        ui.allocate_exact_size(galley.size(), egui::Sense::hover());
-                    response.widget_info(|| {
-                        egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &text)
-                    });
-                    ui.painter().galley(rect.min, galley, palette.dim);
                 }
             });
         },

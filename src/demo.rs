@@ -3546,8 +3546,8 @@ mod tests {
             app.locale = locale;
             accessible_frame(&ctx, &mut app, vec![]);
             let tree = accessible_frame(&ctx, &mut app, vec![]);
-            let home = accessible_node(&tree, &gettext(locale, "Home"), Role::Button);
-            let search = accessible_node(&tree, &gettext(locale, "Search"), Role::Button);
+            let albums = accessible_node(&tree, &gettext(locale, "Albums"), Role::CheckBox);
+            let artists = accessible_node(&tree, &gettext(locale, "Artists"), Role::CheckBox);
             accessible_node(&tree, &gettext(locale, "Create a playlist"), Role::Button);
             accessible_node(&tree, &gettext(locale, "Albums"), Role::CheckBox);
             accessible_node(&tree, &gettext(locale, "Artists"), Role::CheckBox);
@@ -3555,14 +3555,14 @@ mod tests {
             accessible_frame(
                 &ctx,
                 &mut app,
-                vec![accessible_action(home, AccessibleAction::Focus, None)],
+                vec![accessible_action(albums, AccessibleAction::Focus, None)],
             );
             let tree = accessible_frame(
                 &ctx,
                 &mut app,
                 vec![keyboard(egui::Key::Tab, egui::Modifiers::NONE)],
             );
-            assert_eq!(tree.focus, search, "Tab order must survive translation");
+            assert_eq!(tree.focus, artists, "Tab order must survive translation");
             accessible_frame(
                 &ctx,
                 &mut app,
@@ -4547,37 +4547,68 @@ mod tests {
         app.backend.shutdown();
     }
 
-    /// Home and Search always share one row: with their names while both
-    /// fit, tall window or short, and as icons, still named for screen
-    /// readers, in a sidebar too narrow for the names.
+    /// The top bar spans the window: the Library, the page and the panels all
+    /// start under it, Back is in its corner with Forward beside it, then the
+    /// search, and the sidebar has no Home or Search of its own. Home is in
+    /// the account menu.
     #[test]
-    fn home_and_search_always_share_one_row() {
-        use egui::accesskit::Role;
-        let (ctx, mut app) = accessible_app("sidebar-short");
-        let rows = |app: &mut App, height: f32| {
-            let (tree, painted) = sidebar_frame(&ctx, app, egui::vec2(1280.0, height), vec![]);
-            let at = |label: &str| {
-                let id = accessible_node(&tree, label, Role::Button);
+    fn the_top_bar_spans_the_window_with_back_in_its_corner() {
+        use egui::accesskit::{Action as AccessibleAction, Role};
+        for (sidebar, queue) in [(true, false), (true, true), (false, true)] {
+            let (ctx, mut app) = accessible_app(&format!("top-bar-{sidebar}-{queue}"));
+            app.settings.sidebar_visible = sidebar;
+            app.show_queue_panel = queue;
+            accessible_frame(&ctx, &mut app, vec![]);
+            let tree = accessible_frame(&ctx, &mut app, vec![]);
+            let at = |label: &str, role: Role| {
+                let id = accessible_node(&tree, label, role);
                 let node = tree.nodes.iter().find(|(node, _)| *node == id).unwrap();
                 node.1.bounds().expect("placed")
             };
-            let named = painted.iter().any(|text| text == "Home");
-            (at("Home"), at("Search"), named)
-        };
-        for height in [1100.0, 800.0, 540.0] {
-            let (home, search, named) = rows(&mut app, height);
-            assert!(named, "{height}: names fit, so Home is named");
-            assert_eq!(home.y0, search.y0, "{height}: one row");
-            assert!(
-                search.x0 >= home.x1,
-                "{height}: Search beside Home: {home:?} {search:?}"
+            let panel = |id: &str| {
+                egui::PanelState::load(&ctx, egui::Id::new(id)).map(|state| state.outer_rect)
+            };
+            let bar = panel("top-bar").expect("the bar is drawn");
+            assert_eq!((bar.left(), bar.right()), (0.0, 1280.0), "the whole window");
+            assert_eq!(bar.top(), 0.0);
+            for (id, open) in [("sidebar", sidebar), ("queue-panel", queue)] {
+                if open {
+                    assert_eq!(panel(id).unwrap().top(), bar.bottom(), "{id}");
+                }
+            }
+            let back = at("Back", Role::Button);
+            let forward = at("Forward", Role::Button);
+            let settings = at("Settings", Role::Button);
+            assert!(back.x0 <= 16.0 && back.y1 <= f64::from(bar.bottom()));
+            assert!(forward.x0 >= back.x1 && forward.x0 - back.x1 < 20.0);
+            assert!(settings.x0 > f64::from(bar.center().x));
+            for gone in ["Home", "Search"] {
+                assert!(
+                    !tree
+                        .nodes
+                        .iter()
+                        .any(|(_, node)| node.role() == Role::Button && node.label() == Some(gone)),
+                    "{gone}"
+                );
+            }
+            app.open(Page::LikedSongs);
+            let name = app.user.as_ref().unwrap().shown_name().into_owned();
+            let account = accessible_node(&tree, &name, Role::Button);
+            accessible_frame(
+                &ctx,
+                &mut app,
+                vec![accessible_action(account, AccessibleAction::Click, None)],
             );
+            let tree = accessible_frame(&ctx, &mut app, vec![]);
+            let home = accessible_node(&tree, "Home", Role::Button);
+            accessible_frame(
+                &ctx,
+                &mut app,
+                vec![accessible_action(home, AccessibleAction::Click, None)],
+            );
+            assert_eq!(app.page(), &Page::Home);
+            app.backend.shutdown();
         }
-        app.settings.sidebar_width = crate::ui::SIDEBAR_MIN_WIDTH;
-        let (home, search, named) = rows(&mut app, 800.0);
-        assert_eq!(home.y0, search.y0, "narrow: one row");
-        assert!(!named || search.x0 >= home.x1, "narrow: still side by side");
-        app.backend.shutdown();
     }
 
     #[test]
@@ -8837,7 +8868,7 @@ mod tests {
         crate::ui::settings::clear_search(&ctx);
         accessible_frame(&ctx, &mut app, vec![]);
         let tree = accessible_frame(&ctx, &mut app, vec![]);
-        accessible_node(&tree, &gettext(Locale::Spanish, "Home"), Role::Button);
+        accessible_node(&tree, &gettext(Locale::Spanish, "Back"), Role::Button);
         let id = accessible_node(&tree, &gettext(Locale::Spanish, "Language"), Role::ComboBox);
         let node = &tree
             .nodes
@@ -8851,7 +8882,7 @@ mod tests {
         assert_eq!(app.settings.language, LanguageChoice::System);
         assert_eq!(app.locale, Locale::English, "tests read an English system");
         let tree = accessible_frame(&ctx, &mut app, vec![]);
-        accessible_node(&tree, "Home", Role::Button);
+        accessible_node(&tree, "Back", Role::Button);
         app.backend.shutdown();
     }
 
@@ -13126,7 +13157,7 @@ mod tests {
         accessible_frame(&ctx, &mut app, vec![]);
         let tree = accessible_frame(&ctx, &mut app, vec![]);
         assert_eq!(app.soloist_view(), crate::app::SoloistView::App);
-        accessible_node(&tree, "Home", Role::Button);
+        accessible_node(&tree, "Back", Role::Button);
         accessible_node(&tree, "Use the built-in player", Role::Button);
         assert!(
             !tree
@@ -13943,7 +13974,11 @@ mod tests {
             RootlistEntry::Playlist("spotify:playlist:pl3".into()),
             RootlistEntry::FolderEnd,
         ];
-        let view = crate::ui::sidebar::show;
+        // Under the top bar, where the whole window draws it too.
+        let view = |app: &mut App, ui: &mut egui::Ui| {
+            crate::ui::topbar::panel(app, ui);
+            crate::ui::sidebar::show(app, ui);
+        };
         view_frame(&ctx, &mut app, vec![], view);
         let tree = accessible_frame(&ctx, &mut app, vec![]);
         let folder = tree
@@ -16692,7 +16727,7 @@ mod tests {
     }
 
     #[test]
-    fn side_panels_keep_their_full_height_beside_the_page_toolbar() {
+    fn side_panels_fill_the_height_between_the_top_bar_and_the_player() {
         for theme in ["dark", "light"] {
             let (ctx, mut app) = accessible_app(&format!("full-height-panels-{theme}"));
             app.open(Page::Playlist("pl1".into()));
@@ -16728,10 +16763,12 @@ mod tests {
                     let library = rect("sidebar");
                     let player = rect("player-bar");
                     assert_eq!(side.top(), library.top(), "{panel} at {width} in {theme}");
-                    assert_eq!(side.top(), 0.0, "{panel} must start at the window top");
+                    let bar = rect("top-bar");
+                    assert_eq!(bar.width(), width, "the bar spans the window");
+                    assert_eq!(side.top(), bar.bottom(), "{panel} starts under the bar");
                     assert_eq!(side.bottom(), player.top());
                     let search = ctx.read_response(egui::Id::new("global-search")).unwrap();
-                    assert!(side.top() < search.rect.top());
+                    assert!(search.rect.bottom() <= side.top());
                 }
             }
             app.backend.shutdown();

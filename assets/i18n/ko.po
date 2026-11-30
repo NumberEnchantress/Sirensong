@@ -4588,8 +4588,8 @@ msgid "Show version"
 msgstr "버전 표시"
 
 #: src/ui/settings.rs:1339
-msgid "With the custom title bar, show Spotifast's version and this fork's beside the update button."
-msgstr "사용자 지정 제목 표시줄에서 업데이트 버튼 옆에 Spotifast과 이 포크의 버전을 표시합니다."
+msgid "With the custom title bar, show Spotifast's version and this fork's at the end of the top bar."
+msgstr "사용자 지정 제목 표시줄에서 상단 막대 끝에 Spotifast과 이 포크의 버전을 표시합니다."
 
 #. Translators: A setting: show only what you look for, click or open, none of Spotify's suggestions.
 #: src/ui/settings.rs:2377
