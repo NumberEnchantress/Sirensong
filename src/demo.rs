@@ -6838,6 +6838,51 @@ mod tests {
         app.backend.shutdown();
     }
 
+    /// A playlist's place is written with the session, taken up by the next
+    /// start, and held until the songs are there, however long that takes; a
+    /// sign-out forgets it.
+    #[test]
+    fn a_playlists_place_is_kept_across_restarts() {
+        let (ctx, mut app) = accessible_app("kept-place");
+        let frames = |app: &mut App, count: usize| {
+            for _ in 0..count {
+                accessible_frame(&ctx, app, vec![]);
+            }
+        };
+        app.open(Page::Playlist("pl1".into()));
+        frames(&mut app, 4);
+        let key = Page::Playlist("pl1".into()).encode();
+        app.restore_scroll = Some((key.clone(), 700.0));
+        frames(&mut app, 4);
+        assert_eq!(app.page_offsets[&key], 700.0);
+        app.page_offsets.insert("liked".into(), 0.0);
+        app.offline = false;
+        app.save_state();
+        app.flush_files();
+        let session = crate::settings::SessionState::load(&app.dirs.session_file());
+        assert_eq!(session.page_offsets, [(key.clone(), 700.0)], "no tops");
+        app.backend.shutdown();
+
+        // The next start: the songs are long in coming.
+        let (ctx, mut app) = accessible_app("kept-place-after");
+        app.page_offsets = session.page_offsets.into_iter().collect();
+        app.open(Page::Playlist("pl1".into()));
+        let items = std::mem::take(&mut app.playlist_pages.get_mut("pl1").unwrap().items);
+        for _ in 0..400 {
+            accessible_frame(&ctx, &mut app, vec![]);
+        }
+        assert_eq!(app.page_offsets[&key], 700.0, "still meant to go there");
+        app.playlist_pages.get_mut("pl1").unwrap().items = items;
+        for _ in 0..6 {
+            accessible_frame(&ctx, &mut app, vec![]);
+        }
+        assert_eq!(app.page_scroll.as_ref().unwrap().1, 700.0);
+        assert!(app.scroll_return.is_none(), "free to scroll from there");
+        app.apply(Action::SignOut, &ctx);
+        assert!(app.page_offsets.is_empty());
+        app.backend.shutdown();
+    }
+
     /// Over a long playlist, two buttons go to its ends and say which end it
     /// is at; a list that fits, and other pages, have none.
     #[test]

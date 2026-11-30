@@ -1063,6 +1063,15 @@ record its own decisions and three rounds of adversarial grading.
 - The main window has no see-through surface, so a skin that is no rectangle
   may show a background at its corners here.
 
+### A playlist's place across restarts, 30 November 2026 (mod 82)
+
+- **Requested by the user:** how far down each playlist, and Liked Songs, was
+  last seen is written with the session (`page_offsets`) and taken up by the
+  next start. Before, it was kept only while Sirensong ran: one left and come
+  back to opened where it was, and a start opened at the top. The place is
+  held until the songs are there (`songs_awaited`), and signing out forgets
+  it.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

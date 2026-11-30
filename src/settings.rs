@@ -2460,6 +2460,9 @@ pub struct SessionState {
     pub repeat: String,
     /// Each table's chosen sort, by encoded page, restored at start.
     pub sorts: Vec<(String, crate::model::TableSort)>,
+    /// How far down each playlist and Liked Songs was last seen, by encoded
+    /// page, at their top left out.
+    pub page_offsets: Vec<(String, f32)>,
     /// Last window inner size, to restore on next launch. Logical pixels
     /// (points at zoom 1) since fastframe-shell's `Geometry`; earlier
     /// versions saved points at the interface zoom, the same at zoom 1.

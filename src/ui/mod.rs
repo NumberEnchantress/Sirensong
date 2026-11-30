@@ -586,11 +586,15 @@ fn central(app: &mut App, ui: &mut egui::Ui) {
                 }
             });
             let now = scroll.state.offset.y;
+            let waiting = songs_awaited(app, &page_key);
             match &mut app.scroll_return {
                 // Held until the page is long enough to show the place, for
-                // a few seconds at most.
+                // a few seconds at most once it has songs: at a start they
+                // come only after signing in.
                 Some((at, offset, frames)) if *at == page_key => {
-                    *frames += 1;
+                    if !waiting {
+                        *frames += 1;
+                    }
                     if (now - *offset).abs() < 1.0 || *frames > 300 {
                         app.scroll_return = None;
                     }
@@ -610,6 +614,22 @@ fn central(app: &mut App, ui: &mut egui::Ui) {
                 jump_buttons(app, ui, scroll.inner_rect, now, end);
             }
         });
+}
+
+/// Whether a list's first songs are still to come, rather than here or
+/// failed.
+fn songs_awaited(app: &App, page: &str) -> bool {
+    match Page::decode(page) {
+        Some(Page::Playlist(id)) => app
+            .playlist_pages
+            .get(&id)
+            .is_none_or(|page| !page.items.loaded_once && page.items.error.is_none()),
+        Some(Page::LikedSongs) => {
+            let liked = &app.library.liked;
+            !liked.loaded_once && liked.error.is_none()
+        }
+        _ => false,
+    }
 }
 
 /// How much of a list's view has to be off screen before the jump buttons

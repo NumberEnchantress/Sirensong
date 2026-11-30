@@ -41,6 +41,9 @@ const REMOTE_POLL_MIN: Duration = Duration::from_secs(15);
 /// the header that says whether it is current, before it is asked for.
 const FIRST_PAGE_WAIT: Duration = Duration::from_secs(3);
 
+/// How many playlists' places are kept across restarts.
+const PAGE_OFFSETS_KEPT: usize = 2000;
+
 /// The same while the songs would be read over the player's connection: past
 /// the longest a header takes to answer or fail.
 const FIRST_PAGE_WAIT_MOVED: Duration = Duration::from_secs(65);
@@ -645,8 +648,8 @@ pub struct App {
     pub page_scroll: Option<(String, f32)>,
     /// What a new window takes up from `page_scroll` on its first frame.
     pub restore_scroll: Option<(String, f32)>,
-    /// How far down each playlist was last seen this session, by page, so
-    /// one left and come back to opens where it was.
+    /// How far down each playlist was last seen, by page, kept across
+    /// restarts, so one left and come back to opens where it was.
     pub(crate) page_offsets: std::collections::HashMap<String, f32>,
     /// The Settings category shown, for the session.
     pub(crate) settings_category: crate::model::SettingsCategory,
@@ -1568,7 +1571,12 @@ impl App {
             winamp_level_reassert: 0,
             page_scroll: None,
             restore_scroll: None,
-            page_offsets: Default::default(),
+            page_offsets: session
+                .page_offsets
+                .iter()
+                .filter(|(_, offset)| offset.is_finite() && *offset > 0.0)
+                .cloned()
+                .collect(),
             settings_category: Default::default(),
             scroll_return: None,
             devices: Vec::new(),
@@ -15789,6 +15797,8 @@ impl App {
                 }
                 self.show_friends_panel = false;
                 self.history = vec![Page::Home];
+                self.page_offsets.clear();
+                self.scroll_return = None;
                 self.history_index = 0;
             }
             Action::ToggleSidebar => {
@@ -18427,6 +18437,13 @@ impl App {
                     .iter()
                     .map(|(page, sort)| (page.encode(), *sort))
                     .collect(),
+                page_offsets: self
+                    .page_offsets
+                    .iter()
+                    .filter(|(_, offset)| **offset > 0.0)
+                    .take(PAGE_OFFSETS_KEPT)
+                    .map(|(page, offset)| (page.clone(), *offset))
+                    .collect(),
                 window_size: self.window_geometry.size,
                 window_pos: self.window_geometry.position,
                 window_maximized: self.window_geometry.maximized,
@@ -18696,7 +18713,7 @@ fn is_held<T>(result: &Result<T, crate::api::ApiError>) -> bool {
 
 /// This fork's own version, after Spotifast's: one more each round of
 /// changes it ships.
-pub const FORK_VERSION: &str = "mod 81";
+pub const FORK_VERSION: &str = "mod 82";
 
 /// What `vacuum_built` holds while Vacuum is off.
 const VACUUM_OFF: u64 = 0;
