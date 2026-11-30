@@ -90,6 +90,8 @@ public class PlaybackService extends Service {
     private static Context app;
     private static AudioFocusRequest focus;
     private static boolean focusHeld;
+    /** A call or another app's sound has the focus for a while; it comes back after. */
+    private static boolean focusLent;
     /** Paused for a call or another app's sound: play again once it ends. */
     private static boolean resumeOnFocus;
     private static boolean noisyListening;
@@ -140,9 +142,12 @@ public class PlaybackService extends Service {
         app = activity.getApplicationContext();
     }
 
-    /** Whether a song plays here, which keeps the process without its activity. */
+    /**
+     * Whether a song plays here, or will once a call ends, which keeps the
+     * process without its activity.
+     */
     static boolean keepsProcess() {
-        return running != null && song.active && song.playing;
+        return running != null && song.active && (song.playing || resumeOnFocus);
     }
 
     /** On Android's UI thread. */
@@ -152,8 +157,7 @@ public class PlaybackService extends Service {
         if (!next.active) {
             main.removeCallbacks(endPause);
             resumeOnFocus = false;
-            listenForNoisy(false);
-            abandonFocus();
+            letGo();
             if (session != null) {
                 session.setActive(false);
                 session.release();
@@ -191,8 +195,12 @@ public class PlaybackService extends Service {
 
         if (next.playing) {
             main.removeCallbacks(endPause);
-            resumeOnFocus = false;
-            requestFocus();
+            // Only as it starts: an update on the way while another app takes
+            // the focus must not take it back.
+            if (!last.playing) {
+                resumeOnFocus = false;
+                requestFocus();
+            }
             listenForNoisy(true);
             if (running == null && !starting) {
                 MainActivity.askToNotify();
@@ -207,9 +215,8 @@ public class PlaybackService extends Service {
                 }
             }
         } else {
-            listenForNoisy(false);
             if (!resumeOnFocus) {
-                abandonFocus();
+                letGo();
             }
             if (!last.active || last.playing) {
                 main.removeCallbacks(endPause);
@@ -222,14 +229,35 @@ public class PlaybackService extends Service {
     }
 
     /** Ends the notification after a long pause. */
-    private static final Runnable endPause = () -> {
-        Log.i(TAG, "paused for a while: ending the playback service");
-        resumeOnFocus = false;
-        abandonFocus();
-        if (app != null) {
-            app.stopService(new Intent(app, PlaybackService.class));
+    private static final Runnable endPause = new Runnable() {
+        @Override
+        public void run() {
+            if (resumeOnFocus) {
+                // A long call: the music goes on after it.
+                main.postDelayed(this, PAUSED_FOR);
+                return;
+            }
+            Log.i(TAG, "paused for a while: ending the playback service");
+            letGo();
+            if (app != null) {
+                app.stopService(new Intent(app, PlaybackService.class));
+            }
         }
     };
+
+    /** The listener paused, so nothing starts the music but the listener. */
+    private static void stayPaused() {
+        resumeOnFocus = false;
+        if (!song.playing) {
+            letGo();
+        }
+    }
+
+    /** Paused for good: other apps' sound and the headphones no longer matter. */
+    private static void letGo() {
+        abandonFocus();
+        listenForNoisy(false);
+    }
 
     private static MediaSession session() {
         if (session == null) {
@@ -243,13 +271,13 @@ public class PlaybackService extends Service {
 
                 @Override
                 public void onPause() {
-                    resumeOnFocus = false;
+                    stayPaused();
                     nativeCommand(PAUSE, 0);
                 }
 
                 @Override
                 public void onStop() {
-                    resumeOnFocus = false;
+                    stayPaused();
                     nativeCommand(PAUSE, 0);
                 }
 
@@ -276,7 +304,7 @@ public class PlaybackService extends Service {
     }
 
     private static void requestFocus() {
-        if (focusHeld) {
+        if (focusHeld && !focusLent) {
             return;
         }
         AudioManager audio = app.getSystemService(AudioManager.class);
@@ -286,16 +314,21 @@ public class PlaybackService extends Service {
                             .setUsage(AudioAttributes.USAGE_MEDIA)
                             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                             .build())
-                    // Android lowers the music itself for a navigation
-                    // prompt or a notification sound.
+                    // Android lowers no AAudio stream for a navigation prompt
+                    // or a notification sound, and the app has no way to:
+                    // the music plays on as loud.
                     .setWillPauseWhenDucked(false)
                     .setOnAudioFocusChangeListener(PlaybackService::focusChanged, main)
                     .build();
         }
-        focusHeld = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
-        if (!focusHeld) {
-            // A phone call holds it: the music waits.
+        if (audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+            focusHeld = true;
+            focusLent = false;
+        } else {
+            // A phone call has it: the music waits. It starts after the call
+            // only if the call interrupted it.
             Log.i(TAG, "audio focus refused: pausing");
+            resumeOnFocus = focusLent;
             nativeCommand(PAUSE, 0);
         }
     }
@@ -305,22 +338,27 @@ public class PlaybackService extends Service {
             app.getSystemService(AudioManager.class).abandonAudioFocusRequest(focus);
         }
         focusHeld = false;
+        focusLent = false;
     }
 
     private static void focusChanged(int change) {
         switch (change) {
             case AudioManager.AUDIOFOCUS_LOSS:
                 Log.i(TAG, "audio focus lost: pausing");
-                resumeOnFocus = false;
                 focusHeld = false;
+                focusLent = false;
+                stayPaused();
                 nativeCommand(PAUSE, 0);
                 break;
             case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT:
                 Log.i(TAG, "audio focus lost for a while: pausing");
-                resumeOnFocus = song.playing;
+                focusLent = true;
+                // Still waiting, if already paused for another.
+                resumeOnFocus |= song.playing;
                 nativeCommand(PAUSE, 0);
                 break;
             case AudioManager.AUDIOFOCUS_GAIN:
+                focusLent = false;
                 if (resumeOnFocus) {
                     Log.i(TAG, "audio focus back: playing again");
                     resumeOnFocus = false;
@@ -332,12 +370,16 @@ public class PlaybackService extends Service {
         }
     }
 
-    /** Headphones unplugged or a Bluetooth headset gone: pause. */
+    /**
+     * Headphones unplugged or a Bluetooth headset gone: pause, and stay so
+     * after a call, as the phone's speaker would play.
+     */
     private static final BroadcastReceiver noisy = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
             if (AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(intent.getAction())) {
                 Log.i(TAG, "audio output gone: pausing");
+                stayPaused();
                 nativeCommand(PAUSE, 0);
             }
         }
@@ -380,16 +422,25 @@ public class PlaybackService extends Service {
             resumeOnFocus = false;
             nativeCommand(PLAY, 0);
         } else if (ACTION_PAUSE.equals(action)) {
-            resumeOnFocus = false;
+            stayPaused();
             nativeCommand(PAUSE, 0);
         } else if (ACTION_NEXT.equals(action)) {
             nativeCommand(NEXT, 0);
         } else if (ACTION_PREVIOUS.equals(action)) {
             nativeCommand(PREVIOUS, 0);
         } else if (ACTION_DISMISS.equals(action)) {
-            Log.i(TAG, "notification dismissed: ending the playback service");
-            stopSelf();
-            return START_NOT_STICKY;
+            // Android offers it only while paused; Play may have come since.
+            if (!song.playing) {
+                Log.i(TAG, "notification dismissed: ending the playback service");
+                main.removeCallbacks(endPause);
+                resumeOnFocus = false;
+                letGo();
+                stopSelf();
+                return START_NOT_STICKY;
+            }
+            if (running != null) {
+                running.post();
+            }
         }
         if (running == null) {
             try {
