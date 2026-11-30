@@ -6949,6 +6949,7 @@ impl App {
         let current = cache.filter(|cache| {
             self.user_id() == Some(account_id)
                 && listed == Some((cache.snapshot.clone(), cache.total))
+                && !hollow(&cache.items)
                 && cache.next_offset.is_none_or(|next| next > 0)
         });
         let Some(cache) = current else {
@@ -6975,7 +6976,8 @@ impl App {
 
     /// A page the relation graph read joins the copy on disk once the whole
     /// playlist is read, so the next run need not read it again. A page open
-    /// on it keeps its own copy.
+    /// on it keeps its own copy, and rows read without their songs' details
+    /// are no copy: one would open to songs without names.
     fn keep_relation_rows(
         &mut self,
         id: &str,
@@ -6993,7 +6995,11 @@ impl App {
         let Some((id, snapshot, rows)) = self.relation_rows.take() else {
             return;
         };
+        let undetailed = rows
+            .iter()
+            .any(|row| row.item.as_ref().is_some_and(crate::session_reads::bare));
         if rows.len() != total as usize
+            || undetailed
             || self.playlist_cache_write_in_flight
             || self.playlist_pages.contains_key(&id)
             || self.listed_snapshot(&id) != Some((snapshot.clone(), total))
@@ -12585,6 +12591,7 @@ impl App {
                 return;
             }
             page.cache_checked = true;
+            cache = cache.filter(|cache| !hollow(&cache.items));
             if let Some(cache) = &mut cache {
                 for (uri, playable) in known_availability(&cache.items) {
                     self.playlist_availability
@@ -18451,6 +18458,21 @@ fn increase_playlist_total(playlist: &mut Playlist, added: u32) {
     } else {
         playlist.items_count = Some(TrackCount { total: added });
     }
+}
+
+/// How many rows at a saved copy's end must lack their song for the copy to
+/// have been saved without them.
+const HOLLOW_ROWS: usize = 20;
+
+/// Whether a saved copy ends in rows without their songs, as Relations in
+/// mods 73 and 74 saved other people's playlists. It is read again.
+fn hollow(rows: &[crate::api::models::PlaylistItem]) -> bool {
+    !rows.is_empty()
+        && rows
+            .iter()
+            .rev()
+            .take(HOLLOW_ROWS)
+            .all(|row| row.item.is_none())
 }
 
 /// Whether Spotify, or Sirensong on its word, holds this answer back.
@@ -32509,7 +32531,7 @@ mod tests {
                 result: Ok(crate::api::models::Page {
                     total: 2,
                     limit: 50,
-                    items: all.iter().map(|uri| cached_playlist_row(uri)).collect(),
+                    items: all.iter().map(|uri| named_playlist_row(uri)).collect(),
                     ..Default::default()
                 }),
             });
@@ -32519,6 +32541,37 @@ mod tests {
         let mut app = start();
         app.receive_playlist_copy("someone else", "p", Some(copy("now", &all, None)));
         assert!(app.relation_songs.songs.is_empty(), "never another account");
+
+        // Songs read without their details say what is shared, but are no
+        // copy to open a playlist from.
+        let mut app = start();
+        app.receive_playlist_copy("alice", "p", None);
+        app.handle_api(ApiResponse::PlaylistSongs {
+            id: "p".into(),
+            offset: 0,
+            result: Ok(crate::api::models::Page {
+                total: 2,
+                limit: 50,
+                items: all.iter().map(|uri| cached_playlist_row(uri)).collect(),
+                ..Default::default()
+            }),
+        });
+        assert_eq!(app.relation_songs.songs["p"].1.len(), 2);
+        assert!(!app.playlist_cache_write_in_flight, "rows without names");
+
+        // A copy saved without its songs is read again.
+        let hollow = || PlaylistCache {
+            items: vec![crate::api::models::PlaylistItem::default(); 2],
+            ..copy("now", &[], None)
+        };
+        let mut app = start();
+        app.receive_playlist_copy("alice", "p", Some(hollow()));
+        assert_eq!(app.relation_songs.asked, Some(("p".into(), 0)));
+        assert!(app.relation_songs.songs.is_empty());
+        let mut app = start();
+        app.playlist_pages.entry("p".into()).or_default().generation = 3;
+        app.receive_playlist_cache("alice", "p", 3, Some(hollow()));
+        assert!(app.playlist_pages["p"].pending_cache.is_none(), "not shown");
     }
 
     /// While Spotify holds a playlist's songs or header back, its saved copy
@@ -33500,6 +33553,15 @@ mod tests {
             app.toasts.last().map(|toast| toast.message.as_str()),
             Some("Spotifast 1.2.3 is available")
         );
+    }
+
+    /// A row as Spotify answers it, with its song's name.
+    fn named_playlist_row(uri: &str) -> crate::api::models::PlaylistItem {
+        let mut row = cached_playlist_row(uri);
+        if let Some(PlayableItem::Track(track)) = row.item.as_mut() {
+            track.name = format!("Name of {uri}");
+        }
+        row
     }
 
     fn cached_playlist_row(uri: &str) -> crate::api::models::PlaylistItem {

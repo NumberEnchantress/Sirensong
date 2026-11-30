@@ -773,12 +773,12 @@ async fn rows_page(
     let rows = rows(&list, offset, limit);
     let total = total(&list);
     complete(rows.len(), offset, limit, total)?;
-    let playables = if details {
-        metadata(session, rows.iter().map(|row| &row.id)).await?
+    let items = if details {
+        let playables = metadata(session, rows.iter().map(|row| &row.id)).await?;
+        rows.iter().map(|row| item(row, &playables)).collect()
     } else {
-        HashMap::new()
+        rows.iter().map(undetailed).collect()
     };
-    let items = rows.iter().map(|row| item(row, &playables)).collect();
     Ok(page(items, total, offset, limit))
 }
 
@@ -1640,6 +1640,26 @@ fn item(row: &SessionRow, playables: &HashMap<String, PlayableItem>) -> Playlist
     }
 }
 
+/// A row read without song details: its song or episode by URI alone, which
+/// is all the relation graph needs, with no name to show.
+fn undetailed(row: &SessionRow) -> PlaylistItem {
+    let mut read = item(row, &HashMap::new());
+    if read.item.is_none() {
+        read.item = match &row.id {
+            SpotifyUri::Track { .. } => Some(PlayableItem::Track(Track {
+                uri: row.id.to_uri(),
+                ..Default::default()
+            })),
+            SpotifyUri::Episode { .. } => Some(PlayableItem::Episode(Episode {
+                uri: row.id.to_uri(),
+                ..Default::default()
+            })),
+            _ => None,
+        };
+    }
+    read
+}
+
 /// A local file as a track, from the only description Spotify holds of
 /// it: the artist, album, title, and length written into its URI. Rows for
 /// local files must stay in the list, or every row after them moves.
@@ -1744,7 +1764,7 @@ const DETAILS_LIMIT: usize = 2000;
 
 /// Whether an item is only a URI: Soloist sends its later queue entries
 /// without names or lengths.
-fn bare(item: &PlayableItem) -> bool {
+pub fn bare(item: &PlayableItem) -> bool {
     match item {
         PlayableItem::Track(track) => track.name.is_empty(),
         PlayableItem::Episode(episode) => episode.name.is_empty(),
@@ -2575,6 +2595,10 @@ mod tests {
 
     #[test]
     fn a_row_carries_who_added_it_and_when() {
+        // Read without details, a row still says which song it is.
+        let only = undetailed(&row(TRACK, "friend", 1_700_000_000_000));
+        assert_eq!(only.item.as_ref().map(PlayableItem::uri), Some(TRACK));
+        assert!(only.item.as_ref().is_some_and(bare));
         let mapped = item(&row(TRACK, "friend", 1_700_000_000_000), &playables());
         assert_eq!(
             mapped.added_by.and_then(|adder| adder.id).as_deref(),

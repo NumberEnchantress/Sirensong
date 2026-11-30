@@ -941,6 +941,16 @@ record its own decisions and three rounds of adversarial grading.
   saves what it reads (`receive_playlist_copy`, `keep_relation_rows`); its
   question no longer says its reads spend nothing.
 
+### Relations and other people's playlists, 30 November 2026
+
+- Relations reads other people's playlists over the session without song
+  details. Those rows had no song at all, so such a playlist never shared
+  anything with another, and since mod 73 they were also saved as its copy,
+  which then opened to rows without songs. Rows read without details now
+  name their song by URI (`session_reads::undetailed`), they are never
+  saved as a copy (`keep_relation_rows`), and a copy that ends in rows
+  without songs is read again (`hollow`).
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the
