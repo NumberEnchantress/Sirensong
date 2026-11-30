@@ -35,6 +35,9 @@ const REMOTE_POLL_IDLE: Duration = Duration::from_secs(20);
 /// The shortest regular gap between playback polls, which spend the Web API
 /// quota.
 const REMOTE_POLL_MIN: Duration = Duration::from_secs(15);
+/// How long a playlist's first page of songs waits for the copy on disk and
+/// the header that says whether it is current, before it is asked for.
+const FIRST_PAGE_WAIT: Duration = Duration::from_secs(3);
 /// How long after a command to another device, or a switch to one, polls are
 /// not held to `REMOTE_POLL_MIN`, so the result is confirmed before the
 /// optimistic holds run out.
@@ -1123,6 +1126,9 @@ pub struct App {
     /// Of those, the ones showing a copy Spotify has not confirmed: marked,
     /// not editable, and never saved again.
     pub unconfirmed_copies: HashSet<String>,
+    /// The rows of the playlist the relation graph is reading, under the
+    /// snapshot the library listed, to keep on disk once it is whole.
+    relation_rows: Option<(String, String, Vec<crate::api::models::PlaylistItem>)>,
     /// Relations may read songs this run without asking: said yes to.
     pub relations_read_allowed: bool,
     /// Relations was told not now this run: it reads nothing until asked.
@@ -1798,6 +1804,7 @@ impl App {
             relation_songs: crate::relations::RelationSongs::default(),
             held_playlists: HashSet::new(),
             unconfirmed_copies: HashSet::new(),
+            relation_rows: None,
             relations_read_allowed: false,
             relations_read_declined: false,
             update: None,
@@ -3664,6 +3671,11 @@ impl App {
                 } => {
                     self.receive_playlist_cache(&account_id, &id, generation, cache);
                 }
+                Event::PlaylistCopy {
+                    account_id,
+                    id,
+                    cache,
+                } => self.receive_playlist_copy(&account_id, &id, cache),
                 Event::PlaylistCacheStored {
                     account_id,
                     id,
@@ -5359,6 +5371,9 @@ impl App {
                     _ => self.refresh_friends(),
                 }
             }
+            if let Some(left) = self.request_first_pages_due() {
+                ctx.request_repaint_after(left.max(Duration::from_millis(50)));
+            }
             if let Some(due) = self.liked_recheck_at {
                 if Instant::now() >= due && !self.liked_songs.refreshing() {
                     self.liked_recheck_at = None;
@@ -6902,11 +6917,98 @@ impl App {
         self.handle_api(response);
     }
 
-    /// Ask for the relation graph's next page of songs, if none is waiting.
+    /// Ask for the relation graph's next page of songs, if none is waiting:
+    /// a playlist's copy on disk first, then Spotify for what it lacks.
     fn ask_relation_songs(&mut self) {
         if let Some((id, offset)) = self.relation_songs.next_page() {
+            if offset == 0 {
+                self.relation_rows = None;
+                if self.listed_snapshot(&id).is_some() {
+                    self.backend.send(Command::LoadPlaylistCopy(id));
+                    return;
+                }
+            }
             self.backend.api(ApiRequest::PlaylistSongs { id, offset });
         }
+    }
+
+    /// The snapshot and song count the library list gives `id`.
+    fn listed_snapshot(&self, id: &str) -> Option<(String, u32)> {
+        let listed = self.library_entry(id)?;
+        let count = listed.items_count.as_ref().or(listed.tracks.as_ref())?;
+        Some((listed.snapshot_id.clone()?, count.total))
+    }
+
+    /// A playlist's copy on disk, for the relation graph: used when it is of
+    /// the snapshot and song count the library lists, as far as it goes.
+    fn receive_playlist_copy(&mut self, account_id: &str, id: &str, cache: Option<PlaylistCache>) {
+        if self.relation_songs.asked.as_ref() != Some(&(id.to_string(), 0)) {
+            return;
+        }
+        let listed = self.listed_snapshot(id);
+        let current = cache.filter(|cache| {
+            self.user_id() == Some(account_id)
+                && listed == Some((cache.snapshot.clone(), cache.total))
+                && cache.next_offset.is_none_or(|next| next > 0)
+        });
+        let Some(cache) = current else {
+            // What is read instead is kept, under the snapshot listed now.
+            self.relation_rows = listed.map(|(snapshot, _)| (id.to_string(), snapshot, Vec::new()));
+            self.backend.api(ApiRequest::PlaylistSongs {
+                id: id.to_string(),
+                offset: 0,
+            });
+            return;
+        };
+        let uris = cache
+            .items
+            .iter()
+            .filter_map(|row| row.item.as_ref())
+            .map(|item| item.uri().to_string())
+            .collect();
+        self.relation_songs.receive(id, 0, uris, cache.next_offset);
+        if cache.next_offset.is_some() {
+            self.relation_rows = Some((id.to_string(), cache.snapshot, cache.items));
+        }
+        self.ask_relation_songs();
+    }
+
+    /// A page the relation graph read joins the copy on disk once the whole
+    /// playlist is read, so the next run need not read it again. A page open
+    /// on it keeps its own copy.
+    fn keep_relation_rows(
+        &mut self,
+        id: &str,
+        items: &[crate::api::models::PlaylistItem],
+        total: u32,
+        more: bool,
+    ) {
+        match &mut self.relation_rows {
+            Some((held, _, rows)) if held == id => rows.extend_from_slice(items),
+            _ => return,
+        }
+        if more {
+            return;
+        }
+        let Some((id, snapshot, rows)) = self.relation_rows.take() else {
+            return;
+        };
+        if rows.len() != total as usize
+            || self.playlist_cache_write_in_flight
+            || self.playlist_pages.contains_key(&id)
+            || self.listed_snapshot(&id) != Some((snapshot.clone(), total))
+        {
+            return;
+        }
+        self.playlist_cache_write_in_flight = true;
+        self.backend.send(Command::StorePlaylistCache {
+            id,
+            generation: 0,
+            snapshot,
+            rows: PlaylistCacheRows::Replace(rows),
+            total,
+            next_offset: None,
+        });
     }
 
     /// An opened folder that is gone, removed here or elsewhere, leaves
@@ -7933,6 +8035,15 @@ impl App {
                 }
             }
             Page::Playlist(id) => {
+                // A copy shown while Spotify held the songs back is checked
+                // once nothing is held any more.
+                if self.held_playlists.contains(&id)
+                    && self.network_reachable
+                    && self.backend.activity().paused().is_none()
+                {
+                    self.held_playlists.remove(&id);
+                    self.reload(Page::Playlist(id.clone()));
+                }
                 let needs_generation = self
                     .playlist_pages
                     .get(&id)
@@ -7954,16 +8065,8 @@ impl App {
                     });
                 }
                 if !page.items.loaded_once && page.items.can_load_more() {
-                    if self.network_reachable {
-                        page.items.loading = true;
-                        self.backend.api(ApiRequest::PlaylistItems {
-                            id: id.clone(),
-                            offset: 0,
-                            generation,
-                        });
-                    }
                     // Disk progress is adopted only if Spotify's snapshot
-                    // still matches.
+                    // still matches; its songs are asked for only if not.
                     let page = self.playlist_pages.entry(id.clone()).or_default();
                     if !page.cache_checked && page.cache_requested != Some(generation) {
                         page.cache_requested = Some(generation);
@@ -7971,6 +8074,11 @@ impl App {
                             id: id.clone(),
                             generation,
                         });
+                    }
+                    if self.network_reachable {
+                        page.items.loading = true;
+                        page.first_page_waits = Some(Instant::now());
+                        self.request_first_page_if_due(&id);
                     }
                 }
                 if self.network_reachable {
@@ -8736,6 +8844,7 @@ impl App {
                     playlist.refresh_after_write = false;
                     self.load_generation += 1;
                     playlist.generation = self.load_generation;
+                    playlist.first_page_waits = None;
                     playlist.items.clear_windows();
                     playlist.cache_checked = true;
                     playlist.cache_restored_through = None;
@@ -10414,9 +10523,6 @@ impl App {
                         self.unconfirmed_copies.insert(id.clone());
                         result = Ok(listed);
                     }
-                } else if result.is_ok() {
-                    // Adopting a copy that does not match marks it again.
-                    self.unconfirmed_copies.remove(&id);
                 }
                 if let Ok(playlist) = &mut result {
                     // A header read over the streaming session lacks what
@@ -10475,6 +10581,7 @@ impl App {
                     page.playlist.refresh(result);
                 }
                 self.try_adopt_playlist_cache(&id);
+                self.request_first_page_if_due(&id);
                 self.checkpoint_playlist_cache(&id);
                 if refresh_rows {
                     self.reload(Page::Playlist(id));
@@ -10576,6 +10683,7 @@ impl App {
                 if held {
                     self.held_playlists.insert(id.clone());
                     self.load_saved_copy(&id);
+                    self.try_adopt_playlist_cache(&id);
                 } else if fresh {
                     self.held_playlists.remove(&id);
                     self.unconfirmed_copies.remove(&id);
@@ -10612,10 +10720,14 @@ impl App {
                             .filter_map(|row| row.item.as_ref())
                             .map(|item| item.uri().to_string())
                             .collect();
+                        self.keep_relation_rows(&id, &page.items, page.total, more);
                         self.relation_songs
                             .receive(&id, offset, uris, more.then_some(end));
                     }
-                    Err(_) => self.relation_songs.fail(&id),
+                    Err(_) => {
+                        self.relation_rows = None;
+                        self.relation_songs.fail(&id);
+                    }
                 }
                 self.ask_relation_songs();
             }
@@ -12499,7 +12611,57 @@ impl App {
             page.pending_cache = cache;
         }
         self.try_adopt_playlist_cache(id);
+        self.request_first_page_if_due(id);
         self.checkpoint_playlist_cache(id);
+    }
+
+    /// Asks for a waiting first page of songs once the copy on disk cannot
+    /// stand in for it: there is none, the header does not match it, or no
+    /// header came. A current copy needs no request at all. One the disk or
+    /// the header keeps waiting is asked for after [`FIRST_PAGE_WAIT`].
+    fn request_first_page_if_due(&mut self, id: &str) {
+        let Some(page) = self.playlist_pages.get_mut(id) else {
+            return;
+        };
+        let Some(since) = page.first_page_waits else {
+            return;
+        };
+        if page.items.loaded_once {
+            page.first_page_waits = None;
+            page.items.loading = false;
+            return;
+        }
+        let checking = !page.cache_checked
+            || (page.pending_cache.is_some() && page.playlist.is_loading());
+        if checking && since.elapsed() < FIRST_PAGE_WAIT {
+            return;
+        }
+        page.first_page_waits = None;
+        let generation = page.generation;
+        self.backend.api(ApiRequest::PlaylistItems {
+            id: id.to_string(),
+            offset: 0,
+            generation,
+        });
+    }
+
+    /// Asks for the first pages that waited long enough, and when the next
+    /// of the rest will have.
+    fn request_first_pages_due(&mut self) -> Option<Duration> {
+        let waiting: Vec<String> = self
+            .playlist_pages
+            .iter()
+            .filter(|(_, page)| page.first_page_waits.is_some())
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in &waiting {
+            self.request_first_page_if_due(id);
+        }
+        waiting
+            .iter()
+            .filter_map(|id| self.playlist_pages.get(id)?.first_page_waits)
+            .map(|since| FIRST_PAGE_WAIT.saturating_sub(since.elapsed()))
+            .min()
     }
 
     fn receive_playlist_cache_stored(
@@ -32212,6 +32374,153 @@ mod tests {
         assert_eq!(app.regular_poll_interval(), REMOTE_POLL_MIN);
     }
 
+    /// Opening a playlist asks for its first songs only when the copy on
+    /// disk cannot stand in for them: there is none, or the header does not
+    /// match it or does not come, in time or at all.
+    #[test]
+    fn a_current_copy_needs_no_first_page() {
+        let copy = || PlaylistCache {
+            snapshot: "now".into(),
+            total: 1,
+            next_offset: None,
+            items: vec![cached_playlist_row("spotify:track:one")],
+            appendable: true,
+        };
+        let open = || {
+            let mut app = headless_app();
+            app.auth = AuthStatus::Connected {
+                username: "alice".into(),
+            };
+            app.user = Some(crate::api::models::User {
+                id: "alice".into(),
+                ..Default::default()
+            });
+            app.network_reachable = true;
+            app.ensure_loaded(Page::Playlist("p".into()));
+            let generation = app.playlist_pages["p"].generation;
+            app.ensure_loaded(Page::Playlist("p".into()));
+            assert!(
+                app.backend.take_playlist_item_requests().is_empty(),
+                "nothing before the copy is checked, frame after frame"
+            );
+            (app, generation)
+        };
+        let header = |generation, result: Result<&str, crate::api::ApiError>| ApiResponse::Playlist {
+            id: "p".into(),
+            generation,
+            result: result.map(|snapshot| Playlist {
+                id: "p".into(),
+                snapshot_id: Some(snapshot.into()),
+                items_count: Some(TrackCount { total: 1 }),
+                ..Default::default()
+            }),
+        };
+        // Current, whichever comes first: nothing is asked for.
+        for copy_first in [true, false] {
+            let (mut app, generation) = open();
+            if copy_first {
+                app.receive_playlist_cache("alice", "p", generation, Some(copy()));
+                app.handle_api(header(generation, Ok("now")));
+            } else {
+                app.handle_api(header(generation, Ok("now")));
+                app.receive_playlist_cache("alice", "p", generation, Some(copy()));
+            }
+            assert!(app.backend.take_playlist_item_requests().is_empty());
+            let page = &app.playlist_pages["p"];
+            assert_eq!(page.items.items.len(), 1);
+            assert!(!page.items.loading && page.first_page_waits.is_none());
+        }
+        // No copy: asked for at once, without waiting for the header.
+        let (mut app, generation) = open();
+        app.receive_playlist_cache("alice", "p", generation, None);
+        assert_eq!(app.backend.take_playlist_item_requests().len(), 1);
+        app.handle_api(header(generation, Ok("now")));
+        assert!(
+            app.backend.take_playlist_item_requests().is_empty(),
+            "once"
+        );
+        // Outdated, or no header: asked for.
+        for answer in [
+            Ok("later"),
+            Err(crate::api::ApiError::Network("lost".into())),
+        ] {
+            let (mut app, generation) = open();
+            app.receive_playlist_cache("alice", "p", generation, Some(copy()));
+            assert!(app.backend.take_playlist_item_requests().is_empty());
+            app.handle_api(header(generation, answer));
+            assert_eq!(app.backend.take_playlist_item_requests().len(), 1);
+        }
+        // A header that does not come in time.
+        let (mut app, generation) = open();
+        app.receive_playlist_cache("alice", "p", generation, Some(copy()));
+        assert!(app.request_first_pages_due().is_some(), "still waiting");
+        app.playlist_pages.get_mut("p").unwrap().first_page_waits =
+            Some(Instant::now() - FIRST_PAGE_WAIT);
+        assert!(app.request_first_pages_due().is_none());
+        assert_eq!(app.backend.take_playlist_item_requests().len(), 1);
+    }
+
+    /// Relations takes a playlist's songs from its copy on disk when that is
+    /// of the snapshot and count the library lists, goes on from where it
+    /// ends, and asks for all of one that is not.
+    #[test]
+    fn relations_reads_the_copy_on_disk_first() {
+        let start = || {
+            let mut app = headless_app();
+            app.user = Some(crate::api::models::User {
+                id: "alice".into(),
+                ..Default::default()
+            });
+            app.library.playlists = Loadable::Loaded(vec![Playlist {
+                id: "p".into(),
+                snapshot_id: Some("now".into()),
+                items_count: Some(TrackCount { total: 2 }),
+                ..Default::default()
+            }]);
+            app.relation_songs.want(&[("p".to_string(), 2)]);
+            app.ask_relation_songs();
+            app
+        };
+        let copy = |snapshot: &str, rows: &[&str], next| PlaylistCache {
+            snapshot: snapshot.into(),
+            total: 2,
+            next_offset: next,
+            items: rows.iter().map(|uri| cached_playlist_row(uri)).collect(),
+            appendable: true,
+        };
+        let all = ["spotify:track:a", "spotify:track:b"];
+        let mut app = start();
+        app.receive_playlist_copy("alice", "p", Some(copy("now", &all, None)));
+        assert_eq!(app.relation_songs.songs["p"].1.len(), 2, "whole, unasked");
+        assert!(app.relation_songs.asked.is_none());
+
+        let mut app = start();
+        app.receive_playlist_copy("alice", "p", Some(copy("now", &all[..1], Some(1))));
+        assert_eq!(app.relation_songs.asked, Some(("p".into(), 1)), "the rest");
+
+        for outdated in [Some(copy("before", &all, None)), None] {
+            let mut app = start();
+            app.receive_playlist_copy("alice", "p", outdated);
+            assert_eq!(app.relation_songs.asked, Some(("p".into(), 0)), "all of it");
+            assert!(app.relation_songs.songs.is_empty());
+            app.handle_api(ApiResponse::PlaylistSongs {
+                id: "p".into(),
+                offset: 0,
+                result: Ok(crate::api::models::Page {
+                    total: 2,
+                    limit: 50,
+                    items: all.iter().map(|uri| cached_playlist_row(uri)).collect(),
+                    ..Default::default()
+                }),
+            });
+            assert_eq!(app.relation_songs.songs["p"].1.len(), 2);
+            assert!(app.playlist_cache_write_in_flight, "kept for the next run");
+        }
+        let mut app = start();
+        app.receive_playlist_copy("someone else", "p", Some(copy("now", &all, None)));
+        assert!(app.relation_songs.songs.is_empty(), "never another account");
+    }
+
     /// While Spotify holds a playlist's songs or header back, its saved copy
     /// shows and plays. One that does not match what Spotify last said, or
     /// cannot be checked, is marked, cannot be edited and is never saved
@@ -42014,6 +42323,10 @@ mod tests {
         app.auth = AuthStatus::Connected {
             username: "listener".into(),
         };
+        app.user = Some(crate::api::models::User {
+            id: "listener".into(),
+            ..Default::default()
+        });
         app.network_reachable = false;
         app.open(Page::Playlist("incomplete_pl".into()));
 
@@ -42022,6 +42335,10 @@ mod tests {
         app.handle_backend_events(vec![Event::NetworkStatus(true)]);
 
         assert!(app.network_reachable);
+        // Once the copy on disk is looked for, and not found.
+        assert!(app.backend.take_playlist_item_requests().is_empty());
+        let generation = app.playlist_pages["incomplete_pl"].generation;
+        app.receive_playlist_cache("listener", "incomplete_pl", generation, None);
         assert_eq!(app.backend.take_playlist_item_requests().len(), 1);
     }
 

@@ -882,6 +882,9 @@ pub struct PlaylistPage {
     pub cache_restored_through: Option<u32>,
     /// Items read from disk, waiting for the live snapshot to confirm.
     pub pending_cache: Option<PlaylistCache>,
+    /// Since when the first page of songs waits to be asked for, until the
+    /// copy on disk is known to be current, outdated or missing.
+    pub first_page_waits: Option<std::time::Instant>,
     /// Songs added here that may sit beyond the loaded prefix. They are known
     /// members immediately, even before Spotify's next read catches up.
     pub local_additions: std::collections::BTreeSet<String>,

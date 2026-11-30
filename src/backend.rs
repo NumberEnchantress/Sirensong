@@ -1141,6 +1141,8 @@ pub enum Command {
         id: String,
         generation: u64,
     },
+    /// Read a playlist's copy on disk for the relation graph.
+    LoadPlaylistCopy(String),
     /// Remember a playlist prefix on disk under its snapshot.
     StorePlaylistCache {
         id: String,
@@ -1392,6 +1394,12 @@ pub enum Event {
         account_id: String,
         id: String,
         generation: u64,
+        cache: Option<PlaylistCache>,
+    },
+    /// A playlist's copy on disk, for the relation graph.
+    PlaylistCopy {
+        account_id: String,
+        id: String,
         cache: Option<PlaylistCache>,
     },
     PlaylistCacheStored {
@@ -3338,6 +3346,7 @@ impl Worker {
                 Command::LoadPlaylistCache { id, generation } => {
                     self.load_playlist_cache(id, generation)
                 }
+                Command::LoadPlaylistCopy(id) => self.load_playlist_copy(id),
                 Command::StorePlaylistCache {
                     id,
                     generation,
@@ -5650,30 +5659,36 @@ impl Worker {
         let path = self.dirs.playlist_cache_file(account.as_str(), &id);
         let account_id = account.as_str().to_string();
         tokio::spawn(async move {
-            let cache = read_playlist_cache(path)
-                .await
-                .ok()
-                .and_then(|(cached, appendable)| {
-                    let total = cached
-                        .total
-                        .unwrap_or_else(|| cached.items.len().try_into().unwrap_or(u32::MAX));
-                    if cached.items.len() > total as usize
-                        || cached.next_offset.is_some_and(|offset| offset > total)
-                    {
-                        return None;
-                    }
-                    Some(PlaylistCache {
-                        snapshot: cached.snapshot,
-                        items: cached.items,
-                        total,
-                        next_offset: cached.next_offset,
-                        appendable,
-                    })
-                });
+            let cache = checked_playlist_cache(path).await;
             let _ = events.send(Event::PlaylistCache {
                 account_id,
                 id,
                 generation,
+                cache,
+            });
+            waker.wake();
+        });
+    }
+
+    /// The copy of `id` on disk, for the relation graph; always answered.
+    fn load_playlist_copy(&self, id: String) {
+        let events = self.events.clone();
+        let waker = self.waker.clone();
+        let account_id = self
+            .api
+            .account()
+            .map(|account| account.as_str().to_string());
+        let path = account_id
+            .as_ref()
+            .map(|account| self.dirs.playlist_cache_file(account, &id));
+        tokio::spawn(async move {
+            let cache = match path {
+                Some(path) => checked_playlist_cache(path).await,
+                None => None,
+            };
+            let _ = events.send(Event::PlaylistCopy {
+                account_id: account_id.unwrap_or_default(),
+                id,
                 cache,
             });
             waker.wake();
@@ -7643,6 +7658,26 @@ fn read_incremental_playlist_cache_file(path: &std::path::Path) -> std::io::Resu
 }
 
 /// Keep writes in command order without making the command loop wait for disk.
+/// A playlist's copy on disk, if it reads whole and agrees with itself.
+async fn checked_playlist_cache(path: std::path::PathBuf) -> Option<PlaylistCache> {
+    let (cached, appendable) = read_playlist_cache(path).await.ok()?;
+    let total = cached
+        .total
+        .unwrap_or_else(|| cached.items.len().try_into().unwrap_or(u32::MAX));
+    if cached.items.len() > total as usize
+        || cached.next_offset.is_some_and(|offset| offset > total)
+    {
+        return None;
+    }
+    Some(PlaylistCache {
+        snapshot: cached.snapshot,
+        items: cached.items,
+        total,
+        next_offset: cached.next_offset,
+        appendable,
+    })
+}
+
 async fn store_playlist_caches(
     mut writes: mpsc::Receiver<PlaylistCacheJob>,
     events: std::sync::mpsc::Sender<Event>,
