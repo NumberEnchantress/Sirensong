@@ -605,7 +605,79 @@ fn central(app: &mut App, ui: &mut egui::Ui) {
             ui.ctx()
                 .data_mut(|data| data.insert_temp(scrolled_id, scroll.state.offset.y));
             header_shadow(ui, scroll.inner_rect, scroll.state.offset.y, palette.dark);
+            if remembers {
+                let end = scroll.content_size.y - scroll.inner_rect.height();
+                jump_buttons(app, ui, scroll.inner_rect, now, end);
+            }
         });
+}
+
+/// How much of a list's view has to be off screen before the jump buttons
+/// are worth their place.
+const JUMP_WORTH: f32 = 0.5;
+/// A jump button's size, and its distance from the view's edges.
+const JUMP_SIZE: f32 = 34.0;
+const JUMP_MARGIN: f32 = 16.0;
+
+/// Two buttons over the bottom corner of a long playlist or Liked Songs, to
+/// its top and its bottom; the one for where the list already is, dim. `at`
+/// is how far it has scrolled, and `end` the furthest it goes.
+fn jump_buttons(app: &mut App, ui: &mut egui::Ui, view: Rect, at: f32, end: f32) {
+    use crate::i18n::gettext;
+    if end < view.height() * JUMP_WORTH || view.height() < JUMP_SIZE * 4.0 {
+        return;
+    }
+    let palette = app.palette;
+    let Some((page, _)) = app.page_scroll.clone() else {
+        return;
+    };
+    // Translators: A button over a playlist: scrolls to its first song.
+    let to_top = gettext(app.locale, "Jump to the top");
+    // Translators: A button over a playlist: scrolls to its last song.
+    let to_bottom = gettext(app.locale, "Jump to the bottom");
+    for (index, (icon, label, target)) in [
+        (theme::Icon::ChevronDown, to_bottom, end),
+        (theme::Icon::ChevronUp, to_top, 0.0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let center = egui::pos2(
+            view.right() - JUMP_MARGIN - JUMP_SIZE / 2.0,
+            view.bottom() - JUMP_MARGIN - JUMP_SIZE / 2.0 - index as f32 * (JUMP_SIZE + 6.0),
+        );
+        let rect = Rect::from_center_size(center, vec2(JUMP_SIZE, JUMP_SIZE));
+        let there = (at - target).abs() < 1.0;
+        let sense = if there {
+            egui::Sense::hover()
+        } else {
+            egui::Sense::click()
+        };
+        let response = ui.interact(rect, Id::new(("jump", index)), sense);
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::WidgetType::Button, !there, &*label)
+        });
+        let color = if there {
+            palette.dim
+        } else if response.hovered() || response.has_focus() {
+            palette.text
+        } else {
+            palette.secondary
+        };
+        let fill = if response.hovered() && !there {
+            palette.surface_hover
+        } else {
+            palette.surface
+        };
+        ui.painter()
+            .circle(center, JUMP_SIZE / 2.0, fill, Stroke::new(1.0, palette.outline));
+        theme::paint_icon(ui, icon, rect, 20.0, color);
+        theme::focus_ring(ui, &response);
+        if response.on_hover_text(label.as_ref()).clicked() {
+            app.restore_scroll = Some((page.clone(), target));
+            ui.ctx().request_repaint();
+        }
+    }
 }
 
 /// With Vacuum hiding pages about a person or popularity, draws the notice

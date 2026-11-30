@@ -5630,3 +5630,13 @@ msgstr "一律"
 #: src/ui/mod.rs
 msgid "Until {time}, what Spotify refused is read through the player's connection, under Spotify's own app ID, as you chose in Settings. Music keeps playing."
 msgstr "在 {time} 之前，Spotify 拒絕的內容會依你在設定中的選擇，透過播放器的連線、以 Spotify 自己的應用程式 ID 讀取。音樂會繼續播放。"
+
+#. Translators: A button over a playlist: scrolls to its first song.
+#: src/ui/mod.rs
+msgid "Jump to the top"
+msgstr "跳到頂端"
+
+#. Translators: A button over a playlist: scrolls to its last song.
+#: src/ui/mod.rs
+msgid "Jump to the bottom"
+msgstr "跳到底部"

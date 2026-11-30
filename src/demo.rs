@@ -6807,6 +6807,64 @@ mod tests {
         );
     }
 
+    /// Over a long playlist, two buttons go to its ends and say which end it
+    /// is at; a list that fits, and other pages, have none.
+    #[test]
+    fn a_long_playlist_has_buttons_to_its_ends() {
+        use egui::accesskit::{Action as AccessibleAction, Role};
+        let (ctx, mut app) = accessible_app("jump-buttons");
+        app.open(Page::Playlist("pl1".into()));
+        let find = |tree: &egui::accesskit::TreeUpdate, label: &str| {
+            tree.nodes
+                .iter()
+                .find(|(_, node)| {
+                    node.role() == Role::Button && node.label() == Some(label)
+                })
+                .map(|(id, node)| (*id, node.is_disabled()))
+        };
+        let frames = |app: &mut App| {
+            for _ in 0..4 {
+                accessible_frame(&ctx, app, vec![]);
+            }
+            accessible_frame(&ctx, app, vec![])
+        };
+        let press = |app: &mut App, label: &str| {
+            let tree = frames(app);
+            let (id, _) = find(&tree, label).expect(label);
+            accessible_frame(
+                &ctx,
+                app,
+                vec![accessible_action(id, AccessibleAction::Click, None)],
+            );
+            frames(app)
+        };
+        let at = |app: &App| app.page_scroll.as_ref().unwrap().1;
+        let tree = frames(&mut app);
+        assert_eq!(at(&app), 0.0);
+        assert_eq!(find(&tree, "Jump to the top").map(|found| found.1), Some(true));
+        let tree = press(&mut app, "Jump to the bottom");
+        let bottom = at(&app);
+        assert!(bottom > 400.0, "{bottom}");
+        assert_eq!(
+            find(&tree, "Jump to the bottom").map(|found| found.1),
+            Some(true),
+            "nothing further down"
+        );
+        press(&mut app, "Jump to the top");
+        assert_eq!(at(&app), 0.0);
+        app.open(Page::Home);
+        let tree = frames(&mut app);
+        assert!(find(&tree, "Jump to the bottom").is_none(), "Home is no list");
+        app.open(Page::Playlist("pl1".into()));
+        let page = app.playlist_pages.get_mut("pl1").unwrap();
+        page.items.items.truncate(3);
+        page.items.total = Some(3);
+        page.items.revision += 1;
+        let tree = frames(&mut app);
+        assert!(find(&tree, "Jump to the bottom").is_none(), "it all fits");
+        app.backend.shutdown();
+    }
+
     /// The lyrics panel goes as narrow as a column of words and as wide as
     /// the page beside it allows.
     #[test]

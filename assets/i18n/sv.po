@@ -5760,3 +5760,13 @@ msgstr "Alltid"
 #: src/ui/mod.rs
 msgid "Until {time}, what Spotify refused is read through the player's connection, under Spotify's own app ID, as you chose in Settings. Music keeps playing."
 msgstr "Till {time} läses det som Spotify nekade via spelarens anslutning, under Spotifys eget app-ID, som du valde i inställningarna. Musiken fortsätter spela."
+
+#. Translators: A button over a playlist: scrolls to its first song.
+#: src/ui/mod.rs
+msgid "Jump to the top"
+msgstr "Hoppa till början"
+
+#. Translators: A button over a playlist: scrolls to its last song.
+#: src/ui/mod.rs
+msgid "Jump to the bottom"
+msgstr "Hoppa till slutet"

@@ -5799,3 +5799,13 @@ msgstr "Siempre"
 #: src/ui/mod.rs
 msgid "Until {time}, what Spotify refused is read through the player's connection, under Spotify's own app ID, as you chose in Settings. Music keeps playing."
 msgstr "Hasta las {time}, lo que Spotify rechazó se lee por la conexión del reproductor, con el ID de la propia app de Spotify, como elegiste en Ajustes. La música sigue sonando."
+
+#. Translators: A button over a playlist: scrolls to its first song.
+#: src/ui/mod.rs
+msgid "Jump to the top"
+msgstr "Saltar al principio"
+
+#. Translators: A button over a playlist: scrolls to its last song.
+#: src/ui/mod.rs
+msgid "Jump to the bottom"
+msgstr "Saltar al final"

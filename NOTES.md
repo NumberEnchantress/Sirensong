@@ -1045,6 +1045,13 @@ record its own decisions and three rounds of adversarial grading.
   are always selected. The keys are consumed before egui's own zoom, which
   runs at the end of the pass.
 
+### Jump buttons, 30 November 2026 (mod 80)
+
+- **Requested by the user:** two buttons over the bottom corner of a long
+  playlist, and Liked Songs, go to its top and its bottom
+  (`jump_buttons`). A list not read to its end reads the window at the end,
+  not the pages between.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the
