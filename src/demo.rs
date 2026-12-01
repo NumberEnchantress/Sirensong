@@ -6948,55 +6948,103 @@ mod tests {
         app.backend.shutdown();
     }
 
-    /// However narrow the panels leave the page, a playlist's filter and sort
-    /// menu cover none of its buttons.
+    /// However narrow the panels leave the page, a playlist's filter, its sort
+    /// menu and the button to its bottom cover none of its buttons and not
+    /// each other, and the button to the bottom is in the middle of the gap
+    /// between the buttons and the filter.
     #[test]
     fn a_narrow_playlists_filter_covers_no_button() {
         use egui::accesskit::Role;
-        for width in [1000.0, 1060.0, 1120.0, 1240.0, 1500.0] {
-            let (ctx, mut app) = accessible_app(&format!("narrow-filter-{width}"));
-            app.open(Page::Playlist("pl1".into()));
-            app.show_queue_panel = true;
-            let size = egui::vec2(width, 800.0);
-            for _ in 0..3 {
-                sidebar_frame(&ctx, &mut app, size, vec![]);
-            }
-            let (tree, _) = sidebar_frame(&ctx, &mut app, size, vec![]);
-            let bounds = |label: &str, role: Role| {
-                let id = accessible_node(&tree, label, role);
-                let node = tree.nodes.iter().find(|(node, _)| *node == id).unwrap();
-                let at = node.1.bounds().unwrap();
-                egui::Rect::from_min_max(
-                    egui::pos2(at.x0 as f32, at.y0 as f32),
-                    egui::pos2(at.x1 as f32, at.y1 as f32),
-                )
-            };
-            let fields = [
-                bounds("Filter", Role::TextInput),
-                bounds("Order: Custom order", Role::Button),
-            ];
-            let page = egui::PanelState::load(&ctx, egui::Id::new("queue-panel"))
-                .unwrap()
-                .outer_rect
-                .left();
-            assert!(!fields[0].intersects(fields[1]), "{width}");
-            for field in fields {
-                assert!(field.right() <= page, "{width}: inside the page");
-                let button = tree.nodes.iter().find(|(_, node)| {
-                    node.role() == Role::Button
-                        && node
-                            .label()
-                            .is_some_and(|label| label.starts_with("Shuffle"))
-                        && node.bounds().is_some_and(|at| at.y1 < 640.0 && at.x0 > 300.0)
-                });
-                let at = button.expect("Shuffle").1.bounds().unwrap();
-                let shuffle = egui::Rect::from_min_max(
-                    egui::pos2(at.x0 as f32, at.y0 as f32),
-                    egui::pos2(at.x1 as f32, at.y1 as f32),
+        for liked in [false, true] {
+            for width in [1000.0, 1060.0, 1120.0, 1240.0, 1500.0] {
+                let name = format!("narrow-filter-{liked}-{width}");
+                let (ctx, mut app) = accessible_app(&name);
+                if liked {
+                    app.open(Page::LikedSongs);
+                } else {
+                    app.open(Page::Playlist("pl1".into()));
+                }
+                app.show_queue_panel = true;
+                let size = egui::vec2(width, 640.0);
+                for _ in 0..4 {
+                    sidebar_frame(&ctx, &mut app, size, vec![]);
+                }
+                let (tree, _) = sidebar_frame(&ctx, &mut app, size, vec![]);
+                let rect = |node: &egui::accesskit::Node| {
+                    let at = node.bounds().unwrap();
+                    egui::Rect::from_min_max(
+                        egui::pos2(at.x0 as f32, at.y0 as f32),
+                        egui::pos2(at.x1 as f32, at.y1 as f32),
+                    )
+                };
+                let bounds = |label: &str, role: Role| {
+                    let id = accessible_node(&tree, label, role);
+                    rect(&tree.nodes.iter().find(|(node, _)| *node == id).unwrap().1)
+                };
+                let panel = |id: &str| {
+                    egui::PanelState::load(&ctx, egui::Id::new(id))
+                        .unwrap()
+                        .outer_rect
+                };
+                let (left, right) = (panel("sidebar").right(), panel("queue-panel").left());
+                // The field's pill starts before its text, with its icon.
+                let mut filter = bounds("Filter", Role::TextInput);
+                filter.set_left(filter.left() - 28.0);
+                let down = bounds("Jump to the bottom", Role::Button);
+                let more = tree
+                    .nodes
+                    .iter()
+                    .filter(|(_, node)| {
+                        node.role() == Role::Button && node.label() == Some("More")
+                    })
+                    .map(|(_, node)| rect(node))
+                    .filter(|at| at.left() > left && at.right() < right)
+                    .min_by(|a, b| a.top().total_cmp(&b.top()))
+                    .expect("More");
+                let shuffle = tree
+                    .nodes
+                    .iter()
+                    .filter(|(_, node)| {
+                        node.role() == Role::Button
+                            && node
+                                .label()
+                                .is_some_and(|label| label.starts_with("Shuffle"))
+                    })
+                    .map(|(_, node)| rect(node))
+                    .filter(|at| at.left() > left && at.right() < right)
+                    .min_by(|a, b| a.top().total_cmp(&b.top()))
+                    .expect("Shuffle");
+                let mut fields = vec![filter, down];
+                let mut start = filter.left();
+                if !liked {
+                    let order = bounds("Order: Custom order", Role::Button);
+                    start = start.min(order.left());
+                    fields.push(order);
+                }
+                for (index, field) in fields.iter().enumerate() {
+                    assert!(field.right() <= right, "{name}: inside the page");
+                    for button in [shuffle, more] {
+                        assert!(!field.intersects(button), "{name}: {field:?} {button:?}");
+                    }
+                    for other in &fields[index + 1..] {
+                        assert!(!field.intersects(*other), "{name}: {field:?} {other:?}");
+                    }
+                }
+                assert!((down.center().y - more.center().y).abs() < 1.5, "{name}: one row");
+                // The filter on its own line leaves the whole rest of the row.
+                let beside = (filter.center().y - more.center().y).abs() < 12.0;
+                let end = if beside {
+                    start
+                } else {
+                    right - crate::ui::widgets::PAGE_PADDING
+                };
+                let middle = (more.right() + end) / 2.0;
+                assert!(
+                    (down.center().x - middle).abs() < 10.0,
+                    "{name}: {down:?} between {more:?} and {end}"
                 );
-                assert!(!field.intersects(shuffle), "{width}: {field:?} {shuffle:?}");
+                app.backend.shutdown();
             }
-            app.backend.shutdown();
         }
     }
 
@@ -7050,61 +7098,116 @@ mod tests {
         app.backend.shutdown();
     }
 
-    /// Over a long playlist, two buttons go to its ends and say which end it
-    /// is at; a list that fits, and other pages, have none.
+    /// A long playlist has a button to its bottom above the songs, and one to
+    /// its top in a band below the last, centred on the page. Going to the
+    /// bottom shows the last song and that band, whatever the page has below;
+    /// a list that fits, and other pages, have neither.
     #[test]
     fn a_long_playlist_has_buttons_to_its_ends() {
         use egui::accesskit::{Action as AccessibleAction, Role};
-        let (ctx, mut app) = accessible_app("jump-buttons");
-        app.open(Page::Playlist("pl1".into()));
-        let find = |tree: &egui::accesskit::TreeUpdate, label: &str| {
-            tree.nodes
-                .iter()
-                .find(|(_, node)| {
-                    node.role() == Role::Button && node.label() == Some(label)
-                })
-                .map(|(id, node)| (*id, node.is_disabled()))
-        };
-        let frames = |app: &mut App| {
-            for _ in 0..4 {
-                accessible_frame(&ctx, app, vec![]);
+        for page in [Page::Playlist("pl1".into()), Page::LikedSongs] {
+            let (ctx, mut app) = accessible_app(&format!("jump-buttons-{}", page.encode().len()));
+            if page == Page::LikedSongs {
+                // More than fits, whole.
+                let liked = app.library.liked.items.clone();
+                for _ in 0..4 {
+                    app.library.liked.items.extend(liked.iter().cloned());
+                }
+                app.library.liked.total = Some(app.library.liked.items.len() as u32);
+                app.library.liked.revision += 1;
             }
-            accessible_frame(&ctx, app, vec![])
-        };
-        let press = |app: &mut App, label: &str| {
-            let tree = frames(app);
-            let (id, _) = find(&tree, label).expect(label);
-            accessible_frame(
-                &ctx,
-                app,
-                vec![accessible_action(id, AccessibleAction::Click, None)],
+            app.open(page.clone());
+            let find = |tree: &egui::accesskit::TreeUpdate, label: &str| {
+                tree.nodes
+                    .iter()
+                    .find(|(_, node)| node.role() == Role::Button && node.label() == Some(label))
+                    .map(|(id, node)| (*id, node.is_disabled(), node.bounds()))
+            };
+            let frames = |app: &mut App| {
+                for _ in 0..4 {
+                    accessible_frame(&ctx, app, vec![]);
+                }
+                accessible_frame(&ctx, app, vec![])
+            };
+            let press = |app: &mut App, label: &str| {
+                let tree = frames(app);
+                let (id, ..) = find(&tree, label).expect(label);
+                accessible_frame(
+                    &ctx,
+                    app,
+                    vec![accessible_action(id, AccessibleAction::Click, None)],
+                );
+                frames(app)
+            };
+            let at = |app: &App| app.page_scroll.as_ref().unwrap().1;
+            let tree = frames(&mut app);
+            assert_eq!(at(&app), 0.0);
+            assert_eq!(
+                find(&tree, "Jump to the bottom").map(|found| found.1),
+                Some(false)
             );
-            frames(app)
-        };
-        let at = |app: &App| app.page_scroll.as_ref().unwrap().1;
-        let tree = frames(&mut app);
-        assert_eq!(at(&app), 0.0);
-        assert_eq!(find(&tree, "Jump to the top").map(|found| found.1), Some(true));
-        let tree = press(&mut app, "Jump to the bottom");
-        let bottom = at(&app);
-        assert!(bottom > 400.0, "{bottom}");
-        assert_eq!(
-            find(&tree, "Jump to the bottom").map(|found| found.1),
-            Some(true),
-            "nothing further down"
-        );
-        press(&mut app, "Jump to the top");
-        assert_eq!(at(&app), 0.0);
-        app.open(Page::Home);
-        let tree = frames(&mut app);
-        assert!(find(&tree, "Jump to the bottom").is_none(), "Home is no list");
+            let tree = press(&mut app, "Jump to the bottom");
+            let end = app.list_end.expect("the list ends").0;
+            assert!(at(&app) > 300.0 && (at(&app) - end).abs() < 1.0, "{}", at(&app));
+            let (_, disabled, top) = find(&tree, "Jump to the top").expect("below the last song");
+            assert!(!disabled);
+            let top = top.expect("placed");
+            let player = egui::PanelState::load(&ctx, egui::Id::new("player-bar"))
+                .unwrap()
+                .outer_rect;
+            assert!(top.y1 <= f64::from(player.top()), "in view");
+            let sidebar = egui::PanelState::load(&ctx, egui::Id::new("sidebar"))
+                .unwrap()
+                .outer_rect;
+            let middle = (f64::from(sidebar.right()) + 1280.0) / 2.0;
+            assert!(((top.x0 + top.x1) / 2.0 - middle).abs() < 8.0, "centred");
+            // The last song is right above it.
+            let last_row = tree
+                .nodes
+                .iter()
+                .filter(|(_, node)| node.role() == Role::Button)
+                .filter_map(|(_, node)| node.bounds())
+                .filter(|at| {
+                    at.x0 > f64::from(sidebar.right())
+                        && at.y1 <= top.y0
+                        && at.x1 - at.x0 > 300.0
+                })
+                .map(|at| at.y1)
+                .fold(0.0, f64::max);
+            assert!(top.y0 - last_row < 60.0, "{last_row} then {top:?}");
+            press(&mut app, "Jump to the top");
+            assert_eq!(at(&app), 0.0);
+            // Offline, it still goes.
+            app.network_reachable = false;
+            press(&mut app, "Jump to the bottom");
+            assert!(at(&app) > 300.0, "offline");
+            app.network_reachable = true;
+            app.open(Page::Home);
+            let tree = frames(&mut app);
+            for label in ["Jump to the bottom", "Jump to the top"] {
+                assert!(find(&tree, label).is_none(), "Home is no list");
+            }
+            app.backend.shutdown();
+        }
+        let (ctx, mut app) = accessible_app("jump-buttons-short");
         app.open(Page::Playlist("pl1".into()));
         let page = app.playlist_pages.get_mut("pl1").unwrap();
         page.items.items.truncate(3);
         page.items.total = Some(3);
         page.items.revision += 1;
-        let tree = frames(&mut app);
-        assert!(find(&tree, "Jump to the bottom").is_none(), "it all fits");
+        for _ in 0..4 {
+            accessible_frame(&ctx, &mut app, vec![]);
+        }
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        for label in ["Jump to the bottom", "Jump to the top"] {
+            assert!(
+                !tree
+                    .nodes
+                    .iter()
+                    .any(|(_, node)| node.label() == Some(label)),
+                "it all fits"
+            );
+        }
         app.backend.shutdown();
     }
 

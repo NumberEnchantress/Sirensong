@@ -346,17 +346,23 @@ pub struct Actions<'a> {
     pub plays_shown_rows: bool,
 }
 
-/// The big play button and its neighbours; returns the filter text if a
-/// filter field was shown.
+/// The big play button and its neighbours, and a filter; returns the gap
+/// between them, where a long list's button to its bottom goes.
 pub fn actions_row(
     app: &mut App,
     ui: &mut egui::Ui,
     actions: Actions<'_>,
     mut filter: Option<&mut String>,
-) {
+) -> Rect {
     let palette = app.palette;
     let locale = app.locale;
     let mut placed = false;
+    let mut gap = Rect::NOTHING;
+    let jump = if super::jump_worth(app) {
+        super::JUMP_SIZE + 24.0
+    } else {
+        0.0
+    };
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 18.0;
         if let Some(uri) = &actions.play_uri {
@@ -531,10 +537,17 @@ pub fn actions_row(
                     }
                 });
         }
+        gap = Rect::from_min_max(
+            ui.cursor().min,
+            pos2(ui.max_rect().right(), ui.min_rect().bottom()),
+        );
+        gap.set_top(ui.min_rect().top());
+        gap.set_left(gap.left() - ui.spacing().item_spacing.x);
         if let Some(filter) = filter.as_deref_mut()
-            && ui.available_width() >= FILTER_BESIDE
+            && ui.available_width() >= FILTER_BESIDE + jump
         {
-            filter_and_sort(app, ui, actions.name, filter);
+            let left = filter_and_sort(app, ui, actions.name, filter, jump);
+            gap.set_right(left);
             placed = true;
         }
     });
@@ -545,24 +558,40 @@ pub fn actions_row(
         ui.add_space(10.0);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            filter_and_sort(app, ui, actions.name, filter);
+            filter_and_sort(app, ui, actions.name, filter, 0.0);
         });
     }
     ui.add_space(14.0);
+    gap
+}
+
+/// The button to a long list's bottom, in the middle of the gap its buttons
+/// and its filter leave. Drawn apart from them, so it works offline too.
+fn jump_down(app: &mut App, ui: &mut egui::Ui, gap: Rect) {
+    if gap.is_positive() {
+        super::jump_button(app, ui, gap.center(), super::Jump::Bottom);
+    }
 }
 
 /// The room a page's filter needs beside its buttons, its sort menu's icon
 /// included.
 const FILTER_BESIDE: f32 = 300.0;
 
-/// A page's filter at the right, and a playlist's sort menu before it.
-fn filter_and_sort(app: &mut App, ui: &mut egui::Ui, name: &str, filter: &mut String) {
+/// A page's filter at the right, and a playlist's sort menu before it, with
+/// `apart` left free before both; returns where they start.
+fn filter_and_sort(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    name: &str,
+    filter: &mut String,
+    apart: f32,
+) -> f32 {
     let palette = app.palette;
     let locale = app.locale;
     let playlist = matches!(app.page(), Page::Playlist(_)).then(|| app.page().clone());
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
         let menu = if playlist.is_some() { 72.0 } else { 0.0 };
-        let width = (ui.available_width() - menu).clamp(60.0, 220.0);
+        let width = (ui.available_width() - menu - apart).clamp(60.0, 220.0);
         widgets::search_field(
             ui,
             &palette,
@@ -573,9 +602,12 @@ fn filter_and_sort(app: &mut App, ui: &mut egui::Ui, name: &str, filter: &mut St
             width,
         );
         if let Some(page) = &playlist {
-            playlist_sort_menu(app, ui, page);
+            playlist_sort_menu(app, ui, page, apart);
         }
-    });
+        // Laid from the right, so what was placed starts where this ends.
+        ui.min_rect().left()
+    })
+    .inner
 }
 
 /// The orders a playlist's sort menu offers, and what each is called. The
@@ -620,7 +652,7 @@ fn set_sort(app: &mut App, page: &Page, sort: Option<TableSort>) {
 
 /// The button beside a playlist's filter that opens its orders: the order's
 /// name, or an icon alone where there is no room for it.
-fn playlist_sort_menu(app: &mut App, ui: &mut egui::Ui, page: &Page) {
+fn playlist_sort_menu(app: &mut App, ui: &mut egui::Ui, page: &Page, apart: f32) {
     let palette = app.palette;
     let sorts = playlist_sorts(app.locale);
     let current = app.table_sorts.get(page).copied();
@@ -638,7 +670,7 @@ fn playlist_sort_menu(app: &mut App, ui: &mut egui::Ui, page: &Page) {
     };
     let icon = Icon::SortOneTwo.image(palette.text, 15.0);
     let chevron = Icon::ChevronDown.image(palette.text, 15.0);
-    let room = ui.available_width();
+    let room = ui.available_width() - apart;
     if room < 60.0 {
         return;
     }
@@ -1007,6 +1039,7 @@ fn table_contents(app: &mut App, ui: &mut egui::Ui, table: Table<'_>) {
         .pagination
         .filter(|page| page.total > 0 && sort.is_none() && needle.is_empty());
     let rows = finite.map_or(entry.visible.len(), |page| page.total as usize);
+    let has_ends = matches!(table.page, Page::Playlist(_) | Page::LikedSongs);
     if rows > 0
         && let Some(column) = widgets::table_header(
             ui,
@@ -1332,6 +1365,9 @@ fn table_contents(app: &mut App, ui: &mut egui::Ui, table: Table<'_>) {
             table.page,
             table.can_load_more && !table.loading,
         );
+    }
+    if rows > 0 && has_ends {
+        super::jump_band(app, ui);
     }
 }
 
@@ -2470,11 +2506,12 @@ pub fn playlist(app: &mut App, ui: &mut egui::Ui, id: &str) {
             let mut actions =
                 playlist_actions(app.locale, playlist, owned, saved, view_play, reload_action);
             actions.plays_shown_rows = hides;
-            if !app.network_reachable {
-                disabled_actions_row(app, ui, actions, Some(&mut page.filter));
+            let gap = if !app.network_reachable {
+                disabled_actions_row(app, ui, actions, Some(&mut page.filter))
             } else {
-                actions_row(app, ui, actions, Some(&mut page.filter));
-            }
+                actions_row(app, ui, actions, Some(&mut page.filter))
+            };
+            jump_down(app, ui, gap);
             if page.items.base_offset > 0 && !page.filter.trim().is_empty() {
                 app.actions
                     .push(Action::LoadMore(Page::Playlist(id.to_string())));
@@ -2934,8 +2971,9 @@ fn disabled_actions_row(
     ui: &mut egui::Ui,
     actions: Actions<'_>,
     filter: Option<&mut String>,
-) {
-    ui.add_enabled_ui(false, |ui| actions_row(app, ui, actions, filter));
+) -> Rect {
+    ui.add_enabled_ui(false, |ui| actions_row(app, ui, actions, filter))
+        .inner
 }
 
 fn album_hero(
@@ -3135,11 +3173,12 @@ pub fn liked(app: &mut App, ui: &mut egui::Ui) {
         save_radio: None,
         plays_shown_rows: false,
     };
-    if !app.network_reachable {
-        disabled_actions_row(app, ui, actions, Some(&mut filter));
+    let gap = if !app.network_reachable {
+        disabled_actions_row(app, ui, actions, Some(&mut filter))
     } else {
-        actions_row(app, ui, actions, Some(&mut filter));
-    }
+        actions_row(app, ui, actions, Some(&mut filter))
+    };
+    jump_down(app, ui, gap);
     ui.data_mut(|data| data.insert_temp(filter_id, filter.clone()));
     let uris: Arc<[String]> = items
         .iter()
@@ -5506,7 +5545,7 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    actions_row(
+                    let _ = actions_row(
                         &mut app,
                         ui,
                         Actions {
@@ -5522,7 +5561,7 @@ mod tests {
                             plays_shown_rows: false,
                         },
                         None,
-                    )
+                    );
                 },
             );
             output.textures_delta.clear();
@@ -5591,7 +5630,7 @@ mod tests {
                             ..Default::default()
                         },
                         |ui| {
-                            actions_row(
+                            let _ = actions_row(
                                 &mut app,
                                 ui,
                                 Actions {
@@ -5607,7 +5646,7 @@ mod tests {
                                     plays_shown_rows: false,
                                 },
                                 Some(&mut filter),
-                            )
+                            );
                         },
                     );
                     output.textures_delta.clear();

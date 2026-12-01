@@ -609,10 +609,11 @@ fn central(app: &mut App, ui: &mut egui::Ui) {
             ui.ctx()
                 .data_mut(|data| data.insert_temp(scrolled_id, scroll.state.offset.y));
             header_shadow(ui, scroll.inner_rect, scroll.state.offset.y, palette.dark);
-            if remembers {
-                let end = scroll.content_size.y - scroll.inner_rect.height();
-                jump_buttons(app, ui, scroll.inner_rect, now, end);
-            }
+            app.list_end = app.list_end_y.take().map(|y| {
+                let view = scroll.inner_rect;
+                let end = (y - view.top() + now - view.height() + JUMP_BELOW).max(0.0);
+                (end, end >= view.height() * JUMP_WORTH)
+            });
         });
 }
 
@@ -632,72 +633,93 @@ fn songs_awaited(app: &App, page: &str) -> bool {
     }
 }
 
-/// How much of a list's view has to be off screen before the jump buttons
-/// are worth their place.
+/// How far a list's end has to be, in views, before the jump buttons are
+/// worth their place.
 const JUMP_WORTH: f32 = 0.5;
-/// A jump button's size, and its distance from the view's edges.
-const JUMP_SIZE: f32 = 34.0;
-const JUMP_MARGIN: f32 = 16.0;
+/// A jump button's size, and what shows below the one under the last song
+/// after going there.
+pub(crate) const JUMP_SIZE: f32 = 34.0;
+const JUMP_BELOW: f32 = 12.0;
 
-/// Two buttons over the bottom corner of a long playlist or Liked Songs, to
-/// its top and its bottom; the one for where the list already is, dim. `at`
-/// is how far it has scrolled, and `end` the furthest it goes.
-fn jump_buttons(app: &mut App, ui: &mut egui::Ui, view: Rect, at: f32, end: f32) {
+/// Which end of a playlist, or of Liked Songs, a jump button goes to.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Jump {
+    Top,
+    Bottom,
+}
+
+/// Whether the list on this page is long enough to have jump buttons.
+pub(crate) fn jump_worth(app: &App) -> bool {
+    app.list_end.is_some_and(|(_, worth)| worth)
+}
+
+/// A jump button around `center`, in the page, which scrolls with it: to the
+/// list's top, or to its last song with the button below that in view. Dim
+/// where there is nothing further to go to.
+pub(crate) fn jump_button(app: &mut App, ui: &mut egui::Ui, center: egui::Pos2, jump: Jump) {
     use crate::i18n::gettext;
-    if end < view.height() * JUMP_WORTH || view.height() < JUMP_SIZE * 4.0 {
-        return;
-    }
-    let palette = app.palette;
-    let Some((page, _)) = app.page_scroll.clone() else {
+    let Some((end, true)) = app.list_end else {
         return;
     };
-    // Translators: A button over a playlist: scrolls to its first song.
-    let to_top = gettext(app.locale, "Jump to the top");
-    // Translators: A button over a playlist: scrolls to its last song.
-    let to_bottom = gettext(app.locale, "Jump to the bottom");
-    for (index, (icon, label, target)) in [
-        (theme::Icon::ChevronDown, to_bottom, end),
-        (theme::Icon::ChevronUp, to_top, 0.0),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let center = egui::pos2(
-            view.right() - JUMP_MARGIN - JUMP_SIZE / 2.0,
-            view.bottom() - JUMP_MARGIN - JUMP_SIZE / 2.0 - index as f32 * (JUMP_SIZE + 6.0),
-        );
-        let rect = Rect::from_center_size(center, vec2(JUMP_SIZE, JUMP_SIZE));
-        let there = (at - target).abs() < 1.0;
-        let sense = if there {
-            egui::Sense::hover()
-        } else {
-            egui::Sense::click()
-        };
-        let response = ui.interact(rect, Id::new(("jump", index)), sense);
-        response.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::WidgetType::Button, !there, &*label)
-        });
-        let color = if there {
-            palette.dim
-        } else if response.hovered() || response.has_focus() {
-            palette.text
-        } else {
-            palette.secondary
-        };
-        let fill = if response.hovered() && !there {
-            palette.surface_hover
-        } else {
-            palette.surface
-        };
-        ui.painter()
-            .circle(center, JUMP_SIZE / 2.0, fill, Stroke::new(1.0, palette.outline));
-        theme::paint_icon(ui, icon, rect, 20.0, color);
-        theme::focus_ring(ui, &response);
-        if response.on_hover_text(label.as_ref()).clicked() {
-            app.restore_scroll = Some((page.clone(), target));
-            ui.ctx().request_repaint();
-        }
+    let Some((page, at)) = app.page_scroll.clone() else {
+        return;
+    };
+    let palette = app.palette;
+    let (icon, label, target, there) = match jump {
+        Jump::Top => (
+            theme::Icon::ChevronUp,
+            // Translators: A button below a playlist's last song: scrolls to its first.
+            gettext(app.locale, "Jump to the top"),
+            0.0,
+            at < 1.0,
+        ),
+        Jump::Bottom => (
+            theme::Icon::ChevronDown,
+            // Translators: A button above a playlist's songs: scrolls to its last.
+            gettext(app.locale, "Jump to the bottom"),
+            end,
+            at > end - 1.0,
+        ),
+    };
+    let rect = Rect::from_center_size(center, vec2(JUMP_SIZE, JUMP_SIZE));
+    let sense = if there {
+        egui::Sense::hover()
+    } else {
+        egui::Sense::click()
+    };
+    let response = ui.interact(rect, Id::new(("jump", jump == Jump::Top)), sense);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, !there, &*label));
+    let color = if there {
+        palette.dim
+    } else if response.hovered() || response.has_focus() {
+        palette.text
+    } else {
+        palette.secondary
+    };
+    let fill = if response.hovered() && !there {
+        palette.surface_hover
+    } else {
+        palette.surface
+    };
+    ui.painter()
+        .circle(center, JUMP_SIZE / 2.0, fill, Stroke::new(1.0, palette.outline));
+    theme::paint_icon(ui, icon, rect, 20.0, color);
+    theme::focus_ring(ui, &response);
+    if response.on_hover_text(label.as_ref()).clicked() {
+        app.restore_scroll = Some((page, target));
+        ui.ctx().request_repaint();
     }
+}
+
+/// The band under a list's last song, with the button to its top in the
+/// middle. What a page shows after its songs comes below it.
+pub(crate) fn jump_band(app: &mut App, ui: &mut egui::Ui) {
+    let (rect, _) = ui.allocate_exact_size(
+        vec2(ui.available_width(), JUMP_SIZE + 20.0),
+        egui::Sense::hover(),
+    );
+    app.list_end_y = Some(rect.bottom());
+    jump_button(app, ui, rect.center(), Jump::Top);
 }
 
 /// With Vacuum hiding pages about a person or popularity, draws the notice

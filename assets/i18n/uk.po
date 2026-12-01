@@ -5830,12 +5830,12 @@ msgstr "Завжди"
 msgid "Until {time}, what Spotify refused is read through the player's connection, under Spotify's own app ID, as you chose in Settings. Music keeps playing."
 msgstr "До {time} те, у чому Spotify відмовив, читається через з'єднання плеєра, під ID власного застосунку Spotify, як ви вибрали в налаштуваннях. Музика грає далі."
 
-#. Translators: A button over a playlist: scrolls to its first song.
+#. Translators: A button below a playlist's last song: scrolls to its first.
 #: src/ui/mod.rs
 msgid "Jump to the top"
 msgstr "Перейти на початок"
 
-#. Translators: A button over a playlist: scrolls to its last song.
+#. Translators: A button above a playlist's songs: scrolls to its last.
 #: src/ui/mod.rs
 msgid "Jump to the bottom"
 msgstr "Перейти в кінець"

@@ -1048,9 +1048,9 @@ record its own decisions and three rounds of adversarial grading.
 ### Jump buttons, 30 November 2026 (mod 80)
 
 - **Requested by the user:** two buttons over the bottom corner of a long
-  playlist, and Liked Songs, go to its top and its bottom
-  (`jump_buttons`). A list not read to its end reads the window at the end,
-  not the pages between.
+  playlist, and Liked Songs, go to its top and its bottom. A list not read
+  to its end reads the window at the end, not the pages between. Mod 85
+  moved them.
 
 ### The mini player beside the main window, 30 November 2026 (mod 81)
 
@@ -1094,6 +1094,18 @@ record its own decisions and three rounds of adversarial grading.
   date is how old their answer is, which decides when it is asked again.
 - **Saved from Spotify** shows the size of the rest and clears it. Audio and
   its limit, and the play history, are no part of this.
+
+### The jump buttons in the page, 30 November 2026 (mod 85)
+
+- **Requested by the user:** the button to the bottom is in the row above the
+  songs, in the middle of the gap between the play, shuffle and more buttons
+  and the sort menu and filter (`jump_down`); the one to the top is centred
+  in a band below the last song (`jump_band`). They scroll with the page.
+  Where the filter has its own line, the gap is the rest of the row.
+- The band is the end of the song table, so what a page shows after its
+  songs, such as recommendations, would come below it, and going to the
+  bottom stops at the band (`list_end`). Sirensong shows no recommendations
+  under a playlist today.
 
 ### Still open
 

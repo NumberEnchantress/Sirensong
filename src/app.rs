@@ -650,6 +650,11 @@ pub struct App {
     pub page_scroll: Option<(String, f32)>,
     /// What a new window takes up from `page_scroll` on its first frame.
     pub restore_scroll: Option<(String, f32)>,
+    /// Where the list drawn this frame ends, on screen, for `list_end`.
+    pub(crate) list_end_y: Option<f32>,
+    /// How far down the page's list ends, as a scroll offset that shows the
+    /// last song and the button below it, and whether that is far.
+    pub(crate) list_end: Option<(f32, bool)>,
     /// How far down each playlist was last seen, by page, kept across
     /// restarts, so one left and come back to opens where it was.
     pub(crate) page_offsets: std::collections::HashMap<String, f32>,
@@ -1574,6 +1579,8 @@ impl App {
             winamp_level_reassert: 0,
             page_scroll: None,
             restore_scroll: None,
+            list_end_y: None,
+            list_end: None,
             page_offsets: session
                 .page_offsets
                 .iter()
@@ -18766,7 +18773,7 @@ fn is_held<T>(result: &Result<T, crate::api::ApiError>) -> bool {
 
 /// This fork's own version, after Spotifast's: one more each round of
 /// changes it ships.
-pub const FORK_VERSION: &str = "mod 84";
+pub const FORK_VERSION: &str = "mod 85";
 
 /// What `vacuum_built` holds while Vacuum is off.
 const VACUUM_OFF: u64 = 0;

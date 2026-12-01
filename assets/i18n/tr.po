@@ -5784,12 +5784,12 @@ msgstr "Her zaman"
 msgid "Until {time}, what Spotify refused is read through the player's connection, under Spotify's own app ID, as you chose in Settings. Music keeps playing."
 msgstr "{time} saatine kadar Spotify'ın reddettikleri, Ayarlar'da seçtiğiniz gibi, Spotify'ın kendi uygulama kimliğiyle oynatıcının bağlantısından okunur. Müzik çalmaya devam eder."
 
-#. Translators: A button over a playlist: scrolls to its first song.
+#. Translators: A button below a playlist's last song: scrolls to its first.
 #: src/ui/mod.rs
 msgid "Jump to the top"
 msgstr "En başa git"
 
-#. Translators: A button over a playlist: scrolls to its last song.
+#. Translators: A button above a playlist's songs: scrolls to its last.
 #: src/ui/mod.rs
 msgid "Jump to the bottom"
 msgstr "En sona git"
