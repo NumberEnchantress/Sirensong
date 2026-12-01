@@ -995,6 +995,8 @@ pub enum Command {
     RestartEngine(EngineConfig),
     /// Remove cached audio on the disk worker, keeping the active cache's accounting.
     ClearAudioCache,
+    /// Delete the saved playlists, Liked Songs, Library, Home and lyrics.
+    ClearSaved,
     /// The disk worker finished clearing cached audio.
     AudioCacheClearFinished(Result<crate::storage::AudioCleared, crate::storage::ClearAudioError>),
     /// Rebuild the HTTP client. Restart local playback only when its HTTP
@@ -3016,6 +3018,16 @@ impl Worker {
                     self.replace_engine();
                 }
                 Command::ClearAudioCache => self.start_audio_cache_clear(),
+                Command::ClearSaved => {
+                    let lyrics = self.dirs.lyrics_cache_dir();
+                    for dir in self.dirs.account_snapshot_dirs().into_iter().chain([lyrics]) {
+                        log_cache_removal(&dir, tokio::fs::remove_dir_all(&dir).await);
+                    }
+                    let purge = PlaylistCacheJob::Purge(self.dirs.playlist_cache_dir());
+                    if cache_writes.send(purge).await.is_err() {
+                        log::warn!("unable to remove the playlist caches: writer unavailable");
+                    }
+                }
                 Command::AudioCacheClearFinished(result) => {
                     self.audio_cache_clearing = false;
                     self.emit(Event::AudioCacheCleared(result));
@@ -7733,7 +7745,7 @@ fn purge_playlist_caches(root: &std::path::Path) {
     log_cache_removal(root, std::fs::remove_dir_all(root));
 }
 
-fn playlist_cache_lock(path: &std::path::Path) -> std::io::Result<std::fs::File> {
+pub(crate) fn playlist_cache_lock(path: &std::path::Path) -> std::io::Result<std::fs::File> {
     let parent = path.parent().ok_or_else(|| {
         std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
@@ -7859,7 +7871,14 @@ fn read_incremental_playlist_cache_file(path: &std::path::Path) -> std::io::Resu
 /// Keep writes in command order without making the command loop wait for disk.
 /// A playlist's copy on disk, if it reads whole and agrees with itself.
 async fn checked_playlist_cache(path: std::path::PathBuf) -> Option<PlaylistCache> {
-    let (cached, appendable) = read_playlist_cache(path).await.ok()?;
+    let (cached, appendable) = read_playlist_cache(path.clone()).await.ok()?;
+    // Its manifest, or the whole older file, says the copy was used.
+    let copy = if appendable {
+        playlist_manifest_path(&path)
+    } else {
+        path
+    };
+    tokio::task::spawn_blocking(move || crate::keep::used(&copy));
     let total = cached
         .total
         .unwrap_or_else(|| cached.items.len().try_into().unwrap_or(u32::MAX));

@@ -1776,6 +1776,49 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             ),
         ),
     ];
+    // Translators: A setting under Storage: how long unused artwork, lyrics and playlists' songs stay on this computer.
+    let keep_title = gettext(locale, "Keep on this computer");
+    let keep_unused = {
+        let kept = app.keep.kept.unwrap_or_default();
+        let filled = |text: std::borrow::Cow<'static, str>| {
+            text.replace("{count}", &kept.unused.to_string())
+                .replace("{size}", &crate::storage::format_bytes(kept.unused_bytes))
+        };
+        if app.settings.keep_level.unused_for().is_none() {
+            // Translators: Under Unused copies, with the choice Everything.
+            gettext(locale, "Nothing is deleted: everything is kept.").into_owned()
+        } else if app.settings.keep_delete_unused {
+            // Translators: Under Unused copies, once they are deleted by themselves. {count} is how many there are now and {size} their size, such as 12 MB.
+            filled(gettext(locale, "Deleted by themselves. {count} now, {size}."))
+        } else if kept.unused == 0 {
+            // Translators: Under Unused copies, when there are none.
+            gettext(locale, "Nothing has gone unused that long.").into_owned()
+        } else {
+            // Translators: Under Unused copies. {count} is how many there are and {size} their size, such as 12 MB.
+            filled(gettext(locale, "{count} unused copies, {size}. Deleting them once lets Sirensong do it by itself from then on."))
+        }
+    };
+    let mut keep_rows = [
+        RowText::new(
+            keep_title.clone(),
+            gettext(
+                locale,
+                // Translators: Explains the setting Keep on this computer and its three choices.
+                "How long artwork, lyrics and playlists' songs stay here once you stop using them. Standard: 60 days. Keep more: 180 days. Everything: for good. Spotify's terms say apps should store its content temporarily. Audio has its own limit.",
+            ),
+        ),
+        // Translators: A row under Storage: copies of artwork, lyrics and playlists' songs that went unused.
+        RowText::new(gettext(locale, "Unused copies"), keep_unused),
+        RowText::new(
+            // Translators: A row under Storage: what is kept from Spotify apart from artwork and audio.
+            gettext(locale, "Saved from Spotify"),
+            gettext(
+                locale,
+                // Translators: Explains the row Saved from Spotify.
+                "The songs of playlists you opened, Liked Songs, your Library, Home and lyrics. Clearing them deletes nothing on Spotify; they are read again when needed.",
+            ),
+        ),
+    ];
 
     let about = gettext(locale, "About");
     let built_with = gettext(
@@ -4146,7 +4189,10 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         });
     }
 
-    if shows(SettingsCategory::System) && (section_matches(&needle, &storage, &storage_rows)) {
+    if shows(SettingsCategory::System)
+        && (section_matches(&needle, &storage, &storage_rows)
+            || section_matches(&needle, &storage, &keep_rows))
+    {
         any_visible = true;
         heading.show(ui, &palette, locale, SettingsCategory::System);
         app.storage_usage.update(&app.dirs, ui.ctx());
@@ -4186,6 +4232,66 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     .clicked()
                 {
                     app.actions.push(Action::ClearAudioCache);
+                }
+            });
+            app.keep.update(
+                &app.dirs,
+                app.settings.keep_level,
+                app.settings.keep_since,
+                ui.ctx(),
+            );
+            filtered_note(ui, &palette, &needle, &storage, &keep_rows[0]);
+            if keep_rows[0].matches(&needle, &storage) {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    for level in crate::settings::KeepLevel::ALL {
+                        let current = app.settings.keep_level == level;
+                        if theme::soft_button(ui, &palette, None, &level.label(locale), current)
+                            .clicked()
+                            && !current
+                        {
+                            app.actions.push(Action::SetKeepLevel(level));
+                        }
+                    }
+                });
+                ui.add_space(10.0);
+            }
+            let unused = app.keep.kept.map_or(0, |kept| kept.unused);
+            filtered_row(ui, &palette, &needle, &storage, &keep_rows[1], |ui| {
+                if unused > 0
+                    && theme::soft_button(
+                        ui,
+                        &palette,
+                        Some(Icon::Trash),
+                        // Translators: A button beside Unused copies.
+                        &gettext(locale, "Delete them"),
+                        false,
+                    )
+                    .clicked()
+                {
+                    app.actions.push(Action::DeleteUnusedCopies);
+                }
+            });
+            if let Some(kept) = app.keep.kept {
+                keep_rows[2].title = format!(
+                    "{} · {}",
+                    keep_rows[2].title,
+                    crate::storage::format_bytes(kept.saved)
+                )
+                .into();
+            }
+            filtered_row(ui, &palette, &needle, &storage, &keep_rows[2], |ui| {
+                if theme::soft_button(
+                    ui,
+                    &palette,
+                    Some(Icon::Trash),
+                    // Translators: A button beside Saved from Spotify.
+                    &gettext(locale, "Clear saved"),
+                    false,
+                )
+                .clicked()
+                {
+                    app.actions.push(Action::ClearSaved);
                 }
             });
             filtered_row(ui, &palette, &needle, &storage, &storage_rows[4], |_| {});

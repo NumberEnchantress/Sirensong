@@ -1643,6 +1643,12 @@ pub enum Action {
     HideWindow,
     ClearArtCache,
     ClearAudioCache,
+    /// How long unused copies of what came from Spotify are kept.
+    SetKeepLevel(crate::settings::KeepLevel),
+    /// Delete the copies that went unused, now and from now on.
+    DeleteUnusedCopies,
+    /// Delete the saved playlists, Liked Songs, Library, Home and lyrics.
+    ClearSaved,
     /// Clear local play history.
     ClearPlayHistory,
     /// Forget every search the search log keeps.

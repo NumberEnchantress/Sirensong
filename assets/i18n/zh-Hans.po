@@ -5669,3 +5669,77 @@ msgstr "时长"
 #: src/ui/collection.rs
 msgid "Order: {order}"
 msgstr "顺序：{order}"
+
+#. Translators: A choice of the setting Keep on this computer: for 60 days unused.
+#: src/settings.rs
+msgid "Standard"
+msgstr "标准"
+
+#. Translators: A choice of the setting Keep on this computer: for 180 days unused.
+#: src/settings.rs
+msgid "Keep more"
+msgstr "保留更久"
+
+#. Translators: A choice of the setting Keep on this computer: for good.
+#: src/settings.rs
+msgid "Everything"
+msgstr "全部"
+
+#. Translators: A setting under Storage: how long unused artwork, lyrics and playlists' songs stay on this computer.
+#: src/ui/settings.rs
+msgid "Keep on this computer"
+msgstr "保留在这台电脑上"
+
+#. Translators: Explains the setting Keep on this computer and its three choices.
+#: src/ui/settings.rs
+msgid "How long artwork, lyrics and playlists' songs stay here once you stop using them. Standard: 60 days. Keep more: 180 days. Everything: for good. Spotify's terms say apps should store its content temporarily. Audio has its own limit."
+msgstr "封面、歌词和歌单歌曲在你不再使用后在这里保留多久。标准：60 天。保留更久：180 天。全部：永久。Spotify 的条款要求应用只临时存储其内容。音频另有上限。"
+
+#. Translators: A row under Storage: copies of artwork, lyrics and playlists' songs that went unused.
+#: src/ui/settings.rs
+msgid "Unused copies"
+msgstr "未使用的副本"
+
+#. Translators: Under Unused copies, with the choice Everything.
+#: src/ui/settings.rs
+msgid "Nothing is deleted: everything is kept."
+msgstr "不删除任何内容：全部保留。"
+
+#. Translators: Under Unused copies, once they are deleted by themselves. {count} is how many there are now and {size} their size, such as 12 MB.
+#: src/ui/settings.rs
+msgid "Deleted by themselves. {count} now, {size}."
+msgstr "会自动删除。现有 {count} 个，{size}。"
+
+#. Translators: Under Unused copies, when there are none.
+#: src/ui/settings.rs
+msgid "Nothing has gone unused that long."
+msgstr "没有闲置这么久的内容。"
+
+#. Translators: Under Unused copies. {count} is how many there are and {size} their size, such as 12 MB.
+#: src/ui/settings.rs
+msgid "{count} unused copies, {size}. Deleting them once lets Sirensong do it by itself from then on."
+msgstr "{count} 个未使用的副本，{size}。删除一次后，Sirensong 以后会自动删除。"
+
+#. Translators: A button beside Unused copies.
+#: src/ui/settings.rs
+msgid "Delete them"
+msgstr "删除它们"
+
+#. Translators: A row under Storage: what is kept from Spotify apart from artwork and audio.
+#: src/ui/settings.rs
+msgid "Saved from Spotify"
+msgstr "从 Spotify 保存的内容"
+
+#. Translators: Explains the row Saved from Spotify.
+#: src/ui/settings.rs
+msgid "The songs of playlists you opened, Liked Songs, your Library, Home and lyrics. Clearing them deletes nothing on Spotify; they are read again when needed."
+msgstr "你打开过的歌单的歌曲、已点赞的歌曲、你的音乐库、主页和歌词。清除不会删除 Spotify 上的任何内容；需要时会重新读取。"
+
+#. Translators: A button beside Saved from Spotify.
+#: src/ui/settings.rs
+msgid "Clear saved"
+msgstr "清除已保存的内容"
+
+#: src/app.rs
+msgid "Cleared what was saved from Spotify"
+msgstr "已清除从 Spotify 保存的内容"

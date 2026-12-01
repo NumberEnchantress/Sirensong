@@ -5838,3 +5838,77 @@ msgstr "Duur"
 #: src/ui/collection.rs
 msgid "Order: {order}"
 msgstr "Volgorde: {order}"
+
+#. Translators: A choice of the setting Keep on this computer: for 60 days unused.
+#: src/settings.rs
+msgid "Standard"
+msgstr "Standaard"
+
+#. Translators: A choice of the setting Keep on this computer: for 180 days unused.
+#: src/settings.rs
+msgid "Keep more"
+msgstr "Meer bewaren"
+
+#. Translators: A choice of the setting Keep on this computer: for good.
+#: src/settings.rs
+msgid "Everything"
+msgstr "Alles"
+
+#. Translators: A setting under Storage: how long unused artwork, lyrics and playlists' songs stay on this computer.
+#: src/ui/settings.rs
+msgid "Keep on this computer"
+msgstr "Op deze computer bewaren"
+
+#. Translators: Explains the setting Keep on this computer and its three choices.
+#: src/ui/settings.rs
+msgid "How long artwork, lyrics and playlists' songs stay here once you stop using them. Standard: 60 days. Keep more: 180 days. Everything: for good. Spotify's terms say apps should store its content temporarily. Audio has its own limit."
+msgstr "Hoe lang hoezen, songteksten en nummers van playlists hier blijven als je ze niet meer gebruikt. Standaard: 60 dagen. Meer bewaren: 180 dagen. Alles: voorgoed. Spotify's voorwaarden zeggen dat apps de inhoud tijdelijk moeten opslaan. Audio heeft een eigen limiet."
+
+#. Translators: A row under Storage: copies of artwork, lyrics and playlists' songs that went unused.
+#: src/ui/settings.rs
+msgid "Unused copies"
+msgstr "Ongebruikte kopieën"
+
+#. Translators: Under Unused copies, with the choice Everything.
+#: src/ui/settings.rs
+msgid "Nothing is deleted: everything is kept."
+msgstr "Er wordt niets verwijderd: alles blijft bewaard."
+
+#. Translators: Under Unused copies, once they are deleted by themselves. {count} is how many there are now and {size} their size, such as 12 MB.
+#: src/ui/settings.rs
+msgid "Deleted by themselves. {count} now, {size}."
+msgstr "Worden vanzelf verwijderd. Nu {count}, {size}."
+
+#. Translators: Under Unused copies, when there are none.
+#: src/ui/settings.rs
+msgid "Nothing has gone unused that long."
+msgstr "Niets is zo lang ongebruikt."
+
+#. Translators: Under Unused copies. {count} is how many there are and {size} their size, such as 12 MB.
+#: src/ui/settings.rs
+msgid "{count} unused copies, {size}. Deleting them once lets Sirensong do it by itself from then on."
+msgstr "{count} ongebruikte kopieën, {size}. Verwijder je ze één keer, dan doet Sirensong het voortaan zelf."
+
+#. Translators: A button beside Unused copies.
+#: src/ui/settings.rs
+msgid "Delete them"
+msgstr "Verwijderen"
+
+#. Translators: A row under Storage: what is kept from Spotify apart from artwork and audio.
+#: src/ui/settings.rs
+msgid "Saved from Spotify"
+msgstr "Opgeslagen van Spotify"
+
+#. Translators: Explains the row Saved from Spotify.
+#: src/ui/settings.rs
+msgid "The songs of playlists you opened, Liked Songs, your Library, Home and lyrics. Clearing them deletes nothing on Spotify; they are read again when needed."
+msgstr "De nummers van geopende playlists, Gelikete nummers, je bibliotheek, Home en songteksten. Wissen verwijdert niets bij Spotify; ze worden zo nodig opnieuw gelezen."
+
+#. Translators: A button beside Saved from Spotify.
+#: src/ui/settings.rs
+msgid "Clear saved"
+msgstr "Opgeslagen wissen"
+
+#: src/app.rs
+msgid "Cleared what was saved from Spotify"
+msgstr "Wat van Spotify was opgeslagen, is gewist"

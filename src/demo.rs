@@ -7000,6 +7000,56 @@ mod tests {
         }
     }
 
+    /// Keep on this computer starts at Standard with nothing agreed to; another
+    /// level asks again before anything goes by itself, and the first run's
+    /// day is noted once.
+    #[test]
+    fn another_keep_level_asks_again_before_deleting() {
+        use crate::settings::KeepLevel;
+        use egui::accesskit::{Action as AccessibleAction, Role};
+        let (ctx, mut app) = accessible_app("keep-level");
+        assert_eq!(app.settings.keep_level, KeepLevel::Standard);
+        assert!(!app.settings.keep_delete_unused, "not agreed to");
+        // The first pass of a run notes the day, and only the first.
+        assert_eq!(app.settings.keep_since, 0);
+        app.note_keep_since();
+        let since = app.settings.keep_since;
+        assert!(since > 0, "counted from here");
+        app.settings.keep_since = since - 100;
+        app.note_keep_since();
+        assert_eq!(app.settings.keep_since, since - 100, "once");
+        app.settings.keep_since = since;
+        accessible_frame(&ctx, &mut app, vec![]);
+        app.apply(Action::DeleteUnusedCopies, &ctx);
+        assert!(app.settings.keep_delete_unused, "agreed to by deleting once");
+        app.apply(Action::SetKeepLevel(KeepLevel::Standard), &ctx);
+        assert!(app.settings.keep_delete_unused, "the same level");
+
+        app.settings_category = crate::model::SettingsCategory::System;
+        app.open(Page::Settings);
+        ctx.data_mut(|data| {
+            data.insert_temp(
+                egui::Id::new("settings-filter"),
+                "Keep on this computer".to_owned(),
+            );
+        });
+        accessible_frame(&ctx, &mut app, vec![]);
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        let everything = accessible_node(&tree, "Everything", Role::Button);
+        accessible_frame(
+            &ctx,
+            &mut app,
+            vec![accessible_action(everything, AccessibleAction::Click, None)],
+        );
+        assert_eq!(app.settings.keep_level, KeepLevel::Everything);
+        assert!(!app.settings.keep_delete_unused, "asked again");
+        assert_eq!(app.settings.keep_since, since, "still the first day");
+        let saved: Settings =
+            serde_json::from_str(&app.settings.encode().unwrap()).unwrap();
+        assert_eq!(saved.keep_level, KeepLevel::Everything);
+        app.backend.shutdown();
+    }
+
     /// Over a long playlist, two buttons go to its ends and say which end it
     /// is at; a list that fits, and other pages, have none.
     #[test]

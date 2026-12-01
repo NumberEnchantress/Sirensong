@@ -370,6 +370,45 @@ pub enum MapFocus {
     Only,
 }
 
+/// How long what came from Spotify is kept on this computer unused.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum KeepLevel {
+    /// 60 days.
+    #[default]
+    Standard,
+    /// 180 days.
+    More,
+    /// For good.
+    Everything,
+}
+
+impl KeepLevel {
+    pub const ALL: [Self; 3] = [Self::Standard, Self::More, Self::Everything];
+
+    /// How long a copy may go unused before it goes; `None` is for good.
+    pub fn unused_for(self) -> Option<std::time::Duration> {
+        let days = |days: u64| std::time::Duration::from_secs(days * 24 * 60 * 60);
+        match self {
+            Self::Standard => Some(days(60)),
+            Self::More => Some(days(180)),
+            Self::Everything => None,
+        }
+    }
+
+    pub fn label(self, locale: crate::i18n::Locale) -> std::borrow::Cow<'static, str> {
+        use crate::i18n::gettext;
+        match self {
+            // Translators: A choice of the setting Keep on this computer: for 60 days unused.
+            Self::Standard => gettext(locale, "Standard"),
+            // Translators: A choice of the setting Keep on this computer: for 180 days unused.
+            Self::More => gettext(locale, "Keep more"),
+            // Translators: A choice of the setting Keep on this computer: for good.
+            Self::Everything => gettext(locale, "Everything"),
+        }
+    }
+}
+
 /// When reads a public API covers go over the playback session instead,
 /// under Spotify's own client ID. Only the listener chooses it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -692,6 +731,14 @@ pub struct Settings {
     /// Apart from `more_session_reads`, so an older version still reads the
     /// file.
     pub session_reads_when_refused: bool,
+    /// How long unused copies of what came from Spotify are kept here.
+    pub keep_level: KeepLevel,
+    /// When that was first counted, in Unix seconds: no copy is older. Zero
+    /// until the first start that knows of it.
+    pub keep_since: i64,
+    /// Unused copies go by themselves: agreed to by deleting them once, and
+    /// asked again after another level is chosen.
+    pub keep_delete_unused: bool,
     /// Last local volume, 0..=65535.
     pub volume: u16,
     /// Whether the library sidebar is visible.
@@ -977,6 +1024,9 @@ impl Default for Settings {
             queue_refresh_songs: 5,
             more_session_reads: false,
             session_reads_when_refused: false,
+            keep_level: KeepLevel::Standard,
+            keep_since: 0,
+            keep_delete_unused: false,
             volume: (u16::MAX as u32 * 70 / 100) as u16,
             sidebar_visible: true,
             art_expanded: false,

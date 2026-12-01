@@ -427,6 +427,9 @@ main fields are:
 | `more_session_reads` | `false` | **Read more through the player's connection**, set to Always: the queue, whether songs are saved, song details and the playlist list are read over the playback session, whose client ID is Spotify's own, instead of with your Client ID; the rest as below. Only its own control in Settings changes either |
 | `session_reads_when_refused` | `false` | The same, set to When Spotify refuses: a kind of read goes there only while Spotify says your Client ID's quota for it is spent, and only until then; your own playlists' songs only where no current copy is saved. The part of Sirensong closest to working around a limit |
 | `mini_player_beside` | `false` | **Keep the main window open**: the mini player opens beside the main window instead of in its place |
+| `keep_level` | `"standard"` | **Keep on this computer**: how long artwork, lyrics and playlists' songs stay here unused, `standard` (60 days), `more` (180 days) or `everything` (for good) |
+| `keep_since` | `0` | When that was first counted, in Unix seconds. No copy counts as older |
+| `keep_delete_unused` | `false` | Unused copies go by themselves: on once you deleted them from Settings, off again when you choose another level |
 | `queue_refresh_spaced` | `true` | **Refresh the queue less often**: while the same playlist or album plays untouched, the queue's rows move by themselves and Spotify is asked once in `queue_refresh_songs` songs. Anything else refreshes it soon |
 | `queue_refresh_songs` | `5` | In how many, 2 to 20 |
 | `ask_before_heavy_reads` | `true` | Ask before reading a lot from Spotify: before a read of about 40 requests or more, such as Relations reading every playlist's songs, say about how many and ask first. Its dialog's Don't ask again turns this off |

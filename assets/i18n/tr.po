@@ -5828,3 +5828,77 @@ msgstr "Süre"
 #: src/ui/collection.rs
 msgid "Order: {order}"
 msgstr "Sıra: {order}"
+
+#. Translators: A choice of the setting Keep on this computer: for 60 days unused.
+#: src/settings.rs
+msgid "Standard"
+msgstr "Standart"
+
+#. Translators: A choice of the setting Keep on this computer: for 180 days unused.
+#: src/settings.rs
+msgid "Keep more"
+msgstr "Daha çok sakla"
+
+#. Translators: A choice of the setting Keep on this computer: for good.
+#: src/settings.rs
+msgid "Everything"
+msgstr "Her şey"
+
+#. Translators: A setting under Storage: how long unused artwork, lyrics and playlists' songs stay on this computer.
+#: src/ui/settings.rs
+msgid "Keep on this computer"
+msgstr "Bu bilgisayarda sakla"
+
+#. Translators: Explains the setting Keep on this computer and its three choices.
+#: src/ui/settings.rs
+msgid "How long artwork, lyrics and playlists' songs stay here once you stop using them. Standard: 60 days. Keep more: 180 days. Everything: for good. Spotify's terms say apps should store its content temporarily. Audio has its own limit."
+msgstr "Kapakların, şarkı sözlerinin ve çalma listesi şarkılarının, kullanmayı bıraktığınızda burada ne kadar kalacağı. Standart: 60 gün. Daha çok sakla: 180 gün. Her şey: kalıcı. Spotify'ın koşulları, uygulamaların içeriğini geçici olarak saklaması gerektiğini söyler. Sesin ayrı bir sınırı vardır."
+
+#. Translators: A row under Storage: copies of artwork, lyrics and playlists' songs that went unused.
+#: src/ui/settings.rs
+msgid "Unused copies"
+msgstr "Kullanılmayan kopyalar"
+
+#. Translators: Under Unused copies, with the choice Everything.
+#: src/ui/settings.rs
+msgid "Nothing is deleted: everything is kept."
+msgstr "Hiçbir şey silinmez: her şey saklanır."
+
+#. Translators: Under Unused copies, once they are deleted by themselves. {count} is how many there are now and {size} their size, such as 12 MB.
+#: src/ui/settings.rs
+msgid "Deleted by themselves. {count} now, {size}."
+msgstr "Kendiliğinden silinir. Şu anda {count}, {size}."
+
+#. Translators: Under Unused copies, when there are none.
+#: src/ui/settings.rs
+msgid "Nothing has gone unused that long."
+msgstr "O kadar uzun süre kullanılmayan bir şey yok."
+
+#. Translators: Under Unused copies. {count} is how many there are and {size} their size, such as 12 MB.
+#: src/ui/settings.rs
+msgid "{count} unused copies, {size}. Deleting them once lets Sirensong do it by itself from then on."
+msgstr "{count} kullanılmayan kopya, {size}. Bir kez silerseniz Sirensong bundan sonra kendisi siler."
+
+#. Translators: A button beside Unused copies.
+#: src/ui/settings.rs
+msgid "Delete them"
+msgstr "Sil"
+
+#. Translators: A row under Storage: what is kept from Spotify apart from artwork and audio.
+#: src/ui/settings.rs
+msgid "Saved from Spotify"
+msgstr "Spotify'dan kaydedilenler"
+
+#. Translators: Explains the row Saved from Spotify.
+#: src/ui/settings.rs
+msgid "The songs of playlists you opened, Liked Songs, your Library, Home and lyrics. Clearing them deletes nothing on Spotify; they are read again when needed."
+msgstr "Açtığınız çalma listelerinin şarkıları, Beğenilen Şarkılar, kitaplığınız, Ana Sayfa ve sözler. Temizlemek Spotify'da hiçbir şeyi silmez; gerektiğinde yeniden okunurlar."
+
+#. Translators: A button beside Saved from Spotify.
+#: src/ui/settings.rs
+msgid "Clear saved"
+msgstr "Kaydedilenleri temizle"
+
+#: src/app.rs
+msgid "Cleared what was saved from Spotify"
+msgstr "Spotify'dan kaydedilenler temizlendi"

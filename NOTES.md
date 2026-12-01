@@ -1080,6 +1080,21 @@ record its own decisions and three rounds of adversarial grading.
   reversed, title, album, date added and duration, as the headings do; the
   # heading's click stays. A view only: nothing is written to Spotify.
 
+### Keep on this computer, step 1, 30 November 2026 (mod 84)
+
+- **Requested by the user:** artwork, lyrics and playlists' songs had no end
+  on disk. `keep_level` gives them one: 60 days unused (Standard), 180
+  (Keep more), or none (Everything), with Spotify's "temporarily" beside the
+  choice. Settings > Storage shows how many copies went unused and their
+  size, and nothing goes until **Delete them** is pressed once; from then on
+  they go by themselves two minutes into a run. Another level asks again.
+- **Unused** is by the file's own date, set when a cover or a playlist's copy
+  is read (`keep::used`, once a day at most), and never from before the
+  first run that knew of it (`keep_since`). Lyrics are not touched: their
+  date is how old their answer is, which decides when it is asked again.
+- **Saved from Spotify** shows the size of the rest and clears it. Audio and
+  its limit, and the play history, are no part of this.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

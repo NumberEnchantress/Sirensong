@@ -5757,3 +5757,77 @@ msgstr "재생 시간"
 #: src/ui/collection.rs
 msgid "Order: {order}"
 msgstr "순서: {order}"
+
+#. Translators: A choice of the setting Keep on this computer: for 60 days unused.
+#: src/settings.rs
+msgid "Standard"
+msgstr "표준"
+
+#. Translators: A choice of the setting Keep on this computer: for 180 days unused.
+#: src/settings.rs
+msgid "Keep more"
+msgstr "더 오래 보관"
+
+#. Translators: A choice of the setting Keep on this computer: for good.
+#: src/settings.rs
+msgid "Everything"
+msgstr "모두"
+
+#. Translators: A setting under Storage: how long unused artwork, lyrics and playlists' songs stay on this computer.
+#: src/ui/settings.rs
+msgid "Keep on this computer"
+msgstr "이 컴퓨터에 보관"
+
+#. Translators: Explains the setting Keep on this computer and its three choices.
+#: src/ui/settings.rs
+msgid "How long artwork, lyrics and playlists' songs stay here once you stop using them. Standard: 60 days. Keep more: 180 days. Everything: for good. Spotify's terms say apps should store its content temporarily. Audio has its own limit."
+msgstr "아트워크, 가사, 플레이리스트의 곡을 더 이상 쓰지 않을 때 여기에 얼마나 남겨 둘지입니다. 표준: 60일. 더 오래 보관: 180일. 모두: 계속. Spotify 약관에 따르면 앱은 콘텐츠를 일시적으로 저장해야 합니다. 오디오에는 별도의 한도가 있습니다."
+
+#. Translators: A row under Storage: copies of artwork, lyrics and playlists' songs that went unused.
+#: src/ui/settings.rs
+msgid "Unused copies"
+msgstr "사용하지 않은 사본"
+
+#. Translators: Under Unused copies, with the choice Everything.
+#: src/ui/settings.rs
+msgid "Nothing is deleted: everything is kept."
+msgstr "아무것도 삭제하지 않고 모두 보관합니다."
+
+#. Translators: Under Unused copies, once they are deleted by themselves. {count} is how many there are now and {size} their size, such as 12 MB.
+#: src/ui/settings.rs
+msgid "Deleted by themselves. {count} now, {size}."
+msgstr "저절로 삭제됩니다. 지금 {count}개, {size}."
+
+#. Translators: Under Unused copies, when there are none.
+#: src/ui/settings.rs
+msgid "Nothing has gone unused that long."
+msgstr "그만큼 오래 쓰지 않은 것이 없습니다."
+
+#. Translators: Under Unused copies. {count} is how many there are and {size} their size, such as 12 MB.
+#: src/ui/settings.rs
+msgid "{count} unused copies, {size}. Deleting them once lets Sirensong do it by itself from then on."
+msgstr "사용하지 않은 사본 {count}개, {size}. 한 번 삭제하면 그다음부터는 Sirensong이 알아서 삭제합니다."
+
+#. Translators: A button beside Unused copies.
+#: src/ui/settings.rs
+msgid "Delete them"
+msgstr "삭제"
+
+#. Translators: A row under Storage: what is kept from Spotify apart from artwork and audio.
+#: src/ui/settings.rs
+msgid "Saved from Spotify"
+msgstr "Spotify에서 저장한 것"
+
+#. Translators: Explains the row Saved from Spotify.
+#: src/ui/settings.rs
+msgid "The songs of playlists you opened, Liked Songs, your Library, Home and lyrics. Clearing them deletes nothing on Spotify; they are read again when needed."
+msgstr "열었던 플레이리스트의 곡, 좋아요 표시한 곡, 라이브러리, 홈, 가사입니다. 지워도 Spotify에서는 아무것도 삭제되지 않으며 필요할 때 다시 읽습니다."
+
+#. Translators: A button beside Saved from Spotify.
+#: src/ui/settings.rs
+msgid "Clear saved"
+msgstr "저장한 것 지우기"
+
+#: src/app.rs
+msgid "Cleared what was saved from Spotify"
+msgstr "Spotify에서 저장한 것을 지웠습니다"

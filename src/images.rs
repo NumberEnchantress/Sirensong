@@ -429,6 +429,13 @@ impl ArtLoader {
     }
 }
 
+/// A cover kept on this computer, noting that it was used.
+fn read_kept(path: &std::path::Path) -> Option<Vec<u8>> {
+    let bytes = std::fs::read(path).ok()?;
+    crate::keep::used(path);
+    Some(bytes)
+}
+
 /// Takes out of `textures` the copies of a cover last painted more than
 /// [`SUPERSEDED`] before another copy of it, and answers their URIs. A cover
 /// with a single copy is left to the memory budget.
@@ -530,7 +537,7 @@ impl Inner {
         }
         let cached = tokio::task::spawn_blocking({
             let path = path.clone();
-            move || std::fs::read(path).ok()
+            move || read_kept(&path)
         })
         .await
         .ok()
@@ -590,7 +597,7 @@ impl Inner {
     async fn vacuum(self: &Arc<Self>, uri: &str, cache: PathBuf) -> Result<Arc<[u8]>, String> {
         let cached = tokio::task::spawn_blocking({
             let cache = cache.clone();
-            move || std::fs::read(cache).ok()
+            move || read_kept(&cache)
         })
         .await
         .ok()

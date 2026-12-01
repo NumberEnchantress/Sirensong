@@ -479,6 +479,8 @@ pub(crate) struct PlaylistCopy {
 pub struct App {
     pub dirs: AppDirs,
     pub(crate) storage_usage: crate::storage::Usage,
+    /// What is kept from Spotify, and what of it goes unused.
+    pub(crate) keep: crate::keep::Watch,
     pub(crate) clearing_audio_cache: bool,
     pub settings: Settings,
     /// Proxy policy actually handed to network workers. Manual form edits are
@@ -1484,6 +1486,7 @@ impl App {
         let mut app = Self {
             custom_themes: theme::Catalog::default(),
             storage_usage: crate::storage::Usage::default(),
+            keep: crate::keep::Watch::default(),
             clearing_audio_cache: false,
             dirs,
             settings,
@@ -5268,6 +5271,14 @@ impl App {
         }
     }
 
+    /// The first run that keeps track of unused copies starts their count.
+    pub(crate) fn note_keep_since(&mut self) {
+        if self.settings.keep_since == 0 {
+            self.settings.keep_since = jiff::Timestamp::now().as_second();
+            self.settings_dirty = true;
+        }
+    }
+
     fn tick(&mut self, ctx: &egui::Context) {
         self.poll_custom_themes(ctx);
         self.retry_soloist_when_due(ctx);
@@ -5298,6 +5309,16 @@ impl App {
             }
         })) {
             ctx.request_repaint_after(wait);
+        }
+        self.note_keep_since();
+        if !self.offline {
+            self.keep.delete_when_due(
+                &self.dirs,
+                self.settings.keep_level,
+                self.settings.keep_since,
+                self.settings.keep_delete_unused,
+                ctx,
+            );
         }
         let now = Instant::now();
         if self.winamp_level_reassert > 0 {
@@ -16513,6 +16534,38 @@ impl App {
                 self.rebuild_recents();
                 self.toast(gettext(self.locale, "Play history cleared"));
             }
+            Action::SetKeepLevel(level) => {
+                if self.settings.keep_level != level {
+                    self.settings.keep_level = level;
+                    // Another level is another list: shown before it goes.
+                    self.settings.keep_delete_unused = false;
+                    self.settings_dirty = true;
+                    self.keep.invalidate();
+                }
+            }
+            Action::DeleteUnusedCopies => {
+                self.settings.keep_delete_unused = true;
+                self.settings_dirty = true;
+                self.storage_usage.invalidate();
+                self.keep.delete_now(
+                    &self.dirs,
+                    self.settings.keep_level,
+                    self.settings.keep_since,
+                    ctx,
+                );
+            }
+            Action::ClearSaved => {
+                self.backend.send(Command::ClearSaved);
+                // What is open stays; its copy is written whole again.
+                for page in self.playlist_pages.values_mut() {
+                    page.cache_append_valid = false;
+                    page.cache_saved_through = None;
+                    page.cache_saved_rows = 0;
+                    page.cache_saved_total = None;
+                }
+                self.keep.invalidate();
+                self.toast(gettext(self.locale, "Cleared what was saved from Spotify"));
+            }
             Action::ClearAudioCache => {
                 if !self.clearing_audio_cache {
                     self.clearing_audio_cache = true;
@@ -18713,7 +18766,7 @@ fn is_held<T>(result: &Result<T, crate::api::ApiError>) -> bool {
 
 /// This fork's own version, after Spotifast's: one more each round of
 /// changes it ships.
-pub const FORK_VERSION: &str = "mod 83";
+pub const FORK_VERSION: &str = "mod 84";
 
 /// What `vacuum_built` holds while Vacuum is off.
 const VACUUM_OFF: u64 = 0;
