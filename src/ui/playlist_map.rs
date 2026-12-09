@@ -2406,12 +2406,19 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
     } else if side {
         app.sidebar_map = state;
         ui.add_space(6.0);
-        let top = ui.cursor().top();
-        toolbar(app, ui, side, false, true);
-        if relating {
-            relation_bar(app, ui, &wanted);
-        }
-        let drawn = ui.min_rect().bottom() - top;
+        // Measured by their own block: the pane's own extent counts more
+        // than they take, and sizing from it crept the map a step a frame
+        // (after the cover folded away, its choices slid slowly down).
+        let drawn = ui
+            .vertical(|ui| {
+                toolbar(app, ui, side, false, true);
+                if relating {
+                    relation_bar(app, ui, &wanted);
+                }
+            })
+            .response
+            .rect
+            .height();
         ui.data_mut(|data| data.insert_temp(choices_id, drawn.max(0.0)));
     } else {
         app.playlist_map = state;

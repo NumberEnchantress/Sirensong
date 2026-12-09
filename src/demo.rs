@@ -17735,4 +17735,71 @@ mod tests {
         );
         app.backend.shutdown();
     }
+
+    /// The sidebar map's choices, where they stand: the lowest "Zoom in"
+    /// in the left pane.
+    fn sidebar_map_choices_y(ctx: &egui::Context, app: &mut App, time: f64, height: f32) -> f64 {
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, height),
+                )),
+                time: Some(time),
+                predicted_dt: 1.0 / 60.0,
+                ..Default::default()
+            },
+            |ui| app.frame_ui(ui),
+        );
+        output.textures_delta.clear();
+        let tree = output.platform_output.accesskit_update.expect("tree");
+        tree.nodes
+            .iter()
+            .filter(|(_, node)| node.label().as_deref() == Some("Zoom in"))
+            .filter_map(|(_, node)| node.bounds())
+            .filter(|bounds| bounds.x1 < 420.0)
+            .map(|bounds| bounds.y0)
+            .fold(f64::MIN, f64::max)
+    }
+
+    #[test]
+    fn sidebar_map_choices_settle_at_once_when_the_cover_folds() {
+        // They used to creep two points a frame to their place, seconds
+        // of sliding, after the cover under them folded away.
+        for height in [600.0, 800.0, 1080.0] {
+            let (ctx, mut app) = accessible_app("map-choices-settle");
+            app.settings.sidebar_map = true;
+            app.settings.home.both_maps = true;
+            app.settings.art_expanded = true;
+            let mut time = 0.0;
+            let mut frame = |app: &mut App| {
+                time += 1.0 / 60.0;
+                sidebar_map_choices_y(&ctx, app, time, height)
+            };
+            for _ in 0..20 {
+                frame(&mut app);
+            }
+            let over_cover = frame(&mut app);
+            assert!(over_cover > 0.0, "the map's choices show at {height}");
+
+            app.settings.art_expanded = false;
+            let folded: Vec<f64> = (0..8).map(|_| frame(&mut app)).collect();
+            assert!(
+                folded[0] > over_cover + 40.0,
+                "at {height} the choices move down with the cover gone: {over_cover} then {folded:?}"
+            );
+            assert!(
+                folded.iter().all(|y| (y - folded[0]).abs() < 0.5),
+                "at {height} the choices are in place in the first frame: {folded:?}"
+            );
+
+            app.settings.art_expanded = true;
+            let opened: Vec<f64> = (0..8).map(|_| frame(&mut app)).collect();
+            assert!(
+                opened.iter().all(|y| (y - over_cover).abs() < 0.5),
+                "at {height} the choices go back above the cover at once: {opened:?}"
+            );
+            app.backend.shutdown();
+        }
+    }
 }

@@ -1135,6 +1135,19 @@ record its own decisions and three rounds of adversarial grading.
 - `request-counts.jsonl` gains `music_on_another_device`, yes or no per
   stretch, so the counts can be read against where music played.
 
+### The map's choices when the cover folds, 9 December 2026 (mod 87)
+
+- **Reported by the user:** with the Library's map in the sidebar, folding
+  the large cover away made the map's choices under it slide down slowly.
+- The map sized itself from how tall its choices drew the frame before,
+  measured to the bottom of everything the pane had laid out, so it grew
+  two points a frame until the choices met the bottom (about two and a
+  half seconds). They are now measured by their own block, and the map
+  takes its height in the first frame, folding or opening.
+- `sidebar_map_choices_settle_at_once_when_the_cover_folds` checks it at
+  600, 800 and 1080 points high: before, 420, 422, 424…; now in place at
+  once, both ways.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the
