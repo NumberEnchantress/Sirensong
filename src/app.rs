@@ -53,6 +53,16 @@ const FIRST_PAGE_WAIT_MOVED: Duration = Duration::from_secs(65);
 const REMOTE_COMMAND_WINDOW: Duration = Duration::from_secs(10);
 /// With nobody able to see the window and nothing playing anywhere.
 const REMOTE_POLL_UNSEEN: Duration = Duration::from_secs(30);
+/// While Spotify pushes every change to playback (the player connection's
+/// cluster updates): a poll is only a rare check that the pushes still
+/// arrive, and the last answer stays good until then.
+const REMOTE_POLL_SAFETY: Duration = Duration::from_secs(10 * 60);
+/// How long after the expected end of a song on another device a poll goes
+/// out if no push has told of the next one.
+const REMOTE_SONG_END_GRACE: Duration = Duration::from_secs(1);
+/// The same while pushes arrive: the push comes first, so this only covers
+/// one that went missing.
+const REMOTE_SONG_END_GRACE_PUSHED: Duration = Duration::from_secs(10);
 /// While the built-in player has a song here: what shows is its own state,
 /// Spotify pushes a change made on another device (which polls at once),
 /// and the player hears when another device takes over, so a poll is only
@@ -61,14 +71,14 @@ const LOCAL_POLL: Duration = Duration::from_secs(30 * 60);
 /// While another window has focus, playing elsewhere: a song's end still
 /// gets its own early poll, and pushes still count.
 const REMOTE_POLL_UNFOCUSED: Duration = Duration::from_secs(30);
-/// How often an open queue is read again; it is also read whenever the
-/// song changes.
-const QUEUE_POLL: Duration = Duration::from_secs(20);
-/// The same with another window in focus.
-const QUEUE_POLL_UNFOCUSED: Duration = Duration::from_secs(60);
-/// The same while the built-in player has a song here: it is read again on
-/// every song change, and after anything Sirensong adds to it.
-const QUEUE_POLL_LOCAL: Duration = Duration::from_secs(30 * 60);
+/// How often an open queue is read again while Spotify pushes nothing
+/// about playing elsewhere; it is also read whenever the song changes.
+const QUEUE_POLL: Duration = Duration::from_secs(60);
+/// A queue read this recently is not read again for coming on show.
+const QUEUE_OPEN_FRESH: Duration = Duration::from_secs(5);
+/// How long a queue that could not be read waits to be asked again while
+/// it stays on show.
+const QUEUE_RETRY: Duration = Duration::from_secs(60);
 const REMOTE_FRESH: Duration = Duration::from_secs(60);
 /// How often the open Friend activity panel asks for news.
 const FRIENDS_POLL: Duration = Duration::from_secs(15);
@@ -635,6 +645,8 @@ pub struct App {
     remote_end_polled_at: Option<Instant>,
     /// When another device last accepted a command or a switch from here.
     remote_command_at: Option<Instant>,
+    /// A poll is wanted at the next pass, whatever the interval.
+    remote_poll_soon: bool,
     /// Serial of the newest playback poll sent; older answers are stale.
     remote_poll_seq: u64,
     /// The restorable session (sorts, recents, resume point) changed and
@@ -689,6 +701,9 @@ pub struct App {
     queue_seq: u64,
     /// When to retry after a stale queue response.
     queue_recheck_at: Option<Instant>,
+    /// Whether the queue was on show at the last connected pass: coming on
+    /// show reads it.
+    queue_was_on_show: bool,
     queue_stale_retries: u8,
     /// Songs that followed one another since the queue was last read.
     queue_songs_moved: u32,
@@ -1573,6 +1588,7 @@ impl App {
             remote_poll_pending: false,
             remote_end_polled_at: None,
             remote_command_at: None,
+            remote_poll_soon: false,
             remote_poll_seq: 0,
             session_dirty: false,
             last_session_save: Instant::now(),
@@ -1619,6 +1635,7 @@ impl App {
             queue_fetched_at: None,
             queue_seq: 0,
             queue_recheck_at: None,
+            queue_was_on_show: false,
             queue_stale_retries: 0,
             queue_songs_moved: 0,
             queue_followed: false,
@@ -2313,9 +2330,21 @@ impl App {
     }
 
     fn remote_fresh(&self) -> Option<&RemoteSnapshot> {
+        let fresh = if self.pushes_live() {
+            REMOTE_POLL_SAFETY + REMOTE_FRESH
+        } else {
+            REMOTE_FRESH
+        };
         self.remote
             .as_ref()
-            .filter(|remote| remote.received_at.elapsed() < REMOTE_FRESH)
+            .filter(|remote| remote.received_at.elapsed() < fresh)
+    }
+
+    /// Spotify pushes every change to playback anywhere over the player's
+    /// connection, so the last poll's answer holds until a push says
+    /// otherwise.
+    fn pushes_live(&self) -> bool {
+        self.local.connected && self.local.cluster_pushes
     }
 
     /// Playback on another device, playing or holding a song to resume. The
@@ -3328,9 +3357,12 @@ impl App {
 
     fn handle_backend_events(&mut self, events: Vec<Event>) {
         crate::session_reads::note_queue_refused(self.queue_refused_until());
+        let elsewhere = self
+            .remote_elsewhere()
+            .is_some_and(|remote| remote.state.is_playing);
         self.backend
             .activity()
-            .note_listening(self.local.playback == Playback::Playing);
+            .note_listening(self.local.playback == Playback::Playing, elsewhere);
         for event in events {
             // Offline, as in demo mode, disk-only audio clearing, colours
             // read from cover art and local update checks still come through.
@@ -3526,25 +3558,31 @@ impl App {
                 Event::Local(state) => self.handle_local(*state),
                 Event::RemoteChanged => {
                     self.remote_pushed_at.get_or_insert_with(Instant::now);
-                    // Another device changed something: the queue on show
-                    // may be one of them.
-                    self.queue_songs_moved = u32::MAX;
-                    if self.queue_on_show()
-                        && self.built_in_player_has_song()
-                        && self.queue_recheck_at.is_none()
-                        && self
-                            .queue_fetched_at
-                            .is_none_or(|at| at.elapsed() > Duration::from_secs(5))
-                    {
-                        self.queue_followed = false;
-                        self.queue_recheck_at = Some(Instant::now() + QUEUE_RECHECK);
+                    self.queue_after_push();
+                }
+                Event::RemotePlayback(push) => {
+                    if !self.apply_remote_push(&push) {
+                        self.remote_pushed_at.get_or_insert_with(Instant::now);
                     }
+                    self.queue_after_push();
                 }
                 Event::EngineQueue(queue) => {
                     self.backend
                         .activity()
                         .count_player_read("the queue's song details");
                     self.take_engine_queue(*queue);
+                }
+                Event::RemoteQueue => {
+                    // The songs coming next changed on another device: read
+                    // them if they are on show, once for a burst of edits.
+                    self.queue_songs_moved = u32::MAX;
+                    if self.queue_on_show()
+                        && !self.queue_from_engine()
+                        && self.queue_recheck_at.is_none()
+                    {
+                        self.queue_followed = false;
+                        self.queue_recheck_at = Some(Instant::now() + QUEUE_RECHECK);
+                    }
                 }
                 Event::RemoteVolume { device_id, volume } => {
                     self.handle_remote_volume(&device_id, volume);
@@ -5455,15 +5493,10 @@ impl App {
             {
                 self.refresh_devices();
             }
-            let playlist_open = self.mini_shown() && self.settings.playlist_open;
-            if (self.show_queue_panel || matches!(self.page(), Page::Queue) || playlist_open)
-                && !self.queue.is_loading()
-                && self
-                    .queue_fetched_at
-                    .is_none_or(|at| at.elapsed() > self.queue_poll_interval())
-            {
+            if self.queue_read_due() {
                 self.refresh_queue(false);
             }
+            self.queue_was_on_show = self.queue_on_show();
             if self.show_friends_panel && !self.friends_in_flight {
                 match self.friends_fetched_at.map(|at| at.elapsed()) {
                     Some(elapsed) if elapsed < FRIENDS_POLL => {
@@ -5510,6 +5543,11 @@ impl App {
                     ctx.request_repaint_after(due - Instant::now());
                 }
             }
+        }
+
+        if !self.is_connected() || self.offline {
+            // Coming back counts as coming on show.
+            self.queue_was_on_show = false;
         }
 
         if let Some(typed) = self.search.typed_at {
@@ -9018,6 +9056,7 @@ impl App {
         // This read covers every push received before it starts. A push
         // arriving while it is pending remains for a follow-up.
         self.remote_pushed_at = None;
+        self.remote_poll_soon = false;
         self.remote_poll_pending = true;
         self.remote_polled_at = Instant::now();
         self.remote_poll_seq += 1;
@@ -11803,6 +11842,9 @@ impl App {
                 if matches!(action, RemoteAction::Play | RemoteAction::Pause) {
                     self.clear_play_pending();
                 }
+                // While Spotify pushes changes, the command's push, or the
+                // one recheck when none comes, confirms it.
+                let pushed = result.is_ok() && self.pushes_live();
                 match result {
                     Ok(()) => {
                         self.remote_recheck_at = Some(Instant::now() + REMOTE_RECHECK);
@@ -11848,7 +11890,9 @@ impl App {
                         ));
                     }
                 }
-                self.poll_remote_soon();
+                if !pushed {
+                    self.poll_remote_soon();
+                }
             }
             ApiResponse::Transferred { device_id, result } => match result {
                 Ok(()) => {
@@ -11909,6 +11953,75 @@ impl App {
     /// volume set here and not yet confirmed still wins. A Web API device
     /// without an id (a restricted one, such as Sonos) is taken to be the
     /// pushed one, since the push names the device that plays.
+    /// Another device changed something: the queue on show may be one of
+    /// them, and is asked for soon (Refresh the queue less often).
+    fn queue_after_push(&mut self) {
+        self.queue_songs_moved = u32::MAX;
+        if self.queue_on_show()
+            && self.built_in_player_has_song()
+            && self.queue_recheck_at.is_none()
+            && self
+                .queue_fetched_at
+                .is_none_or(|at| at.elapsed() > Duration::from_secs(5))
+        {
+            self.queue_followed = false;
+            self.queue_recheck_at = Some(Instant::now() + QUEUE_RECHECK);
+        }
+    }
+
+    /// Shows a pause, resume, seek, shuffle or repeat Spotify pushed for the
+    /// song on show on another device, with no request. False where what is
+    /// on show is another song or device, or a read on its way would put
+    /// back what it saw before the push: a poll answers then, as before.
+    fn apply_remote_push(&mut self, push: &crate::player::RemotePush) -> bool {
+        if self.remote_poll_pending {
+            return false;
+        }
+        let Some(remote) = self.remote.as_mut() else {
+            return false;
+        };
+        let state = &mut remote.state;
+        let device = state.device.as_ref().and_then(|device| device.id.as_deref());
+        if device != Some(push.device_id.as_str())
+            || state.item.as_ref().is_none_or(|item| item.uri() != push.track)
+        {
+            return false;
+        }
+        let shuffle_before = state.shuffle_state;
+        state.is_playing = push.playing;
+        state.shuffle_state = push.shuffle;
+        state.repeat_state = if push.repeat_track {
+            "track"
+        } else if push.repeat_context {
+            "context"
+        } else {
+            "off"
+        }
+        .to_owned();
+        state.progress_ms = Some(push.position_ms);
+        remote.received_at = Instant::now();
+        if shuffle_before != push.shuffle
+            && self
+                .shuffle_set_at
+                .is_none_or(|at| at.elapsed() > Duration::from_secs(5))
+        {
+            // Accept shuffle changes from another device, as a poll does.
+            self.shuffle_wanted = push.shuffle;
+        }
+        if self
+            .optimistic_playing
+            .is_some_and(|(wanted, _)| wanted == push.playing)
+        {
+            self.optimistic_playing = None;
+        }
+        // The push confirms a command sent before it, unless a play or
+        // pause is still on its way.
+        if self.optimistic_playing.is_none() {
+            self.remote_recheck_at = None;
+        }
+        true
+    }
+
     fn handle_remote_volume(&mut self, device_id: &str, volume: u16) {
         let Some(device) = self
             .remote
@@ -11968,11 +12081,11 @@ impl App {
         Some(pushed.max(self.remote_polled_at + REMOTE_PUSH_SPACING))
     }
 
-    /// Makes the next poll due within 700 ms, whatever the interval: it
-    /// counts back from the longest one, so a window hidden meanwhile does
-    /// not put a follow-up poll off.
+    /// Makes a poll due at the next pass, whatever the interval, so a
+    /// window hidden meanwhile or a long wait between safety checks does not
+    /// put a follow-up poll off. One already on its way answers first.
     fn poll_remote_soon(&mut self) {
-        self.remote_polled_at = Instant::now() - REMOTE_POLL_UNSEEN + Duration::from_millis(700);
+        self.remote_poll_soon = true;
     }
 
     // ---- navigation ------------------------------------------------------------
@@ -18362,8 +18475,16 @@ impl App {
 
     /// The regular gap between playback polls: never shorter than
     /// `REMOTE_POLL_MIN`, except within `REMOTE_COMMAND_WINDOW` of a command
-    /// or a switch to another device.
+    /// or a switch to another device. While Spotify pushes changes, only the
+    /// rare safety check: a command is confirmed by its push or its single
+    /// recheck.
     fn regular_poll_interval(&self) -> Duration {
+        if self.built_in_player_has_song() {
+            return LOCAL_POLL;
+        }
+        if self.pushes_live() {
+            return REMOTE_POLL_SAFETY;
+        }
         let floor = if self
             .remote_command_at
             .is_some_and(|at| at.elapsed() < REMOTE_COMMAND_WINDOW)
@@ -18372,9 +18493,7 @@ impl App {
         } else {
             REMOTE_POLL_MIN
         };
-        let base = if self.built_in_player_has_song() {
-            LOCAL_POLL
-        } else if !self.window_focused {
+        let base = if !self.window_focused {
             self.connected_repaint_interval().max(REMOTE_POLL_UNFOCUSED)
         } else {
             self.connected_repaint_interval()
@@ -18387,20 +18506,34 @@ impl App {
         matches!(self.target(), Target::Local) && self.local.is_active()
     }
 
-    /// How long after the last read an open queue is read again.
-    fn queue_poll_interval(&self) -> Duration {
-        if self.built_in_player_has_song() {
-            QUEUE_POLL_LOCAL
-        } else if !self.window_focused {
-            QUEUE_POLL_UNFOCUSED
-        } else {
-            QUEUE_POLL
+    /// Whether the queue on show is read now. It is read when it comes on
+    /// show, when it was never read or was marked for reading, when a read
+    /// failed a while ago, and on a timer only while Spotify pushes nothing:
+    /// otherwise a new song, a push about the songs coming next, or
+    /// anything done here reads it.
+    fn queue_read_due(&self) -> bool {
+        if !self.queue_on_show() || self.queue.is_loading() {
+            return false;
         }
+        let since = self.queue_fetched_at.map(|at| at.elapsed());
+        let Some(since) = since else {
+            return true;
+        };
+        if !self.queue_was_on_show {
+            return since > QUEUE_OPEN_FRESH;
+        }
+        if matches!(self.queue, Loadable::Failed(_)) {
+            return since > QUEUE_RETRY;
+        }
+        !self.pushes_live() && !self.built_in_player_has_song() && since > QUEUE_POLL
     }
 
     /// How long after the last playback poll the next one is due, and
     /// whether that is early for the end of a song on another device.
     fn remote_poll_interval(&self) -> (Duration, bool) {
+        if self.remote_poll_soon {
+            return (Duration::ZERO, false);
+        }
         let interval = self.regular_poll_interval();
         match self.remote_song_end() {
             Some(end) if end < interval => (end, true),
@@ -18420,7 +18553,8 @@ impl App {
         self.poll_remote(false);
     }
 
-    /// A second after the song playing on another device should be over,
+    /// A second after the song playing on another device should be over
+    /// (ten while pushes arrive, which tell of the next song first),
     /// counted from the last poll. At most one early poll goes out for it
     /// every `REMOTE_POLL_MIN`.
     fn remote_song_end(&self) -> Option<Duration> {
@@ -18441,7 +18575,12 @@ impl App {
             .duration_ms()
             .checked_sub(remote.state.progress_ms?)
             .filter(|left| *left > 0)?;
-        let due = remote.received_at + Duration::from_millis(left.into()) + Duration::from_secs(1);
+        let grace = if self.pushes_live() {
+            REMOTE_SONG_END_GRACE_PUSHED
+        } else {
+            REMOTE_SONG_END_GRACE
+        };
+        let due = remote.received_at + Duration::from_millis(left.into()) + grace;
         due.checked_duration_since(self.remote_polled_at)
     }
 
@@ -18773,7 +18912,7 @@ fn is_held<T>(result: &Result<T, crate::api::ApiError>) -> bool {
 
 /// This fork's own version, after Spotifast's: one more each round of
 /// changes it ships.
-pub const FORK_VERSION: &str = "mod 85";
+pub const FORK_VERSION: &str = "mod 86";
 
 /// What `vacuum_built` holds while Vacuum is off.
 const VACUUM_OFF: u64 = 0;
@@ -32668,18 +32807,15 @@ mod tests {
         assert_eq!(app.connected_repaint_interval(), REMOTE_POLL_ACTIVE);
     }
 
-    /// While the built-in player has a song, playback and the open queue
-    /// are read every half hour, not every 20 seconds: its own state shows
-    /// and Spotify pushes changes. Out of focus, playing elsewhere, both
-    /// slow down too.
+    /// While the built-in player has a song, playback is read every half
+    /// hour, not every 20 seconds: its own state shows and Spotify pushes
+    /// changes. Out of focus, playing elsewhere, it slows down too.
     #[test]
     fn polls_slow_down_while_the_built_in_player_plays_or_out_of_focus() {
         let mut app = headless_app();
         assert_eq!(app.regular_poll_interval(), REMOTE_POLL_MIN);
-        assert_eq!(app.queue_poll_interval(), QUEUE_POLL);
         app.window_focused = false;
         assert_eq!(app.regular_poll_interval(), REMOTE_POLL_UNFOCUSED);
-        assert_eq!(app.queue_poll_interval(), QUEUE_POLL_UNFOCUSED);
         app.window_focused = true;
         app.local.track = Some(crate::player::LocalTrack {
             uri: "spotify:track:a".into(),
@@ -32688,7 +32824,6 @@ mod tests {
         app.local.playback = Playback::Playing;
         assert!(matches!(app.target(), Target::Local));
         assert_eq!(app.regular_poll_interval(), LOCAL_POLL);
-        assert_eq!(app.queue_poll_interval(), QUEUE_POLL_LOCAL);
         // Another device taking over stops the built-in player.
         app.local.playback = Playback::Stopped;
         assert_eq!(app.regular_poll_interval(), REMOTE_POLL_MIN);
@@ -33072,6 +33207,19 @@ mod tests {
         app.handle_backend_events(vec![Event::RemoteChanged]);
         assert!(app.queue_recheck_at.is_some(), "another device");
         let mut app = start();
+        assert!(!play(&mut app, 1));
+        app.queue_fetched_at = None;
+        app.handle_backend_events(vec![Event::RemotePlayback(crate::player::RemotePush {
+            device_id: "phone".into(),
+            track: "spotify:track:a".into(),
+            playing: false,
+            shuffle: false,
+            repeat_context: false,
+            repeat_track: false,
+            position_ms: 0,
+        })]);
+        assert!(app.queue_recheck_at.is_some(), "a pause on another device");
+        let mut app = start();
         app.queue_removed = Some((HashSet::from([song(3)]), Instant::now()));
         assert!(play(&mut app, 1), "an edit not confirmed yet");
         // A stale answer is asked again at most twice.
@@ -33252,6 +33400,8 @@ mod tests {
             action: RemoteAction::Pause,
             result: Ok(()),
         });
+        assert!(app.remote_poll_soon, "a look at once");
+        app.remote_poll_soon = false;
         assert_eq!(app.remote_poll_interval(), (REMOTE_POLL_ACTIVE, false));
         app.remote_polled_at = Instant::now() - Duration::from_millis(4_100);
         app.poll_remote_if_due();
@@ -33268,7 +33418,288 @@ mod tests {
             device_id: "phone".into(),
             result: Ok(()),
         });
+        assert!(app.remote_poll_soon);
+        app.remote_poll_soon = false;
         assert_eq!(app.remote_poll_interval(), (REMOTE_POLL_ACTIVE, false));
+    }
+
+    /// The player connection with its cluster updates: Spotify pushes every
+    /// change to playback anywhere.
+    fn with_pushes(app: &mut App) {
+        app.auth = AuthStatus::Connected {
+            username: "alice".into(),
+        };
+        app.local.connected = true;
+        app.local.cluster_pushes = true;
+    }
+
+    /// While Spotify pushes every change, playback is asked about only as a
+    /// safety check every ten minutes, seen or unseen, in focus or not, and
+    /// a command is confirmed by its push or one recheck, not a run of
+    /// polls. Without the pushes, the usual pace comes back.
+    #[test]
+    fn with_pushes_playback_is_polled_only_as_a_rare_safety_check() {
+        let mut app = headless_app();
+        with_pushes(&mut app);
+        app.selected_device = Some("phone".into());
+        assert_eq!(app.remote_poll_interval(), (REMOTE_POLL_SAFETY, false));
+        app.window_focused = false;
+        app.budget = crate::power::Budget::Background;
+        assert_eq!(app.remote_poll_interval(), (REMOTE_POLL_SAFETY, false));
+        app.window_focused = true;
+        app.budget = crate::power::Budget::Saver;
+
+        app.handle_api(ApiResponse::Remote {
+            action: RemoteAction::Pause,
+            result: Ok(()),
+        });
+        assert!(!app.remote_poll_soon, "the push or the recheck confirms it");
+        assert!(app.remote_recheck_at.is_some(), "one recheck");
+        assert_eq!(app.remote_poll_interval(), (REMOTE_POLL_SAFETY, false));
+        app.remote_polled_at = Instant::now() - Duration::from_secs(30);
+        app.poll_remote_if_due();
+        assert!(!app.remote_poll_pending, "no 30-second poll");
+
+        app.handle_api(ApiResponse::Remote {
+            action: RemoteAction::Pause,
+            result: Err(crate::api::ApiError::RateLimited),
+        });
+        assert!(app.remote_poll_soon, "a refusal is looked at again");
+        app.poll_remote_if_due();
+        assert!(app.remote_poll_pending);
+        assert!(!app.remote_poll_soon);
+        app.remote_poll_pending = false;
+
+        app.remote_polled_at = Instant::now() - REMOTE_POLL_SAFETY;
+        app.poll_remote_if_due();
+        assert!(app.remote_poll_pending, "the safety check");
+        app.remote_poll_pending = false;
+
+        app.local.cluster_pushes = false;
+        assert_eq!(
+            app.remote_poll_interval(),
+            (REMOTE_POLL_ACTIVE, false),
+            "without pushes, the command window's pace"
+        );
+        app.remote_command_at = None;
+        assert_eq!(app.remote_poll_interval(), (REMOTE_POLL_MIN, false));
+        app.local.cluster_pushes = true;
+        app.local.connected = false;
+        assert_eq!(app.remote_poll_interval(), (REMOTE_POLL_MIN, false));
+    }
+
+    /// A poll asked for soon goes out at the next pass even ten minutes
+    /// into the wait between safety checks, and right after the computer
+    /// started, when nothing can be counted back from.
+    #[test]
+    fn a_poll_asked_for_soon_goes_out_whatever_the_interval() {
+        let mut app = headless_app();
+        with_pushes(&mut app);
+        app.remote_polled_at = Instant::now();
+        app.poll_remote_soon();
+        app.remote_poll_pending = true;
+        app.poll_remote_if_due();
+        assert!(app.remote_poll_soon, "the poll on its way answers first");
+        app.remote_poll_pending = false;
+        app.poll_remote_if_due();
+        assert!(app.remote_poll_pending);
+        assert!(!app.remote_poll_soon);
+    }
+
+    /// While pushes arrive, another device's playback stays on show between
+    /// the safety checks; without them, a minute-old answer is stale.
+    #[test]
+    fn with_pushes_another_devices_playback_stays_on_show_between_checks() {
+        let mut app = headless_app();
+        with_pushes(&mut app);
+        app.remote = Some(RemoteSnapshot {
+            state: PlaybackState {
+                is_playing: true,
+                item: Some(queued_song("spotify:track:a")),
+                ..Default::default()
+            },
+            received_at: Instant::now() - Duration::from_secs(5 * 60),
+        });
+        assert!(app.remote_fresh().is_some());
+        app.remote.as_mut().unwrap().received_at =
+            Instant::now() - REMOTE_POLL_SAFETY - REMOTE_FRESH;
+        assert!(app.remote_fresh().is_none(), "a missed safety check");
+        app.remote.as_mut().unwrap().received_at = Instant::now() - REMOTE_FRESH;
+        assert!(app.remote_fresh().is_some());
+        app.local.cluster_pushes = false;
+        assert!(app.remote_fresh().is_none());
+    }
+
+    fn pushed(playing: bool, track: &str, position_ms: u32) -> crate::player::RemotePush {
+        crate::player::RemotePush {
+            device_id: "phone".into(),
+            track: track.into(),
+            playing,
+            shuffle: true,
+            repeat_context: true,
+            repeat_track: false,
+            position_ms,
+        }
+    }
+
+    /// A pause, seek, shuffle or repeat pushed for the song on show on
+    /// another device shows at once and asks Spotify nothing; anything the
+    /// push cannot say in full is read as before.
+    #[test]
+    fn with_pushes_a_pause_elsewhere_shows_without_a_request() {
+        let start = || {
+            let mut app = headless_app();
+            with_pushes(&mut app);
+            app.selected_device = Some("phone".into());
+            app.remote = Some(RemoteSnapshot {
+                state: PlaybackState {
+                    is_playing: true,
+                    progress_ms: Some(10_000),
+                    repeat_state: "off".into(),
+                    device: Some(crate::api::models::Device {
+                        id: Some("phone".into()),
+                        ..Default::default()
+                    }),
+                    item: Some(queued_song("spotify:track:a")),
+                    ..Default::default()
+                },
+                received_at: Instant::now() - Duration::from_secs(60),
+            });
+            app
+        };
+        let mut app = start();
+        app.remote_recheck_at = Some(Instant::now() + REMOTE_RECHECK);
+        app.handle_backend_events(vec![Event::RemotePlayback(pushed(
+            false,
+            "spotify:track:a",
+            42_000,
+        ))]);
+        let state = &app.remote.as_ref().unwrap().state;
+        assert!(!state.is_playing);
+        assert_eq!(state.progress_ms, Some(42_000));
+        assert!(state.shuffle_state);
+        assert_eq!(state.repeat_state, "context");
+        assert!(app.shuffle_wanted, "shuffle from another device is taken up");
+        assert!(app.remote.as_ref().unwrap().received_at.elapsed() < Duration::from_secs(5));
+        assert_eq!(app.remote_pushed_at, None, "no read asked for");
+        assert_eq!(app.remote_recheck_at, None, "the push confirms the command");
+        assert_eq!(app.remote_push_due(), None);
+
+        // A pause asked for here and not yet pushed keeps its recheck.
+        let mut app = start();
+        app.optimistic_playing = Some((false, Instant::now()));
+        app.remote_recheck_at = Some(Instant::now() + REMOTE_RECHECK);
+        app.handle_backend_events(vec![Event::RemotePlayback(pushed(true, "spotify:track:a", 0))]);
+        assert!(app.remote_recheck_at.is_some());
+        assert!(app.optimistic_playing.is_some());
+        app.handle_backend_events(vec![Event::RemotePlayback(pushed(false, "spotify:track:a", 0))]);
+        assert_eq!(app.optimistic_playing, None);
+        assert_eq!(app.remote_recheck_at, None);
+
+        let changes: [(&str, fn(&mut App)); 4] = [
+            ("another song", |app: &mut App| {
+                app.remote.as_mut().unwrap().state.item = Some(queued_song("spotify:track:b"));
+            }),
+            ("another device", |app: &mut App| {
+                app.remote.as_mut().unwrap().state.device.as_mut().unwrap().id =
+                    Some("speaker".into());
+            }),
+            ("nothing on show", |app: &mut App| app.remote = None),
+            ("a read on its way", |app: &mut App| app.remote_poll_pending = true),
+        ];
+        for (why, change) in changes {
+            let mut app = start();
+            change(&mut app);
+            let before = app.remote.as_ref().map(|remote| remote.state.clone());
+            app.handle_backend_events(vec![Event::RemotePlayback(pushed(
+                false,
+                "spotify:track:a",
+                42_000,
+            ))]);
+            assert!(app.remote_pushed_at.is_some(), "{why}: read as before");
+            assert_eq!(
+                app.remote.as_ref().map(|remote| remote.state.clone()),
+                before,
+                "{why}: left for the read"
+            );
+        }
+    }
+
+    /// While pushes arrive, the push for the next song on another device
+    /// comes first; the song's end is polled only ten seconds late, in case
+    /// it went missing.
+    #[test]
+    fn with_pushes_a_remote_song_end_waits_for_the_push() {
+        let mut app = headless_app();
+        with_pushes(&mut app);
+        app.selected_device = Some("phone".into());
+        let now = Instant::now();
+        app.remote_polled_at = now;
+        app.remote = Some(RemoteSnapshot {
+            state: PlaybackState {
+                is_playing: true,
+                progress_ms: Some(175_000),
+                item: Some(crate::api::models::PlayableItem::Track(
+                    crate::api::models::Track {
+                        uri: "spotify:track:a".into(),
+                        duration_ms: 180_000,
+                        ..Default::default()
+                    },
+                )),
+                ..Default::default()
+            },
+            received_at: now,
+        });
+        assert_eq!(app.remote_poll_interval(), (Duration::from_secs(15), true));
+        app.local.cluster_pushes = false;
+        assert_eq!(app.remote_poll_interval(), (Duration::from_secs(6), true));
+    }
+
+    /// The queue is read when it comes on show, unless it was read a moment
+    /// ago; while Spotify pushes changes, not again on a timer; a failed
+    /// read is tried again after a minute; without the pushes, once a
+    /// minute.
+    #[test]
+    fn the_queue_is_read_when_it_comes_on_show_not_on_a_timer() {
+        let mut app = headless_app();
+        with_pushes(&mut app);
+        assert!(!app.queue_read_due(), "not on show");
+        app.show_queue_panel = true;
+        assert!(app.queue_read_due(), "never read");
+        app.queue = Loadable::Loaded(Queue::default());
+        app.queue_fetched_at = Some(Instant::now() - Duration::from_secs(2));
+        assert!(!app.queue_read_due(), "read a moment ago");
+        app.queue_fetched_at = Some(Instant::now() - Duration::from_secs(600));
+        assert!(app.queue_read_due(), "comes on show");
+        app.queue_was_on_show = true;
+        assert!(!app.queue_read_due(), "no timer while pushes arrive");
+        app.queue = Loadable::Failed("no".into());
+        assert!(app.queue_read_due(), "a failed read is tried again");
+        app.queue_fetched_at = Some(Instant::now() - Duration::from_secs(30));
+        assert!(!app.queue_read_due(), "after a while");
+        app.queue = Loadable::Loaded(Queue::default());
+        app.local.cluster_pushes = false;
+        assert!(!app.queue_read_due());
+        app.queue_fetched_at = Some(Instant::now() - QUEUE_POLL - Duration::from_secs(1));
+        assert!(app.queue_read_due(), "without pushes, a slow timer");
+        app.queue = Loadable::Loading;
+        assert!(!app.queue_read_due(), "one at a time");
+    }
+
+    /// A push that the songs coming next changed on another device reads
+    /// the queue on show soon, once for a burst; a queue not on show, or
+    /// the built-in player's own, is not read.
+    #[test]
+    fn a_queue_edited_on_another_device_is_read_if_on_show() {
+        let mut app = headless_app();
+        with_pushes(&mut app);
+        app.handle_backend_events(vec![Event::RemoteQueue]);
+        assert!(app.queue_recheck_at.is_none(), "not on show");
+        app.show_queue_panel = true;
+        app.handle_backend_events(vec![Event::RemoteQueue]);
+        let due = app.queue_recheck_at.expect("read soon");
+        app.handle_backend_events(vec![Event::RemoteQueue]);
+        assert_eq!(app.queue_recheck_at, Some(due), "once for a burst");
     }
 
     /// A song on another device is polled again a second after it should

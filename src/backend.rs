@@ -1342,6 +1342,8 @@ pub enum Event {
     Local(Box<LocalState>),
     /// Playback on another device changed; poll it now rather than later.
     RemoteChanged,
+    /// The songs coming next on another device changed, its song did not.
+    RemoteQueue,
     /// The queue as the built-in player's Connect state has it, read over
     /// the session.
     EngineQueue(Box<crate::api::models::Queue>),
@@ -1351,6 +1353,9 @@ pub enum Event {
         device_id: String,
         volume: u16,
     },
+    /// A pause, resume, seek, shuffle or repeat Spotify pushed for the song
+    /// playing elsewhere.
+    RemotePlayback(crate::player::RemotePush),
     Api(Box<ApiResponse>),
     /// The colours drawn from a cover, the accent first, for the
     /// visualizer: none when it has none to give, so nothing asks again, or
@@ -4254,8 +4259,16 @@ impl Worker {
                     let _ = events.send(Event::RemoteChanged);
                     waker.wake();
                 }
+                EngineEvent::RemoteQueue => {
+                    let _ = events.send(Event::RemoteQueue);
+                    waker.wake();
+                }
                 EngineEvent::RemoteVolume { device_id, volume } => {
                     let _ = events.send(Event::RemoteVolume { device_id, volume });
+                    waker.wake();
+                }
+                EngineEvent::RemotePlayback(push) => {
+                    let _ = events.send(Event::RemotePlayback(push));
                     waker.wake();
                 }
                 EngineEvent::Queue(queue) => {

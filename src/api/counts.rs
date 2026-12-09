@@ -20,7 +20,7 @@ const ABOUT: &str = "Requests Sirensong sent Spotify, by kind, kept 60 days on t
 `personal` is the listener's own Client ID, `shared` the old shared sign-in. `player_connection` counts \
 reads Sirensong asked of the player's connection for pages, not requests: what librespot itself sends to \
 play music, stay connected and fetch audio can't be counted here, and neither can Soloist's. \
-`listening_seconds` is how long this computer's player played.";
+`listening_seconds` is how long this computer's player played. `music_on_another_device` says whether music played on another device at some point in the stretch: yes or no, never which device or what.";
 
 /// A request Spotify asked to wait with.
 pub struct Refusal {
@@ -44,6 +44,8 @@ pub struct Counts {
     pub player: BTreeMap<&'static str, u32>,
     listened: Duration,
     listening_since: Option<Instant>,
+    /// Whether music played on another device at some point.
+    elsewhere: bool,
 }
 
 impl Default for Counts {
@@ -56,6 +58,7 @@ impl Default for Counts {
             player: BTreeMap::new(),
             listened: Duration::ZERO,
             listening_since: None,
+            elsewhere: false,
         }
     }
 }
@@ -81,6 +84,11 @@ impl Counts {
         }
     }
 
+    /// Whether music plays on another device now.
+    pub fn music_elsewhere(&mut self, playing: bool) {
+        self.elsewhere |= playing;
+    }
+
     /// The counts so far, leaving new ones that go on from here.
     pub fn take(&mut self) -> Self {
         let playing = self.listening_since.is_some();
@@ -92,7 +100,11 @@ impl Counts {
 
     /// The line the file keeps; none when nothing was sent or played.
     fn line(&self, until: jiff::Timestamp) -> Option<String> {
-        if self.sent.is_empty() && self.player.is_empty() && self.listened.as_secs() == 0 {
+        if self.sent.is_empty()
+            && self.player.is_empty()
+            && self.listened.as_secs() == 0
+            && !self.elsewhere
+        {
             return None;
         }
         let requests: Vec<Value> = self
@@ -119,6 +131,7 @@ impl Counts {
             "from": seconds(self.began),
             "to": seconds(until),
             "listening_seconds": self.listened.as_secs(),
+            "music_on_another_device": self.elsewhere,
             "requests": requests,
             "refusals": refusals,
             "player_connection": self.player,
@@ -239,6 +252,30 @@ mod tests {
         assert_eq!(read[1]["player_connection"], json!({ "library check": 1 }));
         assert_eq!(read[2]["requests"][0]["app"], "shared");
         assert_eq!(read[2]["listening_seconds"], 0, "counted once");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A stretch says yes or no to music on another device, and nothing
+    /// more; a stretch with only that in it still writes its line, since
+    /// it is the one the requests are to be read against.
+    #[test]
+    fn music_on_another_device_is_a_yes_or_no_per_stretch() {
+        let dir = std::env::temp_dir().join(format!("sirensong-elsewhere-{}", std::process::id()));
+        let file = dir.join("request-counts.jsonl");
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut counts = Counts::default();
+        counts.music_elsewhere(true);
+        counts.music_elsewhere(false);
+        counts.take().append(&file);
+        counts.count(ApiSource::Personal, "/me/player".into(), false);
+        counts.music_elsewhere(false);
+        counts.take().append(&file);
+        let read = lines(&file);
+        assert_eq!(read.len(), 3, "the note, and two stretches");
+        assert!(read[0]["about"].as_str().unwrap().contains("music_on_another_device"));
+        assert_eq!(read[1]["music_on_another_device"], true, "once is enough");
+        assert_eq!(read[1]["requests"], json!([]));
+        assert_eq!(read[2]["music_on_another_device"], false, "not carried over");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

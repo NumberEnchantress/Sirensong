@@ -42,8 +42,9 @@ current release.
   presets are kept; nothing there is sent anywhere or written to.
 - **Request counts.** `request-counts.jsonl` in the state directory says how
   many requests of each kind Sirensong sent Spotify each quarter of an hour,
-  under which of its two app IDs, whether music played here, and what Spotify
-  refused and for how long. It names kinds of request, with every ID left
+  under which of its two app IDs, whether music played here, whether music
+  played on another device (yes or no, never which device or what), and what
+  Spotify refused and for how long. It names kinds of request, with every ID left
   out, and nothing that was played, searched or opened. It is kept for 60 days
   and never leaves this computer. What librespot sends by itself, such as for
   audio, can't be counted.

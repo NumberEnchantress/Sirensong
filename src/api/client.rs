@@ -648,13 +648,18 @@ impl NetActivity {
             .or_default() += 1;
     }
 
-    /// Whether this computer's player plays now, and the summary if it is
-    /// due: a quarter of an hour ends without a request, too.
-    pub fn note_listening(&self, playing: bool) {
-        self.counts
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .listening(playing);
+    /// Whether this computer's player plays now, whether music plays on
+    /// another device, and the summary if it is due: a quarter of an hour
+    /// ends without a request, too.
+    pub fn note_listening(&self, playing: bool, elsewhere: bool) {
+        {
+            let mut counts = self
+                .counts
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            counts.listening(playing);
+            counts.music_elsewhere(elsewhere);
+        }
         self.sum_up_if_due();
     }
 

@@ -1107,6 +1107,34 @@ record its own decisions and three rounds of adversarial grading.
   bottom stops at the band (`list_end`). Sirensong shows no recommendations
   under a playlist today.
 
+### Asking Spotify less while it pushes, 9 December 2026 (mod 86)
+
+- **Requested by the user:** cut every request that does not change what is
+  on screen. What plays comes from the player connection's pushes; the Web
+  API is asked only when a push cannot answer.
+- While pushes arrive (`pushes_live`), the playback poll is a safety check
+  every ten minutes (`REMOTE_POLL_SAFETY`); a command is confirmed by its
+  push or by one check (`remote_recheck_at`), not a ten-second burst; a
+  song on another device is looked at ten seconds after its end only if no
+  push told of the next (`REMOTE_SONG_END_GRACE_PUSHED`). Without pushes
+  the old pace stands.
+- A pause, resume, seek, shuffle or repeat on another device, with its song,
+  collection and volume unchanged, is applied from the push
+  (`RemotePlayback`, `apply_remote_push`) when that device and song are on
+  show and no read is on its way; otherwise it polls as before. The pushed
+  position is played on to the moment it is read (`ClusterPosition::at`),
+  which compares this computer's clock with Spotify's.
+- The queue is read when it comes on show, at the song count set in
+  Settings (unchanged, mod 75), after anything done here, and when another
+  device's songs coming next change (`RemoteQueue`). Its timer runs only
+  without pushes and with no song in this computer's player
+  (`queue_read_due`).
+- Liked Songs: a refresh whose first page lines up with the rows held (at
+  least `SPLICE_OVERLAP` in common, the total grown by exactly the new rows
+  above) is spliced on instead of reading every page again.
+- `request-counts.jsonl` gains `music_on_another_device`, yes or no per
+  stretch, so the counts can be read against where music played.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

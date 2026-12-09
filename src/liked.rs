@@ -9,6 +9,9 @@ use crate::model::PagedList;
 
 const VERSION: u32 = 1;
 const FRESH_SECONDS: i64 = 15 * 60;
+/// How many rows of a refresh's first page must match the rows already
+/// held, unchanged and in order, for the rest of them to be kept unread.
+const SPLICE_OVERLAP: usize = 20;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Cache {
@@ -138,9 +141,19 @@ impl LikedSongs {
     /// Returns whether another refresh page is needed immediately.
     pub fn absorb(&mut self, offset: u32, page: Page<SavedTrack>, now: i64) -> bool {
         if let Some(refresh) = &mut self.refresh {
-            refresh.rows.absorb(offset, page);
-            if refresh.rows.items.len() < refresh.through && refresh.rows.next_offset.is_some() {
-                return true;
+            let spliced = (offset == 0 && refresh.rows.items.is_empty())
+                .then(|| self.splice(&page))
+                .flatten();
+            let refresh = self.refresh.as_mut().expect("refresh exists");
+            if let Some(rows) = spliced {
+                refresh.rows = rows;
+            } else {
+                refresh.rows.absorb(offset, page);
+                if refresh.rows.items.len() < refresh.through
+                    && refresh.rows.next_offset.is_some()
+                {
+                    return true;
+                }
             }
             self.server = self.refresh.take().expect("refresh exists").rows;
             self.synced = None;
@@ -190,6 +203,56 @@ impl LikedSongs {
             self.server.absorb(offset, page);
         }
         false
+    }
+
+    /// The rows a refresh would end with, read from its first page alone:
+    /// Spotify lists Liked Songs newest first, so likes since the last read
+    /// come at the top. Where the page's lower rows match the rows already
+    /// held, and the total grew by exactly the rows above them, nothing
+    /// below changed (an unlike there would leave the total short), and the
+    /// held rows go on unread. None when the page does not line up.
+    fn splice(&self, page: &Page<SavedTrack>) -> Option<PagedList<SavedTrack>> {
+        let old = &self.server;
+        if !old.loaded_once
+            || old.base_offset != 0
+            || !old.windows.is_empty()
+            || old.window_request.is_some()
+        {
+            return None;
+        }
+        let old_total = i64::from(old.total?);
+        let grew = i64::from(page.total) - old_total;
+        let fresh = &page.items;
+        for top in 0..fresh.len() {
+            let Ok(from) = usize::try_from(top as i64 - grew) else {
+                continue;
+            };
+            let overlap = fresh.len() - top;
+            let Some(held) = old.items.get(from..from + overlap) else {
+                continue;
+            };
+            // A short match is no evidence. One that reaches the end of a
+            // whole list means the list fits in this page, which then reads
+            // it all anyway.
+            if overlap < SPLICE_OVERLAP || held != &fresh[top..] {
+                continue;
+            }
+            let mut items = fresh[..top].to_vec();
+            items.extend_from_slice(&old.items[from..]);
+            let next_offset = match old.next_offset {
+                Some(_) => Some(u32::try_from(items.len()).ok()?),
+                None => None,
+            };
+            if items.len() > page.total as usize
+                || next_offset.is_none() && items.len() != page.total as usize
+            {
+                return None;
+            }
+            let mut rows = PagedList::default();
+            rows.restore_cached(items, page.total, next_offset);
+            return Some(rows);
+        }
+        None
     }
 
     pub fn fail(&mut self, error: String) {
@@ -505,6 +568,9 @@ mod tests {
         songs.start_refresh(2);
         let mut first = page(0, 50, 100);
         first.items[0].track.name = "Updated".into();
+        // A change on the page's last row too: nothing lines up, so the
+        // whole list is read again.
+        first.items[49].track.name = "Updated too".into();
         assert!(songs.absorb(0, first, 20_000));
         songs.sync_view(&mut view);
         assert_eq!(view.items, original);
@@ -525,13 +591,118 @@ mod tests {
         songs.sync_view(&mut view);
         let original = view.items.clone();
         songs.start_refresh(2);
-        songs.absorb(0, page(0, 50, 100), 20_000);
+        let mut first = page(0, 50, 100);
+        first.items[49].track.name = "Updated".into();
+        assert!(songs.absorb(0, first, 20_000), "a full reread");
         songs.fail("Spotify is unavailable".into());
         songs.sync_view(&mut view);
         assert_eq!(view.items, original);
         assert!(view.error.is_some());
         assert!(!view.loading);
         assert!(songs.checkpoint("alice".into(), true).is_none());
+    }
+
+    /// Liked Songs as a refresh's first page shows them: `top` newly liked
+    /// songs, then the rows from `from` on, up to fifty rows in all.
+    fn first_page(top: &[u32], from: u32, total: u32) -> Page<SavedTrack> {
+        let mut items: Vec<SavedTrack> = top.iter().copied().map(item).collect();
+        items.extend((from..).map(item).take(50 - top.len()));
+        items.truncate(total as usize);
+        Page {
+            offset: 0,
+            limit: 50,
+            total,
+            next: (50 < total).then(|| "next".into()),
+            items,
+        }
+    }
+
+    fn view_of(songs: &mut LikedSongs) -> Vec<String> {
+        let mut view = PagedList::default();
+        songs.sync_view(&mut view);
+        view.items.into_iter().map(|row| row.track.uri).collect()
+    }
+
+    /// A library that did not change, or only gained likes, is checked
+    /// with its first page alone; the rows already held go on unread.
+    #[test]
+    fn a_refresh_that_lines_up_with_the_held_rows_stops_after_one_page() {
+        let mut songs = loaded(500, 500);
+        songs.start_refresh(2);
+        assert_eq!(songs.request_offset(), Some(0));
+        assert!(!songs.absorb(0, first_page(&[], 0, 500), 20_000), "unchanged");
+        assert!(!songs.refreshing());
+        assert!(songs.fresh(20_001), "counts as refreshed");
+        assert_eq!(songs.request_offset(), None);
+        assert_eq!(view_of(&mut songs), (0..500).map(|n| item(n).track.uri).collect::<Vec<_>>());
+
+        songs.start_refresh(3);
+        assert!(!songs.absorb(0, first_page(&[1001, 1000], 0, 502), 30_000), "two likes");
+        let view = view_of(&mut songs);
+        assert_eq!(view.len(), 502);
+        assert_eq!(view[..3], [item(1001).track.uri, item(1000).track.uri, item(0).track.uri]);
+        assert_eq!(view[501], item(499).track.uri);
+        let cache = songs.checkpoint("alice".into(), false).unwrap();
+        assert_eq!(cache.items.len(), 502, "and the cache holds them all");
+
+        // A like and an unlike, both within the first page.
+        songs.start_refresh(4);
+        let mut answer = first_page(&[1002, 1001, 1000, 0, 2], 3, 502);
+        answer.items.truncate(50);
+        assert!(!songs.absorb(0, answer, 40_000));
+        let view = view_of(&mut songs);
+        assert_eq!(view.len(), 502);
+        assert_eq!(view[..6], [1002, 1001, 1000, 0, 2, 3].map(|n| item(n).track.uri));
+    }
+
+    /// Where the first page cannot be lined up with the held rows, the
+    /// whole list is read again: an unlike below the first page, a song
+    /// liked again (it moves to the top), too few rows that match.
+    #[test]
+    fn a_refresh_that_does_not_line_up_reads_everything_again() {
+        let fresh = |page| {
+            let mut songs = loaded(500, 500);
+            songs.start_refresh(2);
+            songs.absorb(0, page, 20_000)
+        };
+        assert!(fresh(first_page(&[], 0, 499)), "an unlike far down");
+        assert!(fresh(first_page(&[1000], 0, 500)), "a like and an unlike far down");
+        assert!(fresh(first_page(&[300], 0, 500)), "a song liked again");
+        let mut renamed = first_page(&[], 0, 500);
+        renamed.items[49].track.name = "Renamed".into();
+        assert!(fresh(renamed), "a row that differs");
+        let many: Vec<u32> = (1000..1040).collect();
+        assert!(fresh(first_page(&many, 0, 540)), "ten matching rows are not enough");
+    }
+
+    /// A short list may match fewer rows, where they run to its end; one
+    /// read only in part keeps its place for the rest.
+    #[test]
+    fn a_short_or_partly_read_list_lines_up_too() {
+        let mut songs = loaded(10, 10);
+        songs.start_refresh(2);
+        assert!(!songs.absorb(0, first_page(&[1000], 0, 11), 20_000));
+        assert_eq!(view_of(&mut songs).len(), 11);
+
+        let mut songs = loaded(200, 1000);
+        songs.start_refresh(2);
+        assert!(!songs.absorb(0, first_page(&[1001, 1000], 0, 1002), 20_000));
+        let mut view = PagedList::default();
+        songs.sync_view(&mut view);
+        assert_eq!(view.items.len(), 202);
+        assert_eq!(view.next_offset, Some(202));
+        assert_eq!(view.total, Some(1002));
+        assert_eq!(songs.request_offset(), Some(202), "the rest, when scrolled to");
+
+        // A failed read leaves the held rows as they were, to line up with.
+        let mut songs = loaded(500, 500);
+        songs.start_refresh(2);
+        songs.fail("offline".into());
+        songs.start_refresh(3);
+        assert!(!songs.absorb(0, first_page(&[], 0, 500), 20_000));
+        let mut view = PagedList::default();
+        songs.sync_view(&mut view);
+        assert!(view.error.is_none(), "and the error is gone");
     }
 
     #[test]
