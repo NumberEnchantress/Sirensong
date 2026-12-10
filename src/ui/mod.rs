@@ -37,7 +37,7 @@ use egui::{Align2, Color32, Context, CornerRadius, Frame, Id, Margin, Rect, Stro
 use crate::api::models::pick_image;
 use crate::app::App;
 use crate::backend::AuthStatus;
-use crate::model::{Action, Loadable, Page, ToastKind};
+use crate::model::{Action, Loadable, Page, Toast, ToastKind};
 use crate::settings::{PanelEdge, PanelPlace, SidePanel, side_panel_places};
 use crate::theme::{self, Icon};
 
@@ -1135,16 +1135,25 @@ fn toasts(app: &mut App, ctx: &egui::Context, bottom_offset: f32) {
         return;
     }
     let palette = app.palette;
+    // Translators: A button on a notice that a playlist change failed: send it again.
+    let retry = crate::i18n::gettext(app.locale, "Retry");
+    // Translators: A button that closes a notice.
+    let dismiss = crate::i18n::gettext(app.locale, "Dismiss");
+    // Only a notice that stays has buttons; the rest let clicks through.
+    let interactable = app.toasts.iter().any(Toast::sticky);
+    let mut actions = Vec::new();
     egui::Area::new(egui::Id::new("toasts"))
         .anchor(Align2::RIGHT_BOTTOM, vec2(-20.0, -bottom_offset))
         .order(egui::Order::Tooltip)
-        .interactable(false)
+        .interactable(interactable)
         .show(ctx, |ui| {
             ui.spacing_mut().item_spacing.y = 8.0;
             for toast in &app.toasts {
                 let age = toast.created.elapsed().as_secs_f32();
                 let alpha = if age < 0.15 {
                     age / 0.15
+                } else if toast.sticky() {
+                    1.0
                 } else if age > 2.8 {
                     ((3.2 - age) / 0.4).clamp(0.0, 1.0)
                 } else {
@@ -1181,9 +1190,26 @@ fn toasts(app: &mut App, ctx: &egui::Context, bottom_offset: f32) {
                             );
                             ui.add(egui::Label::new(galley));
                         });
+                        if let Some(write) = toast.write.filter(|_| toast.sticky()) {
+                            ui.add_space(6.0);
+                            ui.horizontal(|ui| {
+                                ui.add_space(22.0);
+                                if toast.retry
+                                    && theme::soft_button(ui, &palette, None, &retry, false)
+                                        .clicked()
+                                {
+                                    actions.push(Action::RetryPlaylistChange(write));
+                                }
+                                if theme::soft_button(ui, &palette, None, &dismiss, false).clicked()
+                                {
+                                    actions.push(Action::DismissPlaylistChange(write));
+                                }
+                            });
+                        }
                     });
             }
         });
+    app.actions.extend(actions);
 }
 
 #[cfg(test)]

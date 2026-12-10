@@ -6388,6 +6388,7 @@ mod tests {
                                 picked_songs: &[],
                                 picked_positions: &[],
                                 position: None,
+                                sync: None,
                             },
                         );
                     }
@@ -6496,6 +6497,7 @@ mod tests {
                                     picked_songs: &[],
                                     picked_positions: &[],
                                     position: None,
+                                    sync: None,
                                 },
                             );
                         });
@@ -6619,6 +6621,7 @@ mod tests {
                                 picked_songs: &[],
                                 picked_positions: &[],
                                 position: None,
+                                sync: None,
                             },
                         );
                     }
@@ -8752,6 +8755,7 @@ mod tests {
                         picked_songs: &[],
                         picked_positions: &[],
                         position: None,
+                        sync: None,
                     },
                 );
             }

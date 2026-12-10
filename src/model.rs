@@ -1234,12 +1234,37 @@ pub struct Toast {
     pub message: String,
     pub kind: ToastKind,
     pub created: Instant,
+    /// The playlist change a failure notice is about. Such a notice stays
+    /// until dismissed, and offers Retry when `retry` is set.
+    pub write: Option<u64>,
+    pub retry: bool,
+}
+
+impl Toast {
+    /// Whether the notice stays until dismissed rather than fading.
+    pub fn sticky(&self) -> bool {
+        self.write.is_some() && self.kind == ToastKind::Error
+    }
+}
+
+/// A playlist row's standing with Spotify while a change to it is not yet
+/// confirmed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RowSync {
+    /// Sent, or about to be, and not yet answered.
+    Waiting,
+    /// Refused or lost, with the reason.
+    Failed(String),
 }
 
 /// Actions emitted while drawing and applied afterward to avoid borrow conflicts.
 #[derive(Clone, Debug)]
 pub enum Action {
     Open(Page),
+    /// Sends a refused playlist change again, from its notice.
+    RetryPlaylistChange(u64),
+    /// Closes a refused playlist change's notice and takes away its rows.
+    DismissPlaylistChange(u64),
     /// Opens the radio of a song shown in a list, after caching the row's
     /// song so the page has its name and cover (#644).
     OpenSongRadio {

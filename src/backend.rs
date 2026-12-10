@@ -438,23 +438,31 @@ pub enum ApiRequest {
         playlist_name: String,
         items: Vec<PlayableItem>,
         position: Option<u32>,
+        /// Which change this is, so its answer finds its rows and notice.
+        write: u64,
     },
     AddToPlaylist {
         playlist_id: String,
         playlist_name: String,
         uris: Vec<String>,
         position: Option<u32>,
+        /// Which change this is, so its answer finds its rows and notice.
+        write: u64,
     },
     RemoveFromPlaylist {
         playlist_id: String,
         uris: Vec<String>,
         snapshot_id: Option<String>,
+        /// Which change this is, so its answer finds its rows and notice.
+        write: u64,
     },
     ReorderPlaylist {
         playlist_id: String,
         range_start: u32,
         insert_before: u32,
         snapshot_id: Option<String>,
+        /// Which change this is, so its answer finds its rows and notice.
+        write: u64,
     },
     FollowPlaylist {
         id: String,
@@ -705,10 +713,13 @@ pub enum ApiResponse {
         playlist_name: String,
         items: Vec<PlayableItem>,
         position: Option<u32>,
+        write: u64,
         result: ApiResult<Vec<String>>,
     },
     PlaylistItemsChanged {
         id: String,
+        /// The change answered; 0 for one the app does not follow.
+        write: u64,
         message: String,
         result: ApiResult<Option<String>>,
     },
@@ -1198,6 +1209,7 @@ pub enum Command {
     RemovePlaylistRows {
         playlist_id: String,
         rows: Vec<session_reads::RemovedRow>,
+        write: u64,
     },
     PrereleaseSaved {
         session_generation: u64,
@@ -1720,7 +1732,10 @@ impl Backend {
                 .push(cache.clone());
         }
         #[cfg(test)]
-        if let Command::RemovePlaylistRows { playlist_id, rows } = &command {
+        if let Command::RemovePlaylistRows {
+            playlist_id, rows, ..
+        } = &command
+        {
             self.playlist_row_removals
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -3512,9 +3527,11 @@ impl Worker {
                     saved,
                     generation,
                 } => self.set_prerelease_saved(uri, saved, generation),
-                Command::RemovePlaylistRows { playlist_id, rows } => {
-                    self.remove_playlist_rows(playlist_id, rows)
-                }
+                Command::RemovePlaylistRows {
+                    playlist_id,
+                    rows,
+                    write,
+                } => self.remove_playlist_rows(playlist_id, rows, write),
                 Command::PrereleaseSaved {
                     session_generation,
                     uri,
@@ -5467,10 +5484,16 @@ impl Worker {
         }
     }
 
-    fn remove_playlist_rows(&self, playlist_id: String, rows: Vec<session_reads::RemovedRow>) {
-        let answer = |id: String, result: Result<Option<String>, String>| {
+    fn remove_playlist_rows(
+        &self,
+        playlist_id: String,
+        rows: Vec<session_reads::RemovedRow>,
+        write: u64,
+    ) {
+        let answer = move |id: String, result: Result<Option<String>, String>| {
             Event::Api(Box::new(ApiResponse::PlaylistItemsChanged {
                 id,
+                write,
                 message: "Removed from playlist".to_string(),
                 result: result.map_err(|message| ApiError::Status { status: 0, message }),
             }))
@@ -6715,6 +6738,7 @@ async fn handle_routed(
             playlist_name,
             items,
             position,
+            write,
         } => {
             let uris: Vec<String> = items.iter().map(|item| item.uri().to_string()).collect();
             ApiResponse::PlaylistDuplicatesChecked {
@@ -6723,6 +6747,7 @@ async fn handle_routed(
                 playlist_name,
                 items,
                 position,
+                write,
             }
         }
         ApiRequest::AddToPlaylist {
@@ -6730,15 +6755,18 @@ async fn handle_routed(
             playlist_name,
             uris,
             position,
+            write,
         } => ApiResponse::PlaylistItemsChanged {
             result: routed!(add_playlist_items(&playlist_id, &uris, position)),
             id: playlist_id,
+            write,
             message: format!("Added to {playlist_name}"),
         },
         ApiRequest::RemoveFromPlaylist {
             playlist_id,
             uris,
             snapshot_id,
+            write,
         } => ApiResponse::PlaylistItemsChanged {
             result: routed!(remove_playlist_items(
                 &playlist_id,
@@ -6746,6 +6774,7 @@ async fn handle_routed(
                 snapshot_id.as_deref()
             )),
             id: playlist_id,
+            write,
             message: "Removed from playlist".to_string(),
         },
         ApiRequest::ReorderPlaylist {
@@ -6753,6 +6782,7 @@ async fn handle_routed(
             range_start,
             insert_before,
             snapshot_id,
+            write,
         } => ApiResponse::PlaylistItemsChanged {
             result: routed!(reorder_playlist(
                 &playlist_id,
@@ -6761,6 +6791,7 @@ async fn handle_routed(
                 snapshot_id.as_deref()
             )),
             id: playlist_id,
+            write,
             message: String::new(),
         },
         ApiRequest::FollowPlaylist { id, follow } => ApiResponse::PlaylistFollowChanged {
@@ -11335,6 +11366,7 @@ mod session_tests {
             })
         );
         let duplicates = ApiRequest::CheckPlaylistDuplicates {
+            write: 0,
             playlist_id: "pl1".into(),
             playlist_name: "Mine".into(),
             items: Vec::new(),

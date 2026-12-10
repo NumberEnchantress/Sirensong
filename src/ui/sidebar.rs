@@ -2911,6 +2911,11 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                 let current = entry_is_playing_context(entry, playing_context.as_deref());
                 let playing = context_playing && current;
                 let pinned = pins.iter().any(|key| key == entry.ordering_key());
+                // A playlist with a change Spotify has not confirmed.
+                let sync = entry
+                    .uri
+                    .strip_prefix("spotify:playlist:")
+                    .and_then(|id| app.playlist_sync(id));
                 let (_, rect) = ui.allocate_space(vec2(ui.available_width(), row_height));
                 if group_starts.contains(&index) {
                     group_line(ui, &palette, rect.x_range(), rect.top());
@@ -3060,7 +3065,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                     } else if compact {
                         let text_left = rect.left() + LIBRARY_ITEM_PADDING + indent;
                         let text_right = rect.right()
-                            - if playing || pinned {
+                            - if playing || pinned || sync.is_some() {
                                 28.0
                             } else {
                                 LIBRARY_ITEM_PADDING
@@ -3103,7 +3108,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                         }
                         let text_left = cover_rect.right() + 12.0;
                         let text_right = rect.right()
-                            - if playing || pinned {
+                            - if playing || pinned || sync.is_some() {
                                 28.0
                             } else {
                                 LIBRARY_ITEM_PADDING
@@ -3143,6 +3148,18 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                         Icon::Volume2
                             .image(palette.accent, 16.0)
                             .paint_at(ui, icon_rect);
+                    } else if let Some(sync) = &sync {
+                        let icon_rect = Rect::from_center_size(
+                            pos2(rect.right() - 16.0, rect.center().y),
+                            Vec2::splat(13.0),
+                        );
+                        let (icon, color) = match sync {
+                            crate::model::RowSync::Waiting => (Icon::Clock, palette.secondary),
+                            crate::model::RowSync::Failed(_) => {
+                                (Icon::CircleAlert, palette.danger)
+                            }
+                        };
+                        icon.image(color, 13.0).paint_at(ui, icon_rect);
                     } else if pinned {
                         let icon_rect = Rect::from_center_size(
                             pos2(rect.right() - 16.0, rect.center().y),

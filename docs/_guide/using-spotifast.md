@@ -166,6 +166,11 @@ order when Shuffle is off. Shuffle chooses a random starting song unless you
 choose a specific row. To resume the current song at its paused position,
 use **Play** in the bottom player bar or press `Space`.
 
+Sirensong remembers the song and place when it closes. If it was playing on
+this computer and Sirensong starts again within ten minutes, as after a
+restart, it plays on from there; if it was paused, or the start is later, it
+waits paused at that place. Since mod 88.
+
 To hear a song immediately after the current one, right-click it and choose
 **Play next**. A selection of songs is inserted in displayed order, ahead of
 the songs already queued. This works while playing or paused on this computer;
@@ -540,6 +545,15 @@ To have the Library open inside one folder whenever Sirensong starts, turn on
 **Start in a folder** in **Settings > Library & Home > Library** and choose the
 folder under it. If that folder is later removed, the Library starts at the
 top as usual.
+
+Adding songs to a playlist shows **Added to** and the playlist's name once
+Spotify has taken them. If Spotify refuses or the connection drops, a notice
+says so and why, and stays until you choose **Retry** or **Dismiss**. With
+**Show changes waiting for Spotify**, in **Settings > Library & Home >
+Library** and on by default, added songs appear in the playlist straight away
+with a clock before the name, and the playlist's row and header show the
+clock too, until Spotify answers. A refused song stays marked with a warning,
+its reason on hover, until you retry or dismiss it.
 Inside an opened folder, a new **Folder** from the **+** button goes inside it,
 and a playlist dragged below the last row stays in it. A folder's subtitle
 counts the playlists and folders it holds itself, as Spotify's does.
@@ -980,10 +994,10 @@ use your own Client ID, authorize it again in Settings as well.
 ## This fork's version
 
 The window title, and the taskbar's, end with Sirensong's version and the
-Spotifast release it is built on, such as `Sirensong mod 87 · Spotifast 0.17.3`,
+Spotifast release it is built on, such as `Sirensong mod 88 · Spotifast 0.17.3`,
 after the playing song. With
 **Custom title bar** on the window has no title, so **Show version**, in
-Settings → Appearance, puts `0.17.3 · mod 87` at the end of the top bar
+Settings → Appearance, puts `0.17.3 · mod 88` at the end of the top bar
 instead; in a narrow window it gives way before anything else there.
 
 ## Local files

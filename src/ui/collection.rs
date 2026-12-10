@@ -1059,6 +1059,13 @@ fn table_contents(app: &mut App, ui: &mut egui::Ui, table: Table<'_>) {
     // order, as a plain list of tracks, and its rows cannot edit server
     // positions that no longer match the screen.
     let context = view_context(&table.context, entry.view_uris.as_ref());
+    // Rows of a playlist show a change Spotify has not confirmed.
+    let sync_playlist = match &table.context {
+        RowContext::Context { uri, .. } | RowContext::View { context_uri: uri, .. } => {
+            uri.strip_prefix("spotify:playlist:").map(str::to_string)
+        }
+        _ => None,
+    };
     let sorted = sort.is_some();
     // Positional playlist edits require the displayed rows to match server order.
     let move_playlist = (sort.is_none() && needle.is_empty())
@@ -1254,6 +1261,9 @@ fn table_contents(app: &mut App, ui: &mut egui::Ui, table: Table<'_>) {
                 picked_songs: &picked_songs,
                 picked_positions: &picked_positions,
                 position: playlist_position(&table, index),
+                sync: sync_playlist
+                    .as_deref()
+                    .and_then(|id| app.row_sync(id, item.uri(), added_at.as_deref())),
             },
         );
         row_responses.push((row, response));
@@ -2829,9 +2839,23 @@ fn playlist_hero<'a>(
     ui: &mut egui::Ui,
     playlist: &'a Playlist,
     images: HeroImages<'a>,
-    byline: Vec<(String, Option<Page>)>,
+    mut byline: Vec<(String, Option<Page>)>,
     collaborative: bool,
 ) {
+    // The header says when a change to this playlist waits for Spotify.
+    match app.playlist_sync(&playlist.id) {
+        Some(crate::model::RowSync::Waiting) => byline.push((
+            // Translators: In a playlist's header while a change to it waits for Spotify.
+            gettext(app.locale, "Saving to Spotify…").into_owned(),
+            None,
+        )),
+        Some(crate::model::RowSync::Failed(_)) => byline.push((
+            // Translators: In a playlist's header when Spotify refused a change to it.
+            gettext(app.locale, "A change was not saved").into_owned(),
+            None,
+        )),
+        None => {}
+    }
     // The slot always shows: the official app draws the placeholder circle
     // as soon as the page opens, before (and instead of) a picture.
     let owner_image = playlist

@@ -877,6 +877,9 @@ pub struct Settings {
     /// With Spotifast's own title bar, show Spotifast's version and this
     /// fork's in the top bar, where the borderless window has no title.
     pub show_version: bool,
+    /// Playlist changes Spotify has not confirmed show at once, with a clock,
+    /// and a refused one stays marked until retried or dismissed.
+    pub show_pending_sync: bool,
     /// Show only what was asked for: none of Spotify's suggestions (Made
     /// for you, top mixes, new releases, recommendations, Fans also like),
     /// and no Autoplay. Nothing is asked of Spotify for them either.
@@ -1083,6 +1086,7 @@ impl Default for Settings {
             mini_player_beside: false,
             custom_titlebar: false,
             show_version: false,
+            show_pending_sync: true,
             only_what_i_ask_for: false,
             // New installs open the mini player in our own wide skin; a file
             // that says null keeps the classic one it chose.
@@ -2487,6 +2491,10 @@ pub struct SessionState {
     pub last_context: Option<String>,
     pub last_track: Option<String>,
     pub last_position_ms: u32,
+    /// When, in Unix seconds, the session was saved while this computer
+    /// played it: a start soon after picks it up playing at the same place.
+    /// `None` when it was paused, which a start leaves paused.
+    pub last_playing_at: Option<u64>,
     /// Manually queued songs to restore with the remembered track.
     ///
     /// Context rows are excluded to prevent duplicates. This replaced the old

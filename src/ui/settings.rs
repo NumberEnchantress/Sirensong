@@ -1889,6 +1889,16 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     // Rows that moved to the section they belong with, each taken from
     // where its text is made and leaving nothing behind there.
     let library_more = [take(&mut playback_rows, 14), take(&mut appearance_rows, 3)];
+    // Translators: A setting: playlist changes Spotify has not confirmed yet show at once, marked.
+    let show_waiting = gettext(locale, "Show changes waiting for Spotify");
+    let library_sync_rows = [RowText::new(
+        show_waiting.clone(),
+        gettext(
+            locale,
+            // Translators: Explains the setting Show changes waiting for Spotify.
+            "A song added to a playlist shows there at once with a clock until Spotify confirms it, and a change Spotify refused stays marked until you retry or dismiss it.",
+        ),
+    )];
     let home_rows = [
         take(&mut appearance_rows, 15),
         take(&mut appearance_rows, 17),
@@ -2564,7 +2574,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
 
     if shows(SettingsCategory::LibraryHome)
         && (section_matches(&needle, &library, &library_rows)
-            || section_matches(&needle, &library, &library_more))
+            || section_matches(&needle, &library, &library_more)
+            || section_matches(&needle, &library, &library_sync_rows))
     {
         any_visible = true;
         heading.show(ui, &palette, locale, SettingsCategory::LibraryHome);
@@ -2690,6 +2701,18 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     &palette,
                     &sidebar_compact,
                     &mut app.settings.sidebar_compact,
+                )
+                .changed()
+                {
+                    changed = true;
+                }
+            });
+            filtered_row(ui, &palette, &needle, &library, &library_sync_rows[0], |ui| {
+                if widgets::switch(
+                    ui,
+                    &palette,
+                    &show_waiting,
+                    &mut app.settings.show_pending_sync,
                 )
                 .changed()
                 {

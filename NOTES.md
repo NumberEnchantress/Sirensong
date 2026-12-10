@@ -1148,6 +1148,56 @@ record its own decisions and three rounds of adversarial grading.
   600, 800 and 1080 points high: before, 420, 422, 424…; now in place at
   once, both ways.
 
+### Notices and waiting marks for playlist changes, 10 December 2026 (mod 88)
+
+- **Requested by the user:** a notice when a song is added to a playlist,
+  as the official app shows, so an add is never left in doubt; and changes
+  made here that Spotify has not confirmed yet shown at once, marked with a
+  clock that clears when Spotify confirms (a setting, on by default).
+- "Added to <playlist>" (or "Added N songs to <playlist>", "Removed from
+  <playlist>") shows only once Spotify answers the write. A refusal or a
+  lost write (quota, rate limit, connection, Spotify's own message) leaves
+  a notice that stays until dismissed, with the reason, and Retry for adds.
+  Retry sends the same add again; nothing is sent by itself.
+- Notices: at most four, as before, but a new one now pushes out the oldest
+  passing notice instead of being dropped; failure notices are never
+  pushed out.
+- Settings > Library & Home > Library > "Show changes waiting for
+  Spotify" (on). Added songs
+  appear at once with a clock before the name; the playlist's row in the
+  sidebar and its header show the clock while any change to it waits. The
+  clock clears on the write's own answer, without reading the playlist
+  again. A refused add stays in place marked with a warning (its reason on
+  hover) until Retry or Dismiss; Dismiss takes the rows away.
+- Adds to a playlist not fully read put their rows in place while its
+  songs are checked for duplicates; if duplicates turn up, the rows are
+  taken back and the usual question is asked. A playlist read again while
+  an add waits keeps the song shown at the end until Spotify's own row
+  arrives.
+- Removals and moves still change the rows at once, as before; the
+  playlist shows the clock until Spotify answers. A refused removal or move
+  reads the playlist again, as before, and leaves a notice (Dismiss only).
+- With the setting off, rows behave as in mod 87; the notices stay.
+- The local copy of a playlist is not saved while one of its changes waits
+  or was refused.
+- No new requests: every write still sends exactly what it did; each now
+  carries an id so its answer finds its rows and notice.
+
+### Playing on after a restart, 10 December 2026 (mod 88)
+
+- **Requested by the user:** when the app restarts while a song plays on
+  this computer, it comes back playing, at the same song and place. Before,
+  it came back paused there (mod 82). The session now notes when this
+  computer was last seen playing (`last_playing_at`); a start within ten
+  minutes of that plays the remembered song from its place once the player
+  is ready. A paused song stays paused, and so does a start later than
+  that, such as the next day's or one at sign-in, as before.
+- It gives way: nothing resumes when music already plays here or on another
+  device, or when a song was picked before the player was ready, and it
+  happens once per start. Signing out forgets it. Sessions saved before the
+  field read as paused. No new requests: the resume is the same load a press
+  of Play makes.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the
