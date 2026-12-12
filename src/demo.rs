@@ -2305,8 +2305,20 @@ mod tests {
     use std::sync::Arc;
 
     fn accessible_app(name: &str) -> (egui::Context, App) {
-        let root =
-            std::env::temp_dir().join(format!("spotifast-a11y-{name}-{}", std::process::id()));
+        // One folder per run, emptied on first use: a process id is reused,
+        // and an old run's files would otherwise show up in this one. Each
+        // call gets its own folder inside it, so two tests that pass the same
+        // name never share files.
+        static RUN: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+        static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let run = RUN.get_or_init(|| {
+            let run =
+                std::env::temp_dir().join(format!("spotifast-a11y-run-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&run);
+            run
+        });
+        let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let root = run.join(format!("{call}-{name}"));
         let ctx = egui::Context::default();
         ctx.enable_accesskit();
         let waker = crate::backend::Waker::default();

@@ -6779,13 +6779,16 @@ impl App {
     }
 
     fn sync_media_controls(&mut self, ctx: &egui::Context) {
-        let art_file = self
-            .now_playing_shown()
-            .and_then(|now| now.art_url)
-            .and_then(|url| self.media_art_file(ctx, &url));
-        let state = self.media_state(art_file);
-        if let Some(controls) = &mut self.media_controls {
-            controls.update(state);
+        // The large cover is downloaded only for controls that show it.
+        if self.media_controls.is_some() {
+            let art_file = self
+                .now_playing_shown()
+                .and_then(|now| now.art_url)
+                .and_then(|url| self.media_art_file(ctx, &url));
+            let state = self.media_state(art_file);
+            if let Some(controls) = &mut self.media_controls {
+                controls.update(state);
+            }
         }
         self.sync_tray_playing();
     }
