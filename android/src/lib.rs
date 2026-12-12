@@ -66,7 +66,10 @@ mod android {
         if let Err(error) = dirs.ensure() {
             log::warn!("unable to create the application directories: {error}");
         }
-        let settings = Settings::load(&dirs.settings_file());
+        let mut settings = Settings::load(&dirs.settings_file());
+        // One window, the main one: no mini player in its place or beside it.
+        settings.winamp_window = false;
+        settings.mini_player_beside = false;
         log::info!(
             "Sirensong {} with settings at {}",
             env!("CARGO_PKG_VERSION"),
