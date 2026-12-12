@@ -9078,6 +9078,66 @@ mod tests {
         app.backend.shutdown();
     }
 
+    /// The player bar's controls never cover each other: side by side in a
+    /// computer's window, stacked at a phone's width, and on screen in both.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn the_player_bar_controls_never_overlap() {
+        use egui::accesskit::Role;
+        // The main window is never narrow enough to stack.
+        assert_eq!(
+            crate::ui::player_bar::height(crate::window::MAIN_MIN_SIZE[0]),
+            crate::theme::PLAYER_BAR_HEIGHT
+        );
+        let (ctx, mut app) = accessible_app("player-bar-overlap");
+        for width in [360.0, 411.0, 599.0, 760.0, 1280.0] {
+            let bar = crate::ui::player_bar::height(width);
+            let mut found = Vec::new();
+            for _ in 0..3 {
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(width, 800.0),
+                        )),
+                        ..Default::default()
+                    },
+                    |ui| crate::ui::player_bar::show(&mut app, ui),
+                );
+                output.textures_delta.clear();
+                let tree = output.platform_output.accesskit_update.expect("tree");
+                found = tree
+                    .nodes
+                    .iter()
+                    .filter(|(_, node)| matches!(node.role(), Role::Button | Role::Slider))
+                    .filter_map(|(_, node)| {
+                        let label = node.label()?.to_owned();
+                        let bounds = node.bounds()?;
+                        (bounds.y0 >= f64::from(800.0 - bar) - 0.5).then_some((label, bounds))
+                    })
+                    .collect::<Vec<_>>();
+            }
+            // Shuffle to Repeat, the progress, volume, devices, queue, lyrics.
+            assert!(found.len() >= 9, "{width}: {found:?}");
+            for (label, bounds) in &found {
+                assert!(
+                    bounds.x0 >= 0.0 && bounds.x1 <= f64::from(width) && bounds.y1 <= 800.0,
+                    "{width}: {label} off screen at {bounds:?}"
+                );
+            }
+            for (index, (a, first)) in found.iter().enumerate() {
+                for (b, second) in &found[index + 1..] {
+                    let apart = first.x1 <= second.x0 + 0.5
+                        || second.x1 <= first.x0 + 0.5
+                        || first.y1 <= second.y0 + 0.5
+                        || second.y1 <= first.y0 + 0.5;
+                    assert!(apart, "{width}: {a} {first:?} covers {b} {second:?}");
+                }
+            }
+        }
+        app.backend.shutdown();
+    }
+
     /// The empty space's tooltip belongs to the empty space: once shown, it
     /// closes when the pointer moves onto a control drawn over the bar.
     #[cfg(feature = "demo")]
