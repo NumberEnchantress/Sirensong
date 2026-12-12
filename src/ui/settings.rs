@@ -3512,7 +3512,11 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         });
     }
 
-    if shows(SettingsCategory::Look) && (section_matches(&needle, &mini_player, &mini_rows)) {
+    // A phone has one window and no mini player.
+    if !cfg!(target_os = "android")
+        && shows(SettingsCategory::Look)
+        && (section_matches(&needle, &mini_player, &mini_rows))
+    {
         any_visible = true;
         heading.show(ui, &palette, locale, SettingsCategory::Look);
         section(ui, &palette, &mini_player, |ui| {
