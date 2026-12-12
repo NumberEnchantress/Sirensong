@@ -709,18 +709,20 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 {
                     app.actions.push(Action::ToggleWinampMilkdrop);
                 }
-                if theme::icon_button(
-                    ui,
-                    Icon::Shrink,
-                    ICON_BUTTON_ICON,
-                    palette.secondary,
-                    palette.text,
-                    super::keys::platform_shortcut(
-                        &gettext(locale, "Mini player (Ctrl+M)"),
-                        &gettext(locale, "Mini player (Cmd+Shift+M)"),
-                    ),
-                )
-                .clicked()
+                // A phone has one window and no mini player.
+                if !cfg!(target_os = "android")
+                    && theme::icon_button(
+                        ui,
+                        Icon::Shrink,
+                        ICON_BUTTON_ICON,
+                        palette.secondary,
+                        palette.text,
+                        super::keys::platform_shortcut(
+                            &gettext(locale, "Mini player (Ctrl+M)"),
+                            &gettext(locale, "Mini player (Cmd+Shift+M)"),
+                        ),
+                    )
+                    .clicked()
                 {
                     app.actions.push(Action::ToggleWinampWindow);
                 }

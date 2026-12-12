@@ -17261,6 +17261,10 @@ impl App {
                 }
             }
             Action::ToggleWinampWindow => {
+                // A phone has one window: closing it would end the app.
+                if cfg!(target_os = "android") {
+                    return;
+                }
                 // One window at a time: this one closes and the loop in
                 // `main` opens the other kind where each was last.
                 let keep_skin = std::mem::take(&mut self.keep_skin);
