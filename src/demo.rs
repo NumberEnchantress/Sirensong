@@ -2312,13 +2312,47 @@ mod tests {
         static RUN: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
         static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let run = RUN.get_or_init(|| {
-            let run =
-                std::env::temp_dir().join(format!("spotifast-a11y-run-{}", std::process::id()));
+            let temp = std::env::temp_dir();
+            // Earlier runs leave only their empty run folders. Those an hour
+            // old go; a folder with anything in it, or a run starting now,
+            // is never touched.
+            for entry in std::fs::read_dir(&temp).into_iter().flatten().flatten() {
+                let ours = entry
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with("spotifast-a11y-run-");
+                let old = entry
+                    .metadata()
+                    .and_then(|metadata| metadata.modified())
+                    .ok()
+                    .and_then(|modified| modified.elapsed().ok())
+                    .is_some_and(|age| age > std::time::Duration::from_secs(60 * 60));
+                if ours && old {
+                    let _ = std::fs::remove_dir(entry.path());
+                }
+            }
+            let run = temp.join(format!("spotifast-a11y-run-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&run);
             run
         });
         let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let root = run.join(format!("{call}-{name}"));
+        // The harness runs each test on a thread of its own and has no hook
+        // for the end of a run, so each test's folder goes when its thread
+        // ends. A file another thread still holds open stays behind.
+        struct Leftovers(Vec<std::path::PathBuf>);
+        impl Drop for Leftovers {
+            fn drop(&mut self) {
+                for folder in &self.0 {
+                    let _ = std::fs::remove_dir_all(folder);
+                }
+            }
+        }
+        thread_local! {
+            static LEFTOVERS: std::cell::RefCell<Leftovers> =
+                const { std::cell::RefCell::new(Leftovers(Vec::new())) };
+        }
+        LEFTOVERS.with(|leftovers| leftovers.borrow_mut().0.push(root.clone()));
         let ctx = egui::Context::default();
         ctx.enable_accesskit();
         let waker = crate::backend::Waker::default();
