@@ -26,7 +26,7 @@ pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
         "friends-panel",
         theme::SIDE_PANEL_MIN_WIDTH..=560.0,
         app.settings.queue_width,
-        ui.available_width() - super::topbar::least_width(ui.ctx()),
+        ui.available_width() - super::PAGE_MIN_WIDTH,
     );
     let panel = super::side_panel_at(app, crate::settings::SidePanel::Friends)
         .resizable(true)
@@ -39,14 +39,6 @@ pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
                 .inner_margin(Margin::symmetric(12, 12)),
         );
     let response = panel.show(ui, |ui| {
-        // At the window's right edge, the panel sits under the controls.
-        let window_controls = super::window_controls_reservation(
-            ui.ctx(),
-            app.outer_right_panel() == Some(crate::settings::SidePanel::Friends),
-            false,
-            ui.available_width(),
-        );
-        ui.add_space(window_controls.queue_top);
         let mut close = false;
         egui::Sides::new().shrink_left().show(
             ui,

@@ -166,6 +166,11 @@ order when Shuffle is off. Shuffle chooses a random starting song unless you
 choose a specific row. To resume the current song at its paused position,
 use **Play** in the bottom player bar or press `Space`.
 
+Sirensong remembers the song and place when it closes. If it was playing on
+this computer and Sirensong starts again within ten minutes, as after a
+restart, it plays on from there; if it was paused, or the start is later, it
+waits paused at that place. Since mod 88.
+
 To hear a song immediately after the current one, right-click it and choose
 **Play next**. A selection of songs is inserted in displayed order, ahead of
 the songs already queued. This works while playing or paused on this computer;
@@ -484,9 +489,10 @@ added** a clock with a plus, **Name** the letter A, **Sirensong custom order**
 a paintbrush, **Spotify custom order** a wireless signal and **By You** a
 person. In a sidebar narrower than 300 points they show the icon alone;
 pointing at one names it, and screen readers say the name.
-Home and Search share one row at the top of the sidebar, with their names
-where they fit and as icons in a narrow sidebar. The Library's view buttons
-sit beside its heading, or on a line of their own under it when the sidebar
+The top bar spans the window, with Back and Forward in its corner, then the
+search box. Home is in the account menu, or <kbd>Ctrl</kbd>+<kbd>H</kbd>
+(<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> on macOS). The Library's view
+buttons sit beside its heading, or on a line of their own under it when the sidebar
 is too narrow for both. In the sidebar's map, the map's choices sit
 under the map. Squeezed very narrow, a list of songs, such as the queue or a
 playlist, shows each song's cover alone. Drag the Queue panel's edge in to
@@ -539,6 +545,15 @@ To have the Library open inside one folder whenever Sirensong starts, turn on
 **Start in a folder** in **Settings > Library & Home > Library** and choose the
 folder under it. If that folder is later removed, the Library starts at the
 top as usual.
+
+Adding songs to a playlist shows **Added to** and the playlist's name once
+Spotify has taken them. If Spotify refuses or the connection drops, a notice
+says so and why, and stays until you choose **Retry** or **Dismiss**. With
+**Show changes waiting for Spotify**, in **Settings > Library & Home >
+Library** and on by default, added songs appear in the playlist straight away
+with a clock before the name, and the playlist's row and header show the
+clock too, until Spotify answers. A refused song stays marked with a warning,
+its reason on hover, until you retry or dismiss it.
 Inside an opened folder, a new **Folder** from the **+** button goes inside it,
 and a playlist dragged below the last row stays in it. A folder's subtitle
 counts the playlists and folders it holds itself, as Spotify's does.
@@ -764,7 +779,7 @@ Sirensong on Windows, macOS, or X11 again.
 
 Since 0.8.0, the top bar reserves room for the device and update
 badges beside Search. In narrow windows those badges show only their icons.
-The bar stays above the page. Library, Queue and Lyrics keep their full height.
+The bar spans the window, above the page, Library, Queue and Lyrics.
 When the window narrows, Library, Queue and Lyrics give up width before the
 top bar runs out of room, and return to the widths you chose once it widens.
 With Queue or Lyrics open, the window cannot be made narrower than the room
@@ -979,12 +994,11 @@ use your own Client ID, authorize it again in Settings as well.
 ## This fork's version
 
 The window title, and the taskbar's, end with Sirensong's version and the
-Spotifast release it is built on, such as `Sirensong mod 73 · Spotifast 0.17.3`,
+Spotifast release it is built on, such as `Sirensong mod 88 · Spotifast 0.17.3`,
 after the playing song. With
 **Custom title bar** on the window has no title, so **Show version**, in
-Settings → Appearance, puts `0.17.3 · mod 73` in the top bar instead, beside
-the update button; in a narrow window it gives way before anything else
-there.
+Settings → Appearance, puts `0.17.3 · mod 88` at the end of the top bar
+instead; in a narrow window it gives way before anything else there.
 
 ## Local files
 
@@ -1109,7 +1123,10 @@ Settings → Appearance, on by default, stops asking it when off.
 Synced lyrics follow the playing line automatically. Scroll to pause following,
 choose **Follow** to resume it, or choose a line to jump to that part of the song.
 Scroll with Ctrl held over the lyrics, or pinch, to make the words larger or
-smaller, in the panel and in full screen alike; the size is kept.
+smaller, in the panel and in full screen alike; the size is kept. Press anywhere
+in the panel to select it, which an outline shows: the zoom keys (Ctrl, or Cmd
+on macOS, with <kbd>+</kbd>, <kbd>-</kbd> or <kbd>0</kbd>) then size the words
+alone, until you press elsewhere.
 
 The expand button in the lyrics panel or at the right of the player bar, or
 **F** when no text field has focus, opens lyrics in full screen. A narrow

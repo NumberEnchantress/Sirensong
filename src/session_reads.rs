@@ -23,6 +23,7 @@ use librespot_protocol::playlist4_external::{Item, ListItems, MetaItem, Selected
 use protobuf::{EnumOrUnknown, Message as _};
 
 use crate::api::ApiError;
+use crate::settings::MoreSessionReads;
 use crate::api::models::{
     Album, Artist, ArtistRef, Episode, Image, Owner, Page, PlayableItem, Playlist, PlaylistItem,
     Show, Track, TrackCount, UserRef,
@@ -514,6 +515,114 @@ fn pathfinder_count(count: &serde_json::Value) -> Option<u64> {
         serde_json::Value::String(text) => text.parse::<u64>().ok(),
         other => other.as_u64(),
     }
+}
+
+/// One song's details over the session, which spends none of the Web API
+/// quota. A song the session has no details for is left to the Web API.
+pub async fn one_track(session: &Session, id: &str) -> Result<Track, Failure> {
+    let uri = SpotifyUri::from_uri(&format!("spotify:track:{id}"))
+        .map_err(|error| Failure::Retry(anyhow::anyhow!("{error}")))?;
+    let mut found = metadata(session, std::iter::once(&uri)).await?;
+    match found.remove(&uri.to_uri()) {
+        Some(PlayableItem::Track(track)) => Ok(track),
+        _ => Err(Failure::Retry(anyhow::anyhow!("no song details over the session"))),
+    }
+}
+
+/// Whether the reads a public API covers may go over this session instead,
+/// whose client ID is Spotify's own; see [`allow_more`].
+static MORE_ALLOWED: std::sync::Mutex<MoreSessionReads> =
+    std::sync::Mutex::new(MoreSessionReads::Off);
+
+/// Until when Spotify holds the queue's reads back for its quota.
+static QUEUE_REFUSED: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+
+/// Follows the **Read more through the player's connection** setting, off by
+/// default. Only the setting may choose another: never a refusal, a spent
+/// quota or any other code.
+pub fn allow_more(allowed: MoreSessionReads) {
+    *MORE_ALLOWED
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = allowed;
+}
+
+pub fn more_allowed() -> MoreSessionReads {
+    *MORE_ALLOWED
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Tells the player's queue until when Spotify holds the queue's reads back
+/// for its quota, if it does.
+pub fn note_queue_refused(until: Option<std::time::Instant>) {
+    *QUEUE_REFUSED
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = until;
+}
+
+/// Whether the player's queue may be read over the session now.
+pub fn queue_allowed() -> bool {
+    match more_allowed() {
+        MoreSessionReads::Off => false,
+        MoreSessionReads::Always => true,
+        MoreSessionReads::WhenRefused => QUEUE_REFUSED
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .is_some_and(|until| until > std::time::Instant::now()),
+    }
+}
+
+/// The collection set that says whether `uri` is in the library, for the
+/// kinds the session can check: songs and albums, and artists.
+fn collection_set(uri: &str) -> Option<&'static str> {
+    if uri.starts_with("spotify:track:") || uri.starts_with("spotify:album:") {
+        Some("collection")
+    } else if uri.starts_with("spotify:artist:") {
+        Some("artist")
+    } else {
+        None
+    }
+}
+
+/// Whether the session can answer whether each of `uris` is in the library.
+pub fn can_check_library(uris: &[String]) -> bool {
+    !uris.is_empty() && uris.iter().all(|uri| collection_set(uri).is_some())
+}
+
+/// Whether each of `uris` is in the library, in order, from the session's
+/// collection, which spends none of the Web API quota: one request a set.
+pub async fn library_contains(session: &Session, uris: &[String]) -> Result<Vec<bool>, Failure> {
+    let mut answers = vec![false; uris.len()];
+    for set in ["collection", "artist"] {
+        let asked: Vec<(usize, &str)> = uris
+            .iter()
+            .enumerate()
+            .filter(|(_, uri)| collection_set(uri) == Some(set))
+            .map(|(index, uri)| (index, uri.as_str()))
+            .collect();
+        if asked.is_empty() {
+            continue;
+        }
+        let items: Vec<&str> = asked.iter().map(|(_, uri)| *uri).collect();
+        let body = crate::prerelease::contains_many_request(&session.username(), set, &items)
+            .map_err(Failure::Retry)?;
+        let bytes = session
+            .spclient()
+            .request(
+                &reqwest::Method::POST,
+                "/collection/v2/contains",
+                Some(collection_headers()),
+                Some(&body),
+            )
+            .await
+            .map_err(|error| Failure::Retry(error.into()))?;
+        let found = crate::prerelease::contains_many_response(&bytes, items.len())
+            .map_err(Failure::Retry)?;
+        for ((index, _), held) in asked.iter().zip(found) {
+            answers[*index] = held;
+        }
+    }
+    Ok(answers)
 }
 
 /// Whether this account has already pre-saved the album resolved from the countdown page.
@@ -1740,6 +1849,27 @@ async fn metadata(
     metadata_tolerating(session, uris, &BTreeSet::new()).await
 }
 
+/// The queue as the player has it: the song playing and what comes next,
+/// by URI, with their details in one batch over the session, which spends
+/// none of the Web API quota. A row Spotify has no details for is left out.
+pub async fn queue(
+    session: &Session,
+    current: Option<&str>,
+    next: &[String],
+) -> Result<crate::api::models::Queue, Failure> {
+    let uris: Vec<SpotifyUri> = current
+        .into_iter()
+        .chain(next.iter().map(String::as_str))
+        .filter_map(|uri| SpotifyUri::from_uri(uri).ok())
+        .collect();
+    let tolerated: BTreeSet<String> = uris.iter().map(SpotifyUri::to_uri).collect();
+    let found = metadata_tolerating(session, uris.iter(), &tolerated).await?;
+    Ok(crate::api::models::Queue {
+        currently_playing: current.and_then(|uri| found.get(uri).cloned()),
+        queue: next.iter().filter_map(|uri| found.get(uri).cloned()).collect(),
+    })
+}
+
 /// As `metadata`, but a URI in `tolerated` may be left unanswered, refused,
 /// or carry unreadable details without failing the whole batch. A provider
 /// error over the batch still fails it.
@@ -2028,6 +2158,13 @@ fn track(track: SessionTrack) -> Track {
         track_number: Some(u32::try_from(track.number).unwrap_or_default()),
         disc_number: Some(u32::try_from(track.disc_number).unwrap_or_default()),
         popularity: Some(track.popularity.clamp(0, 100) as u8),
+        external_ids: crate::api::models::ExternalIds {
+            isrc: track
+                .external_ids
+                .iter()
+                .find(|external| external.external_type.eq_ignore_ascii_case("isrc"))
+                .map(|external| external.id.clone()),
+        },
         ..Default::default()
     }
 }

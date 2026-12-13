@@ -77,14 +77,20 @@ fn scaled(galley: std::sync::Arc<egui::Galley>, scale: f32) -> std::sync::Arc<eg
     shape.galley
 }
 
+/// How narrow and how wide the panel can be dragged; the page beside it
+/// keeps [`super::PAGE_MIN_WIDTH`] of the window either way.
+const PANEL_WIDTH: std::ops::RangeInclusive<f32> = 140.0..=2400.0;
+/// The panel's inner width under which its buttons take the title's room.
+const TITLE_MIN_WIDTH: f32 = 220.0;
+
 pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     let fit = super::yielding_panel(
         ui.ctx(),
         "lyrics-panel",
-        theme::SIDE_PANEL_MIN_WIDTH..=640.0,
+        PANEL_WIDTH,
         app.settings.lyrics_width,
-        ui.available_width() - super::topbar::least_width(ui.ctx()),
+        ui.available_width() - super::PAGE_MIN_WIDTH,
     );
     let panel = super::side_panel_at(app, crate::settings::SidePanel::Lyrics)
         .resizable(true)
@@ -97,21 +103,19 @@ pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
                 .inner_margin(Margin::symmetric(12, 12)),
         );
     let response = panel.show(ui, |ui| {
-        let window_controls = super::window_controls_reservation(
-            ui.ctx(),
-            false,
-            app.outer_right_panel() == Some(crate::settings::SidePanel::Lyrics),
-            ui.available_width(),
-        );
-        ui.add_space(window_controls.lyrics_top);
         ui.horizontal(|ui| {
-            ui.add_space(4.0);
-            theme::text(
-                ui,
-                gettext(app.locale, "Lyrics"),
-                theme::bold(18.0),
-                palette.text,
-            );
+            let room = ui.available_width();
+            if room >= TITLE_MIN_WIDTH {
+                ui.add_space(4.0);
+                theme::text(
+                    ui,
+                    gettext(app.locale, "Lyrics"),
+                    theme::bold(18.0),
+                    palette.text,
+                );
+            } else {
+                ui.spacing_mut().item_spacing.x = 2.0;
+            }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if theme::icon_button(
                     ui,
@@ -137,31 +141,43 @@ pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
                 {
                     app.actions.push(Action::SetLyricsFullscreen(true));
                 }
-                let loaded = matches!(&app.lyrics, Loadable::Loaded(Some(_)));
-                if loaded
-                    && !app.lyrics_following
-                    && theme::pill_button(
-                        ui,
-                        &palette,
-                        &pgettext(app.locale, "lyrics", "Follow"),
-                        false,
-                    )
-                    .clicked()
-                {
-                    app.lyrics_following = true;
-                    app.lyrics_line_shown = None;
+                if room >= TITLE_MIN_WIDTH {
+                    follow_button(app, ui);
                 }
             });
         });
+        // Beside the buttons there is no room for it in a thin panel.
+        if ui.available_width() < TITLE_MIN_WIDTH {
+            follow_button(app, ui);
+        }
         ui.add_space(8.0);
         contents(app, ui);
     });
+    select(app, ui, response.response.rect);
     let current_width = response.response.rect.width();
     if (app.settings.lyrics_width - current_width).abs() > 1.0
         && super::panel_width_chosen(ui.ctx(), "lyrics-panel", &fit)
     {
         app.settings.lyrics_width = current_width;
         app.actions.push(Action::SettingsChanged);
+    }
+}
+
+/// Picks the song back up after scrolling by hand, while there is one to.
+fn follow_button(app: &mut App, ui: &mut egui::Ui) {
+    let loaded = matches!(&app.lyrics, Loadable::Loaded(Some(_)));
+    if loaded
+        && !app.lyrics_following
+        && theme::pill_button(
+            ui,
+            &app.palette,
+            &pgettext(app.locale, "lyrics", "Follow"),
+            false,
+        )
+        .clicked()
+    {
+        app.lyrics_following = true;
+        app.lyrics_line_shown = None;
     }
 }
 
@@ -191,6 +207,64 @@ fn zoom_lyrics(app: &mut App, ui: &egui::Ui) {
         app.actions
             .push(Action::SetLyricsScale(app.settings.lyrics_scale * factor));
     }
+}
+
+/// A press in the panel, or the keyboard's focus in it, selects the lyrics: an
+/// outline says so, and the interface's zoom keys size only their words until
+/// a press or the focus goes elsewhere.
+fn select(app: &mut App, ui: &egui::Ui, panel: Rect) {
+    if ui.input(|input| input.pointer.any_pressed()) {
+        let inside = ui.input(|input| {
+            input
+                .pointer
+                .interact_pos()
+                .is_some_and(|at| panel.contains(at))
+        });
+        // Not through a menu or a dialog over the panel.
+        app.lyrics_selected = inside && ui.rect_contains_pointer(panel);
+    }
+    if let Some(focused) = ui.memory(|memory| memory.focused())
+        && let Some(response) = ui.ctx().read_response(focused)
+    {
+        app.lyrics_selected = panel.contains(response.rect.center());
+    }
+    if !app.lyrics_selected {
+        return;
+    }
+    zoom_keys(app, ui.ctx());
+    ui.painter().rect_stroke(
+        panel.shrink(1.0),
+        egui::CornerRadius::same(4),
+        egui::Stroke::new(1.5, app.palette.accent),
+        egui::StrokeKind::Inside,
+    );
+}
+
+/// How much a press of a zoom key changes the lyrics' size.
+const ZOOM_KEY_STEP: f32 = 0.1;
+
+/// The interface's zoom keys, taken before egui sees them, size the lyrics.
+fn zoom_keys(app: &mut App, ctx: &egui::Context) {
+    use egui::gui_zoom::kb_shortcuts;
+    let (larger, smaller, usual) = ctx.input_mut(|input| {
+        (
+            input.consume_shortcut(&kb_shortcuts::ZOOM_IN)
+                || input.consume_shortcut(&kb_shortcuts::ZOOM_IN_SECONDARY),
+            input.consume_shortcut(&kb_shortcuts::ZOOM_OUT),
+            input.consume_shortcut(&kb_shortcuts::ZOOM_RESET),
+        )
+    });
+    let scale = app.settings.lyrics_scale;
+    let scale = if usual {
+        1.0
+    } else if larger {
+        scale + ZOOM_KEY_STEP
+    } else if smaller {
+        scale - ZOOM_KEY_STEP
+    } else {
+        return;
+    };
+    app.actions.push(Action::SetLyricsScale(scale));
 }
 
 fn contents(app: &mut App, ui: &mut egui::Ui) {
@@ -925,6 +999,8 @@ fn track_heading(app: &mut App, ui: &mut egui::Ui) {
 
 fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
     zoom_lyrics(app, ui);
+    // Full screen, the lyrics are what is selected.
+    zoom_keys(app, ui.ctx());
     if hidden_for_game(app, ui) {
         return;
     }

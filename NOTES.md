@@ -941,6 +941,44 @@ record its own decisions and three rounds of adversarial grading.
   saves what it reads (`receive_playlist_copy`, `keep_relation_rows`); its
   question no longer says its reads spend nothing.
 
+### A switch for the session's reads, 30 November 2026 (mod 74)
+
+- **Decided by the user:** read carefully under the listener's own app
+  first, and keep what mods 63 to 66 did as a fallback they can choose. It
+  is one setting, `more_session_reads`, off by default, in Settings >
+  Account, which says that it uses Spotify's own app ID. `chosen_session_read`
+  gates library checks, song details and the playlist library, and
+  `player::watch_queue` and `take_engine_queue` the queue. Nothing else may
+  turn it on, no refusal and no spent quota; a test reads the source for
+  that. Mod 71's login patch is no part of it.
+
+### Playlists sized by their ring, 30 November 2026 (on mod 70, not yet numbered)
+
+- **Reported by the user:** in Tree, folders step down from the centre but
+  playlists did not. `fill_room` (mod 67) grew each folder's playlists into
+  whatever room was beside them, so a pile of hundreds on the second ring
+  stayed at 3.9 px while one of a few on the fourth reached 6.6, and the
+  Library's own playlists could never grow, since their pile surrounds the
+  root, which counted as in the way. Removed. In Tree `grow_near_centre` now
+  sizes a ring's playlists by that ring's folders (`PLAYLIST_SHARE`,
+  `SHARE_FALLOFF`). In a library of that shape at 368 by 514: the first ring
+  7.6 to 14.5 px, the second's smallest 3.9 to 5.2, nothing further out
+  larger than anything nearer. Circles and Time listened keep their rule.
+
+### Reading the queue less often, 30 November 2026 (mod 75)
+
+- **Requested by the user, on by default:** `queue_refresh_spaced`. While
+  the same playlist or album plays on the built-in player and the rows on
+  show already have the song and what follows it, they move by themselves
+  and Spotify is asked once in `queue_refresh_songs` (5) songs. A new
+  source, shuffle, a queue edit, another device's push, or rows that do not
+  know the song ask soon (`read_queue_after_song`).
+- **Re-reads:** a queue answer that still names the song before was asked
+  for again up to six times, 0.7 s apart. Now at most twice, after 2.5 and
+  6 s for a song that only followed, 1.8 and 3.5 s for anything else: after
+  something new is started the old rows stay until Spotify names it, so
+  that is not made to wait as long.
+
 ### Relations and other people's playlists, 30 November 2026
 
 - Relations reads other people's playlists over the session without song
@@ -948,8 +986,217 @@ record its own decisions and three rounds of adversarial grading.
   anything with another, and since mod 73 they were also saved as its copy,
   which then opened to rows without songs. Rows read without details now
   name their song by URI (`session_reads::undetailed`), they are never
-  saved as a copy (`keep_relation_rows`), and a copy that ends in rows
-  without songs is read again (`hollow`).
+  saved as a copy (`keep_relation_rows`), and a copy whose last page has no
+  songs is read again (`hollow`).
+
+### Three choices for the session's reads, 30 November 2026 (mod 76)
+
+- **Decided by the user:** Off (default), When Spotify refuses, Always.
+  Mod 74's switch, on, reads as Always. The file keeps two booleans
+  (`more_session_reads`, `session_reads_when_refused`), because a settings
+  file an older version cannot parse loses every setting.
+- **When Spotify refuses:** `moved_until` says whether a read moves: the app
+  that answers it is held for that endpoint's quota (`quota_hold`), no rate
+  limit runs, and the listener chose it. `refusable_path` lists the reads;
+  the queue goes by `queue_allowed`. The hold itself is untouched, so the
+  refused app still asks for nothing, and the first refused request is
+  answered over the session once (`handle`).
+- **Own playlists:** the app asks for songs only where no current copy is
+  saved; while they would move, the wait for the copy and the header is
+  longer (`FIRST_PAGE_WAIT_MOVED`), so a slow disk does not move a read.
+- **Only the listener:** `set_more_reads` has one caller, its control; a test
+  reads the source for that. The banner says when reads are moved, and the
+  setting and what-spotify-allows.md say what this comes close to.
+
+### Request counts that survive a restart, 30 November 2026 (mod 77)
+
+- **Requested by the user:** the 15-minute counts also go to
+  `request-counts.jsonl` (`api::counts`), one line for each quarter of an
+  hour something was sent or played here, and one on quitting: requests by
+  app and endpoint, what Spotify refused and its `Retry-After`, how long the
+  built-in player played, and reads asked of the player's connection by
+  kind. Times are UTC, IDs are left out, lines go after 60 days.
+- The player's connection is counted by read, not by request, and only what
+  pages, Relations and the queue ask of it. librespot's own traffic can't be
+  counted; the file's first line says so.
+
+### A top bar across the window, 30 November 2026 (mod 78)
+
+- **Requested by the user:** the top bar spans all the panes, with Back and
+  Forward in the top-left corner, then search, the buttons and the version;
+  the Home and Search buttons are gone, from the sidebar and from the bar
+  with the sidebar hidden. `topbar::panel` draws it before every other panel,
+  in the panels' own colour, so the window's controls are always the bar's
+  (`controls_reservation`) and no panel leaves room for them.
+- **Added so Home stays a click away:** it heads the account menu. Ctrl+H
+  still opens it.
+
+### The lyrics panel's width and zoom keys, 30 November 2026 (mod 79)
+
+- **Requested by the user:** more freedom over how thin or wide the lyrics
+  panel is: 140 points to whatever the page leaves (`PANEL_WIDTH`). The page
+  keeps `PAGE_MIN_WIDTH`, 360 points, instead of the top bar's least width,
+  since mod 78's bar is over the panels; the window's minimum still holds
+  the bar. Too narrow for its title, the panel keeps its buttons.
+- **Requested by the user:** with the lyrics selected, the interface's zoom
+  keys (Ctrl and +, - or 0) size the lyrics alone, as Ctrl and the wheel do.
+  A press anywhere in the panel selects it, an outline shows it, and a press
+  or the keyboard's focus elsewhere ends it (`select`). Full screen lyrics
+  are always selected. The keys are consumed before egui's own zoom, which
+  runs at the end of the pass.
+
+### Jump buttons, 30 November 2026 (mod 80)
+
+- **Requested by the user:** two buttons over the bottom corner of a long
+  playlist, and Liked Songs, go to its top and its bottom. A list not read
+  to its end reads the window at the end, not the pages between. Mod 85
+  moved them.
+
+### The mini player beside the main window, 30 November 2026 (mod 81)
+
+- **Requested by the user:** `mini_player_beside`, off by default, opens the
+  mini player in addition to the main window. It is an immediate viewport
+  (`winamp::beside`) of the main window, which stays the app's window
+  (`winamp_window` is off; `mini_shown` is either). Its closing, and what
+  would close or hide its window, only closes it; with the main window
+  closed to the tray it goes along and comes back with it.
+- The main window has no see-through surface, so a skin that is no rectangle
+  may show a background at its corners here.
+
+### A playlist's place across restarts, 30 November 2026 (mod 82)
+
+- **Requested by the user:** how far down each playlist, and Liked Songs, was
+  last seen is written with the session (`page_offsets`) and taken up by the
+  next start. Before, it was kept only while Sirensong ran: one left and come
+  back to opened where it was, and a start opened at the top. The place is
+  held until the songs are there (`songs_awaited`), and signing out forgets
+  it.
+
+### A playlist's sort menu, 30 November 2026 (mod 83)
+
+- **Requested by the user:** "Reverse custom" as a sort option, for the
+  playlist's own order seen last song first. Beside the filter, a menu
+  (`playlist_sort_menu`) offers the playlist's own order, that order
+  reversed, title, album, date added and duration, as the headings do; the
+  # heading's click stays. A view only: nothing is written to Spotify.
+
+### Keep on this computer, step 1, 30 November 2026 (mod 84)
+
+- **Requested by the user:** artwork, lyrics and playlists' songs had no end
+  on disk. `keep_level` gives them one: 60 days unused (Standard), 180
+  (Keep more), or none (Everything), with Spotify's "temporarily" beside the
+  choice. Settings > Storage shows how many copies went unused and their
+  size, and nothing goes until **Delete them** is pressed once; from then on
+  they go by themselves two minutes into a run. Another level asks again.
+- **Unused** is by the file's own date, set when a cover or a playlist's copy
+  is read (`keep::used`, once a day at most), and never from before the
+  first run that knew of it (`keep_since`). Lyrics are not touched: their
+  date is how old their answer is, which decides when it is asked again.
+- **Saved from Spotify** shows the size of the rest and clears it. Audio and
+  its limit, and the play history, are no part of this.
+
+### The jump buttons in the page, 30 November 2026 (mod 85)
+
+- **Requested by the user:** the button to the bottom is in the row above the
+  songs, in the middle of the gap between the play, shuffle and more buttons
+  and the sort menu and filter (`jump_down`); the one to the top is centred
+  in a band below the last song (`jump_band`). They scroll with the page.
+  Where the filter has its own line, the gap is the rest of the row.
+- The band is the end of the song table, so what a page shows after its
+  songs, such as recommendations, would come below it, and going to the
+  bottom stops at the band (`list_end`). Sirensong shows no recommendations
+  under a playlist today.
+
+### Asking Spotify less while it pushes, 9 December 2026 (mod 86)
+
+- **Requested by the user:** cut every request that does not change what is
+  on screen. What plays comes from the player connection's pushes; the Web
+  API is asked only when a push cannot answer.
+- While pushes arrive (`pushes_live`), the playback poll is a safety check
+  every ten minutes (`REMOTE_POLL_SAFETY`); a command is confirmed by its
+  push or by one check (`remote_recheck_at`), not a ten-second burst; a
+  song on another device is looked at ten seconds after its end only if no
+  push told of the next (`REMOTE_SONG_END_GRACE_PUSHED`). Without pushes
+  the old pace stands.
+- A pause, resume, seek, shuffle or repeat on another device, with its song,
+  collection and volume unchanged, is applied from the push
+  (`RemotePlayback`, `apply_remote_push`) when that device and song are on
+  show and no read is on its way; otherwise it polls as before. The pushed
+  position is played on to the moment it is read (`ClusterPosition::at`),
+  which compares this computer's clock with Spotify's.
+- The queue is read when it comes on show, at the song count set in
+  Settings (unchanged, mod 75), after anything done here, and when another
+  device's songs coming next change (`RemoteQueue`). Its timer runs only
+  without pushes and with no song in this computer's player
+  (`queue_read_due`).
+- Liked Songs: a refresh whose first page lines up with the rows held (at
+  least `SPLICE_OVERLAP` in common, the total grown by exactly the new rows
+  above) is spliced on instead of reading every page again.
+- `request-counts.jsonl` gains `music_on_another_device`, yes or no per
+  stretch, so the counts can be read against where music played.
+
+### The map's choices when the cover folds, 9 December 2026 (mod 87)
+
+- **Reported by the user:** with the Library's map in the sidebar, folding
+  the large cover away made the map's choices under it slide down slowly.
+- The map sized itself from how tall its choices drew the frame before,
+  measured to the bottom of everything the pane had laid out, so it grew
+  two points a frame until the choices met the bottom (about two and a
+  half seconds). They are now measured by their own block, and the map
+  takes its height in the first frame, folding or opening.
+- `sidebar_map_choices_settle_at_once_when_the_cover_folds` checks it at
+  600, 800 and 1080 points high: before, 420, 422, 424…; now in place at
+  once, both ways.
+
+### Notices and waiting marks for playlist changes, 10 December 2026 (mod 88)
+
+- **Requested by the user:** a notice when a song is added to a playlist,
+  as the official app shows, so an add is never left in doubt; and changes
+  made here that Spotify has not confirmed yet shown at once, marked with a
+  clock that clears when Spotify confirms (a setting, on by default).
+- "Added to <playlist>" (or "Added N songs to <playlist>", "Removed from
+  <playlist>") shows only once Spotify answers the write. A refusal or a
+  lost write (quota, rate limit, connection, Spotify's own message) leaves
+  a notice that stays until dismissed, with the reason, and Retry for adds.
+  Retry sends the same add again; nothing is sent by itself.
+- Notices: at most four, as before, but a new one now pushes out the oldest
+  passing notice instead of being dropped; failure notices are never
+  pushed out.
+- Settings > Library & Home > Library > "Show changes waiting for
+  Spotify" (on). Added songs
+  appear at once with a clock before the name; the playlist's row in the
+  sidebar and its header show the clock while any change to it waits. The
+  clock clears on the write's own answer, without reading the playlist
+  again. A refused add stays in place marked with a warning (its reason on
+  hover) until Retry or Dismiss; Dismiss takes the rows away.
+- Adds to a playlist not fully read put their rows in place while its
+  songs are checked for duplicates; if duplicates turn up, the rows are
+  taken back and the usual question is asked. A playlist read again while
+  an add waits keeps the song shown at the end until Spotify's own row
+  arrives.
+- Removals and moves still change the rows at once, as before; the
+  playlist shows the clock until Spotify answers. A refused removal or move
+  reads the playlist again, as before, and leaves a notice (Dismiss only).
+- With the setting off, rows behave as in mod 87; the notices stay.
+- The local copy of a playlist is not saved while one of its changes waits
+  or was refused.
+- No new requests: every write still sends exactly what it did; each now
+  carries an id so its answer finds its rows and notice.
+
+### Playing on after a restart, 10 December 2026 (mod 88)
+
+- **Requested by the user:** when the app restarts while a song plays on
+  this computer, it comes back playing, at the same song and place. Before,
+  it came back paused there (mod 82). The session now notes when this
+  computer was last seen playing (`last_playing_at`); a start within ten
+  minutes of that plays the remembered song from its place once the player
+  is ready. A paused song stays paused, and so does a start later than
+  that, such as the next day's or one at sign-in, as before.
+- It gives way: nothing resumes when music already plays here or on another
+  device, or when a song was picked before the player was ready, and it
+  happens once per start. Signing out forgets it. Sessions saved before the
+  field read as paused. No new requests: the resume is the same load a press
+  of Play makes.
 
 ### Still open
 

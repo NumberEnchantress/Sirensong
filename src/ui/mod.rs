@@ -37,7 +37,7 @@ use egui::{Align2, Color32, Context, CornerRadius, Frame, Id, Margin, Rect, Stro
 use crate::api::models::pick_image;
 use crate::app::App;
 use crate::backend::AuthStatus;
-use crate::model::{Action, Loadable, Page, ToastKind};
+use crate::model::{Action, Loadable, Page, Toast, ToastKind};
 use crate::settings::{PanelEdge, PanelPlace, SidePanel, side_panel_places};
 use crate::theme::{self, Icon};
 
@@ -82,7 +82,11 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         devices::popup(app, ctx);
         dialogs::show(app, ctx);
         picker::show(app, ctx);
-        toasts(app, ctx, theme::PLAYER_BAR_HEIGHT + 16.0);
+        toasts(
+            app,
+            ctx,
+            player_bar::height(ctx.content_rect().width()) + 16.0,
+        );
         return;
     }
     if titlebar_spans_window(cfg!(target_os = "macos"), fastframe_titlebar::enabled()) {
@@ -101,9 +105,11 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     if app.lyrics_fullscreen.is_some() {
         lyrics::fullscreen(app, ui);
     } else {
+        topbar::panel(app, ui);
         if app.settings.sidebar_visible {
             sidebar::show(app, ui);
         }
+        app.lyrics_selected &= app.show_lyrics_panel;
         // Each edge's panels in their order, the first nearest the window's
         // edge; stacked, several stand side by side.
         for place in app.open_side_panels() {
@@ -122,17 +128,23 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     picker::show(app, ctx);
     update::show(app, ctx);
     widgets::drag_ghost(ctx, &app.palette, app.locale);
-    toasts(app, ctx, theme::PLAYER_BAR_HEIGHT + 16.0);
+    toasts(
+        app,
+        ctx,
+        player_bar::height(ctx.content_rect().width()) + 16.0,
+    );
     caption_buttons(ui, &app.palette, app.locale);
     fastframe_titlebar::resize(ui);
 }
 
 /// The main window's narrowest width with these panels open: their least
-/// widths and the page's.
-fn main_min_width(page: f32, sidebar: bool, side_panels: usize) -> f32 {
+/// widths and the page's, and no less than the top bar over them.
+fn main_min_width(bar: f32, sidebar: bool, side_panels: usize) -> f32 {
     let sidebar = if sidebar { SIDEBAR_MIN_WIDTH } else { 0.0 };
     let panels = side_panels as f32 * theme::SIDE_PANEL_MIN_WIDTH;
-    (sidebar + panels + page).max(crate::window::MAIN_MIN_SIZE[0])
+    (sidebar + panels + PAGE_MIN_WIDTH)
+        .max(bar)
+        .max(crate::window::MAIN_MIN_SIZE[0])
 }
 
 /// A side panel being dragged by its grip.
@@ -278,6 +290,10 @@ fn side_panel_grips(app: &mut App, ui: &mut egui::Ui) {
 
 /// The grip's size: two rows of three dots, in the panel's top margin.
 const GRIP_SIZE: egui::Vec2 = vec2(24.0, 10.0);
+
+/// The least the panels beside the page leave it. The top bar is over them
+/// all, so the page needs no room for its controls.
+pub(crate) const PAGE_MIN_WIDTH: f32 = 360.0;
 
 /// The sidebar's narrowest width.
 pub(crate) const SIDEBAR_MIN_WIDTH: f32 = 210.0;
@@ -485,7 +501,6 @@ fn central(app: &mut App, ui: &mut egui::Ui) {
             // colour, which shows as a pale band over a cover's tint; the
             // page casts a shadow under the header instead.
             ui.spacing_mut().scroll.fade.strength = 0.0;
-            topbar::show(app, ui);
             // One banner at a time: a song that will not play matters more
             // than a slow app, which waits its turn.
             if app.dialog.is_none() && page != Page::Settings {
@@ -546,7 +561,7 @@ fn central(app: &mut App, ui: &mut egui::Ui) {
                     .inner_margin(Margin {
                         left: widgets::PAGE_PADDING as i8,
                         right: widgets::PAGE_PADDING as i8,
-                        top: 4,
+                        top: 16,
                         bottom: 48,
                     })
                     .show(ui, |ui| {
@@ -579,11 +594,15 @@ fn central(app: &mut App, ui: &mut egui::Ui) {
                 }
             });
             let now = scroll.state.offset.y;
+            let waiting = songs_awaited(app, &page_key);
             match &mut app.scroll_return {
                 // Held until the page is long enough to show the place, for
-                // a few seconds at most.
+                // a few seconds at most once it has songs: at a start they
+                // come only after signing in.
                 Some((at, offset, frames)) if *at == page_key => {
-                    *frames += 1;
+                    if !waiting {
+                        *frames += 1;
+                    }
                     if (now - *offset).abs() < 1.0 || *frames > 300 {
                         app.scroll_return = None;
                     }
@@ -598,7 +617,117 @@ fn central(app: &mut App, ui: &mut egui::Ui) {
             ui.ctx()
                 .data_mut(|data| data.insert_temp(scrolled_id, scroll.state.offset.y));
             header_shadow(ui, scroll.inner_rect, scroll.state.offset.y, palette.dark);
+            app.list_end = app.list_end_y.take().map(|y| {
+                let view = scroll.inner_rect;
+                let end = (y - view.top() + now - view.height() + JUMP_BELOW).max(0.0);
+                (end, end >= view.height() * JUMP_WORTH)
+            });
         });
+}
+
+/// Whether a list's first songs are still to come, rather than here or
+/// failed.
+fn songs_awaited(app: &App, page: &str) -> bool {
+    match Page::decode(page) {
+        Some(Page::Playlist(id)) => app
+            .playlist_pages
+            .get(&id)
+            .is_none_or(|page| !page.items.loaded_once && page.items.error.is_none()),
+        Some(Page::LikedSongs) => {
+            let liked = &app.library.liked;
+            !liked.loaded_once && liked.error.is_none()
+        }
+        _ => false,
+    }
+}
+
+/// How far a list's end has to be, in views, before the jump buttons are
+/// worth their place.
+const JUMP_WORTH: f32 = 0.5;
+/// A jump button's size, and what shows below the one under the last song
+/// after going there.
+pub(crate) const JUMP_SIZE: f32 = 34.0;
+const JUMP_BELOW: f32 = 12.0;
+
+/// Which end of a playlist, or of Liked Songs, a jump button goes to.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Jump {
+    Top,
+    Bottom,
+}
+
+/// Whether the list on this page is long enough to have jump buttons.
+pub(crate) fn jump_worth(app: &App) -> bool {
+    app.list_end.is_some_and(|(_, worth)| worth)
+}
+
+/// A jump button around `center`, in the page, which scrolls with it: to the
+/// list's top, or to its last song with the button below that in view. Dim
+/// where there is nothing further to go to.
+pub(crate) fn jump_button(app: &mut App, ui: &mut egui::Ui, center: egui::Pos2, jump: Jump) {
+    use crate::i18n::gettext;
+    let Some((end, true)) = app.list_end else {
+        return;
+    };
+    let Some((page, at)) = app.page_scroll.clone() else {
+        return;
+    };
+    let palette = app.palette;
+    let (icon, label, target, there) = match jump {
+        Jump::Top => (
+            theme::Icon::ChevronUp,
+            // Translators: A button below a playlist's last song: scrolls to its first.
+            gettext(app.locale, "Jump to the top"),
+            0.0,
+            at < 1.0,
+        ),
+        Jump::Bottom => (
+            theme::Icon::ChevronDown,
+            // Translators: A button above a playlist's songs: scrolls to its last.
+            gettext(app.locale, "Jump to the bottom"),
+            end,
+            at > end - 1.0,
+        ),
+    };
+    let rect = Rect::from_center_size(center, vec2(JUMP_SIZE, JUMP_SIZE));
+    let sense = if there {
+        egui::Sense::hover()
+    } else {
+        egui::Sense::click()
+    };
+    let response = ui.interact(rect, Id::new(("jump", jump == Jump::Top)), sense);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, !there, &*label));
+    let color = if there {
+        palette.dim
+    } else if response.hovered() || response.has_focus() {
+        palette.text
+    } else {
+        palette.secondary
+    };
+    let fill = if response.hovered() && !there {
+        palette.surface_hover
+    } else {
+        palette.surface
+    };
+    ui.painter()
+        .circle(center, JUMP_SIZE / 2.0, fill, Stroke::new(1.0, palette.outline));
+    theme::paint_icon(ui, icon, rect, 20.0, color);
+    theme::focus_ring(ui, &response);
+    if response.on_hover_text(label.as_ref()).clicked() {
+        app.restore_scroll = Some((page, target));
+        ui.ctx().request_repaint();
+    }
+}
+
+/// The band under a list's last song, with the button to its top in the
+/// middle. What a page shows after its songs comes below it.
+pub(crate) fn jump_band(app: &mut App, ui: &mut egui::Ui) {
+    let (rect, _) = ui.allocate_exact_size(
+        vec2(ui.available_width(), JUMP_SIZE + 20.0),
+        egui::Sense::hover(),
+    );
+    app.list_end_y = Some(rect.bottom());
+    jump_button(app, ui, rect.center(), Jump::Top);
 }
 
 /// With Vacuum hiding pages about a person or popularity, draws the notice
@@ -710,7 +839,17 @@ fn pause_banner(app: &mut App, ui: &mut egui::Ui, pause: crate::api::client::Pau
     // Gone by itself once the pause ends.
     ui.ctx()
         .request_repaint_after(left + std::time::Duration::from_millis(500));
-    let (title, body) = if pause.quota {
+    let (title, body) = if pause.quota && app.backend.activity().moved().is_some() {
+        (
+            gettext(locale, "Spotify's allowance for your app is used up."),
+            // Translators: A banner while the setting Read more through the player's connection is in use. {time} is a time of day, such as 14:30.
+            gettext(
+                locale,
+                "Until {time}, what Spotify refused is read through the player's connection, under Spotify's own app ID, as you chose in Settings. Music keeps playing.",
+            )
+            .replace("{time}", &at),
+        )
+    } else if pause.quota {
         (
             // Translators: A banner when Spotify's Development Mode quota for the listener's own Client ID is used up.
             gettext(locale, "Spotify's allowance for your app is used up."),
@@ -918,41 +1057,28 @@ const TOPBAR_MIN_CONTENT: f32 = 510.0;
 pub(super) struct WindowControlsReservation {
     pub topbar_width: f32,
     pub topbar_top: f32,
-    pub queue_top: f32,
-    pub lyrics_top: f32,
 }
 
-/// The caption buttons on the right belong to the outermost header: the
-/// queue's or the lyrics' when either panel is open, otherwise the top bar,
-/// beside its controls or above them when the page is too narrow.
+/// The caption buttons on the right belong to the top bar, which spans the
+/// window: beside its controls, or above them in a window too narrow.
 fn controls_reservation(
     footprint: fastframe_titlebar::Footprint,
-    queue: bool,
-    lyrics: bool,
     topbar_width: f32,
 ) -> WindowControlsReservation {
     let mut space = WindowControlsReservation {
         topbar_width: 0.0,
         topbar_top: 0.0,
-        queue_top: 0.0,
-        lyrics_top: 0.0,
     };
     if footprint.right <= 0.0 {
         return space;
     }
-    if queue {
-        space.queue_top = footprint.height;
-    } else if lyrics {
-        space.lyrics_top = footprint.height;
-    } else {
-        let reserve = footprint.reserve(topbar_width, TOPBAR_MIN_CONTENT);
-        space.topbar_width = reserve.inline_width;
-        space.topbar_top = reserve.push_down;
-    }
+    let reserve = footprint.reserve(topbar_width, TOPBAR_MIN_CONTENT);
+    space.topbar_width = reserve.inline_width;
+    space.topbar_top = reserve.push_down;
     space
 }
 
-/// Left-hand Linux controls sit above the sidebar's navigation rows.
+/// Left-hand Linux controls sit above the top bar's own.
 pub(super) fn linux_left_controls_inset(ctx: &egui::Context) -> f32 {
     if !cfg!(target_os = "linux") {
         return 0.0;
@@ -967,14 +1093,10 @@ pub(super) fn linux_left_controls_inset(ctx: &egui::Context) -> f32 {
 
 pub(super) fn window_controls_reservation(
     ctx: &egui::Context,
-    queue: bool,
-    lyrics: bool,
     topbar_width: f32,
 ) -> WindowControlsReservation {
     controls_reservation(
         fastframe_titlebar::footprint(ctx, theme::CUSTOM_TOP_BAR_HEIGHT),
-        queue,
-        lyrics,
         topbar_width,
     )
 }
@@ -1021,16 +1143,25 @@ fn toasts(app: &mut App, ctx: &egui::Context, bottom_offset: f32) {
         return;
     }
     let palette = app.palette;
+    // Translators: A button on a notice that a playlist change failed: send it again.
+    let retry = crate::i18n::gettext(app.locale, "Retry");
+    // Translators: A button that closes a notice.
+    let dismiss = crate::i18n::gettext(app.locale, "Dismiss");
+    // Only a notice that stays has buttons; the rest let clicks through.
+    let interactable = app.toasts.iter().any(Toast::sticky);
+    let mut actions = Vec::new();
     egui::Area::new(egui::Id::new("toasts"))
         .anchor(Align2::RIGHT_BOTTOM, vec2(-20.0, -bottom_offset))
         .order(egui::Order::Tooltip)
-        .interactable(false)
+        .interactable(interactable)
         .show(ctx, |ui| {
             ui.spacing_mut().item_spacing.y = 8.0;
             for toast in &app.toasts {
                 let age = toast.created.elapsed().as_secs_f32();
                 let alpha = if age < 0.15 {
                     age / 0.15
+                } else if toast.sticky() {
+                    1.0
                 } else if age > 2.8 {
                     ((3.2 - age) / 0.4).clamp(0.0, 1.0)
                 } else {
@@ -1067,9 +1198,26 @@ fn toasts(app: &mut App, ctx: &egui::Context, bottom_offset: f32) {
                             );
                             ui.add(egui::Label::new(galley));
                         });
+                        if let Some(write) = toast.write.filter(|_| toast.sticky()) {
+                            ui.add_space(6.0);
+                            ui.horizontal(|ui| {
+                                ui.add_space(22.0);
+                                if toast.retry
+                                    && theme::soft_button(ui, &palette, None, &retry, false)
+                                        .clicked()
+                                {
+                                    actions.push(Action::RetryPlaylistChange(write));
+                                }
+                                if theme::soft_button(ui, &palette, None, &dismiss, false).clicked()
+                                {
+                                    actions.push(Action::DismissPlaylistChange(write));
+                                }
+                            });
+                        }
                     });
             }
         });
+    app.actions.extend(actions);
 }
 
 #[cfg(test)]
@@ -1091,42 +1239,32 @@ mod window_chrome_tests {
         assert!(!titlebar_spans_window(false, false));
     }
 
+    /// The bar spans the window, so the caption buttons are always its.
     #[test]
-    fn caption_space_belongs_to_the_outermost_header() {
-        let values = |footprint, queue, lyrics| {
-            let space = controls_reservation(footprint, queue, lyrics, f32::INFINITY);
-            [
-                space.topbar_width,
-                space.topbar_top,
-                space.queue_top,
-                space.lyrics_top,
-            ]
+    fn caption_space_belongs_to_the_top_bar() {
+        let values = |footprint| {
+            let space = controls_reservation(footprint, f32::INFINITY);
+            [space.topbar_width, space.topbar_top]
         };
-        let [width, height] = [BUTTONS.right, BUTTONS.height];
-        assert_eq!(values(BUTTONS, false, false), [width, 0.0, 0.0, 0.0]);
-        assert_eq!(values(BUTTONS, true, false), [0.0, 0.0, height, 0.0]);
-        assert_eq!(values(BUTTONS, false, true), [0.0, 0.0, 0.0, height]);
-        assert_eq!(values(BUTTONS, true, true), [0.0, 0.0, height, 0.0]);
+        assert_eq!(values(BUTTONS), [BUTTONS.right, 0.0]);
         // No buttons on the right: full screen, the native frame, macOS's
         // traffic lights, or a GNOME layout with them all on the left.
         let none = Footprint {
             left: 50.0,
             ..Footprint::default()
         };
-        for (queue, lyrics) in [(false, false), (true, false), (false, true)] {
-            assert_eq!(values(none, queue, lyrics), [0.0; 4]);
-        }
+        assert_eq!(values(none), [0.0; 2]);
     }
 
     #[test]
     fn minimum_windows_window_stacks_caption_space_above_the_topbar() {
         let available = 760.0 - 250.0;
-        let space = controls_reservation(BUTTONS, false, false, available);
+        let space = controls_reservation(BUTTONS, available);
         assert_eq!(space.topbar_width, 0.0);
         assert_eq!(space.topbar_top, BUTTONS.height);
 
         let inline =
-            controls_reservation(BUTTONS, false, false, TOPBAR_MIN_CONTENT + BUTTONS.right);
+            controls_reservation(BUTTONS, TOPBAR_MIN_CONTENT + BUTTONS.right);
         assert_eq!(inline.topbar_width, BUTTONS.right);
         assert_eq!(inline.topbar_top, 0.0);
     }

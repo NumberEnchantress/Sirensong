@@ -1760,6 +1760,8 @@ pub struct TrackRow<'a> {
     pub picked_positions: &'a [u32],
     /// This row's position in its playlist, whatever the view's order.
     pub position: Option<u32>,
+    /// A change to this row that Spotify has not confirmed, or refused.
+    pub sync: Option<crate::model::RowSync>,
 }
 
 /// Draw each credited artist separately so its Spotify id remains clickable.
@@ -2140,6 +2142,9 @@ fn track_row_contents(
         );
         child.set_clip_rect(title_rect.intersect(ui.clip_rect()));
         child.spacing_mut().item_spacing = vec2(6.0, 0.0);
+        if let Some(sync) = &row.sync {
+            sync_badge(&mut child, &palette, app.locale, sync);
+        }
         theme::text(
             &mut child,
             row.item.shown_name(),
@@ -2236,6 +2241,9 @@ fn track_row_contents(
         child.add_space(vertical_pad);
         child.horizontal(|ui| {
             ui.set_max_width(title_rect.width());
+            if let Some(sync) = &row.sync {
+                sync_badge(ui, &palette, app.locale, sync);
+            }
             theme::text(ui, row.item.shown_name(), theme::medium(14.5), title_color);
         });
         child.horizontal(|ui| {
@@ -2683,6 +2691,31 @@ pub fn drag_ghost(ctx: &egui::Context, palette: &Palette, locale: Locale) {
                     });
                 });
         });
+}
+
+/// A clock while a change waits for Spotify, or a warning once Spotify
+/// refused it, with the reason on hover. Placed before the name, which a
+/// narrow column may cut off.
+pub fn sync_badge(ui: &mut Ui, palette: &Palette, locale: Locale, sync: &crate::model::RowSync) {
+    use crate::model::RowSync;
+    let (icon, color, text) = match sync {
+        RowSync::Waiting => (
+            Icon::Clock,
+            palette.secondary,
+            // Translators: Shown on a playlist change Spotify has not confirmed yet.
+            gettext(locale, "Waiting for Spotify").into_owned(),
+        ),
+        RowSync::Failed(reason) => (
+            Icon::CircleAlert,
+            palette.danger,
+            // Translators: Shown on a playlist change Spotify refused; {reason} says why.
+            gettext(locale, "Not saved to Spotify: {reason}").replace("{reason}", reason),
+        ),
+    };
+    let (rect, response) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
+    theme::paint_icon(ui, icon, rect, 13.0, color);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &text));
+    response.on_hover_text(text);
 }
 
 pub fn explicit_badge(ui: &mut Ui, palette: &Palette) {
@@ -4963,6 +4996,7 @@ mod tests {
                 picked_songs: &[],
                 picked_positions: &[],
                 position: None,
+                sync: None,
             };
             let narrow = columns(COVERS_ONLY_BELOW - 1.0, &row);
             assert!(narrow.cover > 0.0);
@@ -5024,6 +5058,7 @@ mod tests {
                                     picked_songs: &[],
                                     picked_positions: &[],
                                     position: None,
+                                    sync: None,
                                 },
                             );
                             rect = response.rect;

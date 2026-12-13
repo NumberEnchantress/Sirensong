@@ -407,6 +407,27 @@ impl ApiGateway {
         Ok(self.session(source).client())
     }
 
+    /// Until when the app that answers `operation` is refused `path` because
+    /// its quota is spent. A rate limit is not that: it is waited out.
+    pub fn quota_hold(&self, operation: Operation, path: &str) -> Option<std::time::Instant> {
+        self.session(self.route(operation)).client().quota_hold(path)
+    }
+
+    /// A read `operation`'s app was refused until `until` went over the
+    /// playback session.
+    pub fn note_moved(&self, operation: Operation, until: std::time::Instant) {
+        self.session(self.route(operation))
+            .client()
+            .note_moved(until);
+    }
+
+    /// A read was asked of the player's connection, for the counts.
+    pub fn count_player_read(&self, kind: &'static str) {
+        self.session(ApiSource::Personal)
+            .client()
+            .count_player_read(kind);
+    }
+
     /// Whether the streaming session, when up, should answer an operation.
     pub fn session_serves(&self, operation: Operation) -> bool {
         session_serves(operation, self.personal_ready())

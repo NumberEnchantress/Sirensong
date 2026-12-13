@@ -4694,8 +4694,8 @@ msgid "Show version"
 msgstr "Version anzeigen"
 
 #: src/ui/settings.rs:1339
-msgid "With the custom title bar, show Spotifast's version and this fork's beside the update button."
-msgstr "Mit der eigenen Titelleiste die Version von Spotifast und dieses Forks neben der Update-Schaltfläche anzeigen."
+msgid "With the custom title bar, show Spotifast's version and this fork's at the end of the top bar."
+msgstr "Mit der eigenen Titelleiste die Version von Spotifast und dieses Forks am Ende der oberen Leiste anzeigen."
 
 #. Translators: A setting: show only what you look for, click or open, none of Spotify's suggestions.
 #: src/ui/settings.rs:2377
@@ -5774,3 +5774,167 @@ msgstr "Hat Spotify keine Liedtexte zu einem Titel, werden Interpret, Titel, Alb
 #: src/ui/collection.rs
 msgid "Spotify can't be asked about this playlist yet. These are the songs saved on this computer, which may be out of date, so they can be played but not edited."
 msgstr "Spotify kann zu dieser Playlist noch nicht gefragt werden. Das sind die auf diesem Computer gespeicherten Titel. Sie sind vielleicht nicht aktuell und lassen sich daher abspielen, aber nicht bearbeiten."
+
+#. Translators: A setting: read more of the account over the built-in player's own connection to Spotify.
+#: src/ui/settings.rs
+msgid "Read more through the player's connection"
+msgstr "Mehr über die Verbindung des Players lesen"
+
+#. Translators: Explains the setting Read more through the player's connection.
+#: src/ui/settings.rs
+msgid "The player's connection uses Spotify's own app ID, not yours. When Spotify refuses: a kind of read is moved there only after Spotify says your Client ID's allowance for it is used up, and only until Spotify takes it again; your playlists' saved songs come first. Of all Sirensong does, this is the closest to working around a limit. Always: the queue, whether songs are saved, song details and your playlist list are read there all the time, and the rest when Spotify refuses it. Off by default. Sirensong never changes this by itself."
+msgstr "Die Verbindung des Players verwendet Spotifys eigene App-ID, nicht deine. Wenn Spotify ablehnt: Eine Art von Abfrage geht erst darüber, nachdem Spotify sagt, dass das Kontingent deiner Client ID dafür aufgebraucht ist, und nur, bis Spotify sie wieder annimmt; die gespeicherten Titel deiner Playlists kommen zuerst. Von allem, was Sirensong tut, kommt das dem Umgehen eines Limits am nächsten. Immer: Die Warteschlange, ob Titel gespeichert sind, Titeldetails und deine Playlist-Liste werden ständig darüber gelesen, der Rest, wenn Spotify ihn ablehnt. Standardmäßig aus. Sirensong ändert das nie von selbst."
+
+#. Translators: A setting: the queue is read from Spotify less often.
+#: src/ui/settings.rs
+msgid "Refresh the queue less often"
+msgstr "Warteschlange seltener aktualisieren"
+
+#. Translators: Explains the setting Refresh the queue less often.
+#: src/ui/settings.rs
+msgid "While the same playlist or album plays untouched, the queue moves by itself and Spotify is asked only once in so many songs. Starting something else, shuffling, changing the queue, or a change from another device refreshes it at once."
+msgstr "Solange dieselbe Playlist oder dasselbe Album unverändert läuft, rückt die Warteschlange von selbst weiter und Spotify wird nur einmal in so vielen Titeln gefragt. Etwas anderes zu starten, zu mischen, die Warteschlange zu ändern oder eine Änderung von einem anderen Gerät aktualisiert sie sofort."
+
+#. Translators: A setting: after how many songs the queue is read from Spotify again.
+#: src/ui/settings.rs
+msgid "Songs between refreshes"
+msgstr "Titel zwischen Aktualisierungen"
+
+#. Translators: Explains the setting Songs between refreshes.
+#: src/ui/settings.rs
+msgid "How many songs play before the queue is asked for again."
+msgstr "Wie viele Titel laufen, bevor die Warteschlange erneut abgefragt wird."
+
+#. Translators: A choice of the setting Read more through the player's connection: only what Spotify refuses the listener's own app.
+#: src/settings.rs
+msgid "When Spotify refuses"
+msgstr "Wenn Spotify ablehnt"
+
+#. Translators: A choice of the setting Read more through the player's connection.
+#: src/settings.rs
+msgid "Always"
+msgstr "Immer"
+
+#. Translators: A banner while the setting Read more through the player's connection is in use. {time} is a time of day, such as 14:30.
+#: src/ui/mod.rs
+msgid "Until {time}, what Spotify refused is read through the player's connection, under Spotify's own app ID, as you chose in Settings. Music keeps playing."
+msgstr "Bis {time} wird über die Verbindung des Players gelesen, was Spotify abgelehnt hat, unter Spotifys eigener App-ID, wie du es in den Einstellungen gewählt hast. Die Musik läuft weiter."
+
+#. Translators: A button below a playlist's last song: scrolls to its first.
+#: src/ui/mod.rs
+msgid "Jump to the top"
+msgstr "Zum Anfang springen"
+
+#. Translators: A button above a playlist's songs: scrolls to its last.
+#: src/ui/mod.rs
+msgid "Jump to the bottom"
+msgstr "Zum Ende springen"
+
+#. Translators: A setting of the mini player: it opens beside the main window, which stays open.
+#: src/ui/settings.rs
+msgid "Keep the main window open"
+msgstr "Hauptfenster offen lassen"
+
+#. Translators: Explains the setting Keep the main window open.
+#: src/ui/settings.rs
+msgid "The mini player opens beside the main window. Off, it opens in its place."
+msgstr "Der Mini-Player öffnet sich neben dem Hauptfenster. Ausgeschaltet öffnet er sich an dessen Stelle."
+
+#. Translators: A playlist's order: the one arranged in Spotify.
+#: src/ui/collection.rs
+msgid "Custom order"
+msgstr "Eigene Reihenfolge"
+
+#. Translators: A playlist's order: the one arranged in Spotify, last song first.
+#: src/ui/collection.rs
+msgid "Reverse custom"
+msgstr "Eigene Reihenfolge, umgekehrt"
+
+#. Translators: A playlist's order: by when each song was added.
+#: src/ui/collection.rs
+msgid "Date added"
+msgstr "Hinzugefügt am"
+
+#. Translators: A playlist's order: by how long each song is.
+#: src/ui/collection.rs
+msgid "Duration"
+msgstr "Dauer"
+
+#. Translators: The button that opens a playlist's orders, for screen readers. {order} is the one chosen, such as Custom order.
+#: src/ui/collection.rs
+msgid "Order: {order}"
+msgstr "Reihenfolge: {order}"
+
+#. Translators: A choice of the setting Keep on this computer: for 60 days unused.
+#: src/settings.rs
+msgid "Standard"
+msgstr "Standard"
+
+#. Translators: A choice of the setting Keep on this computer: for 180 days unused.
+#: src/settings.rs
+msgid "Keep more"
+msgstr "Mehr behalten"
+
+#. Translators: A choice of the setting Keep on this computer: for good.
+#: src/settings.rs
+msgid "Everything"
+msgstr "Alles"
+
+#. Translators: A setting under Storage: how long unused artwork, lyrics and playlists' songs stay on this computer.
+#: src/ui/settings.rs
+msgid "Keep on this computer"
+msgstr "Auf diesem Computer behalten"
+
+#. Translators: Explains the setting Keep on this computer and its three choices.
+#: src/ui/settings.rs
+msgid "How long artwork, lyrics and playlists' songs stay here once you stop using them. Standard: 60 days. Keep more: 180 days. Everything: for good. Spotify's terms say apps should store its content temporarily. Audio has its own limit."
+msgstr "Wie lange Cover, Songtexte und die Titel von Playlists hier bleiben, wenn du sie nicht mehr benutzt. Standard: 60 Tage. Mehr behalten: 180 Tage. Alles: für immer. Spotifys Bedingungen sagen, dass Apps seine Inhalte nur vorübergehend speichern sollen. Audio hat sein eigenes Limit."
+
+#. Translators: A row under Storage: copies of artwork, lyrics and playlists' songs that went unused.
+#: src/ui/settings.rs
+msgid "Unused copies"
+msgstr "Unbenutzte Kopien"
+
+#. Translators: Under Unused copies, with the choice Everything.
+#: src/ui/settings.rs
+msgid "Nothing is deleted: everything is kept."
+msgstr "Nichts wird gelöscht: Alles bleibt erhalten."
+
+#. Translators: Under Unused copies, once they are deleted by themselves. {count} is how many there are now and {size} their size, such as 12 MB.
+#: src/ui/settings.rs
+msgid "Deleted by themselves. {count} now, {size}."
+msgstr "Werden von selbst gelöscht. Jetzt {count}, {size}."
+
+#. Translators: Under Unused copies, when there are none.
+#: src/ui/settings.rs
+msgid "Nothing has gone unused that long."
+msgstr "Nichts ist so lange unbenutzt."
+
+#. Translators: Under Unused copies. {count} is how many there are and {size} their size, such as 12 MB.
+#: src/ui/settings.rs
+msgid "{count} unused copies, {size}. Deleting them once lets Sirensong do it by itself from then on."
+msgstr "{count} unbenutzte Kopien, {size}. Löschst du sie einmal, macht Sirensong das von da an von selbst."
+
+#. Translators: A button beside Unused copies.
+#: src/ui/settings.rs
+msgid "Delete them"
+msgstr "Löschen"
+
+#. Translators: A row under Storage: what is kept from Spotify apart from artwork and audio.
+#: src/ui/settings.rs
+msgid "Saved from Spotify"
+msgstr "Von Spotify gespeichert"
+
+#. Translators: Explains the row Saved from Spotify.
+#: src/ui/settings.rs
+msgid "The songs of playlists you opened, Liked Songs, your Library, Home and lyrics. Clearing them deletes nothing on Spotify; they are read again when needed."
+msgstr "Die Titel geöffneter Playlists, Lieblingssongs, deine Bibliothek, Start und Songtexte. Das Leeren löscht nichts bei Spotify; sie werden bei Bedarf neu gelesen."
+
+#. Translators: A button beside Saved from Spotify.
+#: src/ui/settings.rs
+msgid "Clear saved"
+msgstr "Gespeichertes leeren"
+
+#: src/app.rs
+msgid "Cleared what was saved from Spotify"
+msgstr "Von Spotify Gespeichertes wurde geleert"

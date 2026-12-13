@@ -868,6 +868,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let sign_out = gettext(locale, "Sign out");
     // Translators: A setting: ask first before a read that takes many requests to Spotify.
     let ask_heavy = gettext(locale, "Ask before reading a lot from Spotify");
+    // Translators: A setting: read more of the account over the built-in player's own connection to Spotify.
+    let more_reads = gettext(locale, "Read more through the player's connection");
     let account_rows = [
         RowText::new(
             gettext(locale, "Spotify registration"),
@@ -921,6 +923,14 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 locale,
                 // Translators: Explains the setting Ask before reading a lot from Spotify.
                 "Before something reads many pages from Spotify at once, such as Relations reading every playlist's songs, Sirensong says about how many requests it takes and asks first.",
+            ),
+        ),
+        RowText::new(
+            more_reads.clone(),
+            gettext(
+                locale,
+                // Translators: Explains the setting Read more through the player's connection.
+                "The player's connection uses Spotify's own app ID, not yours. When Spotify refuses: a kind of read is moved there only after Spotify says your Client ID's allowance for it is used up, and only until Spotify takes it again; your playlists' saved songs come first. Of all Sirensong does, this is the closest to working around a limit. Always: the queue, whether songs are saved, song details and your playlist list are read there all the time, and the rest when Spotify refuses it. Off by default. Sirensong never changes this by itself.",
             ),
         ),
     ];
@@ -1279,7 +1289,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             show_version.clone(),
             gettext(
                 locale,
-                "With the custom title bar, show Spotifast's version and this fork's beside the update button.",
+                "With the custom title bar, show Spotifast's version and this fork's at the end of the top bar.",
             ),
         )
         .when(show_custom_titlebar),
@@ -1366,6 +1376,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let always_on_top = gettext(locale, "Always on top");
     let show_in_taskbar = gettext(locale, "Show the mini player in taskbar");
     let random_skin = gettext(locale, "Random skin");
+    // Translators: A setting of the mini player: it opens beside the main window, which stays open.
+    let mini_beside = gettext(locale, "Keep the main window open");
     let winamp_title = gettext(locale, "Winamp");
     let player_title = gettext(locale, "Windows Media Player");
     let names_of = |kind: SkinKind| {
@@ -1443,6 +1455,14 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             gettext(
                 locale,
                 "Winamp and Windows Media Player skins are both kept here.",
+            ),
+        ),
+        RowText::new(
+            mini_beside.clone(),
+            gettext(
+                locale,
+                // Translators: Explains the setting Keep the main window open.
+                "The mini player opens beside the main window. Off, it opens in its place.",
             ),
         ),
     ];
@@ -1756,6 +1776,49 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             ),
         ),
     ];
+    // Translators: A setting under Storage: how long unused artwork, lyrics and playlists' songs stay on this computer.
+    let keep_title = gettext(locale, "Keep on this computer");
+    let keep_unused = {
+        let kept = app.keep.kept.unwrap_or_default();
+        let filled = |text: std::borrow::Cow<'static, str>| {
+            text.replace("{count}", &kept.unused.to_string())
+                .replace("{size}", &crate::storage::format_bytes(kept.unused_bytes))
+        };
+        if app.settings.keep_level.unused_for().is_none() {
+            // Translators: Under Unused copies, with the choice Everything.
+            gettext(locale, "Nothing is deleted: everything is kept.").into_owned()
+        } else if app.settings.keep_delete_unused {
+            // Translators: Under Unused copies, once they are deleted by themselves. {count} is how many there are now and {size} their size, such as 12 MB.
+            filled(gettext(locale, "Deleted by themselves. {count} now, {size}."))
+        } else if kept.unused == 0 {
+            // Translators: Under Unused copies, when there are none.
+            gettext(locale, "Nothing has gone unused that long.").into_owned()
+        } else {
+            // Translators: Under Unused copies. {count} is how many there are and {size} their size, such as 12 MB.
+            filled(gettext(locale, "{count} unused copies, {size}. Deleting them once lets Sirensong do it by itself from then on."))
+        }
+    };
+    let mut keep_rows = [
+        RowText::new(
+            keep_title.clone(),
+            gettext(
+                locale,
+                // Translators: Explains the setting Keep on this computer and its three choices.
+                "How long artwork, lyrics and playlists' songs stay here once you stop using them. Standard: 60 days. Keep more: 180 days. Everything: for good. Spotify's terms say apps should store its content temporarily. Audio has its own limit.",
+            ),
+        ),
+        // Translators: A row under Storage: copies of artwork, lyrics and playlists' songs that went unused.
+        RowText::new(gettext(locale, "Unused copies"), keep_unused),
+        RowText::new(
+            // Translators: A row under Storage: what is kept from Spotify apart from artwork and audio.
+            gettext(locale, "Saved from Spotify"),
+            gettext(
+                locale,
+                // Translators: Explains the row Saved from Spotify.
+                "The songs of playlists you opened, Liked Songs, your Library, Home and lyrics. Clearing them deletes nothing on Spotify; they are read again when needed.",
+            ),
+        ),
+    ];
 
     let about = gettext(locale, "About");
     let built_with = gettext(
@@ -1826,6 +1889,16 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     // Rows that moved to the section they belong with, each taken from
     // where its text is made and leaving nothing behind there.
     let library_more = [take(&mut playback_rows, 14), take(&mut appearance_rows, 3)];
+    // Translators: A setting: playlist changes Spotify has not confirmed yet show at once, marked.
+    let show_waiting = gettext(locale, "Show changes waiting for Spotify");
+    let library_sync_rows = [RowText::new(
+        show_waiting.clone(),
+        gettext(
+            locale,
+            // Translators: Explains the setting Show changes waiting for Spotify.
+            "A song added to a playlist shows there at once with a clock until Spotify confirms it, and a change Spotify refused stays marked until you retry or dismiss it.",
+        ),
+    )];
     let home_rows = [
         take(&mut appearance_rows, 15),
         take(&mut appearance_rows, 17),
@@ -2077,6 +2150,13 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     changed = true;
                 }
             });
+            filtered_note(ui, &palette, &needle, &account, &account_rows[6]);
+            if account_rows[6].matches(&needle, &account)
+                && let Some(choice) = more_reads_choices(app, ui, &palette)
+            {
+                app.settings.set_more_reads(choice);
+                changed = true;
+            }
         });
     }
 
@@ -2325,6 +2405,65 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         });
     }
 
+    // The queue's own, which decides how often Spotify is asked for it.
+    // Translators: A setting: the queue is read from Spotify less often.
+    let queue_spaced = gettext(locale, "Refresh the queue less often");
+    // Translators: A setting: after how many songs the queue is read from Spotify again.
+    let queue_songs = gettext(locale, "Songs between refreshes");
+    let queue_title = gettext(locale, "Queue");
+    let queue_rows = [
+        RowText::new(
+            queue_spaced.clone(),
+            gettext(
+                locale,
+                // Translators: Explains the setting Refresh the queue less often.
+                "While the same playlist or album plays untouched, the queue moves by itself and Spotify is asked only once in so many songs. Starting something else, shuffling, changing the queue, or a change from another device refreshes it at once.",
+            ),
+        ),
+        RowText::new(
+            queue_songs,
+            gettext(
+                locale,
+                // Translators: Explains the setting Songs between refreshes.
+                "How many songs play before the queue is asked for again.",
+            ),
+        ),
+    ];
+    if shows(SettingsCategory::Listening) && section_matches(&needle, &queue_title, &queue_rows) {
+        any_visible = true;
+        heading.show(ui, &palette, locale, SettingsCategory::Listening);
+        section(ui, &palette, &queue_title, |ui| {
+            filtered_row(ui, &palette, &needle, &queue_title, &queue_rows[0], |ui| {
+                if widgets::switch(
+                    ui,
+                    &palette,
+                    &queue_spaced,
+                    &mut app.settings.queue_refresh_spaced,
+                )
+                .changed()
+                {
+                    changed = true;
+                }
+            });
+            if app.settings.queue_refresh_spaced {
+                filtered_row(ui, &palette, &needle, &queue_title, &queue_rows[1], |ui| {
+                    if setting_slider(
+                        ui,
+                        &palette,
+                        &mut app.settings.queue_refresh_songs,
+                        crate::settings::QUEUE_REFRESH_SONGS,
+                        |slider| slider,
+                        |value| value,
+                    )
+                    .changed()
+                    {
+                        changed = true;
+                    }
+                });
+            }
+        });
+    }
+
     if shows(SettingsCategory::Listening) && (audio_processing && section_matches(&needle, &equalizer, &equalizer_rows)) {
         any_visible = true;
         heading.show(ui, &palette, locale, SettingsCategory::Listening);
@@ -2435,7 +2574,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
 
     if shows(SettingsCategory::LibraryHome)
         && (section_matches(&needle, &library, &library_rows)
-            || section_matches(&needle, &library, &library_more))
+            || section_matches(&needle, &library, &library_more)
+            || section_matches(&needle, &library, &library_sync_rows))
     {
         any_visible = true;
         heading.show(ui, &palette, locale, SettingsCategory::LibraryHome);
@@ -2561,6 +2701,18 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     &palette,
                     &sidebar_compact,
                     &mut app.settings.sidebar_compact,
+                )
+                .changed()
+                {
+                    changed = true;
+                }
+            });
+            filtered_row(ui, &palette, &needle, &library, &library_sync_rows[0], |ui| {
+                if widgets::switch(
+                    ui,
+                    &palette,
+                    &show_waiting,
+                    &mut app.settings.show_pending_sync,
                 )
                 .changed()
                 {
@@ -3360,7 +3512,11 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         });
     }
 
-    if shows(SettingsCategory::Look) && (section_matches(&needle, &mini_player, &mini_rows)) {
+    // A phone has one window and no mini player.
+    if !cfg!(target_os = "android")
+        && shows(SettingsCategory::Look)
+        && (section_matches(&needle, &mini_player, &mini_rows))
+    {
         any_visible = true;
         heading.show(ui, &palette, locale, SettingsCategory::Look);
         section(ui, &palette, &mini_player, |ui| {
@@ -3369,6 +3525,18 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     .clicked()
                 {
                     app.actions.push(Action::ToggleWinampWindow);
+                }
+            });
+            filtered_row(ui, &palette, &needle, &mini_player, &mini_rows[8], |ui| {
+                if widgets::switch(
+                    ui,
+                    &palette,
+                    &mini_beside,
+                    &mut app.settings.mini_player_beside,
+                )
+                .changed()
+                {
+                    changed = true;
                 }
             });
             filtered_row(ui, &palette, &needle, &mini_player, &mini_rows[7], |ui| {
@@ -4048,7 +4216,10 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         });
     }
 
-    if shows(SettingsCategory::System) && (section_matches(&needle, &storage, &storage_rows)) {
+    if shows(SettingsCategory::System)
+        && (section_matches(&needle, &storage, &storage_rows)
+            || section_matches(&needle, &storage, &keep_rows))
+    {
         any_visible = true;
         heading.show(ui, &palette, locale, SettingsCategory::System);
         app.storage_usage.update(&app.dirs, ui.ctx());
@@ -4088,6 +4259,66 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     .clicked()
                 {
                     app.actions.push(Action::ClearAudioCache);
+                }
+            });
+            app.keep.update(
+                &app.dirs,
+                app.settings.keep_level,
+                app.settings.keep_since,
+                ui.ctx(),
+            );
+            filtered_note(ui, &palette, &needle, &storage, &keep_rows[0]);
+            if keep_rows[0].matches(&needle, &storage) {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    for level in crate::settings::KeepLevel::ALL {
+                        let current = app.settings.keep_level == level;
+                        if theme::soft_button(ui, &palette, None, &level.label(locale), current)
+                            .clicked()
+                            && !current
+                        {
+                            app.actions.push(Action::SetKeepLevel(level));
+                        }
+                    }
+                });
+                ui.add_space(10.0);
+            }
+            let unused = app.keep.kept.map_or(0, |kept| kept.unused);
+            filtered_row(ui, &palette, &needle, &storage, &keep_rows[1], |ui| {
+                if unused > 0
+                    && theme::soft_button(
+                        ui,
+                        &palette,
+                        Some(Icon::Trash),
+                        // Translators: A button beside Unused copies.
+                        &gettext(locale, "Delete them"),
+                        false,
+                    )
+                    .clicked()
+                {
+                    app.actions.push(Action::DeleteUnusedCopies);
+                }
+            });
+            if let Some(kept) = app.keep.kept {
+                keep_rows[2].title = format!(
+                    "{} · {}",
+                    keep_rows[2].title,
+                    crate::storage::format_bytes(kept.saved)
+                )
+                .into();
+            }
+            filtered_row(ui, &palette, &needle, &storage, &keep_rows[2], |ui| {
+                if theme::soft_button(
+                    ui,
+                    &palette,
+                    Some(Icon::Trash),
+                    // Translators: A button beside Saved from Spotify.
+                    &gettext(locale, "Clear saved"),
+                    false,
+                )
+                .clicked()
+                {
+                    app.actions.push(Action::ClearSaved);
                 }
             });
             filtered_row(ui, &palette, &needle, &storage, &storage_rows[4], |_| {});
@@ -4350,6 +4581,30 @@ fn pair_picker(app: &mut App, ui: &mut egui::Ui, base: fastframe_theme::Base, na
         info.current_text_value = Some(selected.to_string());
         info
     });
+}
+
+/// The three choices of **Read more through the player's connection**, on a
+/// line under its text, which is long; the one newly chosen, if any.
+fn more_reads_choices(
+    app: &App,
+    ui: &mut egui::Ui,
+    palette: &Palette,
+) -> Option<crate::settings::MoreSessionReads> {
+    let current = app.settings.more_reads();
+    let mut chosen = None;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        for choice in crate::settings::MoreSessionReads::ALL {
+            let label = choice.label(app.locale);
+            if theme::soft_button(ui, palette, None, &label, current == choice).clicked()
+                && current != choice
+            {
+                chosen = Some(choice);
+            }
+        }
+    });
+    ui.add_space(10.0);
+    chosen
 }
 
 fn language_picker(app: &mut App, ui: &mut egui::Ui) {

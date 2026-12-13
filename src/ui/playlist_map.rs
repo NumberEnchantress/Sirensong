@@ -1543,7 +1543,10 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
     let nodes = if relating {
         relation_nodes(whole(graph(app, side)))
     } else if app.settings.home.map_bigger_near_centre {
-        grow_near_centre(whole(graph(app, side)))
+        grow_near_centre(
+            whole(graph(app, side)),
+            !circles && !app.settings.home.map_listening,
+        )
     } else {
         whole(graph(app, side))
     };
@@ -1613,10 +1616,6 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
             let (places, edges) =
                 relation_places(&nodes, &app.relation_songs, app.settings.home.map_relation);
             state.edges = edges;
-            places
-        } else if app.settings.home.map_bigger_near_centre {
-            let mut places = radial(&nodes, outside);
-            fill_room(&nodes, &mut places);
             places
         } else {
             radial(&nodes, outside)
@@ -2407,12 +2406,19 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
     } else if side {
         app.sidebar_map = state;
         ui.add_space(6.0);
-        let top = ui.cursor().top();
-        toolbar(app, ui, side, false, true);
-        if relating {
-            relation_bar(app, ui, &wanted);
-        }
-        let drawn = ui.min_rect().bottom() - top;
+        // Measured by their own block: the pane's own extent counts more
+        // than they take, and sizing from it crept the map a step a frame
+        // (after the cover folded away, its choices slid slowly down).
+        let drawn = ui
+            .vertical(|ui| {
+                toolbar(app, ui, side, false, true);
+                if relating {
+                    relation_bar(app, ui, &wanted);
+                }
+            })
+            .response
+            .rect
+            .height();
         ui.data_mut(|data| data.insert_temp(choices_id, drawn.max(0.0)));
     } else {
         app.playlist_map = state;
@@ -2440,182 +2446,111 @@ const BRANCH_GROWTH: f32 = 2.0;
 /// and each ring's largest than the next ring's, at least.
 const LEVEL_STEP: f32 = 1.2;
 
+/// How many times its size a node `depth` rings from the root grows.
+fn ring_growth(depth: usize) -> f32 {
+    1.0 + CENTRE_GROWTH * CENTRE_FALLOFF.powi(depth as i32 - 1)
+}
+
+/// How large the largest playlist of the first ring is beside that ring's
+/// largest folder, and how much of that share each ring further out keeps.
+const PLAYLIST_SHARE: f32 = 0.8;
+const SHARE_FALLOFF: f32 = 0.8;
+
 /// `nodes` grown by how near the centre they sit in the tree: the Library's
 /// own rows by [`CENTRE_GROWTH`], each level of folder further in by
-/// [`CENTRE_FALLOFF`] of the level above. Then the root is made larger than
-/// anything on the first ring, and each ring's nodes kept smaller than the
-/// largest of the ring inside it, by [`LEVEL_STEP`], so the sizes step down
-/// from the centre. Before the layout, so the layout makes room.
-fn grow_near_centre(mut nodes: Vec<Node>) -> Vec<Node> {
+/// [`CENTRE_FALLOFF`] of the level above. Each ring's folders stay smaller
+/// than the largest of the ring inside it by [`LEVEL_STEP`], and the root is
+/// larger than anything on the first ring. With `by_ring`, in Tree, a
+/// playlist's size comes from its ring, a share of that ring's folders
+/// ([`PLAYLIST_SHARE`]), whichever folder holds it, so one nearer the centre
+/// is larger than any further out; within a ring its songs still tell.
+/// Otherwise, in Circles and sized by time listened, it grows and is kept
+/// under the ring inside it as a folder is. Before the layout, so the
+/// layout makes room.
+fn grow_near_centre(mut nodes: Vec<Node>, by_ring: bool) -> Vec<Node> {
     for node in &mut nodes {
         if node.depth == 0 {
             continue;
         }
-        let growth = CENTRE_GROWTH * CENTRE_FALLOFF.powi(node.depth as i32 - 1);
-        node.radius *= 1.0 + growth;
+        node.radius *= ring_growth(node.depth);
         // A folder is one node where its playlists are many: it takes
         // little room to grow, and should stand out from them.
-        if !node.children.is_empty() {
+        if node.holds() {
             node.radius *= BRANCH_GROWTH;
         }
     }
     let deepest = nodes.iter().map(|node| node.depth).max().unwrap_or(0);
-    let largest = |nodes: &[Node], depth: usize| {
+    if !by_ring {
+        let largest = |nodes: &[Node], depth: usize| {
+            nodes
+                .iter()
+                .filter(|node| node.depth == depth)
+                .map(|node| node.radius)
+                .fold(0.0f32, f32::max)
+        };
+        for depth in 2..=deepest {
+            let cap = largest(&nodes, depth - 1) / LEVEL_STEP;
+            if cap <= 0.0 {
+                continue;
+            }
+            for node in nodes.iter_mut().filter(|node| node.depth == depth) {
+                node.radius = node.radius.min(cap);
+            }
+        }
+        let first = largest(&nodes, 1);
+        for node in nodes.iter_mut().filter(|node| node.depth == 0) {
+            node.radius = node.radius.max(first * LEVEL_STEP);
+        }
+        return nodes;
+    }
+    // What is beside the open folder sets a ring's sizes; the way back out
+    // follows them.
+    let largest = |nodes: &[Node], depth: usize, holds: bool| {
         nodes
             .iter()
-            .filter(|node| node.depth == depth)
+            .filter(|node| node.depth == depth && node.holds() == holds && !node.away)
             .map(|node| node.radius)
             .fold(0.0f32, f32::max)
     };
-    // Outward from the first ring, each ring under the one inside it.
-    for depth in 2..=deepest {
-        let cap = largest(&nodes, depth - 1) / LEVEL_STEP;
-        if cap <= 0.0 {
-            continue;
+    let mut inside = f32::INFINITY;
+    let mut first = 0.0f32;
+    let mut share = PLAYLIST_SHARE;
+    for depth in 1..=deepest {
+        let items = largest(&nodes, depth, false);
+        let mut ring = largest(&nodes, depth, true).min(inside / LEVEL_STEP);
+        if ring <= 0.0 {
+            // A ring of playlists alone: as far under the ring inside it as
+            // its folders would be, or, next to the root, as they grew.
+            ring = if inside.is_finite() {
+                (inside * ring_growth(depth) / ring_growth(depth - 1)).min(inside / LEVEL_STEP)
+            } else {
+                items / share
+            };
         }
-        for node in nodes.iter_mut().filter(|node| node.depth == depth) {
-            node.radius = node.radius.min(cap);
+        if ring > 0.0 {
+            let size = if items <= 0.0 {
+                1.0
+            } else {
+                ring * share / items
+            };
+            for node in nodes.iter_mut().filter(|node| node.depth == depth) {
+                if node.holds() {
+                    node.radius = node.radius.min(ring);
+                } else {
+                    node.radius = (node.radius * size).min(ring);
+                }
+            }
+            inside = ring;
+            if depth == 1 {
+                first = ring;
+            }
         }
+        share *= SHARE_FALLOFF;
     }
-    let first = largest(&nodes, 1);
     for node in nodes.iter_mut().filter(|node| node.depth == 0) {
         node.radius = node.radius.max(first * LEVEL_STEP);
     }
     nodes
-}
-
-/// How many times its size a pile of playlists may grow in Tree, into the
-/// room the layout left around it.
-const PILE_GROWTH: f32 = 4.0;
-
-/// `places` in Tree, each pile of playlists grown into the room the layout
-/// left around it: a folder's playlists, or a kind's, grow together outward
-/// from the folder they hang on, keeping their edge by it, as far as the
-/// other piles and nodes allow, by up to [`PILE_GROWTH`] times, and never
-/// past the map's outline, so the view does not zoom out to make up for it.
-/// The piles nearest the centre choose first.
-fn fill_room(nodes: &[Node], places: &mut [Place]) {
-    struct Pile {
-        members: Vec<usize>,
-        /// The point it grows from: its edge nearest its folder.
-        anchor: Vec2,
-        /// From the anchor through its middle.
-        direction: Vec2,
-        reach: f32,
-        owner: usize,
-        depth: usize,
-    }
-    let bounds = places.iter().fold(Rect::NOTHING, |bounds, place| {
-        bounds.union(Rect::from_center_size(
-            place.at.to_pos2(),
-            Vec2::splat(place.radius * 2.0),
-        ))
-    });
-    if !bounds.is_positive() {
-        return;
-    }
-    let mut by_owner: std::collections::BTreeMap<usize, Vec<usize>> =
-        std::collections::BTreeMap::new();
-    for (index, node) in nodes.iter().enumerate() {
-        if index != 0
-            && node.children.is_empty()
-            && let Some(parent) = node.parent
-        {
-            by_owner.entry(parent).or_default().push(index);
-        }
-    }
-    let mut piles: Vec<Pile> = by_owner
-        .into_iter()
-        .map(|(owner, members)| {
-            let middle = members
-                .iter()
-                .fold(Vec2::ZERO, |sum, member| sum + places[*member].at)
-                / members.len() as f32;
-            let reach = members
-                .iter()
-                .map(|member| (places[*member].at - middle).length() + places[*member].radius)
-                .fold(0.0f32, f32::max);
-            let away = middle - places[owner].at;
-            // Round the root a pile is all around it, and grows from its
-            // middle; elsewhere it grows away from its folder.
-            let (anchor, direction) = if owner == 0 || away.length() < reach {
-                (middle, Vec2::ZERO)
-            } else {
-                let direction = away.normalized();
-                (middle - direction * reach, direction)
-            };
-            let depth = nodes[members[0]].depth;
-            Pile {
-                members,
-                anchor,
-                direction,
-                reach,
-                owner,
-                depth,
-            }
-        })
-        .collect();
-    piles.sort_by_key(|pile| pile.depth);
-    let circle_at = |pile: &Pile, scale: f32| {
-        (
-            pile.anchor + pile.direction * pile.reach * scale,
-            pile.reach * scale,
-        )
-    };
-    let mut circles: Vec<(Vec2, f32)> = piles.iter().map(|pile| circle_at(pile, 1.0)).collect();
-    let in_pile: std::collections::HashSet<usize> =
-        piles.iter().flat_map(|pile| pile.members.iter().copied()).collect();
-    let others: Vec<usize> = (0..nodes.len())
-        .filter(|index| !in_pile.contains(index))
-        .collect();
-    for index in 0..piles.len() {
-        let pile = &piles[index];
-        let fits = |scale: f32| {
-            let (centre, reach) = circle_at(pile, scale);
-            let inside = bounds.contains_rect(Rect::from_center_size(
-                centre.to_pos2(),
-                Vec2::splat(reach * 2.0),
-            ));
-            inside
-                && circles.iter().enumerate().all(|(other, (at, size))| {
-                    other == index || (centre - *at).length() >= reach + size + GAP / 2.0
-                })
-                && others.iter().all(|other| {
-                    // Its own folder may stay where the pile grows from.
-                    (*other == pile.owner && pile.direction != Vec2::ZERO)
-                        || (centre - places[*other].at).length()
-                            >= reach + places[*other].radius + GAP / 2.0
-                })
-        };
-        // Kept smaller than the folder it hangs on.
-        let largest = pile
-            .members
-            .iter()
-            .map(|member| places[*member].radius)
-            .fold(0.0f32, f32::max);
-        let most = if pile.owner == 0 || largest <= 0.0 {
-            PILE_GROWTH
-        } else {
-            PILE_GROWTH.min(places[pile.owner].radius / LEVEL_STEP / largest)
-        };
-        let mut scale = 1.0;
-        let mut trying = most;
-        while trying > 1.0 {
-            if fits(trying) {
-                scale = trying;
-                break;
-            }
-            trying -= 0.1;
-        }
-        if scale <= 1.0 {
-            continue;
-        }
-        circles[index] = circle_at(pile, scale);
-        for member in &pile.members {
-            places[*member].at = pile.anchor + (places[*member].at - pile.anchor) * scale;
-            places[*member].radius *= scale;
-        }
-    }
 }
 
 /// How many requests to Spotify a read may take before Sirensong asks

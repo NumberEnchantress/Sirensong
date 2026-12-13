@@ -2305,8 +2305,54 @@ mod tests {
     use std::sync::Arc;
 
     fn accessible_app(name: &str) -> (egui::Context, App) {
-        let root =
-            std::env::temp_dir().join(format!("spotifast-a11y-{name}-{}", std::process::id()));
+        // One folder per run, emptied on first use: a process id is reused,
+        // and an old run's files would otherwise show up in this one. Each
+        // call gets its own folder inside it, so two tests that pass the same
+        // name never share files.
+        static RUN: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+        static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let run = RUN.get_or_init(|| {
+            let temp = std::env::temp_dir();
+            // Earlier runs leave only their empty run folders. Those an hour
+            // old go; a folder with anything in it, or a run starting now,
+            // is never touched.
+            for entry in std::fs::read_dir(&temp).into_iter().flatten().flatten() {
+                let ours = entry
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with("spotifast-a11y-run-");
+                let old = entry
+                    .metadata()
+                    .and_then(|metadata| metadata.modified())
+                    .ok()
+                    .and_then(|modified| modified.elapsed().ok())
+                    .is_some_and(|age| age > std::time::Duration::from_secs(60 * 60));
+                if ours && old {
+                    let _ = std::fs::remove_dir(entry.path());
+                }
+            }
+            let run = temp.join(format!("spotifast-a11y-run-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&run);
+            run
+        });
+        let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let root = run.join(format!("{call}-{name}"));
+        // The harness runs each test on a thread of its own and has no hook
+        // for the end of a run, so each test's folder goes when its thread
+        // ends. A file another thread still holds open stays behind.
+        struct Leftovers(Vec<std::path::PathBuf>);
+        impl Drop for Leftovers {
+            fn drop(&mut self) {
+                for folder in &self.0 {
+                    let _ = std::fs::remove_dir_all(folder);
+                }
+            }
+        }
+        thread_local! {
+            static LEFTOVERS: std::cell::RefCell<Leftovers> =
+                const { std::cell::RefCell::new(Leftovers(Vec::new())) };
+        }
+        LEFTOVERS.with(|leftovers| leftovers.borrow_mut().0.push(root.clone()));
         let ctx = egui::Context::default();
         ctx.enable_accesskit();
         let waker = crate::backend::Waker::default();
@@ -3546,8 +3592,8 @@ mod tests {
             app.locale = locale;
             accessible_frame(&ctx, &mut app, vec![]);
             let tree = accessible_frame(&ctx, &mut app, vec![]);
-            let home = accessible_node(&tree, &gettext(locale, "Home"), Role::Button);
-            let search = accessible_node(&tree, &gettext(locale, "Search"), Role::Button);
+            let albums = accessible_node(&tree, &gettext(locale, "Albums"), Role::CheckBox);
+            let artists = accessible_node(&tree, &gettext(locale, "Artists"), Role::CheckBox);
             accessible_node(&tree, &gettext(locale, "Create a playlist"), Role::Button);
             accessible_node(&tree, &gettext(locale, "Albums"), Role::CheckBox);
             accessible_node(&tree, &gettext(locale, "Artists"), Role::CheckBox);
@@ -3555,14 +3601,14 @@ mod tests {
             accessible_frame(
                 &ctx,
                 &mut app,
-                vec![accessible_action(home, AccessibleAction::Focus, None)],
+                vec![accessible_action(albums, AccessibleAction::Focus, None)],
             );
             let tree = accessible_frame(
                 &ctx,
                 &mut app,
                 vec![keyboard(egui::Key::Tab, egui::Modifiers::NONE)],
             );
-            assert_eq!(tree.focus, search, "Tab order must survive translation");
+            assert_eq!(tree.focus, artists, "Tab order must survive translation");
             accessible_frame(
                 &ctx,
                 &mut app,
@@ -4547,37 +4593,68 @@ mod tests {
         app.backend.shutdown();
     }
 
-    /// Home and Search always share one row: with their names while both
-    /// fit, tall window or short, and as icons, still named for screen
-    /// readers, in a sidebar too narrow for the names.
+    /// The top bar spans the window: the Library, the page and the panels all
+    /// start under it, Back is in its corner with Forward beside it, then the
+    /// search, and the sidebar has no Home or Search of its own. Home is in
+    /// the account menu.
     #[test]
-    fn home_and_search_always_share_one_row() {
-        use egui::accesskit::Role;
-        let (ctx, mut app) = accessible_app("sidebar-short");
-        let rows = |app: &mut App, height: f32| {
-            let (tree, painted) = sidebar_frame(&ctx, app, egui::vec2(1280.0, height), vec![]);
-            let at = |label: &str| {
-                let id = accessible_node(&tree, label, Role::Button);
+    fn the_top_bar_spans_the_window_with_back_in_its_corner() {
+        use egui::accesskit::{Action as AccessibleAction, Role};
+        for (sidebar, queue) in [(true, false), (true, true), (false, true)] {
+            let (ctx, mut app) = accessible_app(&format!("top-bar-{sidebar}-{queue}"));
+            app.settings.sidebar_visible = sidebar;
+            app.show_queue_panel = queue;
+            accessible_frame(&ctx, &mut app, vec![]);
+            let tree = accessible_frame(&ctx, &mut app, vec![]);
+            let at = |label: &str, role: Role| {
+                let id = accessible_node(&tree, label, role);
                 let node = tree.nodes.iter().find(|(node, _)| *node == id).unwrap();
                 node.1.bounds().expect("placed")
             };
-            let named = painted.iter().any(|text| text == "Home");
-            (at("Home"), at("Search"), named)
-        };
-        for height in [1100.0, 800.0, 540.0] {
-            let (home, search, named) = rows(&mut app, height);
-            assert!(named, "{height}: names fit, so Home is named");
-            assert_eq!(home.y0, search.y0, "{height}: one row");
-            assert!(
-                search.x0 >= home.x1,
-                "{height}: Search beside Home: {home:?} {search:?}"
+            let panel = |id: &str| {
+                egui::PanelState::load(&ctx, egui::Id::new(id)).map(|state| state.outer_rect)
+            };
+            let bar = panel("top-bar").expect("the bar is drawn");
+            assert_eq!((bar.left(), bar.right()), (0.0, 1280.0), "the whole window");
+            assert_eq!(bar.top(), 0.0);
+            for (id, open) in [("sidebar", sidebar), ("queue-panel", queue)] {
+                if open {
+                    assert_eq!(panel(id).unwrap().top(), bar.bottom(), "{id}");
+                }
+            }
+            let back = at("Back", Role::Button);
+            let forward = at("Forward", Role::Button);
+            let settings = at("Settings", Role::Button);
+            assert!(back.x0 <= 16.0 && back.y1 <= f64::from(bar.bottom()));
+            assert!(forward.x0 >= back.x1 && forward.x0 - back.x1 < 20.0);
+            assert!(settings.x0 > f64::from(bar.center().x));
+            for gone in ["Home", "Search"] {
+                assert!(
+                    !tree
+                        .nodes
+                        .iter()
+                        .any(|(_, node)| node.role() == Role::Button && node.label() == Some(gone)),
+                    "{gone}"
+                );
+            }
+            app.open(Page::LikedSongs);
+            let name = app.user.as_ref().unwrap().shown_name().into_owned();
+            let account = accessible_node(&tree, &name, Role::Button);
+            accessible_frame(
+                &ctx,
+                &mut app,
+                vec![accessible_action(account, AccessibleAction::Click, None)],
             );
+            let tree = accessible_frame(&ctx, &mut app, vec![]);
+            let home = accessible_node(&tree, "Home", Role::Button);
+            accessible_frame(
+                &ctx,
+                &mut app,
+                vec![accessible_action(home, AccessibleAction::Click, None)],
+            );
+            assert_eq!(app.page(), &Page::Home);
+            app.backend.shutdown();
         }
-        app.settings.sidebar_width = crate::ui::SIDEBAR_MIN_WIDTH;
-        let (home, search, named) = rows(&mut app, 800.0);
-        assert_eq!(home.y0, search.y0, "narrow: one row");
-        assert!(!named || search.x0 >= home.x1, "narrow: still side by side");
-        app.backend.shutdown();
     }
 
     #[test]
@@ -6357,6 +6434,7 @@ mod tests {
                                 picked_songs: &[],
                                 picked_positions: &[],
                                 position: None,
+                                sync: None,
                             },
                         );
                     }
@@ -6465,6 +6543,7 @@ mod tests {
                                     picked_songs: &[],
                                     picked_positions: &[],
                                     position: None,
+                                    sync: None,
                                 },
                             );
                         });
@@ -6588,6 +6667,7 @@ mod tests {
                                 picked_songs: &[],
                                 picked_positions: &[],
                                 position: None,
+                                sync: None,
                             },
                         );
                     }
@@ -6774,6 +6854,538 @@ mod tests {
                 .any(|text| text == "Next up" || text == "Now playing" || text == "Queue"),
             "a column of covers has no headings: {narrow:?}"
         );
+    }
+
+    /// With **Keep the main window open**, the mini player opens and closes
+    /// beside the main window, which is never replaced or closed for it.
+    #[test]
+    fn the_mini_player_can_open_beside_the_main_window() {
+        let (ctx, mut app) = accessible_app("mini-beside");
+        assert!(!app.settings.mini_player_beside, "in its place by default");
+        app.settings.mini_player_beside = true;
+        for open in [true, false, true] {
+            app.apply(Action::ToggleWinampWindow, &ctx);
+            assert_eq!(app.mini_beside, open);
+            assert_eq!(app.mini_shown(), open);
+            assert!(!app.settings.winamp_window, "the window is the main one");
+            for _ in 0..3 {
+                accessible_frame(&ctx, &mut app, vec![]);
+            }
+        }
+        // Without viewports of its own, egui draws it into this window; both
+        // are there.
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        for label in ["Back", "Settings"] {
+            accessible_node(&tree, label, egui::accesskit::Role::Button);
+        }
+        // Turned off meanwhile, it still closes where it is.
+        app.settings.mini_player_beside = false;
+        app.apply(Action::ToggleWinampWindow, &ctx);
+        assert!(!app.mini_beside && !app.settings.winamp_window);
+        app.apply(Action::ToggleWinampWindow, &ctx);
+        assert!(app.settings.winamp_window, "in its place again");
+        app.backend.shutdown();
+    }
+
+    /// A playlist's place is written with the session, taken up by the next
+    /// start, and held until the songs are there, however long that takes; a
+    /// sign-out forgets it.
+    #[test]
+    fn a_playlists_place_is_kept_across_restarts() {
+        let (ctx, mut app) = accessible_app("kept-place");
+        let frames = |app: &mut App, count: usize| {
+            for _ in 0..count {
+                accessible_frame(&ctx, app, vec![]);
+            }
+        };
+        app.open(Page::Playlist("pl1".into()));
+        frames(&mut app, 4);
+        let key = Page::Playlist("pl1".into()).encode();
+        app.restore_scroll = Some((key.clone(), 700.0));
+        frames(&mut app, 4);
+        assert_eq!(app.page_offsets[&key], 700.0);
+        app.page_offsets.insert("liked".into(), 0.0);
+        app.offline = false;
+        app.save_state();
+        app.flush_files();
+        let session = crate::settings::SessionState::load(&app.dirs.session_file());
+        assert_eq!(session.page_offsets, [(key.clone(), 700.0)], "no tops");
+        app.backend.shutdown();
+
+        // The next start: the songs are long in coming.
+        let (ctx, mut app) = accessible_app("kept-place-after");
+        app.page_offsets = session.page_offsets.into_iter().collect();
+        app.open(Page::Playlist("pl1".into()));
+        let items = std::mem::take(&mut app.playlist_pages.get_mut("pl1").unwrap().items);
+        for _ in 0..400 {
+            accessible_frame(&ctx, &mut app, vec![]);
+        }
+        assert_eq!(app.page_offsets[&key], 700.0, "still meant to go there");
+        app.playlist_pages.get_mut("pl1").unwrap().items = items;
+        for _ in 0..6 {
+            accessible_frame(&ctx, &mut app, vec![]);
+        }
+        assert_eq!(app.page_scroll.as_ref().unwrap().1, 700.0);
+        assert!(app.scroll_return.is_none(), "free to scroll from there");
+        app.apply(Action::SignOut, &ctx);
+        assert!(app.page_offsets.is_empty());
+        app.backend.shutdown();
+    }
+
+    /// A playlist's sort menu offers its own order reversed, which changes
+    /// only what is shown: nothing is sent to Spotify, and choosing its own
+    /// order again puts it back. Other pages have no such menu.
+    #[test]
+    fn a_playlists_sort_menu_reverses_its_own_order_in_view_only() {
+        use egui::accesskit::{Action as AccessibleAction, Role};
+        let (ctx, mut app) = accessible_app("playlist-sort-menu");
+        app.open(Page::Playlist("pl1".into()));
+        let page = Page::Playlist("pl1".into());
+        let press = |app: &mut App, label: &str| {
+            accessible_frame(&ctx, app, vec![]);
+            let tree = accessible_frame(&ctx, app, vec![]);
+            let id = accessible_node(&tree, label, Role::Button);
+            accessible_frame(
+                &ctx,
+                app,
+                vec![accessible_action(id, AccessibleAction::Click, None)],
+            );
+            accessible_frame(&ctx, app, vec![]);
+        };
+        let own: Vec<String> = app.playlist_pages["pl1"]
+            .items
+            .items
+            .iter()
+            .filter_map(|row| row.playable().map(|item| item.uri().to_string()))
+            .collect();
+        press(&mut app, "Order: Custom order");
+        press(&mut app, "Reverse custom");
+        assert_eq!(
+            app.table_sorts.get(&page),
+            Some(&crate::model::TableSort {
+                column: crate::model::SortColumn::Index,
+                ascending: false,
+            })
+        );
+        let now: Vec<String> = app.playlist_pages["pl1"]
+            .items
+            .items
+            .iter()
+            .filter_map(|row| row.playable().map(|item| item.uri().to_string()))
+            .collect();
+        assert_eq!(now, own, "the playlist itself is as it was");
+        assert_eq!(app.playlist_pages["pl1"].pending_writes, 0, "nothing sent");
+        // The # heading reads it as its own reversal, and ends it.
+        press(&mut app, "Order: Reverse custom");
+        press(&mut app, "Title");
+        assert_eq!(
+            app.table_sorts[&page].column,
+            crate::model::SortColumn::Title
+        );
+        press(&mut app, "Order: Title");
+        press(&mut app, "Custom order");
+        assert!(!app.table_sorts.contains_key(&page));
+        app.open(Page::LikedSongs);
+        accessible_frame(&ctx, &mut app, vec![]);
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        assert!(
+            !tree.nodes.iter().any(|(_, node)| node
+                .label()
+                .is_some_and(|label| label.starts_with("Order: "))),
+            "Liked Songs has no order of its own to reverse here"
+        );
+        app.backend.shutdown();
+    }
+
+    /// However narrow the panels leave the page, a playlist's filter, its sort
+    /// menu and the button to its bottom cover none of its buttons and not
+    /// each other, and the button to the bottom is in the middle of the gap
+    /// between the buttons and the filter.
+    #[test]
+    fn a_narrow_playlists_filter_covers_no_button() {
+        use egui::accesskit::Role;
+        for liked in [false, true] {
+            for width in [1000.0, 1060.0, 1120.0, 1240.0, 1500.0] {
+                let name = format!("narrow-filter-{liked}-{width}");
+                let (ctx, mut app) = accessible_app(&name);
+                if liked {
+                    app.open(Page::LikedSongs);
+                } else {
+                    app.open(Page::Playlist("pl1".into()));
+                }
+                app.show_queue_panel = true;
+                let size = egui::vec2(width, 640.0);
+                for _ in 0..4 {
+                    sidebar_frame(&ctx, &mut app, size, vec![]);
+                }
+                let (tree, _) = sidebar_frame(&ctx, &mut app, size, vec![]);
+                let rect = |node: &egui::accesskit::Node| {
+                    let at = node.bounds().unwrap();
+                    egui::Rect::from_min_max(
+                        egui::pos2(at.x0 as f32, at.y0 as f32),
+                        egui::pos2(at.x1 as f32, at.y1 as f32),
+                    )
+                };
+                let bounds = |label: &str, role: Role| {
+                    let id = accessible_node(&tree, label, role);
+                    rect(&tree.nodes.iter().find(|(node, _)| *node == id).unwrap().1)
+                };
+                let panel = |id: &str| {
+                    egui::PanelState::load(&ctx, egui::Id::new(id))
+                        .unwrap()
+                        .outer_rect
+                };
+                let (left, right) = (panel("sidebar").right(), panel("queue-panel").left());
+                // The field's pill starts before its text, with its icon.
+                let mut filter = bounds("Filter", Role::TextInput);
+                filter.set_left(filter.left() - 28.0);
+                let down = bounds("Jump to the bottom", Role::Button);
+                let more = tree
+                    .nodes
+                    .iter()
+                    .filter(|(_, node)| {
+                        node.role() == Role::Button && node.label() == Some("More")
+                    })
+                    .map(|(_, node)| rect(node))
+                    .filter(|at| at.left() > left && at.right() < right)
+                    .min_by(|a, b| a.top().total_cmp(&b.top()))
+                    .expect("More");
+                let shuffle = tree
+                    .nodes
+                    .iter()
+                    .filter(|(_, node)| {
+                        node.role() == Role::Button
+                            && node
+                                .label()
+                                .is_some_and(|label| label.starts_with("Shuffle"))
+                    })
+                    .map(|(_, node)| rect(node))
+                    .filter(|at| at.left() > left && at.right() < right)
+                    .min_by(|a, b| a.top().total_cmp(&b.top()))
+                    .expect("Shuffle");
+                let mut fields = vec![filter, down];
+                let mut start = filter.left();
+                if !liked {
+                    let order = bounds("Order: Custom order", Role::Button);
+                    start = start.min(order.left());
+                    fields.push(order);
+                }
+                for (index, field) in fields.iter().enumerate() {
+                    assert!(field.right() <= right, "{name}: inside the page");
+                    for button in [shuffle, more] {
+                        assert!(!field.intersects(button), "{name}: {field:?} {button:?}");
+                    }
+                    for other in &fields[index + 1..] {
+                        assert!(!field.intersects(*other), "{name}: {field:?} {other:?}");
+                    }
+                }
+                assert!((down.center().y - more.center().y).abs() < 1.5, "{name}: one row");
+                // The filter on its own line leaves the whole rest of the row.
+                let beside = (filter.center().y - more.center().y).abs() < 12.0;
+                let end = if beside {
+                    start
+                } else {
+                    right - crate::ui::widgets::PAGE_PADDING
+                };
+                let middle = (more.right() + end) / 2.0;
+                assert!(
+                    (down.center().x - middle).abs() < 10.0,
+                    "{name}: {down:?} between {more:?} and {end}"
+                );
+                app.backend.shutdown();
+            }
+        }
+    }
+
+    /// Keep on this computer starts at Standard with nothing agreed to; another
+    /// level asks again before anything goes by itself, and the first run's
+    /// day is noted once.
+    #[test]
+    fn another_keep_level_asks_again_before_deleting() {
+        use crate::settings::KeepLevel;
+        use egui::accesskit::{Action as AccessibleAction, Role};
+        let (ctx, mut app) = accessible_app("keep-level");
+        assert_eq!(app.settings.keep_level, KeepLevel::Standard);
+        assert!(!app.settings.keep_delete_unused, "not agreed to");
+        // The first pass of a run notes the day, and only the first.
+        assert_eq!(app.settings.keep_since, 0);
+        app.note_keep_since();
+        let since = app.settings.keep_since;
+        assert!(since > 0, "counted from here");
+        app.settings.keep_since = since - 100;
+        app.note_keep_since();
+        assert_eq!(app.settings.keep_since, since - 100, "once");
+        app.settings.keep_since = since;
+        accessible_frame(&ctx, &mut app, vec![]);
+        app.apply(Action::DeleteUnusedCopies, &ctx);
+        assert!(app.settings.keep_delete_unused, "agreed to by deleting once");
+        app.apply(Action::SetKeepLevel(KeepLevel::Standard), &ctx);
+        assert!(app.settings.keep_delete_unused, "the same level");
+
+        app.settings_category = crate::model::SettingsCategory::System;
+        app.open(Page::Settings);
+        ctx.data_mut(|data| {
+            data.insert_temp(
+                egui::Id::new("settings-filter"),
+                "Keep on this computer".to_owned(),
+            );
+        });
+        accessible_frame(&ctx, &mut app, vec![]);
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        let everything = accessible_node(&tree, "Everything", Role::Button);
+        accessible_frame(
+            &ctx,
+            &mut app,
+            vec![accessible_action(everything, AccessibleAction::Click, None)],
+        );
+        assert_eq!(app.settings.keep_level, KeepLevel::Everything);
+        assert!(!app.settings.keep_delete_unused, "asked again");
+        assert_eq!(app.settings.keep_since, since, "still the first day");
+        let saved: Settings =
+            serde_json::from_str(&app.settings.encode().unwrap()).unwrap();
+        assert_eq!(saved.keep_level, KeepLevel::Everything);
+        app.backend.shutdown();
+    }
+
+    /// A long playlist has a button to its bottom above the songs, and one to
+    /// its top in a band below the last, centred on the page. Going to the
+    /// bottom shows the last song and that band, whatever the page has below;
+    /// a list that fits, and other pages, have neither.
+    #[test]
+    fn a_long_playlist_has_buttons_to_its_ends() {
+        use egui::accesskit::{Action as AccessibleAction, Role};
+        for page in [Page::Playlist("pl1".into()), Page::LikedSongs] {
+            let (ctx, mut app) = accessible_app(&format!("jump-buttons-{}", page.encode().len()));
+            if page == Page::LikedSongs {
+                // More than fits, whole.
+                let liked = app.library.liked.items.clone();
+                for _ in 0..4 {
+                    app.library.liked.items.extend(liked.iter().cloned());
+                }
+                app.library.liked.total = Some(app.library.liked.items.len() as u32);
+                app.library.liked.revision += 1;
+            }
+            app.open(page.clone());
+            let find = |tree: &egui::accesskit::TreeUpdate, label: &str| {
+                tree.nodes
+                    .iter()
+                    .find(|(_, node)| node.role() == Role::Button && node.label() == Some(label))
+                    .map(|(id, node)| (*id, node.is_disabled(), node.bounds()))
+            };
+            let frames = |app: &mut App| {
+                for _ in 0..4 {
+                    accessible_frame(&ctx, app, vec![]);
+                }
+                accessible_frame(&ctx, app, vec![])
+            };
+            let press = |app: &mut App, label: &str| {
+                let tree = frames(app);
+                let (id, ..) = find(&tree, label).expect(label);
+                accessible_frame(
+                    &ctx,
+                    app,
+                    vec![accessible_action(id, AccessibleAction::Click, None)],
+                );
+                frames(app)
+            };
+            let at = |app: &App| app.page_scroll.as_ref().unwrap().1;
+            let tree = frames(&mut app);
+            assert_eq!(at(&app), 0.0);
+            assert_eq!(
+                find(&tree, "Jump to the bottom").map(|found| found.1),
+                Some(false)
+            );
+            let tree = press(&mut app, "Jump to the bottom");
+            let end = app.list_end.expect("the list ends").0;
+            assert!(at(&app) > 300.0 && (at(&app) - end).abs() < 1.0, "{}", at(&app));
+            let (_, disabled, top) = find(&tree, "Jump to the top").expect("below the last song");
+            assert!(!disabled);
+            let top = top.expect("placed");
+            let player = egui::PanelState::load(&ctx, egui::Id::new("player-bar"))
+                .unwrap()
+                .outer_rect;
+            assert!(top.y1 <= f64::from(player.top()), "in view");
+            let sidebar = egui::PanelState::load(&ctx, egui::Id::new("sidebar"))
+                .unwrap()
+                .outer_rect;
+            let middle = (f64::from(sidebar.right()) + 1280.0) / 2.0;
+            assert!(((top.x0 + top.x1) / 2.0 - middle).abs() < 8.0, "centred");
+            // The last song is right above it.
+            let last_row = tree
+                .nodes
+                .iter()
+                .filter(|(_, node)| node.role() == Role::Button)
+                .filter_map(|(_, node)| node.bounds())
+                .filter(|at| {
+                    at.x0 > f64::from(sidebar.right())
+                        && at.y1 <= top.y0
+                        && at.x1 - at.x0 > 300.0
+                })
+                .map(|at| at.y1)
+                .fold(0.0, f64::max);
+            assert!(top.y0 - last_row < 60.0, "{last_row} then {top:?}");
+            press(&mut app, "Jump to the top");
+            assert_eq!(at(&app), 0.0);
+            // Offline, it still goes.
+            app.network_reachable = false;
+            press(&mut app, "Jump to the bottom");
+            assert!(at(&app) > 300.0, "offline");
+            app.network_reachable = true;
+            app.open(Page::Home);
+            let tree = frames(&mut app);
+            for label in ["Jump to the bottom", "Jump to the top"] {
+                assert!(find(&tree, label).is_none(), "Home is no list");
+            }
+            app.backend.shutdown();
+        }
+        let (ctx, mut app) = accessible_app("jump-buttons-short");
+        app.open(Page::Playlist("pl1".into()));
+        let page = app.playlist_pages.get_mut("pl1").unwrap();
+        page.items.items.truncate(3);
+        page.items.total = Some(3);
+        page.items.revision += 1;
+        for _ in 0..4 {
+            accessible_frame(&ctx, &mut app, vec![]);
+        }
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        for label in ["Jump to the bottom", "Jump to the top"] {
+            assert!(
+                !tree
+                    .nodes
+                    .iter()
+                    .any(|(_, node)| node.label() == Some(label)),
+                "it all fits"
+            );
+        }
+        app.backend.shutdown();
+    }
+
+    /// The lyrics panel goes as narrow as a column of words and as wide as
+    /// the page beside it allows.
+    #[test]
+    fn the_lyrics_panel_can_be_thin_or_wide() {
+        use egui::accesskit::Role;
+        for (chosen, drawn) in [(60.0, 140.0), (140.0, 140.0), (900.0, 900.0), (3000.0, 1560.0)] {
+            let (ctx, mut app) = accessible_app(&format!("lyrics-width-{chosen}"));
+            app.settings.sidebar_visible = false;
+            app.show_lyrics_panel = true;
+            app.settings.lyrics_width = chosen;
+            app.lyrics_following = false;
+            for _ in 0..3 {
+                view_frame_sized(&ctx, &mut app, vec![], App::frame_ui, egui::vec2(1920.0, 800.0));
+            }
+            let panel = egui::PanelState::load(&ctx, egui::Id::new("lyrics-panel"))
+                .unwrap()
+                .outer_rect;
+            assert!((panel.width() - drawn).abs() < 1.5, "{chosen}: {panel:?}");
+            // Scrolled by hand, so its widest set of buttons shows.
+            app.lyrics = crate::model::Loadable::Loaded(Some(crate::lyrics::Lyrics {
+                lines: vec![crate::lyrics::Line {
+                    at_ms: Some(0),
+                    text: "Words".into(),
+                }],
+                synced: true,
+                ..Default::default()
+            }));
+            app.lyrics_following = false;
+            let (tree, _) = sidebar_frame(&ctx, &mut app, egui::vec2(1920.0, 800.0), vec![]);
+            for button in ["Full screen lyrics", "Follow"] {
+                let id = accessible_node(&tree, button, Role::Button);
+                let node = tree.nodes.iter().find(|(node, _)| *node == id).unwrap();
+                let at = node.1.bounds().unwrap();
+                assert!(
+                    at.x0 >= f64::from(panel.left()) && at.x1 <= f64::from(panel.right()),
+                    "{button} at {chosen}: {at:?} in {panel:?}"
+                );
+            }
+            app.backend.shutdown();
+        }
+    }
+
+    /// The zoom keys size the lyrics' words while the panel is selected, by a
+    /// press in it, and the whole interface as before otherwise.
+    #[test]
+    fn the_zoom_keys_size_the_lyrics_while_they_are_selected() {
+        let (ctx, mut app) = accessible_app("lyrics-zoom-keys");
+        app.show_lyrics_panel = true;
+        let zoom = |key: egui::Key| keyboard(key, egui::Modifiers::COMMAND);
+        let press = |at: egui::Pos2, button: egui::PointerButton| {
+            let press = |pressed| egui::Event::PointerButton {
+                pos: at,
+                button,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            [
+                vec![egui::Event::PointerMoved(at), press(true)],
+                vec![press(false)],
+            ]
+        };
+        accessible_frame(&ctx, &mut app, vec![]);
+        accessible_frame(&ctx, &mut app, vec![]);
+        let panel = egui::PanelState::load(&ctx, egui::Id::new("lyrics-panel"))
+            .unwrap()
+            .outer_rect;
+        let heading = panel.left_top() + egui::vec2(90.0, 26.0);
+        let page = egui::pos2(700.0, 420.0);
+
+        // Not selected: the interface.
+        accessible_frame(&ctx, &mut app, vec![zoom(egui::Key::Plus)]);
+        accessible_frame(&ctx, &mut app, vec![]);
+        assert!(ctx.zoom_factor() > 1.05, "as before");
+        assert_eq!(app.settings.lyrics_scale, 1.0);
+        accessible_frame(&ctx, &mut app, vec![zoom(egui::Key::Num0)]);
+        for _ in 0..3 {
+            accessible_frame(&ctx, &mut app, vec![]);
+        }
+        assert_eq!(ctx.zoom_factor(), 1.0);
+
+        // Pressed: the words alone, by any of the three keys.
+        for frame in press(heading, egui::PointerButton::Primary) {
+            accessible_frame(&ctx, &mut app, frame);
+        }
+        assert!(app.lyrics_selected);
+        for (key, scale) in [
+            (egui::Key::Plus, 1.1),
+            (egui::Key::Equals, 1.2),
+            (egui::Key::Minus, 1.1),
+            (egui::Key::Num0, 1.0),
+            (egui::Key::Minus, 0.9),
+        ] {
+            accessible_frame(&ctx, &mut app, vec![zoom(key)]);
+            accessible_frame(&ctx, &mut app, vec![]);
+            assert!(
+                (app.settings.lyrics_scale - scale).abs() < 0.001,
+                "{key:?}: {}",
+                app.settings.lyrics_scale
+            );
+            assert_eq!(ctx.zoom_factor(), 1.0, "{key:?}: the interface stays");
+        }
+
+        // Pressed elsewhere: the interface again.
+        for frame in press(page, egui::PointerButton::Secondary) {
+            accessible_frame(&ctx, &mut app, frame);
+        }
+        assert!(!app.lyrics_selected);
+        accessible_frame(&ctx, &mut app, vec![zoom(egui::Key::Plus)]);
+        accessible_frame(&ctx, &mut app, vec![]);
+        assert!(ctx.zoom_factor() > 1.05);
+        assert!((app.settings.lyrics_scale - 0.9).abs() < 0.001);
+        ctx.set_zoom_factor(1.0);
+        accessible_frame(&ctx, &mut app, vec![]);
+        accessible_frame(&ctx, &mut app, vec![]);
+
+        // Typing takes them from the lyrics, and so does closing the panel.
+        app.lyrics_selected = true;
+        app.apply(Action::FocusSearch, &ctx);
+        accessible_frame(&ctx, &mut app, vec![]);
+        accessible_frame(&ctx, &mut app, vec![]);
+        assert!(!app.lyrics_selected, "the search box has the keyboard");
+        app.lyrics_selected = true;
+        app.show_lyrics_panel = false;
+        accessible_frame(&ctx, &mut app, vec![]);
+        assert!(!app.lyrics_selected);
+        app.backend.shutdown();
     }
 
     /// Ctrl and the wheel over the lyrics panel make the words larger, kept
@@ -8189,6 +8801,7 @@ mod tests {
                         picked_songs: &[],
                         picked_positions: &[],
                         position: None,
+                        sync: None,
                     },
                 );
             }
@@ -8508,6 +9121,66 @@ mod tests {
             "{:?}",
             app.actions
         );
+        app.backend.shutdown();
+    }
+
+    /// The player bar's controls never cover each other: side by side in a
+    /// computer's window, stacked at a phone's width, and on screen in both.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn the_player_bar_controls_never_overlap() {
+        use egui::accesskit::Role;
+        // The main window is never narrow enough to stack.
+        assert_eq!(
+            crate::ui::player_bar::height(crate::window::MAIN_MIN_SIZE[0]),
+            crate::theme::PLAYER_BAR_HEIGHT
+        );
+        let (ctx, mut app) = accessible_app("player-bar-overlap");
+        for width in [360.0, 411.0, 599.0, 760.0, 1280.0] {
+            let bar = crate::ui::player_bar::height(width);
+            let mut found = Vec::new();
+            for _ in 0..3 {
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(width, 800.0),
+                        )),
+                        ..Default::default()
+                    },
+                    |ui| crate::ui::player_bar::show(&mut app, ui),
+                );
+                output.textures_delta.clear();
+                let tree = output.platform_output.accesskit_update.expect("tree");
+                found = tree
+                    .nodes
+                    .iter()
+                    .filter(|(_, node)| matches!(node.role(), Role::Button | Role::Slider))
+                    .filter_map(|(_, node)| {
+                        let label = node.label()?.to_owned();
+                        let bounds = node.bounds()?;
+                        (bounds.y0 >= f64::from(800.0 - bar) - 0.5).then_some((label, bounds))
+                    })
+                    .collect::<Vec<_>>();
+            }
+            // Shuffle to Repeat, the progress, volume, devices, queue, lyrics.
+            assert!(found.len() >= 9, "{width}: {found:?}");
+            for (label, bounds) in &found {
+                assert!(
+                    bounds.x0 >= 0.0 && bounds.x1 <= f64::from(width) && bounds.y1 <= 800.0,
+                    "{width}: {label} off screen at {bounds:?}"
+                );
+            }
+            for (index, (a, first)) in found.iter().enumerate() {
+                for (b, second) in &found[index + 1..] {
+                    let apart = first.x1 <= second.x0 + 0.5
+                        || second.x1 <= first.x0 + 0.5
+                        || first.y1 <= second.y0 + 0.5
+                        || second.y1 <= first.y0 + 0.5;
+                    assert!(apart, "{width}: {a} {first:?} covers {b} {second:?}");
+                }
+            }
+        }
         app.backend.shutdown();
     }
 
@@ -8837,7 +9510,7 @@ mod tests {
         crate::ui::settings::clear_search(&ctx);
         accessible_frame(&ctx, &mut app, vec![]);
         let tree = accessible_frame(&ctx, &mut app, vec![]);
-        accessible_node(&tree, &gettext(Locale::Spanish, "Home"), Role::Button);
+        accessible_node(&tree, &gettext(Locale::Spanish, "Back"), Role::Button);
         let id = accessible_node(&tree, &gettext(Locale::Spanish, "Language"), Role::ComboBox);
         let node = &tree
             .nodes
@@ -8851,7 +9524,7 @@ mod tests {
         assert_eq!(app.settings.language, LanguageChoice::System);
         assert_eq!(app.locale, Locale::English, "tests read an English system");
         let tree = accessible_frame(&ctx, &mut app, vec![]);
-        accessible_node(&tree, "Home", Role::Button);
+        accessible_node(&tree, "Back", Role::Button);
         app.backend.shutdown();
     }
 
@@ -10587,10 +11260,8 @@ mod tests {
                 size.unwrap_or_else(|| panic!("{layout:?} {on}: {name}"))
             };
             let (top_on, top_off) = (size(true, "Release Radar"), size(false, "Release Radar"));
-            // Folders and the root grow more still, so a small map zooms
-            // out a little; a large one is measured below.
             assert!(
-                top_on > top_off * 1.15,
+                top_on > top_off * 1.4,
                 "{layout:?}: a top playlist grows: {top_off} to {top_on}"
             );
             let (inner_on, inner_off) = (
@@ -13128,7 +13799,7 @@ mod tests {
         accessible_frame(&ctx, &mut app, vec![]);
         let tree = accessible_frame(&ctx, &mut app, vec![]);
         assert_eq!(app.soloist_view(), crate::app::SoloistView::App);
-        accessible_node(&tree, "Home", Role::Button);
+        accessible_node(&tree, "Back", Role::Button);
         accessible_node(&tree, "Use the built-in player", Role::Button);
         assert!(
             !tree
@@ -13945,7 +14616,11 @@ mod tests {
             RootlistEntry::Playlist("spotify:playlist:pl3".into()),
             RootlistEntry::FolderEnd,
         ];
-        let view = crate::ui::sidebar::show;
+        // Under the top bar, where the whole window draws it too.
+        let view = |app: &mut App, ui: &mut egui::Ui| {
+            crate::ui::topbar::panel(app, ui);
+            crate::ui::sidebar::show(app, ui);
+        };
         view_frame(&ctx, &mut app, vec![], view);
         let tree = accessible_frame(&ctx, &mut app, vec![]);
         let folder = tree
@@ -16694,7 +17369,7 @@ mod tests {
     }
 
     #[test]
-    fn side_panels_keep_their_full_height_beside_the_page_toolbar() {
+    fn side_panels_fill_the_height_between_the_top_bar_and_the_player() {
         for theme in ["dark", "light"] {
             let (ctx, mut app) = accessible_app(&format!("full-height-panels-{theme}"));
             app.open(Page::Playlist("pl1".into()));
@@ -16730,10 +17405,12 @@ mod tests {
                     let library = rect("sidebar");
                     let player = rect("player-bar");
                     assert_eq!(side.top(), library.top(), "{panel} at {width} in {theme}");
-                    assert_eq!(side.top(), 0.0, "{panel} must start at the window top");
+                    let bar = rect("top-bar");
+                    assert_eq!(bar.width(), width, "the bar spans the window");
+                    assert_eq!(side.top(), bar.bottom(), "{panel} starts under the bar");
                     assert_eq!(side.bottom(), player.top());
                     let search = ctx.read_response(egui::Id::new("global-search")).unwrap();
-                    assert!(side.top() < search.rect.top());
+                    assert!(search.rect.bottom() <= side.top());
                 }
             }
             app.backend.shutdown();
@@ -17167,5 +17844,72 @@ mod tests {
             "the selected category replaces the placeholders"
         );
         app.backend.shutdown();
+    }
+
+    /// The sidebar map's choices, where they stand: the lowest "Zoom in"
+    /// in the left pane.
+    fn sidebar_map_choices_y(ctx: &egui::Context, app: &mut App, time: f64, height: f32) -> f64 {
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, height),
+                )),
+                time: Some(time),
+                predicted_dt: 1.0 / 60.0,
+                ..Default::default()
+            },
+            |ui| app.frame_ui(ui),
+        );
+        output.textures_delta.clear();
+        let tree = output.platform_output.accesskit_update.expect("tree");
+        tree.nodes
+            .iter()
+            .filter(|(_, node)| node.label().as_deref() == Some("Zoom in"))
+            .filter_map(|(_, node)| node.bounds())
+            .filter(|bounds| bounds.x1 < 420.0)
+            .map(|bounds| bounds.y0)
+            .fold(f64::MIN, f64::max)
+    }
+
+    #[test]
+    fn sidebar_map_choices_settle_at_once_when_the_cover_folds() {
+        // They used to creep two points a frame to their place, seconds
+        // of sliding, after the cover under them folded away.
+        for height in [600.0, 800.0, 1080.0] {
+            let (ctx, mut app) = accessible_app("map-choices-settle");
+            app.settings.sidebar_map = true;
+            app.settings.home.both_maps = true;
+            app.settings.art_expanded = true;
+            let mut time = 0.0;
+            let mut frame = |app: &mut App| {
+                time += 1.0 / 60.0;
+                sidebar_map_choices_y(&ctx, app, time, height)
+            };
+            for _ in 0..20 {
+                frame(&mut app);
+            }
+            let over_cover = frame(&mut app);
+            assert!(over_cover > 0.0, "the map's choices show at {height}");
+
+            app.settings.art_expanded = false;
+            let folded: Vec<f64> = (0..8).map(|_| frame(&mut app)).collect();
+            assert!(
+                folded[0] > over_cover + 40.0,
+                "at {height} the choices move down with the cover gone: {over_cover} then {folded:?}"
+            );
+            assert!(
+                folded.iter().all(|y| (y - folded[0]).abs() < 0.5),
+                "at {height} the choices are in place in the first frame: {folded:?}"
+            );
+
+            app.settings.art_expanded = true;
+            let opened: Vec<f64> = (0..8).map(|_| frame(&mut app)).collect();
+            assert!(
+                opened.iter().all(|y| (y - over_cover).abs() < 0.5),
+                "at {height} the choices go back above the cover at once: {opened:?}"
+            );
+            app.backend.shutdown();
+        }
     }
 }

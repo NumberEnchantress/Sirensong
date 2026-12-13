@@ -1669,11 +1669,6 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     } else {
         ("sidebar", 600.0, app.settings.sidebar_width)
     };
-    // The traffic lights float over the top-left of the sidebar now, so the
-    // first nav row has to start below them.
-    let top = 12
-        + theme::titlebar_inset(ui.ctx()) as i8
-        + super::linux_left_controls_inset(ui.ctx()) as i8;
     let beside = if app.show_queue_panel || app.show_lyrics_panel || app.show_friends_panel {
         theme::SIDE_PANEL_MIN_WIDTH
     } else {
@@ -1684,7 +1679,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         id,
         super::SIDEBAR_MIN_WIDTH..=widest,
         chosen,
-        ui.available_width() - super::topbar::least_width(ui.ctx()) - beside,
+        ui.available_width() - super::PAGE_MIN_WIDTH - beside,
     );
     let panel = egui::Panel::left(id)
         .resizable(true)
@@ -1695,7 +1690,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             // SIDEBAR_MARGIN_X counts these two.
             left: 12,
             right: 8,
-            top,
+            top: 4,
             bottom: if expanded_art { 0 } else { 8 },
         }));
     let response = panel.show(ui, |ui| {
@@ -2285,74 +2280,11 @@ fn playlist_entry(
     }
 }
 
-/// Home or Search, half a row wide: its icon and, while `named`, its name
-/// beside it. The name stays its
-/// tooltip and the name screen readers say.
-fn nav_icon(
-    ui: &mut egui::Ui,
-    palette: &Palette,
-    icon: Icon,
-    label: &str,
-    active: bool,
-    width: f32,
-    named: bool,
-) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(vec2(width, 40.0), Sense::click());
-    if ui.is_rect_visible(rect) {
-        let color = if active || response.hovered() {
-            palette.text
-        } else {
-            palette.secondary
-        };
-        if named {
-            let galley = ui
-                .painter()
-                .layout_no_wrap(label.to_owned(), theme::bold(15.0), color);
-            let span = 22.0 + NAV_GAP + galley.size().x;
-            let left = rect.center().x - span / 2.0;
-            let icon_rect =
-                Rect::from_center_size(pos2(left + 11.0, rect.center().y), Vec2::splat(22.0));
-            icon.image(color, 22.0).paint_at(ui, icon_rect);
-            ui.painter().galley(
-                pos2(
-                    left + 22.0 + NAV_GAP,
-                    rect.center().y - galley.size().y / 2.0,
-                ),
-                galley,
-                color,
-            );
-        } else {
-            theme::paint_icon(ui, icon, rect, 22.0, color);
-        }
-    }
-    response.widget_info(|| {
-        egui::WidgetInfo::selected(egui::WidgetType::Button, ui.is_enabled(), active, label)
-    });
-    theme::focus_ring(ui, &response);
-    response.on_hover_text(label)
-}
-
 /// The sidebar's width below which the Library's kinds, its order and By
 /// You show their icons without their names.
 const ICONS_ONLY_BELOW: f32 = 300.0;
 /// The sidebar's inner margins, left and right together.
 const SIDEBAR_MARGIN_X: f32 = 20.0;
-
-/// The room between a nav item's icon and its name.
-const NAV_GAP: f32 = 8.0;
-
-/// Whether Home and Search, side by side in halves of `width`, both fit
-/// with their names.
-fn nav_names_fit(ui: &egui::Ui, width: f32, names: [&str; 2]) -> bool {
-    names.iter().all(|name| {
-        let text = ui
-            .painter()
-            .layout_no_wrap((*name).to_owned(), theme::bold(15.0), egui::Color32::WHITE)
-            .size()
-            .x;
-        22.0 + NAV_GAP + text + 12.0 <= width / 2.0
-    })
-}
 
 /// The four ways the sidebar can show the Library.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2532,52 +2464,8 @@ fn view_toggle(app: &mut App, ui: &mut egui::Ui, in_menu: bool) {
 /// Playlist ownership and text filters are applied before ordering and pin placement.
 fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
     let palette = app.palette;
-    let page = app.page().clone();
     let locale = app.locale;
     ui.add_space(4.0);
-    let home = gettext(locale, "Home");
-    let search = gettext(locale, "Search");
-    // Home and Search share one row, with their names while both fit and
-    // as icons when the sidebar is too narrow for them.
-    let named = nav_names_fit(ui, ui.available_width(), [&home, &search]);
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 0.0;
-        let width = ui.available_width() / 2.0;
-        if nav_icon(
-            ui,
-            &palette,
-            Icon::House,
-            &home,
-            page == Page::Home,
-            width,
-            named,
-        )
-        .clicked()
-        {
-            app.actions.push(Action::Open(Page::Home));
-        }
-        if nav_icon(
-            ui,
-            &palette,
-            Icon::Search,
-            &search,
-            page == Page::Search,
-            width,
-            named,
-        )
-        .clicked()
-        {
-            app.actions.push(Action::FocusSearch);
-        }
-    });
-    ui.add_space(10.0);
-    ui.painter().hline(
-        ui.max_rect().x_range().shrink(4.0),
-        ui.cursor().top(),
-        egui::Stroke::new(1.0, palette.outline),
-    );
-    ui.add_space(10.0);
-
     // Below this width the Library's filters show their icons alone.
     let icons = ui.max_rect().width() + SIDEBAR_MARGIN_X < ICONS_ONLY_BELOW;
     let mut shown = Shown::of(&app.settings.library_kinds);
@@ -3023,6 +2911,11 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                 let current = entry_is_playing_context(entry, playing_context.as_deref());
                 let playing = context_playing && current;
                 let pinned = pins.iter().any(|key| key == entry.ordering_key());
+                // A playlist with a change Spotify has not confirmed.
+                let sync = entry
+                    .uri
+                    .strip_prefix("spotify:playlist:")
+                    .and_then(|id| app.playlist_sync(id));
                 let (_, rect) = ui.allocate_space(vec2(ui.available_width(), row_height));
                 if group_starts.contains(&index) {
                     group_line(ui, &palette, rect.x_range(), rect.top());
@@ -3172,7 +3065,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                     } else if compact {
                         let text_left = rect.left() + LIBRARY_ITEM_PADDING + indent;
                         let text_right = rect.right()
-                            - if playing || pinned {
+                            - if playing || pinned || sync.is_some() {
                                 28.0
                             } else {
                                 LIBRARY_ITEM_PADDING
@@ -3215,7 +3108,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                         }
                         let text_left = cover_rect.right() + 12.0;
                         let text_right = rect.right()
-                            - if playing || pinned {
+                            - if playing || pinned || sync.is_some() {
                                 28.0
                             } else {
                                 LIBRARY_ITEM_PADDING
@@ -3255,6 +3148,18 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                         Icon::Volume2
                             .image(palette.accent, 16.0)
                             .paint_at(ui, icon_rect);
+                    } else if let Some(sync) = &sync {
+                        let icon_rect = Rect::from_center_size(
+                            pos2(rect.right() - 16.0, rect.center().y),
+                            Vec2::splat(13.0),
+                        );
+                        let (icon, color) = match sync {
+                            crate::model::RowSync::Waiting => (Icon::Clock, palette.secondary),
+                            crate::model::RowSync::Failed(_) => {
+                                (Icon::CircleAlert, palette.danger)
+                            }
+                        };
+                        icon.image(color, 13.0).paint_at(ui, icon_rect);
                     } else if pinned {
                         let icon_rect = Rect::from_center_size(
                             pos2(rect.right() - 16.0, rect.center().y),

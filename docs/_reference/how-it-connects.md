@@ -164,16 +164,24 @@ browser approval. Upgrading to protected storage does not itself require
 signing in again.
 
 Each personal app has its own Development Mode quota; a shared grant shares
-its app's quota with everyone still signed in through it. Playback state is
-checked every 15
-seconds, every half hour while this computer's player has a song (its own
-state shows, and Spotify pushes changes made elsewhere), every 30 while
-another window has focus or the window cannot be seen and nothing plays, every 4 while the window is visible
-for ten seconds after a command or a switch to another device, once more
-just after a song on another device should end, and as soon as this computer's
-player stops. An open queue is read again whenever the song changes, and
-otherwise every 20 seconds, every minute out of focus, and every half hour
-while this computer's player has a song. See
+its app's quota with everyone still signed in through it. While the player
+connection is up, Spotify pushes every change to playback, so Sirensong asks
+the Web API about playback only when a push cannot answer: a new song,
+collection, device or volume on another device, a command sent from here
+(confirmed by its push, or by one check a moment later), a song on another
+device that should have ended ten seconds ago with no push about the next
+one, and a safety check every ten minutes (every half hour while this
+computer's player has a song). A pause, resume, seek, shuffle or repeat on
+another device is shown straight from its push. Without pushes, playback
+state is checked every 15 seconds, every 30 while another window has focus
+or the window cannot be seen and nothing plays, every 4 while the window is
+visible for ten seconds after a command or a switch to another device, once
+more just after a song on another device should end, and as soon as this
+computer's player stops. The queue is read when it comes on show, once in
+five songs, or however many you set, while the same playlist or album plays
+untouched, soon after anything else changes or another device edits it, and
+on a one-minute timer only while there are no pushes and this computer's
+player has no song. See
 [Make It Even Faster](/make-it-even-faster/#api-rate-limits).
 
 Since 0.8.0, a search runs as two requests when a
@@ -755,16 +763,22 @@ Dealer connection whenever playback changes anywhere. Sirensong reads the
 active device, collection, song and its position, play or pause, shuffle,
 repeat and the active device's volume from each push. A new volume alone is shown straight from the push,
 so a volume turned on the speaker itself follows as Spotify reports it and
-costs no request. When anything else changed for another device, Sirensong
-asks the Web API for playback instead of waiting for its next regular
-poll. If a playback read is already pending, it finishes first; changes
-received after it started are folded into one follow-up. Any read started
-after a push already covers that change. Pushes are ignored when this
-computer is the active device both before and after. A seek on another
-device counts as a change: the song is more than two seconds from where the
-push before put it by then. The position updates Spotify sends as a song
-plays on cause no request. Polls caused by pushes are at least a second
-apart. The regular poll continues unchanged as a fallback, and without
+costs no request. A pause, resume, seek, shuffle or repeat on another device,
+with its song, collection and volume the same, is shown straight from the
+push too, its position played on to the moment the push is read, when that
+device and song are the ones on show and no playback read is on its way;
+otherwise it asks as below. A change to the songs coming next on another
+device marks an open queue for reading. When anything else changed for
+another device, Sirensong asks the Web API for playback at once. If a
+playback read is already pending, it finishes first; changes received after
+it started are folded into one follow-up. Any read started after a push
+already covers that change. Pushes are ignored when this computer is the
+active device both before and after. A seek on another device counts as a
+change: the song is more than two seconds from where the push before put it
+by then. The position updates Spotify sends as a song plays on cause no
+request. Polls caused by pushes are at least a second apart. While pushes
+arrive, the regular poll becomes a check every ten minutes that they still
+do; when the push stream ends, the regular pace comes back. Without
 playback enabled there is no session and nothing is pushed.
 
 Local playback has one output on every platform, fastframe-audio: CoreAudio on

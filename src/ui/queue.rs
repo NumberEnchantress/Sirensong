@@ -62,7 +62,7 @@ pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
         "queue-panel",
         QUEUE_NARROWEST..=560.0,
         app.settings.queue_width,
-        ui.available_width() - super::topbar::least_width(ui.ctx()),
+        ui.available_width() - super::PAGE_MIN_WIDTH,
     );
     let panel = super::side_panel_at(app, crate::settings::SidePanel::Queue)
         .resizable(true)
@@ -75,13 +75,6 @@ pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
                 .inner_margin(Margin::symmetric(12, 12)),
         );
     let response = panel.show(ui, |ui| {
-        let window_controls = super::window_controls_reservation(
-            ui.ctx(),
-            app.outer_right_panel() == Some(crate::settings::SidePanel::Queue),
-            false,
-            ui.available_width(),
-        );
-        ui.add_space(window_controls.queue_top);
         // Measure buttons first and give the remaining width to the chips.
         // Without `shrink_left`, wrapped chips can overlap the close button.
         let tab = app.queue_tab;
@@ -486,6 +479,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui, compact: bool) {
                 picked_songs: &[],
                 picked_positions: &[],
                 position: None,
+                sync: None,
             },
         );
         ui.add_space(SECTION_GAP);
@@ -755,6 +749,7 @@ fn recents_contents(app: &mut App, ui: &mut egui::Ui) {
                 picked_songs: &[],
                 picked_positions: &[],
                 position: None,
+                sync: None,
             },
         );
     });
@@ -820,6 +815,7 @@ fn queue_row(app: &mut App, ui: &mut egui::Ui, index: usize, compact: bool, shif
             picked_songs: &[],
             picked_positions: &[],
             position: None,
+            sync: None,
         },
     );
 }

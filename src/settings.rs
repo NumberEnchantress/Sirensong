@@ -370,6 +370,82 @@ pub enum MapFocus {
     Only,
 }
 
+/// How long what came from Spotify is kept on this computer unused.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum KeepLevel {
+    /// 60 days.
+    #[default]
+    Standard,
+    /// 180 days.
+    More,
+    /// For good.
+    Everything,
+}
+
+impl KeepLevel {
+    pub const ALL: [Self; 3] = [Self::Standard, Self::More, Self::Everything];
+
+    /// How long a copy may go unused before it goes; `None` is for good.
+    pub fn unused_for(self) -> Option<std::time::Duration> {
+        let days = |days: u64| std::time::Duration::from_secs(days * 24 * 60 * 60);
+        match self {
+            Self::Standard => Some(days(60)),
+            Self::More => Some(days(180)),
+            Self::Everything => None,
+        }
+    }
+
+    pub fn label(self, locale: crate::i18n::Locale) -> std::borrow::Cow<'static, str> {
+        use crate::i18n::gettext;
+        match self {
+            // Translators: A choice of the setting Keep on this computer: for 60 days unused.
+            Self::Standard => gettext(locale, "Standard"),
+            // Translators: A choice of the setting Keep on this computer: for 180 days unused.
+            Self::More => gettext(locale, "Keep more"),
+            // Translators: A choice of the setting Keep on this computer: for good.
+            Self::Everything => gettext(locale, "Everything"),
+        }
+    }
+}
+
+/// When reads a public API covers go over the playback session instead,
+/// under Spotify's own client ID. Only the listener chooses it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MoreSessionReads {
+    #[default]
+    Off,
+    /// Only a kind of read whose quota Spotify says is spent, and only until
+    /// that hold ends.
+    WhenRefused,
+    /// The queue, library checks, song details and the playlist library at
+    /// all times, and the rest as for `WhenRefused`.
+    Always,
+}
+
+impl MoreSessionReads {
+    pub const ALL: [Self; 3] = [Self::Off, Self::WhenRefused, Self::Always];
+
+    pub fn label(self, locale: crate::i18n::Locale) -> std::borrow::Cow<'static, str> {
+        use crate::i18n::gettext;
+        match self {
+            Self::Off => gettext(locale, "Off"),
+            // Translators: A choice of the setting Read more through the player's connection: only what Spotify refuses the listener's own app.
+            Self::WhenRefused => gettext(locale, "When Spotify refuses"),
+            // Translators: A choice of the setting Read more through the player's connection.
+            Self::Always => gettext(locale, "Always"),
+        }
+    }
+}
+
+/// The fewest and the most songs the queue may go unread for.
+pub const QUEUE_REFRESH_SONGS: std::ops::RangeInclusive<u32> = 2..=20;
+
+/// `songs` within [`QUEUE_REFRESH_SONGS`].
+pub fn queue_refresh_songs(songs: u32) -> u32 {
+    songs.clamp(*QUEUE_REFRESH_SONGS.start(), *QUEUE_REFRESH_SONGS.end())
+}
+
 /// What moves behind the player bar's controls.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -640,6 +716,29 @@ pub struct Settings {
     /// that takes many requests to Spotify, such as Relations reading every
     /// playlist's songs.
     pub ask_before_heavy_reads: bool,
+    /// Read the queue once in so many songs while the same playlist or album
+    /// plays untouched, the rows moving by themselves in between.
+    pub queue_refresh_spaced: bool,
+    /// In how many; see [`queue_refresh_songs`].
+    pub queue_refresh_songs: u32,
+    /// Read the queue, library checks, song details and the playlist library
+    /// over the playback session, under Spotify's own client ID, instead of
+    /// with the listener's app, at all times. Off, and turned on only by the
+    /// listener; see [`Settings::more_reads`].
+    pub more_session_reads: bool,
+    /// Read that way only what Spotify refuses the listener's app for its
+    /// quota, until that hold ends. Off, and turned on only by the listener.
+    /// Apart from `more_session_reads`, so an older version still reads the
+    /// file.
+    pub session_reads_when_refused: bool,
+    /// How long unused copies of what came from Spotify are kept here.
+    pub keep_level: KeepLevel,
+    /// When that was first counted, in Unix seconds: no copy is older. Zero
+    /// until the first start that knows of it.
+    pub keep_since: i64,
+    /// Unused copies go by themselves: agreed to by deleting them once, and
+    /// asked again after another level is chosen.
+    pub keep_delete_unused: bool,
     /// Last local volume, 0..=65535.
     pub volume: u16,
     /// Whether the library sidebar is visible.
@@ -770,12 +869,17 @@ pub struct Settings {
     pub winamp_window: bool,
     /// Windows and X11: keep a taskbar button while the Winamp window is visible.
     pub winamp_show_taskbar: bool,
+    /// The mini player opens beside the main window instead of in its place.
+    pub mini_player_beside: bool,
     /// Windows and Linux: draw Spotifast's own title bar and window buttons
     /// instead of the desktop frame.
     pub custom_titlebar: bool,
     /// With Spotifast's own title bar, show Spotifast's version and this
     /// fork's in the top bar, where the borderless window has no title.
     pub show_version: bool,
+    /// Playlist changes Spotify has not confirmed show at once, with a clock,
+    /// and a refused one stays marked until retried or dismissed.
+    pub show_pending_sync: bool,
     /// Show only what was asked for: none of Spotify's suggestions (Made
     /// for you, top mixes, new releases, recommendations, Fans also like),
     /// and no Autoplay. Nothing is asked of Spotify for them either.
@@ -919,6 +1023,13 @@ impl Default for Settings {
             visualizer_fps: crate::milkdrop::DEFAULT_FPS,
             full_rate_unfocused: true,
             ask_before_heavy_reads: true,
+            queue_refresh_spaced: true,
+            queue_refresh_songs: 5,
+            more_session_reads: false,
+            session_reads_when_refused: false,
+            keep_level: KeepLevel::Standard,
+            keep_since: 0,
+            keep_delete_unused: false,
             volume: (u16::MAX as u32 * 70 / 100) as u16,
             sidebar_visible: true,
             art_expanded: false,
@@ -972,8 +1083,10 @@ impl Default for Settings {
             zoom: 1.0,
             winamp_window: false,
             winamp_show_taskbar: true,
+            mini_player_beside: false,
             custom_titlebar: false,
             show_version: false,
+            show_pending_sync: true,
             only_what_i_ask_for: false,
             // New installs open the mini player in our own wide skin; a file
             // that says null keeps the classic one it chose.
@@ -1148,6 +1261,24 @@ impl Settings {
             }
             Err(_) => Self::default(),
         }
+    }
+
+    /// What **Read more through the player's connection** is set to.
+    pub fn more_reads(&self) -> MoreSessionReads {
+        if self.more_session_reads {
+            MoreSessionReads::Always
+        } else if self.session_reads_when_refused {
+            MoreSessionReads::WhenRefused
+        } else {
+            MoreSessionReads::Off
+        }
+    }
+
+    /// Only its own control in Settings calls this; a test reads the source
+    /// for that.
+    pub fn set_more_reads(&mut self, choice: MoreSessionReads) {
+        self.more_session_reads = choice == MoreSessionReads::Always;
+        self.session_reads_when_refused = choice == MoreSessionReads::WhenRefused;
     }
 
     /// The settings as their file holds them.
@@ -2360,6 +2491,10 @@ pub struct SessionState {
     pub last_context: Option<String>,
     pub last_track: Option<String>,
     pub last_position_ms: u32,
+    /// When, in Unix seconds, the session was saved while this computer
+    /// played it: a start soon after picks it up playing at the same place.
+    /// `None` when it was paused, which a start leaves paused.
+    pub last_playing_at: Option<u64>,
     /// Manually queued songs to restore with the remembered track.
     ///
     /// Context rows are excluded to prevent duplicates. This replaced the old
@@ -2383,6 +2518,9 @@ pub struct SessionState {
     pub repeat: String,
     /// Each table's chosen sort, by encoded page, restored at start.
     pub sorts: Vec<(String, crate::model::TableSort)>,
+    /// How far down each playlist and Liked Songs was last seen, by encoded
+    /// page, at their top left out.
+    pub page_offsets: Vec<(String, f32)>,
     /// Last window inner size, to restore on next launch. Logical pixels
     /// (points at zoom 1) since fastframe-shell's `Geometry`; earlier
     /// versions saved points at the interface zoom, the same at zoom 1.

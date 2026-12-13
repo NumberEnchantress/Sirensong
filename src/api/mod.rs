@@ -3,6 +3,7 @@
 use std::fmt;
 
 pub mod client;
+pub mod counts;
 pub mod gateway;
 pub mod models;
 

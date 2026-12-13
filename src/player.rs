@@ -184,6 +184,10 @@ pub struct LocalState {
     /// activity is separate: Spotify may make this device inactive while the
     /// session remains ready to be activated by the next load.
     pub connected: bool,
+    /// Spotify pushes this session every change to playback on another
+    /// device (the Connect cluster), so the interface asks the Web API only
+    /// when a push says something changed, plus a rare safety check.
+    pub cluster_pushes: bool,
     pub username: String,
     pub active_client: String,
     pub error: Option<String>,
@@ -342,6 +346,71 @@ pub enum EngineEvent {
         device_id: String,
         volume: u16,
     },
+    /// Spotify pushed new songs coming next on the device playing
+    /// elsewhere while its song stayed the same: someone queued, removed or
+    /// shuffled there. A song change says so on its own.
+    RemoteQueue,
+    /// Spotify pushed a pause, resume, seek, shuffle or repeat on the
+    /// device playing elsewhere, its song and collection the same: all of
+    /// it is in the push, so the interface shows it without a request.
+    RemotePlayback(RemotePush),
+    /// The queue as the Connect state has it, with details read over the
+    /// session: no Web API request.
+    Queue(Box<crate::api::models::Queue>),
+}
+
+/// How many of the songs coming next the player's queue shows.
+const ENGINE_QUEUE_SHOWN: usize = 50;
+
+/// A row the queue can show: a song or an episode, not a delimiter or
+/// other marker.
+fn queue_row(uri: &str) -> bool {
+    uri.starts_with("spotify:track:") || uri.starts_with("spotify:episode:")
+}
+
+/// Forwards the queue whenever the Connect state's playing song or songs
+/// coming next change, with their details read in one batch over the
+/// session, so the interface needs no `/me/player/queue`.
+async fn watch_queue(
+    mut states: tokio::sync::watch::Receiver<Option<librespot_protocol::player::PlayerState>>,
+    session: Session,
+    notify: Notify,
+) {
+    let mut shown: Option<(String, Vec<String>)> = None;
+    while states.changed().await.is_ok() {
+        let Some(state) = states.borrow_and_update().clone() else {
+            continue;
+        };
+        // Only with the listener's setting: these details are read under
+        // Spotify's own client ID.
+        if !crate::session_reads::queue_allowed() {
+            shown = None;
+            continue;
+        }
+        let current = state
+            .track
+            .as_ref()
+            .map(|track| track.uri.clone())
+            .filter(|uri| queue_row(uri));
+        let next: Vec<String> = state
+            .next_tracks
+            .iter()
+            .map(|track| track.uri.clone())
+            .filter(|uri| queue_row(uri))
+            .take(ENGINE_QUEUE_SHOWN)
+            .collect();
+        let key = (current.clone().unwrap_or_default(), next.clone());
+        if shown.as_ref() == Some(&key) {
+            continue;
+        }
+        match crate::session_reads::queue(&session, current.as_deref(), &next).await {
+            Ok(queue) => {
+                shown = Some(key);
+                notify(EngineEvent::Queue(Box::new(queue)));
+            }
+            Err(error) => log::debug!("queue details over the session: {error:?}"),
+        }
+    }
 }
 
 /// The parts of a Connect cluster push that the interface shows for
@@ -398,6 +467,35 @@ impl ClusterView {
     }
 }
 
+/// What a push says of the song playing on another device, where the song
+/// itself is the one already on show.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RemotePush {
+    pub device_id: String,
+    pub track: String,
+    pub playing: bool,
+    pub shuffle: bool,
+    pub repeat_context: bool,
+    pub repeat_track: bool,
+    /// Where the song is as the push arrives.
+    pub position_ms: u32,
+}
+
+impl ClusterView {
+    /// Whether a change elsewhere is to play or pause, the place in the
+    /// song, shuffle or repeat only, which a push says in full. A new song,
+    /// collection or device, or a volume, is not.
+    fn playback_only(&self, next: &Self, own_device: &str) -> bool {
+        !next.active_device.is_empty()
+            && next.active_device != own_device
+            && !next.track.is_empty()
+            && self.active_device == next.active_device
+            && self.track == next.track
+            && self.context == next.context
+            && self.volume == next.volume
+    }
+}
+
 /// How far another device's song may be from where the push before put it
 /// before that counts as a seek. A seek lands further off than this; a
 /// device that reports whole seconds, or a short stall, does not.
@@ -442,11 +540,22 @@ impl ClusterPosition {
         let expected = self.position_ms + (next.at_ms - self.at_ms) * self.rate;
         (next.position_ms - expected).abs() > SEEK_TOLERANCE_MS
     }
+
+    /// Where the song is at `now_ms` on Spotify's clock, within the song.
+    fn at(&self, now_ms: f64, duration_ms: u32) -> u32 {
+        let since = (now_ms - self.at_ms).max(0.0);
+        let mut position = (self.position_ms + since * self.rate).max(0.0);
+        if duration_ms > 0 {
+            position = position.min(f64::from(duration_ms));
+        }
+        position.min(f64::from(u32::MAX)) as u32
+    }
 }
 
 /// Forwards cluster pushes that change another device's playback, so the
-/// interface shows them at once instead of on its next poll: a new volume
-/// as it is, a seek or anything else as a reason to poll. Spotify pushes no
+/// interface shows them at once instead of on its next poll: a new volume,
+/// a pause, resume, seek, shuffle or repeat of the same song as they are,
+/// anything else as a reason to poll. Spotify pushes no
 /// cluster back for this device's own announcement, so the first push often
 /// is the next change on another device, and it counts as one: at most one
 /// extra poll per connect.
@@ -459,6 +568,8 @@ async fn watch_cluster(
     let mut shown = ClusterView::default();
     // Nothing to measure a seek from until a push has said where the song is.
     let mut position: Option<ClusterPosition> = None;
+    // The songs coming next as the push before had them.
+    let mut next_before: Option<Vec<String>> = None;
     while let Some(update) = updates.next().await {
         let Some(cluster) = update.ok().and_then(|update| update.cluster.into_option()) else {
             continue;
@@ -474,12 +585,64 @@ async fn watch_cluster(
                     device_id: view.active_device.clone(),
                     volume,
                 },
+                _ if shown.playback_only(&view, &own_device) => {
+                    let now_ms = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_or(now.at_ms, |since| since.as_millis() as f64);
+                    EngineEvent::RemotePlayback(RemotePush {
+                        device_id: view.active_device.clone(),
+                        track: view.track.clone(),
+                        playing: view.playing,
+                        shuffle: view.shuffle,
+                        repeat_context: view.repeat_context,
+                        repeat_track: view.repeat_track,
+                        position_ms: now.at(
+                            now_ms,
+                            u32::try_from(cluster.player_state.duration).unwrap_or(0),
+                        ),
+                    })
+                }
                 _ => EngineEvent::RemoteChanged,
             });
         }
+        let next = cluster_next(&cluster);
+        if queue_edited_elsewhere(&shown, &view, next_before.as_ref(), &next, &own_device) {
+            notify(EngineEvent::RemoteQueue);
+        }
+        next_before = Some(next);
         shown = view;
         position = Some(now);
     }
+}
+
+/// The songs coming next in a cluster push, as the queue would show them.
+fn cluster_next(cluster: &Cluster) -> Vec<String> {
+    cluster
+        .player_state
+        .next_tracks
+        .iter()
+        .map(|track| track.uri.clone())
+        .filter(|uri| queue_row(uri))
+        .take(ENGINE_QUEUE_SHOWN)
+        .collect()
+}
+
+/// Whether the songs coming next on another device changed while its song
+/// and collection stayed: an edit to its queue. A new song moves the queue
+/// by itself and is read for then, so it does not count here.
+fn queue_edited_elsewhere(
+    before: &ClusterView,
+    view: &ClusterView,
+    next_before: Option<&Vec<String>>,
+    next: &[String],
+    own_device: &str,
+) -> bool {
+    !view.active_device.is_empty()
+        && view.active_device != own_device
+        && before.active_device == view.active_device
+        && before.track == view.track
+        && before.context == view.context
+        && next_before.is_some_and(|next_before| next_before.as_slice() != next)
 }
 
 pub type Notify = Arc<dyn Fn(EngineEvent) + Send + Sync>;
@@ -625,27 +788,51 @@ impl Engine {
             // rest of its file as it did.
             player.set_session(session.clone());
         }
+        tokio::spawn(watch_queue(
+            spirc.watch_player_state(),
+            session.clone(),
+            Arc::clone(&notify),
+        ));
 
         // Subscribed before the Spirc task starts the dealer, while its
         // builder still takes subscriptions. Without it the interface still
         // polls; it only learns of other devices' changes later.
-        match session
+        let cluster_pushes = match session
             .dealer()
             .listen_for("hm://connect-state/v1/cluster", Message::from_raw)
         {
             Ok(updates) => {
-                tokio::spawn(watch_cluster(
-                    updates,
-                    config.device_id(),
-                    Arc::clone(&notify),
-                ));
+                let own_device = config.device_id();
+                let cluster_notify = Arc::clone(&notify);
+                let cluster_state = Arc::clone(&state);
+                let cluster_session = session.clone();
+                tokio::spawn(async move {
+                    watch_cluster(updates, own_device, Arc::clone(&cluster_notify)).await;
+                    // A session that ended is told about on its own, and its
+                    // state may already belong to the next session.
+                    if cluster_session.is_invalid() {
+                        return;
+                    }
+                    // With the pushes gone, the interface polls as before.
+                    log::warn!("cluster updates ended");
+                    let mut current = cluster_state.lock().unwrap_or_else(|p| p.into_inner());
+                    if current.cluster_pushes {
+                        current.cluster_pushes = false;
+                        cluster_notify(EngineEvent::State(current.clone()));
+                    }
+                });
+                true
             }
-            Err(error) => log::warn!("cluster updates unavailable: {error}"),
-        }
+            Err(error) => {
+                log::warn!("cluster updates unavailable: {error}");
+                false
+            }
+        };
 
         {
             let mut current = state.lock().unwrap_or_else(|p| p.into_inner());
             current.connected = true;
+            current.cluster_pushes = cluster_pushes;
             current.username = session.username();
             notify(EngineEvent::State(current.clone()));
         }
@@ -1161,6 +1348,7 @@ fn resume_from(resume: PlaybackResume, now: Option<&Interrupted>) -> PlaybackRes
 /// session loads it, and showing it stopped in between would flicker.
 fn session_ended(state: &mut LocalState, shut_down: bool, load_known: bool) {
     state.connected = false;
+    state.cluster_pushes = false;
     let kept = match state.playback {
         Playback::Playing | Playback::Paused => true,
         Playback::Loading => load_known,
@@ -3152,7 +3340,7 @@ mod tests {
     }
 
     /// What the interface is told for `next`, pushed after `before`: nothing,
-    /// to poll (`changed`), or a `volume`.
+    /// to poll (`changed`), a `volume`, or `playback` to show as it is.
     fn told_after(before: Cluster, next: Cluster) -> Option<&'static str> {
         use futures_util::FutureExt as _;
         let told = Arc::new(Mutex::new(Vec::new()));
@@ -3162,6 +3350,8 @@ mod tests {
                 told.lock().unwrap().push(match event {
                     EngineEvent::RemoteChanged => "changed",
                     EngineEvent::RemoteVolume { .. } => "volume",
+                    EngineEvent::RemoteQueue => "queue",
+                    EngineEvent::RemotePlayback(_) => "playback",
                     _ => "something else",
                 });
             })
@@ -3199,7 +3389,7 @@ mod tests {
         assert_eq!(told_after(before.clone(), playing(60_000, 90_000)), None);
         assert_eq!(told_after(before.clone(), playing(60_000, 88_500)), None);
         for sought in [playing(5_000, 95_000), playing(5_000, 0)] {
-            assert_eq!(told_after(before.clone(), sought), Some("changed"));
+            assert_eq!(told_after(before.clone(), sought), Some("playback"));
         }
 
         let paused = |at_ms, position_ms| {
@@ -3211,7 +3401,7 @@ mod tests {
         };
         let before = paused(0, 30_000);
         assert_eq!(told_after(before.clone(), paused(60_000, 30_000)), None);
-        assert_eq!(told_after(before, paused(60_000, 90_000)), Some("changed"));
+        assert_eq!(told_after(before, paused(60_000, 90_000)), Some("playback"));
     }
 
     /// A podcast at one and a half times its speed plays on at that speed.
@@ -3229,7 +3419,7 @@ mod tests {
         assert_eq!(told_after(fast(0, 30_000), fast(10_000, 45_000)), None);
         assert_eq!(
             told_after(fast(0, 30_000), fast(10_000, 40_000)),
-            Some("changed")
+            Some("playback")
         );
     }
 
@@ -3252,6 +3442,56 @@ mod tests {
         assert_eq!(told_after(before, louder(5_000, 95_000)), Some("changed"));
     }
 
+    /// A pause, resume, shuffle or repeat on the phone, its song, collection
+    /// and volume the same, is all in the push. A new song, collection,
+    /// device or volume is not.
+    #[test]
+    fn a_pause_elsewhere_is_shown_from_the_push() {
+        let phone = |playing| cluster("phone", "spotify:track:a", playing, 30_000);
+        assert_eq!(told_after(phone(true), phone(false)), Some("playback"));
+        assert_eq!(told_after(phone(false), phone(true)), Some("playback"));
+        let mut shuffled = phone(true);
+        let options = shuffled
+            .player_state
+            .mut_or_insert_default()
+            .options
+            .mut_or_insert_default();
+        options.shuffling_context = true;
+        options.repeating_track = true;
+        assert_eq!(told_after(phone(true), shuffled), Some("playback"));
+
+        let other = cluster("phone", "spotify:track:b", true, 30_000);
+        assert_eq!(told_after(phone(true), other), Some("changed"));
+        let mut playlist = phone(true);
+        playlist.player_state.mut_or_insert_default().context_uri = "spotify:playlist:b".into();
+        assert_eq!(told_after(phone(true), playlist), Some("changed"));
+        let sonos = cluster("sonos", "spotify:track:a", false, 30_000);
+        assert_eq!(told_after(phone(true), sonos), Some("changed"));
+        let louder_paused = cluster("phone", "spotify:track:a", false, 32_000);
+        assert_eq!(told_after(phone(true), louder_paused), Some("changed"));
+    }
+
+    /// Where a pushed song is by the time the push is read: played on at its
+    /// speed, held while paused, and never past its end or before its start.
+    #[test]
+    fn a_pushed_position_plays_on_to_the_moment_it_is_read() {
+        let playing = ClusterPosition::of(&at(
+            cluster("phone", "spotify:track:a", true, 30_000),
+            1_000,
+            30_000,
+        ));
+        assert_eq!(playing.at(4_000.0, 180_000), 33_000);
+        assert_eq!(playing.at(500.0, 180_000), 30_000, "a clock behind the push");
+        assert_eq!(playing.at(1_000_000.0, 180_000), 180_000);
+        assert_eq!(playing.at(1_000_000.0, 0), 1_029_000, "no length known");
+        let paused = ClusterPosition::of(&at(
+            cluster("phone", "spotify:track:a", false, 30_000),
+            1_000,
+            30_000,
+        ));
+        assert_eq!(paused.at(60_000.0, 180_000), 30_000);
+    }
+
     /// This device's own seek comes with the engine's events, not a poll.
     #[test]
     fn this_devices_own_seek_is_not_news() {
@@ -3263,6 +3503,48 @@ mod tests {
             )
         };
         assert_eq!(told_after(ours(0, 30_000), ours(5_000, 95_000)), None);
+    }
+
+    fn coming(mut cluster: Cluster, next: &[&str]) -> Cluster {
+        let state = cluster.player_state.mut_or_insert_default();
+        state.next_tracks = next
+            .iter()
+            .map(|uri| {
+                let mut track = librespot_protocol::player::ProvidedTrack::new();
+                track.uri = (*uri).into();
+                track
+            })
+            .collect();
+        cluster
+    }
+
+    /// Songs queued, removed or shuffled on the phone, its song the same,
+    /// are news for the queue; the queue moving on with a new song, a
+    /// marker row, and this device's own queue are not.
+    #[test]
+    fn a_queue_edited_on_another_device_is_news_for_the_queue() {
+        let phone = |track, next: &[&str]| coming(cluster("phone", track, true, 30_000), next);
+        let before = phone("spotify:track:a", &["spotify:track:b", "spotify:track:c"]);
+        for edited in [
+            phone("spotify:track:a", &["spotify:track:c", "spotify:track:b"]),
+            phone("spotify:track:a", &["spotify:track:b"]),
+            phone("spotify:track:a", &["spotify:track:x", "spotify:track:b", "spotify:track:c"]),
+        ] {
+            assert_eq!(told_after(before.clone(), edited), Some("queue"));
+        }
+        let marker = phone(
+            "spotify:track:a",
+            &["spotify:track:b", "spotify:delimiter", "spotify:track:c"],
+        );
+        assert_eq!(told_after(before.clone(), marker), None);
+        let moved_on = phone("spotify:track:b", &["spotify:track:c"]);
+        assert_eq!(told_after(before, moved_on), Some("changed"));
+
+        let ours = |next: &[&str]| coming(cluster("this", "spotify:track:a", true, 30_000), next);
+        assert_eq!(
+            told_after(ours(&["spotify:track:b"]), ours(&["spotify:track:c"])),
+            None
+        );
     }
 
     /// The log says which of the ways to no lyrics it was, without the words.

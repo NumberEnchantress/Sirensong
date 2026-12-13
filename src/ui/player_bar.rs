@@ -43,11 +43,35 @@ pub(crate) fn end_tint_session(ctx: &egui::Context) {
     ctx.data_mut(|data| data.remove::<u64>(egui::Id::new(TINT_SESSION_ID)));
 }
 
+/// Under this many points across, the bar is a phone's: the song and its
+/// buttons in one row, the transport under them. The main window's least
+/// width keeps a computer's bar above it.
+const STACKED_BELOW: f32 = 600.0;
+/// What the stacked bar adds for its top row.
+const STACKED_ROW: f32 = 52.0;
+/// The song's least room in the stacked bar: the cover and some title.
+const SONG_LEAST: f32 = 56.0 + 12.0 + 120.0;
+
+/// Whether a window `width` points across stacks the bar.
+fn stacked(width: f32) -> bool {
+    width < STACKED_BELOW
+}
+
+/// The bar's height in a window `width` points across.
+pub fn height(width: f32) -> f32 {
+    if stacked(width) {
+        theme::PLAYER_BAR_HEIGHT + STACKED_ROW
+    } else {
+        theme::PLAYER_BAR_HEIGHT
+    }
+}
+
 pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     let fill = eased_fill(ui.ctx(), palette.panel, app.now_playing_tint());
+    let window_width = ui.max_rect().width();
     egui::Panel::bottom("player-bar")
-        .exact_size(theme::PLAYER_BAR_HEIGHT)
+        .exact_size(height(window_width))
         .resizable(false)
         .show_separator_line(false)
         .frame(
@@ -92,6 +116,10 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 rect.top() + 0.5,
                 egui::Stroke::new(1.0, palette.outline),
             );
+            if stacked(window_width) {
+                show_stacked(app, ui, rect, now.as_ref());
+                return;
+            }
             let width = rect.width();
             let side = (width * 0.3).clamp(200.0, 420.0);
             let cy = rect.center().y;
@@ -116,8 +144,37 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     .layout(Layout::right_to_left(Align::Center)),
             );
             let transport_right = center.center().x + transport_width() / 2.0;
-            extras(app, &mut right_ui, now.as_ref(), transport_right);
+            extras(app, &mut right_ui, now.as_ref(), transport_right, false);
         });
+}
+
+/// A phone's bar: the song on the left of the top row and the buttons to
+/// its right, the transport and progress under them, as wide as the bar.
+fn show_stacked(app: &mut App, ui: &mut egui::Ui, rect: Rect, now: Option<&NowPlaying>) {
+    let top = Rect::from_min_max(
+        rect.min,
+        pos2(rect.right(), rect.top() + STACKED_ROW + 12.0),
+    );
+    let right_band = Rect::from_min_max(
+        pos2(rect.left(), top.center().y - 15.0),
+        pos2(rect.right(), top.center().y + 15.0),
+    );
+    let mut right_ui = ui.new_child(
+        UiBuilder::new()
+            .max_rect(right_band)
+            .layout(Layout::right_to_left(Align::Center)),
+    );
+    extras(app, &mut right_ui, now, rect.left() + SONG_LEAST, true);
+    let song = Rect::from_min_max(
+        top.min,
+        pos2(right_ui.min_rect().left() - TRANSPORT_GAP, top.bottom()),
+    );
+    now_playing_block(app, ui, song, now);
+    let bottom = Rect::from_min_max(
+        pos2(rect.left(), rect.bottom() - theme::PLAYER_BAR_HEIGHT),
+        rect.max,
+    );
+    transport(app, ui, now, bottom);
 }
 
 /// Draws the chosen spectrum or waveform of the song playing on this
@@ -1007,7 +1064,15 @@ fn full_screen_button_fits(room: f32) -> bool {
     room >= EXTRAS_WIDTH + 18.0 + theme::ICON_BUTTON_PAD + 6.0 + TRANSPORT_GAP
 }
 
-fn extras(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, transport_right: f32) {
+/// The buttons right of the transport, kept clear of `transport_right`: the
+/// transport's right edge, or on a stacked bar the song's least room.
+fn extras(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    now: Option<&NowPlaying>,
+    transport_right: f32,
+    stacked: bool,
+) {
     let palette = app.palette;
     ui.spacing_mut().item_spacing.x = 6.0;
     let volume = now
@@ -1035,27 +1100,32 @@ fn extras(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, transport_
             app.actions.push(Action::SetLyricsFullscreen(!inside));
         }
     }
+    // A phone has its own volume keys: on a stacked bar without room for
+    // it, the slider goes and the mute button stays.
+    let slider = !stacked || room >= EXTRAS_WIDTH;
     let controls = ui.add_enabled_ui(adjustable, |ui| {
-        match thin_slider(
-            ui,
-            &palette,
-            egui::Id::new("volume-slider"),
-            &gettext(app.locale, "Volume (%)"),
-            shown as f32 / 100.0,
-            92.0,
-            Some(0.05),
-        ) {
-            SliderEvent::Dragging(value) => {
-                app.volume_preview = Some(value);
-                app.actions
-                    .push(Action::PreviewVolume((value * 100.0).round() as u8));
+        if slider {
+            match thin_slider(
+                ui,
+                &palette,
+                egui::Id::new("volume-slider"),
+                &gettext(app.locale, "Volume (%)"),
+                shown as f32 / 100.0,
+                92.0,
+                Some(0.05),
+            ) {
+                SliderEvent::Dragging(value) => {
+                    app.volume_preview = Some(value);
+                    app.actions
+                        .push(Action::PreviewVolume((value * 100.0).round() as u8));
+                }
+                SliderEvent::Committed(value) => {
+                    app.volume_preview = None;
+                    app.actions
+                        .push(Action::SetVolume((value * 100.0).round() as u8));
+                }
+                SliderEvent::None => {}
             }
-            SliderEvent::Committed(value) => {
-                app.volume_preview = None;
-                app.actions
-                    .push(Action::SetVolume((value * 100.0).round() as u8));
-            }
-            SliderEvent::None => {}
         }
         let volume_icon = match shown {
             0 => Icon::VolumeX,

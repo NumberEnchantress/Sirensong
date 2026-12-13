@@ -25,6 +25,7 @@ Sirensong follows each platform's conventions. On Linux:
 | Last session | `~/.local/state/sirensong/session.json` | Yes |
 | Play history | `~/.local/state/sirensong/history.json` | Yes |
 | What Spotify asked each sign-in to wait with, and until when | `~/.local/state/sirensong/quota-hold.json` | Yes, the next start asks Spotify again and is refused if the wait is still on |
+| How many requests of each kind Spotify was sent, every 15 minutes, for 60 days | `~/.local/state/sirensong/request-counts.jsonl` | Yes, it only records |
 | Search log, with **Keep a search log** on | `~/.local/state/sirensong/search-log.json` | Yes, you lose the log |
 | Older plays, with Keep every play | `~/.local/state/sirensong/plays/` | Yes, those plays and their listening time are gone |
 | Vacuum's museum picks and learnt stand-ins, by seed id | `~/.local/state/sirensong/vacuum/` | Yes, pictures are looked up again; searching an old stand-in no longer finds its real name |
@@ -423,6 +424,14 @@ main fields are:
 | `search_default` | `"all"` | The results a new search opens on: `all`, `songs`, `artists`, `albums`, `playlists`, `podcasts` or `episodes` |
 | `player_bar_vis_click` | `true` | Allow clicks on empty player bar space to cycle visualizer modes |
 | `visualizer_fps` | `60` | Frame rate of the player bar and mini player visualizers; `0` is uncapped. Half that out of focus when `full_rate_unfocused` is off, at most 30 while the system saves energy, none while the window is hidden. MilkDrop uses `milkdrop_fps` |
+| `more_session_reads` | `false` | **Read more through the player's connection**, set to Always: the queue, whether songs are saved, song details and the playlist list are read over the playback session, whose client ID is Spotify's own, instead of with your Client ID; the rest as below. Only its own control in Settings changes either |
+| `session_reads_when_refused` | `false` | The same, set to When Spotify refuses: a kind of read goes there only while Spotify says your Client ID's quota for it is spent, and only until then; your own playlists' songs only where no current copy is saved. The part of Sirensong closest to working around a limit |
+| `mini_player_beside` | `false` | **Keep the main window open**: the mini player opens beside the main window instead of in its place |
+| `keep_level` | `"standard"` | **Keep on this computer**: how long artwork, lyrics and playlists' songs stay here unused, `standard` (60 days), `more` (180 days) or `everything` (for good) |
+| `keep_since` | `0` | When that was first counted, in Unix seconds. No copy counts as older |
+| `keep_delete_unused` | `false` | Unused copies go by themselves: on once you deleted them from Settings, off again when you choose another level |
+| `queue_refresh_spaced` | `true` | **Refresh the queue less often**: while the same playlist or album plays untouched, the queue's rows move by themselves and Spotify is asked once in `queue_refresh_songs` songs. Anything else refreshes it soon |
+| `queue_refresh_songs` | `5` | In how many, 2 to 20 |
 | `ask_before_heavy_reads` | `true` | Ask before reading a lot from Spotify: before a read of about 40 requests or more, such as Relations reading every playlist's songs, say about how many and ask first. Its dialog's Don't ask again turns this off |
 | `full_rate_unfocused` | `true` | Full frame rate when unfocused: the visualizers keep `visualizer_fps` while another window has focus. Off halves it. Hidden, locked and display-off still stop them |
 | `library_sort` | `{}` | Per-section Library order overrides, since 0.8.0: `library`, `recently_played`, `name`, `recently_added`, `local`, or `spotify`, where supported |
@@ -636,9 +645,10 @@ In Tree and Circles, **Bigger nodes near the centre** (on by default) draws
 playlists and folders larger the nearer the centre of the map they sit: the
 Library's own rows most, folders more than their playlists, and each level
 further in less, so sizes step down from the root outward: the root is the
-largest, then the first ring, then the next. In Tree each folder's playlists
-then grow into the room around them, kept smaller than their folder and
-inside the map's outline. Relations is left as it is: there, distance shows how
+largest, then the first ring, then the next. In Tree a playlist's size goes by
+its ring, whichever folder holds it: every one nearer the centre is larger
+than any further out, and smaller than its own ring's folders. Sized by
+**Time listened**, playlists keep the sizes their listening gives them. Relations is left as it is: there, distance shows how
 related two playlists are, and larger nodes at its middle would crowd the
 closest relations together.
 

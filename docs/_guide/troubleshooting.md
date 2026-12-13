@@ -161,4 +161,6 @@ Spotify requests in the last 15 minutes: 61: personal /me/player 52, personal /p
 ```
 
 When the allowance runs out, a line like it says what was asked for until
-then.
+then. The same counts are kept for 60 days in
+[`request-counts.jsonl`](/settings-and-files/), with how long Spotify asked to
+wait each time.

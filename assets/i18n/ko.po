@@ -4588,8 +4588,8 @@ msgid "Show version"
 msgstr "버전 표시"
 
 #: src/ui/settings.rs:1339
-msgid "With the custom title bar, show Spotifast's version and this fork's beside the update button."
-msgstr "사용자 지정 제목 표시줄에서 업데이트 버튼 옆에 Spotifast과 이 포크의 버전을 표시합니다."
+msgid "With the custom title bar, show Spotifast's version and this fork's at the end of the top bar."
+msgstr "사용자 지정 제목 표시줄에서 상단 막대 끝에 Spotifast과 이 포크의 버전을 표시합니다."
 
 #. Translators: A setting: show only what you look for, click or open, none of Spotify's suggestions.
 #: src/ui/settings.rs:2377
@@ -5667,3 +5667,167 @@ msgstr "Spotify에 곡의 가사가 없으면 아티스트, 제목, 앨범, 길�
 #: src/ui/collection.rs
 msgid "Spotify can't be asked about this playlist yet. These are the songs saved on this computer, which may be out of date, so they can be played but not edited."
 msgstr "아직 이 플레이리스트를 Spotify에 물어볼 수 없습니다. 이 컴퓨터에 저장된 곡입니다. 최신이 아닐 수 있어 재생할 수는 있지만 편집할 수는 없습니다."
+
+#. Translators: A setting: read more of the account over the built-in player's own connection to Spotify.
+#: src/ui/settings.rs
+msgid "Read more through the player's connection"
+msgstr "플레이어 연결로 더 많이 읽기"
+
+#. Translators: Explains the setting Read more through the player's connection.
+#: src/ui/settings.rs
+msgid "The player's connection uses Spotify's own app ID, not yours. When Spotify refuses: a kind of read is moved there only after Spotify says your Client ID's allowance for it is used up, and only until Spotify takes it again; your playlists' saved songs come first. Of all Sirensong does, this is the closest to working around a limit. Always: the queue, whether songs are saved, song details and your playlist list are read there all the time, and the rest when Spotify refuses it. Off by default. Sirensong never changes this by itself."
+msgstr "플레이어 연결은 내 것이 아니라 Spotify 자체 앱 ID를 사용합니다. Spotify가 거부할 때: 어떤 종류의 읽기는 내 Client ID의 해당 할당량이 소진되었다고 Spotify가 알린 뒤에만, 다시 받아들일 때까지만 이쪽으로 옮겨집니다. 내 플레이리스트의 저장된 곡을 먼저 사용합니다. Sirensong이 하는 일 중 제한을 우회하는 것에 가장 가깝습니다. 항상: 대기열, 곡 저장 여부, 곡 정보, 플레이리스트 목록을 늘 이쪽으로 읽고, 나머지는 Spotify가 거부할 때 읽습니다. 기본값은 꺼짐입니다. Sirensong은 이 설정을 스스로 바꾸지 않습니다."
+
+#. Translators: A setting: the queue is read from Spotify less often.
+#: src/ui/settings.rs
+msgid "Refresh the queue less often"
+msgstr "대기열을 덜 자주 새로 고침"
+
+#. Translators: Explains the setting Refresh the queue less often.
+#: src/ui/settings.rs
+msgid "While the same playlist or album plays untouched, the queue moves by itself and Spotify is asked only once in so many songs. Starting something else, shuffling, changing the queue, or a change from another device refreshes it at once."
+msgstr "같은 플레이리스트나 앨범이 그대로 재생되는 동안 대기열은 스스로 넘어가고 Spotify에는 몇 곡에 한 번만 묻습니다. 다른 것을 재생하거나, 셔플하거나, 대기열을 바꾸거나, 다른 기기에서 바뀌면 바로 새로 고칩니다."
+
+#. Translators: A setting: after how many songs the queue is read from Spotify again.
+#: src/ui/settings.rs
+msgid "Songs between refreshes"
+msgstr "새로 고침 사이의 곡 수"
+
+#. Translators: Explains the setting Songs between refreshes.
+#: src/ui/settings.rs
+msgid "How many songs play before the queue is asked for again."
+msgstr "대기열을 다시 묻기 전에 재생되는 곡 수입니다."
+
+#. Translators: A choice of the setting Read more through the player's connection: only what Spotify refuses the listener's own app.
+#: src/settings.rs
+msgid "When Spotify refuses"
+msgstr "Spotify가 거부할 때"
+
+#. Translators: A choice of the setting Read more through the player's connection.
+#: src/settings.rs
+msgid "Always"
+msgstr "항상"
+
+#. Translators: A banner while the setting Read more through the player's connection is in use. {time} is a time of day, such as 14:30.
+#: src/ui/mod.rs
+msgid "Until {time}, what Spotify refused is read through the player's connection, under Spotify's own app ID, as you chose in Settings. Music keeps playing."
+msgstr "{time}까지 Spotify가 거부한 내용은 설정에서 선택한 대로 Spotify 자체 앱 ID를 쓰는 플레이어 연결로 읽습니다. 음악은 계속 재생됩니다."
+
+#. Translators: A button below a playlist's last song: scrolls to its first.
+#: src/ui/mod.rs
+msgid "Jump to the top"
+msgstr "맨 위로 이동"
+
+#. Translators: A button above a playlist's songs: scrolls to its last.
+#: src/ui/mod.rs
+msgid "Jump to the bottom"
+msgstr "맨 아래로 이동"
+
+#. Translators: A setting of the mini player: it opens beside the main window, which stays open.
+#: src/ui/settings.rs
+msgid "Keep the main window open"
+msgstr "기본 창 열어 두기"
+
+#. Translators: Explains the setting Keep the main window open.
+#: src/ui/settings.rs
+msgid "The mini player opens beside the main window. Off, it opens in its place."
+msgstr "미니 플레이어를 기본 창 옆에 엽니다. 끄면 기본 창 대신 열립니다."
+
+#. Translators: A playlist's order: the one arranged in Spotify.
+#: src/ui/collection.rs
+msgid "Custom order"
+msgstr "사용자 지정 순서"
+
+#. Translators: A playlist's order: the one arranged in Spotify, last song first.
+#: src/ui/collection.rs
+msgid "Reverse custom"
+msgstr "사용자 지정 역순"
+
+#. Translators: A playlist's order: by when each song was added.
+#: src/ui/collection.rs
+msgid "Date added"
+msgstr "추가한 날짜"
+
+#. Translators: A playlist's order: by how long each song is.
+#: src/ui/collection.rs
+msgid "Duration"
+msgstr "재생 시간"
+
+#. Translators: The button that opens a playlist's orders, for screen readers. {order} is the one chosen, such as Custom order.
+#: src/ui/collection.rs
+msgid "Order: {order}"
+msgstr "순서: {order}"
+
+#. Translators: A choice of the setting Keep on this computer: for 60 days unused.
+#: src/settings.rs
+msgid "Standard"
+msgstr "표준"
+
+#. Translators: A choice of the setting Keep on this computer: for 180 days unused.
+#: src/settings.rs
+msgid "Keep more"
+msgstr "더 오래 보관"
+
+#. Translators: A choice of the setting Keep on this computer: for good.
+#: src/settings.rs
+msgid "Everything"
+msgstr "모두"
+
+#. Translators: A setting under Storage: how long unused artwork, lyrics and playlists' songs stay on this computer.
+#: src/ui/settings.rs
+msgid "Keep on this computer"
+msgstr "이 컴퓨터에 보관"
+
+#. Translators: Explains the setting Keep on this computer and its three choices.
+#: src/ui/settings.rs
+msgid "How long artwork, lyrics and playlists' songs stay here once you stop using them. Standard: 60 days. Keep more: 180 days. Everything: for good. Spotify's terms say apps should store its content temporarily. Audio has its own limit."
+msgstr "아트워크, 가사, 플레이리스트의 곡을 더 이상 쓰지 않을 때 여기에 얼마나 남겨 둘지입니다. 표준: 60일. 더 오래 보관: 180일. 모두: 계속. Spotify 약관에 따르면 앱은 콘텐츠를 일시적으로 저장해야 합니다. 오디오에는 별도의 한도가 있습니다."
+
+#. Translators: A row under Storage: copies of artwork, lyrics and playlists' songs that went unused.
+#: src/ui/settings.rs
+msgid "Unused copies"
+msgstr "사용하지 않은 사본"
+
+#. Translators: Under Unused copies, with the choice Everything.
+#: src/ui/settings.rs
+msgid "Nothing is deleted: everything is kept."
+msgstr "아무것도 삭제하지 않고 모두 보관합니다."
+
+#. Translators: Under Unused copies, once they are deleted by themselves. {count} is how many there are now and {size} their size, such as 12 MB.
+#: src/ui/settings.rs
+msgid "Deleted by themselves. {count} now, {size}."
+msgstr "저절로 삭제됩니다. 지금 {count}개, {size}."
+
+#. Translators: Under Unused copies, when there are none.
+#: src/ui/settings.rs
+msgid "Nothing has gone unused that long."
+msgstr "그만큼 오래 쓰지 않은 것이 없습니다."
+
+#. Translators: Under Unused copies. {count} is how many there are and {size} their size, such as 12 MB.
+#: src/ui/settings.rs
+msgid "{count} unused copies, {size}. Deleting them once lets Sirensong do it by itself from then on."
+msgstr "사용하지 않은 사본 {count}개, {size}. 한 번 삭제하면 그다음부터는 Sirensong이 알아서 삭제합니다."
+
+#. Translators: A button beside Unused copies.
+#: src/ui/settings.rs
+msgid "Delete them"
+msgstr "삭제"
+
+#. Translators: A row under Storage: what is kept from Spotify apart from artwork and audio.
+#: src/ui/settings.rs
+msgid "Saved from Spotify"
+msgstr "Spotify에서 저장한 것"
+
+#. Translators: Explains the row Saved from Spotify.
+#: src/ui/settings.rs
+msgid "The songs of playlists you opened, Liked Songs, your Library, Home and lyrics. Clearing them deletes nothing on Spotify; they are read again when needed."
+msgstr "열었던 플레이리스트의 곡, 좋아요 표시한 곡, 라이브러리, 홈, 가사입니다. 지워도 Spotify에서는 아무것도 삭제되지 않으며 필요할 때 다시 읽습니다."
+
+#. Translators: A button beside Saved from Spotify.
+#: src/ui/settings.rs
+msgid "Clear saved"
+msgstr "저장한 것 지우기"
+
+#: src/app.rs
+msgid "Cleared what was saved from Spotify"
+msgstr "Spotify에서 저장한 것을 지웠습니다"

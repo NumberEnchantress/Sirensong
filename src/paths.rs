@@ -195,6 +195,12 @@ impl AppDirs {
         self.state.join("quota-hold.json")
     }
 
+    /// How many requests of each kind Spotify was sent, and never what they
+    /// were for. See [`crate::api::counts`].
+    pub fn request_counts_file(&self) -> PathBuf {
+        self.state.join("request-counts.jsonl")
+    }
+
     /// The search log, kept only while Keep a search log is on.
     pub fn search_log_file(&self) -> PathBuf {
         self.state.join("search-log.json")

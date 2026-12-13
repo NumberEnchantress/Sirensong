@@ -30,7 +30,7 @@ use crate::player::{
     Engine, EngineConfig, EngineEvent, Heard, KeptPlayer, LocalState, PlaybackResume, PlayerCommand,
 };
 use crate::session_reads;
-use crate::settings::ProxyConfig;
+use crate::settings::{MoreSessionReads, ProxyConfig};
 
 /// rfd has no Android backend. This stand-in keeps the dialog code
 /// unchanged there: every dialog answers as if it was cancelled.
@@ -438,23 +438,31 @@ pub enum ApiRequest {
         playlist_name: String,
         items: Vec<PlayableItem>,
         position: Option<u32>,
+        /// Which change this is, so its answer finds its rows and notice.
+        write: u64,
     },
     AddToPlaylist {
         playlist_id: String,
         playlist_name: String,
         uris: Vec<String>,
         position: Option<u32>,
+        /// Which change this is, so its answer finds its rows and notice.
+        write: u64,
     },
     RemoveFromPlaylist {
         playlist_id: String,
         uris: Vec<String>,
         snapshot_id: Option<String>,
+        /// Which change this is, so its answer finds its rows and notice.
+        write: u64,
     },
     ReorderPlaylist {
         playlist_id: String,
         range_start: u32,
         insert_before: u32,
         snapshot_id: Option<String>,
+        /// Which change this is, so its answer finds its rows and notice.
+        write: u64,
     },
     FollowPlaylist {
         id: String,
@@ -705,10 +713,13 @@ pub enum ApiResponse {
         playlist_name: String,
         items: Vec<PlayableItem>,
         position: Option<u32>,
+        write: u64,
         result: ApiResult<Vec<String>>,
     },
     PlaylistItemsChanged {
         id: String,
+        /// The change answered; 0 for one the app does not follow.
+        write: u64,
         message: String,
         result: ApiResult<Option<String>>,
     },
@@ -995,6 +1006,8 @@ pub enum Command {
     RestartEngine(EngineConfig),
     /// Remove cached audio on the disk worker, keeping the active cache's accounting.
     ClearAudioCache,
+    /// Delete the saved playlists, Liked Songs, Library, Home and lyrics.
+    ClearSaved,
     /// The disk worker finished clearing cached audio.
     AudioCacheClearFinished(Result<crate::storage::AudioCleared, crate::storage::ClearAudioError>),
     /// Rebuild the HTTP client. Restart local playback only when its HTTP
@@ -1196,6 +1209,7 @@ pub enum Command {
     RemovePlaylistRows {
         playlist_id: String,
         rows: Vec<session_reads::RemovedRow>,
+        write: u64,
     },
     PrereleaseSaved {
         session_generation: u64,
@@ -1340,12 +1354,20 @@ pub enum Event {
     Local(Box<LocalState>),
     /// Playback on another device changed; poll it now rather than later.
     RemoteChanged,
+    /// The songs coming next on another device changed, its song did not.
+    RemoteQueue,
+    /// The queue as the built-in player's Connect state has it, read over
+    /// the session.
+    EngineQueue(Box<crate::api::models::Queue>),
     /// The volume Spotify pushed for the device playing elsewhere, by its
     /// Connect id, on librespot's 0 to 65535 scale.
     RemoteVolume {
         device_id: String,
         volume: u16,
     },
+    /// A pause, resume, seek, shuffle or repeat Spotify pushed for the song
+    /// playing elsewhere.
+    RemotePlayback(crate::player::RemotePush),
     Api(Box<ApiResponse>),
     /// The colours drawn from a cover, the accent first, for the
     /// visualizer: none when it has none to give, so nothing asks again, or
@@ -1584,7 +1606,10 @@ impl Backend {
             })
         };
         let art = ArtLoader::new(http.clone(), runtime.handle().clone(), dirs.art_cache_dir());
-        let activity = Arc::new(NetActivity::remembering_holds(dirs.quota_hold_file()));
+        let activity = Arc::new(
+            NetActivity::remembering_holds(dirs.quota_hold_file())
+                .keeping_counts(dirs.request_counts_file()),
+        );
 
         let soloist_output_volume = crate::soloist::OutputVolume::default();
         let worker_output_volume = soloist_output_volume.clone();
@@ -1671,6 +1696,12 @@ impl Backend {
         &self.activity
     }
 
+    /// The same, for a client a test makes refuse something.
+    #[cfg(test)]
+    pub fn shared_activity(&self) -> Arc<NetActivity> {
+        Arc::clone(&self.activity)
+    }
+
     /// Stops Spotify-bound commands from leaving the process; artwork and
     /// shutdown still work. Used by the demo mode and by headless tests.
     #[cfg_attr(not(any(test, feature = "demo")), allow(dead_code))]
@@ -1701,7 +1732,10 @@ impl Backend {
                 .push(cache.clone());
         }
         #[cfg(test)]
-        if let Command::RemovePlaylistRows { playlist_id, rows } = &command {
+        if let Command::RemovePlaylistRows {
+            playlist_id, rows, ..
+        } = &command
+        {
             self.playlist_row_removals
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -3004,6 +3038,16 @@ impl Worker {
                     self.replace_engine();
                 }
                 Command::ClearAudioCache => self.start_audio_cache_clear(),
+                Command::ClearSaved => {
+                    let lyrics = self.dirs.lyrics_cache_dir();
+                    for dir in self.dirs.account_snapshot_dirs().into_iter().chain([lyrics]) {
+                        log_cache_removal(&dir, tokio::fs::remove_dir_all(&dir).await);
+                    }
+                    let purge = PlaylistCacheJob::Purge(self.dirs.playlist_cache_dir());
+                    if cache_writes.send(purge).await.is_err() {
+                        log::warn!("unable to remove the playlist caches: writer unavailable");
+                    }
+                }
                 Command::AudioCacheClearFinished(result) => {
                     self.audio_cache_clearing = false;
                     self.emit(Event::AudioCacheCleared(result));
@@ -3483,9 +3527,11 @@ impl Worker {
                     saved,
                     generation,
                 } => self.set_prerelease_saved(uri, saved, generation),
-                Command::RemovePlaylistRows { playlist_id, rows } => {
-                    self.remove_playlist_rows(playlist_id, rows)
-                }
+                Command::RemovePlaylistRows {
+                    playlist_id,
+                    rows,
+                    write,
+                } => self.remove_playlist_rows(playlist_id, rows, write),
                 Command::PrereleaseSaved {
                     session_generation,
                     uri,
@@ -4230,8 +4276,20 @@ impl Worker {
                     let _ = events.send(Event::RemoteChanged);
                     waker.wake();
                 }
+                EngineEvent::RemoteQueue => {
+                    let _ = events.send(Event::RemoteQueue);
+                    waker.wake();
+                }
                 EngineEvent::RemoteVolume { device_id, volume } => {
                     let _ = events.send(Event::RemoteVolume { device_id, volume });
+                    waker.wake();
+                }
+                EngineEvent::RemotePlayback(push) => {
+                    let _ = events.send(Event::RemotePlayback(push));
+                    waker.wake();
+                }
+                EngineEvent::Queue(queue) => {
+                    let _ = events.send(Event::EngineQueue(queue));
                     waker.wake();
                 }
             }
@@ -5426,10 +5484,16 @@ impl Worker {
         }
     }
 
-    fn remove_playlist_rows(&self, playlist_id: String, rows: Vec<session_reads::RemovedRow>) {
-        let answer = |id: String, result: Result<Option<String>, String>| {
+    fn remove_playlist_rows(
+        &self,
+        playlist_id: String,
+        rows: Vec<session_reads::RemovedRow>,
+        write: u64,
+    ) {
+        let answer = move |id: String, result: Result<Option<String>, String>| {
             Event::Api(Box::new(ApiResponse::PlaylistItemsChanged {
                 id,
+                write,
                 message: "Removed from playlist".to_string(),
                 result: result.map_err(|message| ApiError::Status { status: 0, message }),
             }))
@@ -6328,8 +6392,45 @@ where
     }
 }
 
-/// Tries the session Home route before the shared fallback and routes other API work.
+/// Routes a request, and one Spotify refuses for its quota just now once more
+/// over the session where the listener chose that: the refusal is only known
+/// once it is there.
 async fn handle(
+    api: &ApiGateway,
+    made_for_you: &crate::made_for_you::MadeForYou,
+    new_releases: &crate::new_releases::NewReleases,
+    connect: &crate::sonos::Controller,
+    engine: Option<&Engine>,
+    background_session: &tokio::sync::Semaphore,
+    request: ApiRequest,
+) -> (ApiResponse, Vec<ApiSource>) {
+    let mode = session_reads::more_allowed();
+    let held_before = moved_until(api, &request, mode).is_some();
+    let again = (mode != MoreSessionReads::Off
+        && !held_before
+        && refusable_path(&request).is_some())
+    .then(|| request.clone());
+    let (response, expired) = handle_routed(
+        api,
+        made_for_you,
+        new_releases,
+        connect,
+        engine,
+        background_session,
+        request,
+    )
+    .await;
+    if let Some(request) = again
+        && quota_refused(&response)
+        && let Some(answer) = moved_read(api, engine, background_session, &request, mode).await
+    {
+        return (answer, expired);
+    }
+    (response, expired)
+}
+
+/// Tries the session Home route before the shared fallback and routes other API work.
+async fn handle_routed(
     api: &ApiGateway,
     made_for_you: &crate::made_for_you::MadeForYou,
     new_releases: &crate::new_releases::NewReleases,
@@ -6453,7 +6554,11 @@ async fn handle(
     // A session whose long-lived connection has dropped still answers over
     // its HTTP client, so the engine's presence is the only liveness test;
     // a read the session truly cannot make falls back to the Web API below.
-    if (api.session_serves(operation) || library_over_session(api, operation).await)
+    // Reads a public API covers go over the session, under Spotify's own
+    // client ID, only with the listener's setting.
+    let mode = session_reads::more_allowed();
+    let chosen = chosen_session_read(&request, operation, mode);
+    if (api.session_serves(operation) || chosen || library_over_session(api, operation).await)
         && let Some(engine) = engine
             .filter(|engine| same_account(&engine.session().username(), api.account().as_ref()))
     {
@@ -6464,13 +6569,16 @@ async fn handle(
                 None
             };
             let web = api.prerelease_http_client();
-            over_session(engine, web.as_deref(), &request).await
+            over_session(engine, api, web.as_deref(), &request).await
         };
         if let Some(response) = response {
             log::debug!("Spotify route operation={operation:?} source=session");
             observe_playlists(api, &response);
             return (response, Vec::new());
         }
+    }
+    if let Some(response) = moved_read(api, engine, background_session, &request, mode).await {
+        return (response, Vec::new());
     }
     if let Some(engine) =
         engine.filter(|engine| same_account(&engine.session().username(), api.account().as_ref()))
@@ -6630,6 +6738,7 @@ async fn handle(
             playlist_name,
             items,
             position,
+            write,
         } => {
             let uris: Vec<String> = items.iter().map(|item| item.uri().to_string()).collect();
             ApiResponse::PlaylistDuplicatesChecked {
@@ -6638,6 +6747,7 @@ async fn handle(
                 playlist_name,
                 items,
                 position,
+                write,
             }
         }
         ApiRequest::AddToPlaylist {
@@ -6645,15 +6755,18 @@ async fn handle(
             playlist_name,
             uris,
             position,
+            write,
         } => ApiResponse::PlaylistItemsChanged {
             result: routed!(add_playlist_items(&playlist_id, &uris, position)),
             id: playlist_id,
+            write,
             message: format!("Added to {playlist_name}"),
         },
         ApiRequest::RemoveFromPlaylist {
             playlist_id,
             uris,
             snapshot_id,
+            write,
         } => ApiResponse::PlaylistItemsChanged {
             result: routed!(remove_playlist_items(
                 &playlist_id,
@@ -6661,6 +6774,7 @@ async fn handle(
                 snapshot_id.as_deref()
             )),
             id: playlist_id,
+            write,
             message: "Removed from playlist".to_string(),
         },
         ApiRequest::ReorderPlaylist {
@@ -6668,6 +6782,7 @@ async fn handle(
             range_start,
             insert_before,
             snapshot_id,
+            write,
         } => ApiResponse::PlaylistItemsChanged {
             result: routed!(reorder_playlist(
                 &playlist_id,
@@ -6676,6 +6791,7 @@ async fn handle(
                 snapshot_id.as_deref()
             )),
             id: playlist_id,
+            write,
             message: String::new(),
         },
         ApiRequest::FollowPlaylist { id, follow } => ApiResponse::PlaylistFollowChanged {
@@ -7175,14 +7291,109 @@ async fn library_over_session(api: &ApiGateway, operation: Operation) -> bool {
     operation == Operation::PlaylistLibrary && !api.shared_available().await
 }
 
+/// Whether `request` is one the listener chose to have read over the session
+/// though a public API covers it: with **Read more through the player's
+/// connection** set to Always, library checks, a song's details and the
+/// playlist library; otherwise none.
+fn chosen_session_read(
+    request: &ApiRequest,
+    operation: Operation,
+    mode: MoreSessionReads,
+) -> bool {
+    mode == MoreSessionReads::Always
+        && (operation == Operation::PlaylistLibrary
+        || match request {
+            ApiRequest::Contains { uris } => session_reads::can_check_library(uris),
+            ApiRequest::Track { .. } => true,
+            _ => false,
+        })
+}
+
+/// The Web API path of a read the session can answer in its place while
+/// Spotify refuses it: what `chosen_session_read` covers, and a playlist's
+/// header and songs, which the app asks for only where no current copy of
+/// them is saved. Not the sample of who added songs, which can wait.
+fn refusable_path(request: &ApiRequest) -> Option<String> {
+    Some(match request {
+        ApiRequest::Contains { uris } if session_reads::can_check_library(uris) => {
+            "/me/library/contains".into()
+        }
+        ApiRequest::Track { id } => format!("/tracks/{id}"),
+        ApiRequest::MyPlaylists { .. } => "/me/playlists".into(),
+        ApiRequest::Playlist { id, .. } => format!("/playlists/{id}"),
+        ApiRequest::PlaylistItems { id, .. } | ApiRequest::PlaylistSongs { id, .. } => {
+            format!("/playlists/{id}/items")
+        }
+        _ => return None,
+    })
+}
+
+/// Whether Spotify refused a read [`refusable_path`] lists for its quota.
+fn quota_refused(response: &ApiResponse) -> bool {
+    let error = match response {
+        ApiResponse::Contains { result, .. } => result.as_ref().err(),
+        ApiResponse::Track { result, .. } => result.as_ref().err(),
+        ApiResponse::MyPlaylists { result, .. } => result.as_ref().err(),
+        ApiResponse::Playlist { result, .. } => result.as_ref().err(),
+        ApiResponse::PlaylistItems { result, .. } | ApiResponse::PlaylistSongs { result, .. } => {
+            result.as_ref().err()
+        }
+        _ => None,
+    };
+    matches!(error, Some(ApiError::QuotaExhausted))
+}
+
+/// Until when `request` goes over the session because Spotify says the quota
+/// for that kind of read is spent: `None` unless the listener chose so, while
+/// a rate limit runs, and once the hold has ended.
+fn moved_until(
+    api: &ApiGateway,
+    request: &ApiRequest,
+    mode: MoreSessionReads,
+) -> Option<std::time::Instant> {
+    if mode == MoreSessionReads::Off {
+        return None;
+    }
+    api.quota_hold(operation_for(api, request), &refusable_path(request)?)
+}
+
+/// Answers `request` over the session while [`moved_until`] says so.
+async fn moved_read(
+    api: &ApiGateway,
+    engine: Option<&Engine>,
+    background_session: &tokio::sync::Semaphore,
+    request: &ApiRequest,
+    mode: MoreSessionReads,
+) -> Option<ApiResponse> {
+    let until = moved_until(api, request, mode)?;
+    let engine =
+        engine.filter(|engine| same_account(&engine.session().username(), api.account().as_ref()))?;
+    let _background_permit = if request.background() {
+        background_session.acquire().await.ok()
+    } else {
+        None
+    };
+    let web = api.prerelease_http_client();
+    let response = over_session(engine, api, web.as_deref(), request).await?;
+    let operation = operation_for(api, request);
+    log::debug!("Spotify route operation={operation:?} source=session, refused elsewhere");
+    api.note_moved(operation, until);
+    observe_playlists(api, &response);
+    Some(response)
+}
+
 /// Answers a supported read over the streaming session. `None` when the
 /// session could not, leaving the request to the Web API.
 async fn over_session(
     engine: &Engine,
+    api: &ApiGateway,
     web: Option<&ApiClient>,
     request: &ApiRequest,
 ) -> Option<ApiResponse> {
     let session = engine.session();
+    if let Some(read) = session_read(request) {
+        api.count_player_read(read.kind());
+    }
     let read = async {
         Some(match session_read(request)? {
             SessionRead::Header { id } => SessionAnswer::Header(Box::new(settle(
@@ -7203,6 +7414,12 @@ async fn over_session(
             SessionRead::Library => {
                 SessionAnswer::Library(settle(session_reads::library(session).await)?)
             }
+            SessionRead::Contains { uris } => SessionAnswer::Contains(settle(
+                session_reads::library_contains(session, uris).await,
+            )?),
+            SessionRead::Track { id } => SessionAnswer::Track(Box::new(settle(
+                session_reads::one_track(session, id).await,
+            )?)),
         })
     };
     let Ok(answer) = tokio::time::timeout(SESSION_READ_TIMEOUT, read).await else {
@@ -7237,6 +7454,30 @@ enum SessionRead<'a> {
     },
     /// The whole playlist library, whichever page was asked for.
     Library,
+    /// Whether each is in the library.
+    Contains {
+        uris: &'a [String],
+    },
+    /// One song's details.
+    Track {
+        id: &'a str,
+    },
+}
+
+impl SessionRead<'_> {
+    /// What the request counts call it.
+    fn kind(&self) -> &'static str {
+        match self {
+            Self::RelatedArtists { .. } => "related artists",
+            Self::ArtistTop { .. } => "an artist's popular songs",
+            Self::Header { .. } => "a playlist's header",
+            Self::Rows { .. } => "a page of a playlist's songs",
+            Self::Sample { .. } => "a page of a playlist's songs, without details",
+            Self::Library => "the playlist library",
+            Self::Contains { .. } => "a library check",
+            Self::Track { .. } => "a song's details",
+        }
+    }
 }
 
 fn session_read(request: &ApiRequest) -> Option<SessionRead<'_>> {
@@ -7254,6 +7495,10 @@ fn session_read(request: &ApiRequest) -> Option<SessionRead<'_>> {
             offset: *offset,
         },
         ApiRequest::MyPlaylists { .. } => SessionRead::Library,
+        ApiRequest::Contains { uris } if session_reads::can_check_library(uris) => {
+            SessionRead::Contains { uris }
+        }
+        ApiRequest::Track { id } => SessionRead::Track { id },
         _ => return None,
     })
 }
@@ -7266,12 +7511,22 @@ enum SessionAnswer {
     Header(Box<ApiResult<Playlist>>),
     Rows(ApiResult<Page<PlaylistItem>>),
     Library(ApiResult<Vec<Playlist>>),
+    Contains(ApiResult<Vec<bool>>),
+    Track(Box<ApiResult<Track>>),
 }
 
 /// The response a session answer becomes, carrying the request's own id,
 /// offset, and generation so the app matches it to the page that asked.
 fn session_response(request: &ApiRequest, answer: SessionAnswer) -> Option<ApiResponse> {
     Some(match (request, answer) {
+        (ApiRequest::Contains { uris }, SessionAnswer::Contains(result)) => ApiResponse::Contains {
+            uris: uris.clone(),
+            result,
+        },
+        (ApiRequest::Track { id }, SessionAnswer::Track(result)) => ApiResponse::Track {
+            id: id.clone(),
+            result: *result,
+        },
         (ApiRequest::RelatedArtists { id }, SessionAnswer::RelatedArtists(result)) => {
             ApiResponse::RelatedArtists {
                 id: id.clone(),
@@ -7534,7 +7789,7 @@ fn purge_playlist_caches(root: &std::path::Path) {
     log_cache_removal(root, std::fs::remove_dir_all(root));
 }
 
-fn playlist_cache_lock(path: &std::path::Path) -> std::io::Result<std::fs::File> {
+pub(crate) fn playlist_cache_lock(path: &std::path::Path) -> std::io::Result<std::fs::File> {
     let parent = path.parent().ok_or_else(|| {
         std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
@@ -7660,7 +7915,14 @@ fn read_incremental_playlist_cache_file(path: &std::path::Path) -> std::io::Resu
 /// Keep writes in command order without making the command loop wait for disk.
 /// A playlist's copy on disk, if it reads whole and agrees with itself.
 async fn checked_playlist_cache(path: std::path::PathBuf) -> Option<PlaylistCache> {
-    let (cached, appendable) = read_playlist_cache(path).await.ok()?;
+    let (cached, appendable) = read_playlist_cache(path.clone()).await.ok()?;
+    // Its manifest, or the whole older file, says the copy was used.
+    let copy = if appendable {
+        playlist_manifest_path(&path)
+    } else {
+        path
+    };
+    tokio::task::spawn_blocking(move || crate::keep::used(&copy));
     let total = cached
         .total
         .unwrap_or_else(|| cached.items.len().try_into().unwrap_or(u32::MAX));
@@ -10784,6 +11046,210 @@ mod session_tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// Library checks, song details and the playlist library go over the
+    /// session, under Spotify's own client ID, only with the listener's
+    /// setting, which is off.
+    #[test]
+    fn reads_with_a_public_api_stay_there_unless_chosen() {
+        assert_eq!(
+            crate::settings::Settings::default().more_reads(),
+            MoreSessionReads::Off
+        );
+        let api = ApiGateway::new(reqwest::Client::new(), Arc::new(NetActivity::default()));
+        for request in [
+            ApiRequest::Contains {
+                uris: vec!["spotify:track:a".into()],
+            },
+            ApiRequest::Track { id: "a".into() },
+            ApiRequest::MyPlaylists {
+                offset: 0,
+                generation: 0,
+            },
+        ] {
+            let operation = operation_for(&api, &request);
+            for mode in [MoreSessionReads::Off, MoreSessionReads::WhenRefused] {
+                assert!(!chosen_session_read(&request, operation, mode));
+            }
+            assert!(chosen_session_read(&request, operation, MoreSessionReads::Always));
+        }
+        let devices = ApiRequest::Devices;
+        let operation = operation_for(&api, &devices);
+        assert!(!chosen_session_read(&devices, operation, MoreSessionReads::Always));
+    }
+
+    /// With **When Spotify refuses**, a spent quota moves only the kind of
+    /// read it refused, only of the app it refused, and only until the hold
+    /// ends. A rate limit moves nothing, and nothing moves while it is off.
+    #[test]
+    fn only_what_the_quota_refuses_moves_and_only_until_it_ends() {
+        let items = ApiRequest::PlaylistItems {
+            id: "a".into(),
+            offset: 100,
+            generation: 1,
+        };
+        let others = [
+            ApiRequest::Playlist {
+                id: "a".into(),
+                generation: 1,
+            },
+            ApiRequest::Contains {
+                uris: vec!["spotify:track:a".into()],
+            },
+            ApiRequest::Track { id: "a".into() },
+            ApiRequest::MyPlaylists {
+                offset: 0,
+                generation: 0,
+            },
+            ApiRequest::Devices,
+            ApiRequest::PlaylistSample {
+                id: "a".into(),
+                offset: 100,
+                generation: 1,
+            },
+        ];
+        let start = || {
+            let api = ApiGateway::new(reqwest::Client::new(), Arc::new(NetActivity::default()));
+            api.set_state(
+                ApiSource::Personal,
+                SessionState::Ready {
+                    account: AccountId::new("test-account"),
+                },
+            );
+            api
+        };
+        let refuse = |api: &ApiGateway, source, wait, quota, path: &str| {
+            api.verification_client(source)
+                .hold(Duration::from_secs(wait), quota, path);
+        };
+        let songs = "/playlists/b/items";
+        let chosen = [MoreSessionReads::WhenRefused, MoreSessionReads::Always];
+
+        let api = start();
+        for mode in MoreSessionReads::ALL {
+            assert!(moved_until(&api, &items, mode).is_none(), "not refused");
+        }
+        refuse(&api, ApiSource::Personal, 600, true, songs);
+        for mode in chosen {
+            let until = moved_until(&api, &items, mode).expect("that kind of read");
+            let left = until.saturating_duration_since(std::time::Instant::now());
+            assert!(left <= Duration::from_secs(600), "no longer than the hold");
+            for other in &others {
+                assert!(moved_until(&api, other, mode).is_none(), "{other:?}");
+            }
+        }
+        assert!(moved_until(&api, &items, MoreSessionReads::Off).is_none());
+
+        // Spotify's own wait over everything is waited out, quota or not.
+        refuse(&api, ApiSource::Personal, 300, false, songs);
+        for mode in chosen {
+            assert!(moved_until(&api, &items, mode).is_none(), "a rate limit");
+        }
+
+        // The hold ended: asked as usual.
+        let api = start();
+        refuse(&api, ApiSource::Personal, 0, true, songs);
+        for mode in chosen {
+            assert!(moved_until(&api, &items, mode).is_none(), "ended");
+        }
+
+        // Another app's refusal says nothing about this one.
+        let api = start();
+        refuse(&api, ApiSource::Shared, 600, true, songs);
+        for mode in chosen {
+            assert!(moved_until(&api, &items, mode).is_none(), "the shared app's");
+        }
+    }
+
+    /// Nothing but the setting's own control chooses that: the source sets
+    /// neither the setting nor what follows it anywhere else, and what
+    /// follows it knows no refusal.
+    #[test]
+    fn only_the_listeners_control_chooses_more_session_reads() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut folders = vec![root.clone()];
+        let mut found = Vec::new();
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    folders.push(path);
+                    continue;
+                }
+                let Ok(text) = std::fs::read_to_string(&path) else {
+                    continue;
+                };
+                let name = path
+                    .strip_prefix(&root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                for line in text.lines().map(str::trim) {
+                    let sets = [
+                        concat!("more_session", "_reads = "),
+                        concat!("more_session", "_reads: true"),
+                        concat!("&mut app.settings.more_session", "_reads"),
+                        concat!("session_reads_when", "_refused = "),
+                        concat!("session_reads_when", "_refused: true"),
+                        concat!("&mut app.settings.session_reads_when", "_refused"),
+                        concat!("set_more", "_reads("),
+                        concat!("allow", "_more("),
+                    ];
+                    if sets.iter().any(|set| line.contains(set)) && !line.starts_with("pub fn") {
+                        found.push(format!("{name}: {line}"));
+                    }
+                }
+            }
+        }
+        // Tests name the choice they try; the app never does.
+        found.retain(|line| !line.contains(concat!("set_more", "_reads(MoreSessionReads::")));
+        found.sort();
+        assert_eq!(
+            found,
+            [
+                concat!(
+                    "app.rs: crate::session_reads::allow",
+                    "_more(self.settings.more_reads());"
+                ),
+                concat!(
+                    "settings.rs: self.more_session",
+                    "_reads = choice == MoreSessionReads::Always;"
+                ),
+                concat!(
+                    "settings.rs: self.session_reads_when",
+                    "_refused = choice == MoreSessionReads::WhenRefused;"
+                ),
+                concat!("ui/settings.rs: app.settings.set_more", "_reads(choice);"),
+            ]
+        );
+    }
+
+    /// The file keeps two switches, so an older version still reads it, and
+    /// what it wrote still means Always.
+    #[test]
+    fn the_three_choices_come_back_from_the_settings_file() {
+        use crate::settings::Settings;
+        for choice in MoreSessionReads::ALL {
+            let mut settings = Settings::default();
+            match choice {
+                MoreSessionReads::Off => {}
+                MoreSessionReads::WhenRefused => {
+                    settings.set_more_reads(MoreSessionReads::WhenRefused);
+                }
+                MoreSessionReads::Always => settings.set_more_reads(MoreSessionReads::Always),
+            }
+            let saved: Settings = serde_json::from_str(&settings.encode().unwrap()).unwrap();
+            assert_eq!(saved.more_reads(), choice);
+            let file: serde_json::Value =
+                serde_json::from_str(&settings.encode().unwrap()).unwrap();
+            assert!(file[concat!("more_session", "_reads")].is_boolean());
+        }
+        let old: Settings =
+            serde_json::from_str(concat!(r#"{"more_session"#, r#"_reads": true}"#)).unwrap();
+        assert_eq!(old.more_reads(), MoreSessionReads::Always);
+        let none: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(none.more_reads(), MoreSessionReads::Off);
+    }
+
     /// Popular-track responses retain artist identity and the existing fallback/error policy.
     #[test]
     fn popular_tracks_keep_the_requested_artist_and_existing_failure_policy() {
@@ -10900,6 +11366,7 @@ mod session_tests {
             })
         );
         let duplicates = ApiRequest::CheckPlaylistDuplicates {
+            write: 0,
             playlist_id: "pl1".into(),
             playlist_name: "Mine".into(),
             items: Vec::new(),

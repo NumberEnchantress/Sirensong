@@ -16,6 +16,7 @@ use thiserror::Error;
 use tokio::sync::Semaphore;
 
 use super::ApiSource;
+use super::counts::Counts;
 use super::models::*;
 use crate::http::Http;
 
@@ -296,8 +297,13 @@ pub struct NetActivity {
     /// Until when a source's requests are held back, and whether for an
     /// exhausted quota or a long `Retry-After`, for the interface's banner.
     paused: Mutex<Option<Pause>>,
+    /// Until when what Spotify refused is read over the playback session
+    /// instead, once a read was: for the interface's note.
+    moved: Mutex<Option<Instant>>,
     /// Requests sent, by source and endpoint, since the last summary.
-    counts: Mutex<RequestCounts>,
+    counts: Mutex<Counts>,
+    /// The file each summary is added to, if one is kept.
+    counts_file: Option<std::path::PathBuf>,
     /// Where holds are kept across restarts, and the holds read from it or
     /// made since, by source: until when, as Unix seconds, and whether for
     /// the quota.
@@ -324,22 +330,6 @@ const QUOTA_PAUSE: Duration = Duration::from_secs(60 * 60);
 /// A `Retry-After` longer than this is not waited out by the requests
 /// asking: they fail at once until it ends, and the interface says so.
 const LONG_WAIT: Duration = Duration::from_secs(60);
-
-/// Requests sent since `since`, by source and endpoint: how many, and how
-/// many Spotify refused.
-struct RequestCounts {
-    since: Instant,
-    sent: std::collections::BTreeMap<(String, String), (u32, u32)>,
-}
-
-impl Default for RequestCounts {
-    fn default() -> Self {
-        Self {
-            since: Instant::now(),
-            sent: std::collections::BTreeMap::new(),
-        }
-    }
-}
 
 /// The endpoint `path` names, with every id replaced by `:id`, so the
 /// counts say which kind of request was sent and nothing about what it
@@ -411,7 +401,9 @@ impl Default for NetActivity {
             busy_since_ms: AtomicU64::new(0),
             shared_rate_limits: AtomicU64::new(0),
             paused: Mutex::new(None),
-            counts: Mutex::new(RequestCounts::default()),
+            moved: Mutex::new(None),
+            counts: Mutex::new(Counts::default()),
+            counts_file: None,
             hold_file: None,
             saved_holds: Mutex::new(Vec::new()),
         }
@@ -498,7 +490,8 @@ impl NetActivity {
             .iter()
             .filter(|hold| hold.source == name && hold.until > now)
             .filter(|hold| !hold.quota || hold.endpoint == endpoint)
-            .max_by_key(|hold| hold.until)
+            // A wait over everything is the one to tell, a quota or not.
+            .max_by_key(|hold| (!hold.quota, hold.until))
             .map(|hold| Pause {
                 until: Instant::now()
                     + Duration::from_secs(u64::try_from(hold.until - now).unwrap_or(0)),
@@ -506,11 +499,35 @@ impl NetActivity {
             })
     }
 
-    /// Keep `pause` for `source` across restarts.
+    /// Until when Spotify holds `source`'s requests to `path` back because
+    /// its quota for them is spent; `None` while a rate limit holds them.
+    pub fn quota_hold(&self, source: ApiSource, path: &str) -> Option<Instant> {
+        self.saved_hold(source, &endpoint_of(path))
+            .filter(|pause| pause.quota)
+            .map(|pause| pause.until)
+    }
+
+    /// A read Spotify refused until `until` went over the playback session.
+    pub fn note_moved(&self, until: Instant) {
+        let mut moved = self
+            .moved
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        *moved = Some(moved.map_or(until, |before| before.max(until)));
+    }
+
+    /// Until when what Spotify refused is read over the playback session, if
+    /// any of it was.
+    pub fn moved(&self) -> Option<Instant> {
+        let moved = *self
+            .moved
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        moved.filter(|until| *until > Instant::now())
+    }
+
+    /// Keep `pause` for `source`, across restarts too where there is a file.
     fn save_hold(&self, source: ApiSource, pause: Pause, endpoint: &str) {
-        let Some(file) = &self.hold_file else {
-            return;
-        };
         let name = source.to_string();
         let until = unix_now().saturating_add(
             i64::try_from(pause.until.saturating_duration_since(Instant::now()).as_secs())
@@ -549,12 +566,23 @@ impl NetActivity {
             )
             .to_string()
         };
+        let Some(file) = &self.hold_file else {
+            return;
+        };
         if let Some(parent) = file.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
         if let Err(error) = std::fs::write(file, text) {
             log::warn!("couldn't keep the Spotify hold for after a restart: {error}");
         }
+    }
+
+    /// Adds each summary of the counts to `file`, from which lines past
+    /// their time go now.
+    pub fn keeping_counts(mut self, file: std::path::PathBuf) -> Self {
+        super::counts::forget_old(&file, jiff::Timestamp::now());
+        self.counts_file = Some(file);
+        self
     }
 
     fn now_ms(&self) -> u64 {
@@ -602,22 +630,87 @@ impl NetActivity {
     /// it; every [`COUNTS_EVERY`], the counts so far go to the log, the most
     /// sent first, and start again.
     fn count(&self, source: ApiSource, path: &str, refused: bool) {
-        let mut counts = self
+        self.counts
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .count(source, endpoint_of(path), refused);
+        self.sum_up_if_due();
+    }
+
+    /// Counts a read asked of the player's connection, by its kind.
+    pub fn count_player_read(&self, kind: &'static str) {
+        *self
             .counts
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let entry = counts
-            .sent
-            .entry((source.to_string(), endpoint_of(path)))
-            .or_insert((0, 0));
-        entry.0 += 1;
-        if refused {
-            entry.1 += 1;
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .player
+            .entry(kind)
+            .or_default() += 1;
+    }
+
+    /// Whether this computer's player plays now, whether music plays on
+    /// another device, and the summary if it is due: a quarter of an hour
+    /// ends without a request, too.
+    pub fn note_listening(&self, playing: bool, elsewhere: bool) {
+        {
+            let mut counts = self
+                .counts
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            counts.listening(playing);
+            counts.music_elsewhere(elsewhere);
         }
-        if counts.since.elapsed() >= COUNTS_EVERY {
-            log_counts(&counts, "the last 15 minutes");
-            *counts = RequestCounts::default();
+        self.sum_up_if_due();
+    }
+
+    fn sum_up_if_due(&self) {
+        let done = {
+            let mut counts = self
+                .counts
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            if counts.since.elapsed() < COUNTS_EVERY {
+                return;
+            }
+            counts.take()
+        };
+        log_counts(&done, "the last 15 minutes");
+        if let Some(file) = &self.counts_file {
+            done.append(file);
         }
+    }
+
+    /// Adds the counts so far to the file, before Sirensong ends.
+    pub fn keep_counts_now(&self) {
+        let done = self
+            .counts
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take();
+        if let Some(file) = &self.counts_file {
+            done.append(file);
+        }
+    }
+
+    /// A request to `path` Spotify asked to wait with.
+    fn note_refusal(
+        &self,
+        source: ApiSource,
+        path: &str,
+        quota: bool,
+        retry_after: Option<Duration>,
+    ) {
+        self.counts
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .refusals
+            .push(super::counts::Refusal {
+                at: jiff::Timestamp::now(),
+                source: source.to_string(),
+                endpoint: endpoint_of(path),
+                quota,
+                retry_after,
+            });
     }
 
     /// The counts so far, to the log, without starting again: when the quota
@@ -648,7 +741,7 @@ impl NetActivity {
 
 /// `counts` to the log as one line: each endpoint with how many requests
 /// went to it and, after a slash, how many were refused.
-fn log_counts(counts: &RequestCounts, why: &str) {
+fn log_counts(counts: &Counts, why: &str) {
     if counts.sent.is_empty() {
         return;
     }
@@ -883,9 +976,27 @@ impl ApiClient {
             .or_else(|| self.activity.saved_hold(self.source, &endpoint))
     }
 
+    /// Until when Spotify holds this source's requests to `path` back because
+    /// its quota for them is spent; `None` while a rate limit holds them all.
+    pub fn quota_hold(&self, path: &str) -> Option<Instant> {
+        self.held(path)
+            .filter(|pause| pause.quota)
+            .map(|pause| pause.until)
+    }
+
+    /// A read Spotify refused until `until` went over the playback session.
+    pub fn note_moved(&self, until: Instant) {
+        self.activity.note_moved(until);
+    }
+
+    /// A read was asked of the player's connection.
+    pub fn count_player_read(&self, kind: &'static str) {
+        self.activity.count_player_read(kind);
+    }
+
     /// Hold requests back for `wait`, the interface told: for the quota, this
     /// source's to `path`'s endpoint; otherwise all of this source's.
-    fn hold(&self, wait: Duration, quota: bool, path: &str) {
+    pub(crate) fn hold(&self, wait: Duration, quota: bool, path: &str) {
         let pause = Pause {
             until: Instant::now() + wait,
             quota,
@@ -1014,7 +1125,9 @@ impl ApiClient {
                     .map(Duration::from_secs);
                 let wait = asked.unwrap_or(Duration::from_secs(1));
                 let text = response.text().await.unwrap_or_default();
-                if is_quota_exhausted(&text) {
+                let quota = is_quota_exhausted(&text);
+                self.activity.note_refusal(self.source, path, quota, asked);
+                if quota {
                     // Nothing more is sent until the quota is back: as long
                     // as Spotify says, or an hour, then tried again.
                     let pause = asked
@@ -1921,6 +2034,13 @@ mod tests {
         assert!(matches!(client.me().await, Err(ApiError::QuotaExhausted)));
         assert!(matches!(client.me().await, Err(ApiError::QuotaExhausted)));
         assert_eq!(asked.load(Ordering::SeqCst), 1, "the second was never sent");
+        {
+            let counts = activity.counts.lock().unwrap();
+            assert_eq!(counts.sent[&("personal".into(), "/me".into())], (1, 1));
+            assert_eq!(counts.refusals.len(), 1, "what was never sent is no refusal");
+            assert!(counts.refusals[0].quota);
+            assert_eq!(counts.refusals[0].retry_after, None, "as Spotify said");
+        }
         let pause = activity.paused().expect("the interface knows");
         assert!(pause.quota);
         let left = pause.until.saturating_duration_since(Instant::now());
@@ -1943,6 +2063,15 @@ mod tests {
             1,
             "nothing sent while waiting"
         );
+        {
+            let counts = activity.counts.lock().unwrap();
+            assert_eq!(counts.refusals.len(), 1);
+            assert!(!counts.refusals[0].quota);
+            assert_eq!(
+                counts.refusals[0].retry_after,
+                Some(Duration::from_secs(600))
+            );
+        }
         let pause = activity.paused().expect("the interface knows");
         assert!(!pause.quota);
         let left = pause.until.saturating_duration_since(Instant::now());
