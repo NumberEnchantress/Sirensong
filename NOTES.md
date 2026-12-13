@@ -1198,6 +1198,18 @@ record its own decisions and three rounds of adversarial grading.
   field read as paused. No new requests: the resume is the same load a press
   of Play makes.
 
+### Main catches up with the rounds, 13 December 2026
+
+- Rounds 74 to 90 were built on a branch of their own and merged into main
+  (1ae62cf3) once round 90 was installed and its full suite passed on a
+  quiet machine. The merged files are round 90's exactly. Main's one commit
+  of its own was already in the rounds as dba7bb8f, refined since by
+  dfb432fd; where the two differed, the rounds' version stands.
+- A draft of the test `a_library_playlists_page_menu_offers_move_to_folder_and_pin`,
+  left uncommitted in main's checkout since 4 December, was saved as a
+  patch outside the repository before main moved. It still applies to
+  89ef0b5c. The same test landed as e4f70e35.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the
