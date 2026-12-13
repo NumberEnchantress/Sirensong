@@ -39,6 +39,7 @@ Sirensong follows each platform's conventions. On Linux:
 | Account-scoped playlist page cache | `~/.cache/sirensong/playlists/<account-id>/` | Always |
 | Account-scoped playlist list | `~/.cache/sirensong/library/` | Always |
 | Account-scoped Home shelves | `~/.cache/sirensong/home/` | Always |
+| Kept song details and likes, with **Keep more** or **Everything** | `~/.cache/sirensong/kept/` | Always, they are asked of Spotify again |
 | Last run's log | `~/.local/state/sirensong/sirensong.log`, at most 10 MiB, with the lines before them in `sirensong.1.log` | Always |
 | Crash log | `~/.local/state/sirensong/panic.log` | Always |
 
@@ -430,6 +431,9 @@ main fields are:
 | `keep_level` | `"standard"` | **Keep on this computer**: how long artwork, lyrics and playlists' songs stay here unused, `standard` (60 days), `more` (180 days) or `everything` (for good) |
 | `keep_since` | `0` | When that was first counted, in Unix seconds. No copy counts as older |
 | `keep_delete_unused` | `false` | Unused copies go by themselves: on once you deleted them from Settings, off again when you choose another level |
+| `keep_show_as_of` | `false` | **Show when details were read**: hovering the player bar's song shows the date its kept details were read |
+| `keep_ask_on_sign_out` | `false` | **Ask on sign-out**: signing out asks whether to clear the kept song details and likes; off, they are kept |
+| `keep_likes_on_refresh` | `false` | **Likes only on Refresh**: with `everything`, kept likes are asked again only after Refresh, not after 30 days |
 | `queue_refresh_spaced` | `true` | **Refresh the queue less often**: while the same playlist or album plays untouched, the queue's rows move by themselves and Spotify is asked once in `queue_refresh_songs` songs. Anything else refreshes it soon |
 | `queue_refresh_songs` | `5` | In how many, 2 to 20 |
 | `ask_before_heavy_reads` | `true` | Ask before reading a lot from Spotify: before a read of about 40 requests or more, such as Relations reading every playlist's songs, say about how many and ask first. Its dialog's Don't ask again turns this off |

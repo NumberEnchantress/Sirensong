@@ -5743,3 +5743,81 @@ msgstr "清除已保存的内容"
 #: src/app.rs
 msgid "Cleared what was saved from Spotify"
 msgstr "已清除从 Spotify 保存的内容"
+
+#: src/app.rs
+msgid "Kept song details and likes will be read again as they're needed"
+msgstr "保留的歌曲信息和点赞会在需要时重新读取"
+
+#: src/app.rs
+msgid "Cleared the kept song details and likes"
+msgstr "已清除保留的歌曲信息和点赞"
+
+#. Translators: Title of a dialog when signing out with Ask on sign-out on.
+#: src/ui/dialogs.rs
+msgid "Clear the kept song details and likes?"
+msgstr "清除保留的歌曲信息和点赞？"
+
+#. Translators: Body of the dialog asked on signing out.
+#: src/ui/dialogs.rs
+msgid "Song details and likes are kept on this computer for this account. Clear them now, or keep them for when you sign in again."
+msgstr "此账户的歌曲信息和点赞保留在这台电脑上。现在清除，或保留到下次登录时使用。"
+
+#. Translators: Button: delete the kept song details and likes, then sign out.
+#: src/ui/dialogs.rs
+msgid "Clear and sign out"
+msgstr "清除并退出登录"
+
+#. Translators: Button: sign out and keep the song details and likes.
+#: src/ui/dialogs.rs
+msgid "Keep and sign out"
+msgstr "保留并退出登录"
+
+#. Translators: A row under Storage: song details and likes kept by Keep on this computer.
+#: src/ui/settings.rs
+msgid "Song details and likes"
+msgstr "歌曲信息和点赞"
+
+#. Translators: Explains the row Song details and likes.
+#: src/ui/settings.rs
+msgid "With Keep more or Everything, a song's details and whether you like it are kept here and not asked again. Keep more asks again after 30 days. Everything asks again only after Refresh, and likes after 30 days."
+msgstr "选择“保留更久”或“全部”时，歌曲的信息以及你是否点赞会保留在这里，不再重新请求。“保留更久”会在 30 天后重新请求。“全部”只在“刷新”后重新请求，点赞则在 30 天后重新请求。"
+
+#. Translators: A switch under Song details and likes.
+#: src/ui/settings.rs
+msgid "Show when details were read"
+msgstr "显示信息的读取时间"
+
+#. Translators: Explains the switch Show when details were read.
+#: src/ui/settings.rs
+msgid "The player bar's song shows, when hovered, the date its kept details were read."
+msgstr "将鼠标悬停在播放栏中的歌曲上时，会显示其保留信息的读取日期。"
+
+#. Translators: A switch under Song details and likes.
+#: src/ui/settings.rs
+msgid "Ask on sign-out"
+msgstr "退出登录时询问"
+
+#. Translators: Explains the switch Ask on sign-out.
+#: src/ui/settings.rs
+msgid "Signing out asks whether to clear the kept song details and likes. Off, they are kept."
+msgstr "退出登录时询问是否清除保留的歌曲信息和点赞。关闭时会保留。"
+
+#. Translators: A switch under Song details and likes.
+#: src/ui/settings.rs
+msgid "Likes only on Refresh"
+msgstr "点赞仅在刷新时更新"
+
+#. Translators: Explains the switch Likes only on Refresh.
+#: src/ui/settings.rs
+msgid "With Everything, kept likes are asked again only after Refresh, not after 30 days."
+msgstr "选择“全部”时，保留的点赞只在“刷新”后重新请求，而不是 30 天后。"
+
+#. Translators: Under Song details and likes. {songs} and {likes} are numbers; {size} a size such as 12 MB.
+#: src/ui/settings.rs
+msgid "Songs: {songs} · Likes: {likes} · {size}."
+msgstr "歌曲：{songs} · 点赞：{likes} · {size}。"
+
+#. Translators: Hovering the song in the player bar. {date} is when its kept details were read.
+#: src/ui/player_bar.rs
+msgid "Details as of {date}"
+msgstr "{date} 时的信息"

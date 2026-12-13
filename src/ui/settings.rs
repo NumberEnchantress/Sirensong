@@ -1818,6 +1818,42 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 "The songs of playlists you opened, Liked Songs, your Library, Home and lyrics. Clearing them deletes nothing on Spotify; they are read again when needed.",
             ),
         ),
+        RowText::new(
+            // Translators: A row under Storage: song details and likes kept by Keep on this computer.
+            gettext(locale, "Song details and likes"),
+            gettext(
+                locale,
+                // Translators: Explains the row Song details and likes.
+                "With Keep more or Everything, a song's details and whether you like it are kept here and not asked again. Keep more asks again after 30 days. Everything asks again only after Refresh, and likes after 30 days.",
+            ),
+        ),
+        RowText::new(
+            // Translators: A switch under Song details and likes.
+            gettext(locale, "Show when details were read"),
+            gettext(
+                locale,
+                // Translators: Explains the switch Show when details were read.
+                "The player bar's song shows, when hovered, the date its kept details were read.",
+            ),
+        ),
+        RowText::new(
+            // Translators: A switch under Song details and likes.
+            gettext(locale, "Ask on sign-out"),
+            gettext(
+                locale,
+                // Translators: Explains the switch Ask on sign-out.
+                "Signing out asks whether to clear the kept song details and likes. Off, they are kept.",
+            ),
+        ),
+        RowText::new(
+            // Translators: A switch under Song details and likes.
+            gettext(locale, "Likes only on Refresh"),
+            gettext(
+                locale,
+                // Translators: Explains the switch Likes only on Refresh.
+                "With Everything, kept likes are asked again only after Refresh, not after 30 days.",
+            ),
+        ),
     ];
 
     let about = gettext(locale, "About");
@@ -1883,6 +1919,20 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     if !app.settings.vacuum.on {
         for row in &mut vacuum_rows[1..] {
             row.needs = Some(needs_on(locale, &vacuum_on));
+        }
+    }
+    {
+        use crate::settings::KeepLevel;
+        let level = app.settings.keep_level;
+        if level == KeepLevel::Standard {
+            let more = KeepLevel::More.label(locale);
+            for row in &mut keep_rows[3..6] {
+                row.needs = Some(needs_choice(locale, &keep_title, &more));
+            }
+        }
+        if level != KeepLevel::Everything {
+            let everything = KeepLevel::Everything.label(locale);
+            keep_rows[6].needs = Some(needs_choice(locale, &keep_title, &everything));
         }
     }
 
@@ -4321,6 +4371,45 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     app.actions.push(Action::ClearSaved);
                 }
             });
+            if let Some((songs, likes, bytes)) = app.kept.size() {
+                keep_rows[3].description = format!(
+                    "{} {}",
+                    // Translators: Under Song details and likes. {songs} and {likes} are numbers; {size} a size such as 12 MB.
+                    gettext(locale, "Songs: {songs} · Likes: {likes} · {size}.")
+                        .replace("{songs}", &songs.to_string())
+                        .replace("{likes}", &likes.to_string())
+                        .replace("{size}", &crate::storage::format_bytes(bytes)),
+                    keep_rows[3].description,
+                )
+                .into();
+            }
+            let open = app.kept.size().is_some();
+            filtered_row(ui, &palette, &needle, &storage, &keep_rows[3], |ui| {
+                ui.add_enabled_ui(open, |ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    if theme::soft_button(ui, &palette, Some(Icon::Trash), &gettext(locale, "Clear"), false)
+                        .clicked()
+                    {
+                        app.actions.push(Action::ClearKept);
+                    }
+                    if theme::soft_button(ui, &palette, None, &gettext(locale, "Refresh"), false)
+                        .clicked()
+                    {
+                        app.actions.push(Action::RefreshKept);
+                    }
+                });
+            });
+            for (row, on) in keep_rows[4..].iter().zip([
+                &mut app.settings.keep_show_as_of,
+                &mut app.settings.keep_ask_on_sign_out,
+                &mut app.settings.keep_likes_on_refresh,
+            ]) {
+                filtered_row(ui, &palette, &needle, &storage, row, |ui| {
+                    if widgets::switch(ui, &palette, &row.title, on).changed() {
+                        changed = true;
+                    }
+                });
+            }
             filtered_row(ui, &palette, &needle, &storage, &storage_rows[4], |_| {});
         });
     }

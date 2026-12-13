@@ -5879,3 +5879,81 @@ msgstr "Rensa sparat"
 #: src/app.rs
 msgid "Cleared what was saved from Spotify"
 msgstr "Det som sparats från Spotify har rensats"
+
+#: src/app.rs
+msgid "Kept song details and likes will be read again as they're needed"
+msgstr "Sparade låtuppgifter och gillningar läses igen när de behövs"
+
+#: src/app.rs
+msgid "Cleared the kept song details and likes"
+msgstr "Sparade låtuppgifter och gillningar rensades"
+
+#. Translators: Title of a dialog when signing out with Ask on sign-out on.
+#: src/ui/dialogs.rs
+msgid "Clear the kept song details and likes?"
+msgstr "Rensa sparade låtuppgifter och gillningar?"
+
+#. Translators: Body of the dialog asked on signing out.
+#: src/ui/dialogs.rs
+msgid "Song details and likes are kept on this computer for this account. Clear them now, or keep them for when you sign in again."
+msgstr "Låtuppgifter och gillningar sparas på den här datorn för det här kontot. Rensa dem nu, eller behåll dem till nästa gång du loggar in."
+
+#. Translators: Button: delete the kept song details and likes, then sign out.
+#: src/ui/dialogs.rs
+msgid "Clear and sign out"
+msgstr "Rensa och logga ut"
+
+#. Translators: Button: sign out and keep the song details and likes.
+#: src/ui/dialogs.rs
+msgid "Keep and sign out"
+msgstr "Behåll och logga ut"
+
+#. Translators: A row under Storage: song details and likes kept by Keep on this computer.
+#: src/ui/settings.rs
+msgid "Song details and likes"
+msgstr "Låtuppgifter och gillningar"
+
+#. Translators: Explains the row Song details and likes.
+#: src/ui/settings.rs
+msgid "With Keep more or Everything, a song's details and whether you like it are kept here and not asked again. Keep more asks again after 30 days. Everything asks again only after Refresh, and likes after 30 days."
+msgstr "Med Behåll mer eller Allt sparas en låts uppgifter och om du gillar den här och frågas inte efter igen. Behåll mer frågar igen efter 30 dagar. Allt frågar igen bara efter Uppdatera, och gillningar efter 30 dagar."
+
+#. Translators: A switch under Song details and likes.
+#: src/ui/settings.rs
+msgid "Show when details were read"
+msgstr "Visa när uppgifterna lästes"
+
+#. Translators: Explains the switch Show when details were read.
+#: src/ui/settings.rs
+msgid "The player bar's song shows, when hovered, the date its kept details were read."
+msgstr "När du håller muspekaren över låten i spelarfältet visas datumet då dess sparade uppgifter lästes."
+
+#. Translators: A switch under Song details and likes.
+#: src/ui/settings.rs
+msgid "Ask on sign-out"
+msgstr "Fråga vid utloggning"
+
+#. Translators: Explains the switch Ask on sign-out.
+#: src/ui/settings.rs
+msgid "Signing out asks whether to clear the kept song details and likes. Off, they are kept."
+msgstr "Vid utloggning frågas om sparade låtuppgifter och gillningar ska rensas. Av: de behålls."
+
+#. Translators: A switch under Song details and likes.
+#: src/ui/settings.rs
+msgid "Likes only on Refresh"
+msgstr "Gillningar bara vid Uppdatera"
+
+#. Translators: Explains the switch Likes only on Refresh.
+#: src/ui/settings.rs
+msgid "With Everything, kept likes are asked again only after Refresh, not after 30 days."
+msgstr "Med Allt frågas sparade gillningar efter igen bara efter Uppdatera, inte efter 30 dagar."
+
+#. Translators: Under Song details and likes. {songs} and {likes} are numbers; {size} a size such as 12 MB.
+#: src/ui/settings.rs
+msgid "Songs: {songs} · Likes: {likes} · {size}."
+msgstr "Låtar: {songs} · Gillningar: {likes} · {size}."
+
+#. Translators: Hovering the song in the player bar. {date} is when its kept details were read.
+#: src/ui/player_bar.rs
+msgid "Details as of {date}"
+msgstr "Uppgifter från {date}"

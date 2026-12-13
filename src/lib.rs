@@ -65,6 +65,7 @@ pub mod soloist;
 pub mod sonos;
 pub mod spotify_eq;
 mod keep;
+mod kept;
 mod storage;
 pub mod system_fonts;
 pub mod terminate;

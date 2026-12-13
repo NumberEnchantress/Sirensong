@@ -739,6 +739,15 @@ pub struct Settings {
     /// Unused copies go by themselves: agreed to by deleting them once, and
     /// asked again after another level is chosen.
     pub keep_delete_unused: bool,
+    /// Keep more and Everything: a kept song's details show the date they
+    /// were read. Off until the listener confirms it.
+    pub keep_show_as_of: bool,
+    /// Signing out asks whether to keep or clear the song details and likes
+    /// kept for the account. Off, they are kept, as the playlists' songs are.
+    pub keep_ask_on_sign_out: bool,
+    /// Everything: kept likes are asked again only on Refresh, not after 30
+    /// days. Off until the listener confirms it.
+    pub keep_likes_on_refresh: bool,
     /// Last local volume, 0..=65535.
     pub volume: u16,
     /// Whether the library sidebar is visible.
@@ -1030,6 +1039,9 @@ impl Default for Settings {
             keep_level: KeepLevel::Standard,
             keep_since: 0,
             keep_delete_unused: false,
+            keep_show_as_of: false,
+            keep_ask_on_sign_out: false,
+            keep_likes_on_refresh: false,
             volume: (u16::MAX as u32 * 70 / 100) as u16,
             sidebar_visible: true,
             art_expanded: false,

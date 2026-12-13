@@ -269,6 +269,11 @@ impl AppDirs {
         self.cache.join("lyrics")
     }
 
+    /// Song details and likes kept by Keep on this computer, a file an account.
+    pub fn kept_dir(&self) -> PathBuf {
+        self.cache.join("kept")
+    }
+
     pub fn playlist_cache_dir(&self) -> PathBuf {
         self.cache.join("playlists")
     }

@@ -5952,3 +5952,81 @@ msgstr "Effacer l'enregistré"
 #: src/app.rs
 msgid "Cleared what was saved from Spotify"
 msgstr "Ce qui venait de Spotify a été effacé"
+
+#: src/app.rs
+msgid "Kept song details and likes will be read again as they're needed"
+msgstr "Les détails des titres et les likes gardés seront relus au besoin"
+
+#: src/app.rs
+msgid "Cleared the kept song details and likes"
+msgstr "Détails des titres et likes gardés effacés"
+
+#. Translators: Title of a dialog when signing out with Ask on sign-out on.
+#: src/ui/dialogs.rs
+msgid "Clear the kept song details and likes?"
+msgstr "Effacer les détails des titres et les likes gardés ?"
+
+#. Translators: Body of the dialog asked on signing out.
+#: src/ui/dialogs.rs
+msgid "Song details and likes are kept on this computer for this account. Clear them now, or keep them for when you sign in again."
+msgstr "Les détails des titres et les likes sont gardés sur cet ordinateur pour ce compte. Effacez-les maintenant, ou gardez-les pour votre prochaine connexion."
+
+#. Translators: Button: delete the kept song details and likes, then sign out.
+#: src/ui/dialogs.rs
+msgid "Clear and sign out"
+msgstr "Effacer et se déconnecter"
+
+#. Translators: Button: sign out and keep the song details and likes.
+#: src/ui/dialogs.rs
+msgid "Keep and sign out"
+msgstr "Garder et se déconnecter"
+
+#. Translators: A row under Storage: song details and likes kept by Keep on this computer.
+#: src/ui/settings.rs
+msgid "Song details and likes"
+msgstr "Détails des titres et likes"
+
+#. Translators: Explains the row Song details and likes.
+#: src/ui/settings.rs
+msgid "With Keep more or Everything, a song's details and whether you like it are kept here and not asked again. Keep more asks again after 30 days. Everything asks again only after Refresh, and likes after 30 days."
+msgstr "Avec Garder plus ou Tout, les détails d'un titre et le fait que vous l'aimiez sont gardés ici et ne sont pas redemandés. Garder plus les redemande après 30 jours. Tout ne les redemande qu'après Actualiser, et les likes après 30 jours."
+
+#. Translators: A switch under Song details and likes.
+#: src/ui/settings.rs
+msgid "Show when details were read"
+msgstr "Afficher quand les détails ont été lus"
+
+#. Translators: Explains the switch Show when details were read.
+#: src/ui/settings.rs
+msgid "The player bar's song shows, when hovered, the date its kept details were read."
+msgstr "Au survol du titre dans la barre de lecture, la date à laquelle ses détails gardés ont été lus s'affiche."
+
+#. Translators: A switch under Song details and likes.
+#: src/ui/settings.rs
+msgid "Ask on sign-out"
+msgstr "Demander à la déconnexion"
+
+#. Translators: Explains the switch Ask on sign-out.
+#: src/ui/settings.rs
+msgid "Signing out asks whether to clear the kept song details and likes. Off, they are kept."
+msgstr "À la déconnexion, on vous demande s'il faut effacer les détails des titres et les likes gardés. Désactivé, ils sont gardés."
+
+#. Translators: A switch under Song details and likes.
+#: src/ui/settings.rs
+msgid "Likes only on Refresh"
+msgstr "Likes seulement sur Actualiser"
+
+#. Translators: Explains the switch Likes only on Refresh.
+#: src/ui/settings.rs
+msgid "With Everything, kept likes are asked again only after Refresh, not after 30 days."
+msgstr "Avec Tout, les likes gardés ne sont redemandés qu'après Actualiser, pas après 30 jours."
+
+#. Translators: Under Song details and likes. {songs} and {likes} are numbers; {size} a size such as 12 MB.
+#: src/ui/settings.rs
+msgid "Songs: {songs} · Likes: {likes} · {size}."
+msgstr "Titres : {songs} · Likes : {likes} · {size}."
+
+#. Translators: Hovering the song in the player bar. {date} is when its kept details were read.
+#: src/ui/player_bar.rs
+msgid "Details as of {date}"
+msgstr "Détails au {date}"
