@@ -10161,7 +10161,7 @@ mod tests {
                 pointer_click(details, egui::PointerButton::Primary),
             );
             search_frame(&ctx, &mut app, vec![]);
-            let output = ctx.run_ui(
+            let mut output = ctx.run_ui(
                 egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(
                         egui::Pos2::ZERO,
@@ -10171,6 +10171,7 @@ mod tests {
                 },
                 |ui| crate::ui::search::show(&mut app, ui),
             );
+            output.textures_delta.clear();
             let text = menu_text(&output);
             let tree = output.platform_output.accesskit_update.unwrap();
             // A menu item spans its menu, so its width is the menu's.
@@ -13728,13 +13729,14 @@ mod tests {
         for _ in 0..3 {
             view_frame_sized(&ctx, &mut app, vec![], App::frame_ui, size);
         }
-        let output = ctx.run_ui(
+        let mut output = ctx.run_ui(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                 ..Default::default()
             },
             |ui| app.frame_ui(ui),
         );
+        output.textures_delta.clear();
         let text = output
             .shapes
             .iter()
