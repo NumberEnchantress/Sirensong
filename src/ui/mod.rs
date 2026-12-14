@@ -14,6 +14,7 @@ pub mod library;
 pub mod login;
 mod lyrics;
 pub mod new_releases;
+pub mod pager;
 mod picker;
 pub mod player_bar;
 pub mod playlist_map;
