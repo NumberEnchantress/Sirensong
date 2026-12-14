@@ -165,6 +165,28 @@ fn nearest_dot(center: f32, x: f32) -> usize {
     at.round().clamp(0.0, (PANES.len() - 1) as f32) as usize
 }
 
+/// What Back does in the app, before it leaves the app.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum BackStep {
+    /// Away from the page, go to it.
+    Pane,
+    /// On the page, go to the one before it.
+    Page,
+}
+
+/// The first of these that applies: a pane other than the page goes to the
+/// page, then the page goes back through its history. With neither, Back
+/// leaves the app.
+fn back_step(on_page: bool, history: bool) -> Option<BackStep> {
+    if !on_page {
+        Some(BackStep::Pane)
+    } else if history {
+        Some(BackStep::Page)
+    } else {
+        None
+    }
+}
+
 #[derive(Clone, Debug)]
 struct State {
     pager: Pager,
@@ -177,6 +199,8 @@ struct State {
     edge_left: bool,
     /// The pass this layout last drew in.
     drawn: u64,
+    /// Whether the page had one before it, as of that pass.
+    history: bool,
 }
 
 /// Lays out the panes in what `ui` has left between the top bar and the
@@ -194,6 +218,7 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui) {
             page: app.page().clone(),
             edge_left: false,
             drawn: 0,
+            history: false,
         });
     let region = ui.available_rect_before_wrap();
     let (panes, dots_rect) = region.split_top_bottom_at_y(region.bottom() - DOTS_HEIGHT);
@@ -207,8 +232,15 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui) {
         state.page = app.page().clone();
         state.pager.go_to(HOME, width);
     }
+    state.history = app.can_go_back();
     if ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::BrowserBack)) {
-        state.pager.back(width);
+        match back_step(state.pager.pane() == HOME, state.history) {
+            Some(BackStep::Pane) => {
+                state.pager.back(width);
+            }
+            Some(BackStep::Page) => app.actions.push(Action::Back),
+            None => {}
+        }
     }
     edge_swipe(&ctx, &mut state, panes, width);
     dots(app, ui, &mut state, dots_rect, width);
@@ -276,10 +308,13 @@ pub(crate) fn pane_width(ctx: &Context) -> Option<f32> {
 }
 
 /// Whether Back should come to the app rather than the system this frame:
-/// the panes are on screen and away from the page.
+/// the panes are on screen and Back has somewhere to go in them.
 pub fn back_stays_in_app(ctx: &Context) -> bool {
     ctx.data(|data| data.get_temp::<State>(Id::new(STATE)))
-        .is_some_and(|state| state.drawn == ctx.cumulative_pass_nr() && state.pager.pane() != HOME)
+        .is_some_and(|state| {
+            state.drawn == ctx.cumulative_pass_nr()
+                && back_step(state.pager.pane() == HOME, state.history).is_some()
+        })
 }
 
 /// A sideways drag that started in a band inside either edge moves the
@@ -373,6 +408,17 @@ mod tests {
         lyrics: false,
         friends: false,
     };
+
+    #[test]
+    fn back_goes_to_the_page_then_through_its_history_then_out() {
+        // Away from the page, history or not, Back goes to the page.
+        assert_eq!(back_step(false, true), Some(BackStep::Pane));
+        assert_eq!(back_step(false, false), Some(BackStep::Pane));
+        // On the page it goes back a page while there is one.
+        assert_eq!(back_step(true, true), Some(BackStep::Page));
+        // On the first page it leaves the app.
+        assert_eq!(back_step(true, false), None);
+    }
 
     #[test]
     fn a_panel_opened_elsewhere_brings_its_pane() {
