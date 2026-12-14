@@ -168,6 +168,8 @@ fn nearest_dot(center: f32, x: f32) -> usize {
 /// What Back does in the app, before it leaves the app.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum BackStep {
+    /// On the page with rows picked, unpick them.
+    Unpick,
     /// Away from the page, go to it.
     Pane,
     /// On the page, go to the one before it.
@@ -175,10 +177,12 @@ enum BackStep {
 }
 
 /// The first of these that applies: a pane other than the page goes to the
-/// page, then the page goes back through its history. With neither, Back
-/// leaves the app.
-fn back_step(on_page: bool, history: bool) -> Option<BackStep> {
-    if !on_page {
+/// page, picked rows on the page are unpicked, then the page goes back
+/// through its history. With none, Back leaves the app.
+fn back_step(on_page: bool, picking: bool, history: bool) -> Option<BackStep> {
+    if on_page && picking {
+        Some(BackStep::Unpick)
+    } else if !on_page {
         Some(BackStep::Pane)
     } else if history {
         Some(BackStep::Page)
@@ -201,6 +205,8 @@ struct State {
     drawn: u64,
     /// Whether the page had one before it, as of that pass.
     history: bool,
+    /// Whether the page had rows picked, as of that pass.
+    picking: bool,
 }
 
 /// Lays out the panes in what `ui` has left between the top bar and the
@@ -219,6 +225,7 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui) {
             edge_left: false,
             drawn: 0,
             history: false,
+            picking: false,
         });
     let region = ui.available_rect_before_wrap();
     let (panes, dots_rect) = region.split_top_bottom_at_y(region.bottom() - DOTS_HEIGHT);
@@ -233,8 +240,10 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui) {
         state.pager.go_to(HOME, width);
     }
     state.history = app.can_go_back();
+    state.picking = app.picked_rows(app.page()).is_some();
     if ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::BrowserBack)) {
-        match back_step(state.pager.pane() == HOME, state.history) {
+        match back_step(state.pager.pane() == HOME, state.picking, state.history) {
+            Some(BackStep::Unpick) => app.clear_picked_rows(),
             Some(BackStep::Pane) => {
                 state.pager.back(width);
             }
@@ -313,7 +322,7 @@ pub fn back_stays_in_app(ctx: &Context) -> bool {
     ctx.data(|data| data.get_temp::<State>(Id::new(STATE)))
         .is_some_and(|state| {
             state.drawn == ctx.cumulative_pass_nr()
-                && back_step(state.pager.pane() == HOME, state.history).is_some()
+                && back_step(state.pager.pane() == HOME, state.picking, state.history).is_some()
         })
 }
 
@@ -412,12 +421,21 @@ mod tests {
     #[test]
     fn back_goes_to_the_page_then_through_its_history_then_out() {
         // Away from the page, history or not, Back goes to the page.
-        assert_eq!(back_step(false, true), Some(BackStep::Pane));
-        assert_eq!(back_step(false, false), Some(BackStep::Pane));
+        assert_eq!(back_step(false, false, true), Some(BackStep::Pane));
+        assert_eq!(back_step(false, false, false), Some(BackStep::Pane));
         // On the page it goes back a page while there is one.
-        assert_eq!(back_step(true, true), Some(BackStep::Page));
+        assert_eq!(back_step(true, false, true), Some(BackStep::Page));
         // On the first page it leaves the app.
-        assert_eq!(back_step(true, false), None);
+        assert_eq!(back_step(true, false, false), None);
+    }
+
+    #[test]
+    fn back_unpicks_rows_on_the_page_before_going_back() {
+        assert_eq!(back_step(true, true, true), Some(BackStep::Unpick));
+        // Even on the first page, picked rows keep Back in the app.
+        assert_eq!(back_step(true, true, false), Some(BackStep::Unpick));
+        // Another pane goes to the page first, where the rows still show.
+        assert_eq!(back_step(false, true, true), Some(BackStep::Pane));
     }
 
     #[test]
