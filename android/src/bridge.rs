@@ -14,8 +14,8 @@
 //! focused text field by calling `MainActivity.showKeyboard`.
 //!
 //! Back backgrounds the app, unless [`Back`] has told the activity the app
-//! has a use for it (a phone pane other than the page on screen); then it
-//! comes through [`nativeBack`] as egui's `BrowserBack` key.
+//! has a use for it (a phone pane other than the page on screen, picked
+//! rows, or a page before this one); then it comes through [`nativeBack`] as egui's `BrowserBack` key.
 //!
 //! [`nativeIme`]: Java_io_github_numberenchantress_sirensong_MainActivity_nativeIme
 //! [`nativeInsets`]: Java_io_github_numberenchantress_sirensong_MainActivity_nativeInsets
@@ -319,7 +319,8 @@ impl Keyboard {
 
 /// `MainActivity.showKeyboard(show, password)`.
 /// Tells the activity whether Back is the app's: true while a phone pane
-/// other than the page is on screen.
+/// other than the page is on screen, or the page has picked rows or one
+/// before it.
 #[derive(Default)]
 pub struct Back {
     /// What the activity was last told.
