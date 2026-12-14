@@ -332,6 +332,12 @@ pub fn back_stays_in_app(ctx: &Context) -> bool {
 /// scrolling.
 fn edge_swipe(ctx: &Context, state: &mut State, panes: Rect, width: f32) {
     let id = Id::new(EDGE);
+    if ctx.is_being_dragged(id) && touch_cancelled(ctx) {
+        // Android took the finger for its own gesture (Back, Home).
+        ctx.stop_dragging();
+        state.pager.release(0.0, width);
+        return;
+    }
     if ctx.is_being_dragged(id) {
         state
             .pager
@@ -368,11 +374,23 @@ fn edge_swipe(ctx: &Context, state: &mut State, panes: Rect, width: f32) {
     }
 }
 
+/// Whether the finger went away without lifting: Android cancels a touch
+/// it takes for a system gesture, and egui-winit then sends only
+/// `PointerGone`, no release, so egui would go on counting the drag. On a
+/// lift egui ends the drag in the same pass, so a drag with no pointer left
+/// is a cancelled one.
+fn touch_cancelled(ctx: &Context) -> bool {
+    ctx.input(|input| input.pointer.latest_pos().is_none() && !input.pointer.any_released())
+}
+
 /// The row of dots, one a pane, the one on screen larger. A tap goes to
 /// the nearest dot's pane; a drag along the row moves the panes.
 fn dots(app: &App, ui: &mut Ui, state: &mut State, rect: Rect, width: f32) {
     let response = ui.interact(rect, Id::new("phone-pane-dots"), Sense::click_and_drag());
-    if response.dragged() {
+    if response.dragged() && touch_cancelled(ui.ctx()) {
+        ui.ctx().stop_dragging();
+        state.pager.release(0.0, width);
+    } else if response.dragged() {
         state.pager.drag(response.drag_delta().x, width);
     }
     if response.drag_stopped() {
@@ -507,6 +525,54 @@ mod tests {
             edge_touch(panes, pos2(20.0, 50.0), vec2(60.0, 0.0)),
             EdgeTouch::Leave
         );
+    }
+
+    /// Runs `edge_swipe` for one pass with `events`.
+    fn swipe_pass(ctx: &Context, state: &mut State, events: Vec<egui::Event>) {
+        let panes = Rect::from_min_size(pos2(0.0, 100.0), vec2(400.0, 600.0));
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 800.0))),
+            events,
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| edge_swipe(ui.ctx(), state, panes, 400.0));
+        output.textures_delta.clear();
+    }
+
+    #[test]
+    fn panes_settle_when_android_takes_the_finger() {
+        let ctx = Context::default();
+        let mut state = State {
+            pager: Pager::new(PANES.len(), HOME),
+            seen: NONE,
+            flipped: NONE,
+            page: Page::Home,
+            edge_left: false,
+            drawn: 0,
+            history: false,
+            picking: false,
+        };
+        let pressed = |x: f32, pressed: bool| egui::Event::PointerButton {
+            pos: pos2(x, 300.0),
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        let moved = |x: f32| egui::Event::PointerMoved(pos2(x, 300.0));
+        swipe_pass(&ctx, &mut state, vec![moved(10.0), pressed(10.0, true)]);
+        swipe_pass(&ctx, &mut state, vec![moved(40.0)]);
+        swipe_pass(&ctx, &mut state, vec![moved(80.0)]);
+        assert!(ctx.is_being_dragged(Id::new(EDGE)));
+        assert!(state.pager.position(400.0) < HOME as f32);
+        // A system gesture cancels the touch: no release, the pointer goes.
+        swipe_pass(&ctx, &mut state, vec![egui::Event::PointerGone]);
+        assert!(!ctx.is_being_dragged(Id::new(EDGE)));
+        for _ in 0..200 {
+            swipe_pass(&ctx, &mut state, Vec::new());
+            state.pager.step(1.0 / 60.0);
+        }
+        assert_eq!(state.pager.pane(), HOME);
+        assert!(!state.pager.moving());
     }
 
     #[test]
