@@ -6035,8 +6035,8 @@ msgid "Request counter"
 msgstr "Licznik żądań"
 
 #: src/ui/settings.rs
-msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many were sent in the latest quarter hour in which Spotify refused one; until then the counter shows a plain count."
-msgstr "Pokazuje na górnym pasku, ile żądań Sirensong wysłał do Spotify w tym kwadransie. Spotify nie podaje swojego limitu, więc 100% to liczba wysłanych w ostatnim kwadransie, w którym Spotify odrzucił żądanie; do tego czasu licznik pokazuje zwykłą liczbę."
+msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many had been sent in a quarter hour when Spotify last refused one; until then the counter shows a plain count."
+msgstr "Pokazuje na górnym pasku, ile żądań Sirensong wysłał do Spotify w tym kwadransie. Spotify nie podaje swojego limitu, więc 100% to liczba żądań wysłanych w kwadransie do chwili, gdy Spotify ostatnio odrzucił żądanie; do tego czasu licznik pokazuje zwykłą liczbę."
 
 #. Translators: Request counter: shown as a percentage.
 #: src/ui/settings.rs
@@ -6065,8 +6065,8 @@ msgstr[2] "{count} żądań"
 
 #: src/ui/topbar.rs
 #, rust-format
-msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many were sent in the latest quarter hour in which Spotify refused one."
-msgstr "Wysłane do Spotify w tym kwadransie: {sent}. 100% to {limit}, liczba wysłanych w ostatnim kwadransie, w którym Spotify odrzucił żądanie."
+msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many had been sent in a quarter hour when Spotify last refused one."
+msgstr "Wysłane do Spotify w tym kwadransie: {sent}. 100% to {limit}, liczba żądań wysłanych w kwadransie do chwili, gdy Spotify ostatnio odrzucił żądanie."
 
 #: src/ui/topbar.rs
 msgid "Sent to Spotify this quarter hour. Spotify hasn't refused a request on record yet, so there is no 100% to count toward."

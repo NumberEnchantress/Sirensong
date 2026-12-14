@@ -1236,6 +1236,35 @@ record its own decisions and three rounds of adversarial grading.
   end of the top bar beside the versions and gives way with them. It only
   shows: nothing is sent, held or read differently.
 
+### Review fixes, 13 December 2026 (round 94)
+
+Read-only reviews of rounds 91 to 93 found these; each has a test.
+
+- **Request counter:** a refused request is counted together with its
+  refusal, so a quarter hour ending between the two no longer makes the 100%
+  one. A refusal line now says how many had been sent by then (`sent`), and
+  that is the 100% at start too, as it is live; older lines count their whole
+  stretch, and a line that gives nothing is looked past. The first request
+  after a quiet quarter hour is counted in the new one, not shown as 0.
+- **Keep, clear and sign out:** the store is closed when cleared on the way
+  out and stays closed until the account changes, so answers that land before
+  the sign-out finishes don't write the file again.
+- **Keep, one file at a time:** reading, writing, clearing and tidying any
+  store file hold one lock, so flipping the level or account quickly can't
+  run two threads in one file (a read cutting a half-written record, two
+  tidies sharing a temporary file).
+- **Keep, answers wake the app:** while the store loads or has answers to
+  hand on, the logic runs again within 30 ms instead of waiting for input.
+- **Keep, clock ahead:** a Refresh stored while the clock ran ahead counts
+  from now when read, so what is kept after it isn't stale for days.
+- **Keep, a page's Refresh:** letting a page header go is a record in the
+  file (older versions skip it), so it holds while the file loads and after
+  a restart. A like answered from the store inside the replay no longer
+  ends the replay early.
+- As designed, not changed: under Everything nothing kept is dropped for
+  age. Signing out while the library-conflict dialog is open closes it, as
+  before.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

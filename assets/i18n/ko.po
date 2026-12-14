@@ -5926,8 +5926,8 @@ msgid "Request counter"
 msgstr "요청 카운터"
 
 #: src/ui/settings.rs
-msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many were sent in the latest quarter hour in which Spotify refused one; until then the counter shows a plain count."
-msgstr "이번 15분 동안 Sirensong이 Spotify에 보낸 요청 수를 상단 바에 표시합니다. Spotify는 한도를 알려 주지 않으므로, Spotify가 마지막으로 요청을 거부한 15분 동안 보낸 수를 100%로 삼습니다. 그 전까지는 단순한 개수를 표시합니다."
+msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many had been sent in a quarter hour when Spotify last refused one; until then the counter shows a plain count."
+msgstr "이번 15분 동안 Sirensong이 Spotify에 보낸 요청 수를 상단 바에 표시합니다. Spotify는 한도를 알려 주지 않으므로, Spotify가 마지막으로 요청을 거부했을 때 그 15분 동안 보낸 수를 100%로 삼습니다. 그 전까지는 단순한 개수를 표시합니다."
 
 #. Translators: Request counter: shown as a percentage.
 #: src/ui/settings.rs
@@ -5954,8 +5954,8 @@ msgstr[0] "요청 {count}개"
 
 #: src/ui/topbar.rs
 #, rust-format
-msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many were sent in the latest quarter hour in which Spotify refused one."
-msgstr "이번 15분 동안 Spotify에 보낸 수: {sent}. 100%는 {limit}이며, Spotify가 마지막으로 요청을 거부한 15분 동안 보낸 수입니다."
+msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many had been sent in a quarter hour when Spotify last refused one."
+msgstr "이번 15분 동안 Spotify에 보낸 수: {sent}. 100%는 {limit}이며, Spotify가 마지막으로 요청을 거부했을 때 그 15분 동안 보낸 수입니다."
 
 #: src/ui/topbar.rs
 msgid "Sent to Spotify this quarter hour. Spotify hasn't refused a request on record yet, so there is no 100% to count toward."

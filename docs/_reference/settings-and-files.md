@@ -463,7 +463,7 @@ main fields are:
 | `custom_titlebar` | `false` | Windows and Linux: draw Sirensong's own title bar and window buttons instead of the desktop's |
 | `only_what_i_ask_for` | `false` | Show only what you look for, click or open: hides Made for you, Your top mixes, New releases, Recommended for you and an artist's Fans also like, asks Spotify for none of them, and turns Autoplay off |
 | `show_version` | `false` | With `custom_titlebar`, show Spotifast's version and this fork's in the top bar, beside the update button, since the borderless window has no title |
-| `request_counter` | `"off"` | `"percent"` or `"bar"`: show in the top bar how many requests were sent to Spotify this quarter hour, as a share of how many were sent in the latest quarter hour in which Spotify refused one (read from `request-counts.jsonl`); a plain count until a refusal is on record. It gives way with the versions when the bar is narrow |
+| `request_counter` | `"off"` | `"percent"` or `"bar"`: show in the top bar how many requests were sent to Spotify this quarter hour, as a share of how many had been sent in a quarter hour when Spotify last refused one (read from `request-counts.jsonl`, where each refusal records it as `sent`); a plain count until a refusal is on record. It gives way with the versions when the bar is narrow |
 | `skin` | `Spotifast Wide` | File or folder name in the skins folder, or `Spotifast Tall` or `Spotifast Wide`; blank uses the built-in Winamp skin |
 | `random_skin` | `false` | Since 0.11.0: pick a different skin (built-in or installed) each time the mini player opens; `skin` holds the one picked |
 | `skin_scale` | by display | Screen pixels per skin pixel, 1 to 4 |

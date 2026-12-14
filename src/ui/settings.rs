@@ -1361,7 +1361,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             request_counter.clone(),
             gettext(
                 locale,
-                "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many were sent in the latest quarter hour in which Spotify refused one; until then the counter shows a plain count.",
+                "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many had been sent in a quarter hour when Spotify last refused one; until then the counter shows a plain count.",
             ),
         ),
     ];

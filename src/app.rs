@@ -1230,6 +1230,9 @@ pub struct App {
 
 /// How many plays the Home shelf asks for: it shows sixteen cards.
 const HOME_RECENTS: u32 = 50;
+/// How soon the logic runs again while the kept store loads or has answers
+/// to hand on.
+const KEPT_FRAME: Duration = Duration::from_millis(30);
 /// How many saved podcasts Home reads new episodes from, most recently
 /// saved first. Each costs one request per Home refresh.
 const HOME_PODCAST_SHOWS: usize = 8;
@@ -10054,9 +10057,11 @@ impl App {
                     crate::kept::now(),
                 )
             {
+                // Called from the replay in `sync_kept` too: its flag stays.
+                let was = self.kept_replay;
                 self.kept_replay = true;
                 self.set_saved_state(uri, saved);
-                self.kept_replay = false;
+                self.kept_replay = was;
                 continue;
             }
             self.saved_pending.insert(uri.clone());
@@ -16617,7 +16622,7 @@ impl App {
             Action::SignOutKept { clear } => {
                 self.dialog = None;
                 if clear {
-                    self.kept.clear();
+                    self.kept.clear_and_close();
                 }
                 self.actions.push(Action::SignOutNow);
             }
@@ -18398,7 +18403,10 @@ impl App {
                     SOLOIST_DEVICE_RETRY.saturating_sub(at.elapsed())
                 })
             });
-        [playing, pending, polling, pushed, soloist]
+        // The kept store's file is read on its own thread and answers wait
+        // a frame; nothing else wakes the logic for them.
+        let kept = (self.kept.loading() || !self.kept_answers.is_empty()).then_some(KEPT_FRAME);
+        [playing, pending, polling, pushed, soloist, kept]
             .into_iter()
             .flatten()
             .min()
@@ -19178,6 +19186,11 @@ impl App {
         }
         if let Some(wait) = self.next_accent_retry(Instant::now()) {
             ctx.request_repaint_after(wait);
+        }
+        // Answers from the kept store, asked for while drawing, are handed
+        // on next frame.
+        if !self.kept_answers.is_empty() {
+            ctx.request_repaint_after(KEPT_FRAME);
         }
         self.theme_transition.paint(ctx);
         self.frame_now = None;
@@ -28974,6 +28987,67 @@ mod tests {
         assert_eq!(app.kept.pages(), None);
     }
 
+    /// A like answered from the store while kept answers are handed on
+    /// leaves the replay marked, so what follows isn't written back.
+    #[test]
+    fn a_kept_like_inside_the_replay_keeps_it_marked() {
+        use crate::settings::KeepLevel;
+        let mut app = kept_app("kept-replay", KeepLevel::Everything);
+        app.kept
+            .put_saved("spotify:track:aaa", true, crate::kept::now());
+        app.kept_replay = true;
+        app.request_contains(vec!["spotify:track:aaa".into()]);
+        assert!(app.kept_replay);
+        assert_eq!(app.saved.get("spotify:track:aaa").copied(), Some(true));
+        app.kept_replay = false;
+        app.saved.clear();
+        app.request_contains(vec!["spotify:track:aaa".into()]);
+        assert!(!app.kept_replay);
+    }
+
+    /// Clear and sign out: answers that land before the sign-out finishes
+    /// write nothing back.
+    #[test]
+    fn clear_and_sign_out_writes_nothing_more() {
+        use crate::settings::KeepLevel;
+        let mut app = kept_app("kept-sign-out", KeepLevel::Everything);
+        app.handle_api(ApiResponse::Track {
+            id: "aaa".into(),
+            result: Ok(kept_track("aaa")),
+        });
+        let file = crate::kept::file(&app.dirs.kept_dir(), "alice");
+        app.apply(
+            Action::SignOutKept { clear: true },
+            &egui::Context::default(),
+        );
+        app.handle_api(ApiResponse::Track {
+            id: "bbb".into(),
+            result: Ok(kept_track("bbb")),
+        });
+        app.sync_kept();
+        assert!(!app.kept.is_open());
+        let started = Instant::now();
+        while file.exists() {
+            assert!(started.elapsed() < Duration::from_secs(10), "never deleted");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        assert!(!file.exists(), "nothing wrote it again");
+    }
+
+    /// While the store loads or has answers to hand on, the logic runs again
+    /// soon even with nothing else due.
+    #[test]
+    fn kept_answers_wake_the_next_pass() {
+        use crate::settings::KeepLevel;
+        let mut app = kept_app("kept-wake", KeepLevel::Everything);
+        app.kept_answers.push(ApiResponse::Track {
+            id: "aaa".into(),
+            result: Ok(kept_track("aaa")),
+        });
+        assert!(app.next_pass().is_some_and(|due| due <= KEPT_FRAME));
+    }
+
     /// A like read once is answered from the store; local files never are.
     #[test]
     fn kept_likes_are_answered_without_asking() {
@@ -28991,7 +29065,7 @@ mod tests {
     }
 
     /// With Ask on sign-out on and something kept, signing out asks first;
-    /// Clear and sign out empties the store.
+    /// Clear and sign out empties the store and shuts it.
     #[test]
     fn signing_out_asks_about_the_kept_store_when_chosen() {
         use crate::settings::KeepLevel;
@@ -29013,7 +29087,7 @@ mod tests {
 
         app.apply(Action::SignOutKept { clear: true }, &ctx);
         assert!(app.dialog.is_none());
-        assert_eq!(app.kept.size().map(|size| size.0), Some(0));
+        assert!(app.kept.size().is_none(), "emptied and shut until another account");
         assert!(matches!(app.actions.as_slice(), [Action::SignOutNow]));
     }
 
