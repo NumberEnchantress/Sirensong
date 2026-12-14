@@ -5,7 +5,7 @@
 //! handles capability differences before dispatch.
 
 use std::collections::HashSet;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -304,6 +304,10 @@ pub struct NetActivity {
     counts: Mutex<Counts>,
     /// The file each summary is added to, if one is kept.
     counts_file: Option<std::path::PathBuf>,
+    /// How many requests were sent in the latest quarter hour in which
+    /// Spotify refused one, from the file or since: the request counter's
+    /// 100%. Naught while no refusal is on record.
+    limit: AtomicU32,
     /// Where holds are kept across restarts, and the holds read from it or
     /// made since, by source: until when, as Unix seconds, and whether for
     /// the quota.
@@ -404,6 +408,7 @@ impl Default for NetActivity {
             moved: Mutex::new(None),
             counts: Mutex::new(Counts::default()),
             counts_file: None,
+            limit: AtomicU32::new(0),
             hold_file: None,
             saved_holds: Mutex::new(Vec::new()),
         }
@@ -581,6 +586,9 @@ impl NetActivity {
     /// their time go now.
     pub fn keeping_counts(mut self, file: std::path::PathBuf) -> Self {
         super::counts::forget_old(&file, jiff::Timestamp::now());
+        if let Some(limit) = super::counts::limit_from(&file) {
+            self.limit.store(limit, Ordering::SeqCst);
+        }
         self.counts_file = Some(file);
         self
     }
@@ -700,17 +708,53 @@ impl NetActivity {
         quota: bool,
         retry_after: Option<Duration>,
     ) {
-        self.counts
+        let mut counts = self
+            .counts
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .refusals
-            .push(super::counts::Refusal {
-                at: jiff::Timestamp::now(),
-                source: source.to_string(),
-                endpoint: endpoint_of(path),
-                quota,
-                retry_after,
-            });
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        counts.refusals.push(super::counts::Refusal {
+            at: jiff::Timestamp::now(),
+            source: source.to_string(),
+            endpoint: endpoint_of(path),
+            quota,
+            retry_after,
+        });
+        // The refused request is counted already.
+        self.limit
+            .store(counts.total_sent().max(1), Ordering::SeqCst);
+    }
+
+    /// What the request counter shows: how many requests were sent in this
+    /// quarter hour, and how many in the latest one in which Spotify refused
+    /// one, if any is on record.
+    pub fn request_meter(&self) -> (u32, Option<u32>) {
+        let sent = {
+            let counts = self
+                .counts
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            // A quarter hour with nothing sent ends only at the next request.
+            if counts.since.elapsed() < COUNTS_EVERY {
+                counts.total_sent()
+            } else {
+                0
+            }
+        };
+        let limit = self.limit.load(Ordering::SeqCst);
+        (sent, (limit > 0).then_some(limit))
+    }
+
+    /// Counts `sent` requests in this quarter hour, the last of them refused
+    /// when `refused`, for a test of the request counter.
+    #[cfg(test)]
+    pub(crate) fn count_for_test(&self, sent: u32, refused: bool) {
+        for n in 0..sent {
+            let last = refused && n + 1 == sent;
+            self.count(ApiSource::Personal, "/me/tracks", last);
+            if last {
+                self.note_refusal(ApiSource::Personal, "/me/tracks", false, None);
+            }
+        }
     }
 
     /// The counts so far, to the log, without starting again: when the quota
@@ -2127,6 +2171,35 @@ mod tests {
         personal.hold(Duration::from_secs(7200), false, items);
         let held = personal.held("/me/player").expect("a rate limit is for all");
         assert!(held.until > Instant::now() + Duration::from_secs(7100));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The request counter shows a plain count until Spotify refuses a
+    /// request, then takes what was sent by then as its 100%; a file with a
+    /// refusal on record gives it one from the start.
+    #[test]
+    fn the_request_meter_learns_its_limit_from_a_refusal() {
+        let activity = NetActivity::default();
+        assert_eq!(activity.request_meter(), (0, None));
+        activity.count_for_test(5, false);
+        assert_eq!(activity.request_meter(), (5, None), "no refusal yet");
+        activity.count_for_test(3, true);
+        assert_eq!(activity.request_meter(), (8, Some(8)));
+        activity.keep_counts_now();
+        assert_eq!(activity.request_meter(), (0, Some(8)), "a new quarter hour");
+
+        let dir = std::env::temp_dir().join(format!("sirensong-meter-{}", std::process::id()));
+        let file = dir.join("request-counts.jsonl");
+        let _ = std::fs::remove_dir_all(&dir);
+        let first = NetActivity::default().keeping_counts(file.clone());
+        first.count_for_test(30, true);
+        first.keep_counts_now();
+        let next = NetActivity::default().keeping_counts(file);
+        assert_eq!(
+            next.request_meter(),
+            (0, Some(30)),
+            "read back after a restart"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

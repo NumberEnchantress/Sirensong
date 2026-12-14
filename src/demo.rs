@@ -11533,6 +11533,37 @@ mod tests {
         app.backend.shutdown();
     }
 
+    /// The request counter, off by default, shows a plain count in the top
+    /// bar until Spotify refuses a request, then a percentage of what was
+    /// sent by then, in either style, with or without the custom title bar.
+    #[test]
+    fn the_request_counter_shows_in_the_top_bar() {
+        use crate::settings::RequestCounter;
+        let (ctx, mut app) = accessible_app("request-counter");
+        let bar = |app: &mut App| -> Vec<String> {
+            view_frame(&ctx, app, vec![], crate::ui::topbar::show)
+                .into_iter()
+                .map(|(text, _)| text)
+                .filter(|text| text.ends_with('%') || text.ends_with("requests"))
+                .collect()
+        };
+        app.backend.activity().count_for_test(3, false);
+        assert!(bar(&mut app).is_empty(), "off by default");
+        app.settings.request_counter = RequestCounter::Percent;
+        let (sent, limit) = app.backend.activity().request_meter();
+        assert_eq!(limit, None, "nothing refused yet");
+        assert_eq!(bar(&mut app), vec![format!("{sent} requests")]);
+        app.backend.activity().count_for_test(sent, true);
+        let (sent, limit) = app.backend.activity().request_meter();
+        assert_eq!(limit, Some(sent), "the refusal sets the 100%");
+        assert_eq!(bar(&mut app), vec!["100%".to_string()]);
+        app.settings.request_counter = RequestCounter::Bar;
+        assert_eq!(bar(&mut app), vec!["100%".to_string()]);
+        app.settings.request_counter = RequestCounter::Off;
+        assert!(bar(&mut app).is_empty());
+        app.backend.shutdown();
+    }
+
     /// A large library, hundreds of playlists in folders with every kind
     /// listed, fits in the first view in both layouts, nothing to drag or
     /// zoom to see it all.

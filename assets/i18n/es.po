@@ -6006,3 +6006,45 @@ msgstr "Las páginas de álbumes, artistas y pódcasts se conservan igual, pero 
 #: src/ui/settings.rs
 msgid "Album, artist and podcast pages: {pages}."
 msgstr "Páginas de álbumes, artistas y pódcasts: {pages}."
+
+#. Translators: A setting: show in the top bar how many requests were sent to Spotify this quarter hour.
+#: src/ui/settings.rs
+msgid "Request counter"
+msgstr "Contador de solicitudes"
+
+#: src/ui/settings.rs
+msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many were sent in the latest quarter hour in which Spotify refused one; until then the counter shows a plain count."
+msgstr "Muestra en la barra superior cuántas solicitudes ha enviado Sirensong a Spotify en este cuarto de hora. Spotify no dice cuál es su límite, así que el 100 % es lo que se envió en el último cuarto de hora en que Spotify rechazó una; hasta entonces, el contador muestra un número simple."
+
+#. Translators: Request counter: shown as a percentage.
+#: src/ui/settings.rs
+msgid "Percent"
+msgstr "Porcentaje"
+
+#. Translators: Request counter: shown as a percentage on a small progress bar.
+#: src/ui/settings.rs
+msgid "Bar"
+msgstr "Barra"
+
+#. Translators: The request counter in the top bar, such as 37%.
+#: src/ui/topbar.rs
+#, rust-format
+msgid "{percent}%"
+msgstr "{percent} %"
+
+#. Translators: The request counter in the top bar before Spotify has refused a request, so it has no 100%.
+#: src/ui/topbar.rs
+#, rust-format
+msgid "{count} request"
+msgid_plural "{count} requests"
+msgstr[0] "{count} solicitud"
+msgstr[1] "{count} solicitudes"
+
+#: src/ui/topbar.rs
+#, rust-format
+msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many were sent in the latest quarter hour in which Spotify refused one."
+msgstr "Enviadas a Spotify en este cuarto de hora: {sent}. El 100 % es {limit}, lo que se envió en el último cuarto de hora en que Spotify rechazó una."
+
+#: src/ui/topbar.rs
+msgid "Sent to Spotify this quarter hour. Spotify hasn't refused a request on record yet, so there is no 100% to count toward."
+msgstr "Enviadas a Spotify en este cuarto de hora. Aún no consta que Spotify haya rechazado ninguna solicitud, así que no hay un 100 %."

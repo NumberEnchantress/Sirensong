@@ -5837,3 +5837,44 @@ msgstr "專輯、藝人和 Podcast 頁面也以相同方式保留，但藝人的
 #: src/ui/settings.rs
 msgid "Album, artist and podcast pages: {pages}."
 msgstr "專輯、藝人和 Podcast 頁面：{pages}。"
+
+#. Translators: A setting: show in the top bar how many requests were sent to Spotify this quarter hour.
+#: src/ui/settings.rs
+msgid "Request counter"
+msgstr "請求計數器"
+
+#: src/ui/settings.rs
+msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many were sent in the latest quarter hour in which Spotify refused one; until then the counter shows a plain count."
+msgstr "在頂列顯示 Sirensong 在這一刻鐘內向 Spotify 傳送了多少請求。Spotify 不公布其上限，因此 100% 是 Spotify 最近一次拒絕請求的那一刻鐘內傳送的數量；在此之前，計數器只顯示數量。"
+
+#. Translators: Request counter: shown as a percentage.
+#: src/ui/settings.rs
+msgid "Percent"
+msgstr "百分比"
+
+#. Translators: Request counter: shown as a percentage on a small progress bar.
+#: src/ui/settings.rs
+msgid "Bar"
+msgstr "進度列"
+
+#. Translators: The request counter in the top bar, such as 37%.
+#: src/ui/topbar.rs
+#, rust-format
+msgid "{percent}%"
+msgstr "{percent}%"
+
+#. Translators: The request counter in the top bar before Spotify has refused a request, so it has no 100%.
+#: src/ui/topbar.rs
+#, rust-format
+msgid "{count} request"
+msgid_plural "{count} requests"
+msgstr[0] "{count} 個請求"
+
+#: src/ui/topbar.rs
+#, rust-format
+msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many were sent in the latest quarter hour in which Spotify refused one."
+msgstr "這一刻鐘內傳送給 Spotify 的數量：{sent}。100% 為 {limit}，即 Spotify 最近一次拒絕請求的那一刻鐘內傳送的數量。"
+
+#: src/ui/topbar.rs
+msgid "Sent to Spotify this quarter hour. Spotify hasn't refused a request on record yet, so there is no 100% to count toward."
+msgstr "這一刻鐘內傳送給 Spotify 的數量。尚無 Spotify 拒絕請求的紀錄，因此沒有 100% 的基準。"

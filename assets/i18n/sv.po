@@ -5967,3 +5967,45 @@ msgstr "Album-, artist- och poddsidor sparas på samma sätt, men inte en artist
 #: src/ui/settings.rs
 msgid "Album, artist and podcast pages: {pages}."
 msgstr "Album-, artist- och poddsidor: {pages}."
+
+#. Translators: A setting: show in the top bar how many requests were sent to Spotify this quarter hour.
+#: src/ui/settings.rs
+msgid "Request counter"
+msgstr "Förfrågningsräknare"
+
+#: src/ui/settings.rs
+msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many were sent in the latest quarter hour in which Spotify refused one; until then the counter shows a plain count."
+msgstr "Visar i toppfältet hur många förfrågningar Sirensong har skickat till Spotify den här kvarten. Spotify uppger inte sin gräns, så 100 % är hur många som skickades den senaste kvarten då Spotify avvisade en; tills dess visar räknaren ett vanligt antal."
+
+#. Translators: Request counter: shown as a percentage.
+#: src/ui/settings.rs
+msgid "Percent"
+msgstr "Procent"
+
+#. Translators: Request counter: shown as a percentage on a small progress bar.
+#: src/ui/settings.rs
+msgid "Bar"
+msgstr "Stapel"
+
+#. Translators: The request counter in the top bar, such as 37%.
+#: src/ui/topbar.rs
+#, rust-format
+msgid "{percent}%"
+msgstr "{percent} %"
+
+#. Translators: The request counter in the top bar before Spotify has refused a request, so it has no 100%.
+#: src/ui/topbar.rs
+#, rust-format
+msgid "{count} request"
+msgid_plural "{count} requests"
+msgstr[0] "{count} förfrågan"
+msgstr[1] "{count} förfrågningar"
+
+#: src/ui/topbar.rs
+#, rust-format
+msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many were sent in the latest quarter hour in which Spotify refused one."
+msgstr "Skickade till Spotify den här kvarten: {sent}. 100 % är {limit}, hur många som skickades den senaste kvarten då Spotify avvisade en."
+
+#: src/ui/topbar.rs
+msgid "Sent to Spotify this quarter hour. Spotify hasn't refused a request on record yet, so there is no 100% to count toward."
+msgstr "Skickade till Spotify den här kvarten. Ingen förfrågan som Spotify avvisat finns noterad än, så det finns ingen 100 %."

@@ -1111,6 +1111,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let custom_titlebar = gettext(locale, "Custom title bar");
     // Translators: A setting: with Spotifast's own title bar, show the app's version in the top bar.
     let show_version = gettext(locale, "Show version");
+    // Translators: A setting: show in the top bar how many requests were sent to Spotify this quarter hour.
+    let request_counter = gettext(locale, "Request counter");
     // Translators: A setting: the Queue, Lyrics and Listening activity panels may stay open side by side instead of one closing the others.
     let stack_panels = gettext(locale, "Side panels side by side");
     // Translators: A setting: ask LRCLIB, a lyrics service not run by Spotify, for lyrics Spotify does not have. LRCLIB is a name.
@@ -1353,6 +1355,13 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 locale,
                 // Translators: Explains the setting Lyrics from LRCLIB. LRCLIB is a name.
                 "When Spotify has no lyrics for a song, its artist, title, album and length are sent to LRCLIB, a third-party lyrics service. Sirensong asks only while lyrics are open, in the panel or full screen, or while the guessing game plays, which times a song by its lyrics.",
+            ),
+        ),
+        RowText::new(
+            request_counter.clone(),
+            gettext(
+                locale,
+                "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many were sent in the latest quarter hour in which Spotify refused one; until then the counter shows a plain count.",
             ),
         ),
     ];
@@ -3333,6 +3342,63 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                                 changed = true;
                             }
                         });
+                    },
+                );
+            }
+            {
+                use crate::settings::RequestCounter;
+                let choices = [
+                    (RequestCounter::Off, gettext(locale, "Off")),
+                    // Translators: Request counter: shown as a percentage.
+                    (RequestCounter::Percent, gettext(locale, "Percent")),
+                    // Translators: Request counter: shown as a percentage on a small progress bar.
+                    (RequestCounter::Bar, gettext(locale, "Bar")),
+                ];
+                let choice_gap = 6.0;
+                let choices_width = choices
+                    .iter()
+                    .map(|(_, label)| theme::soft_button_width(ui, label))
+                    .sum::<f32>()
+                    + choice_gap * (choices.len() - 1) as f32;
+                filtered_row_sized(
+                    ui,
+                    &palette,
+                    &needle,
+                    &appearance,
+                    &appearance_rows[27],
+                    choices_width,
+                    |ui| {
+                        let mut choose = |ui: &mut egui::Ui, mode: RequestCounter, label: &str| {
+                            if theme::soft_button(
+                                ui,
+                                &palette,
+                                None,
+                                label,
+                                app.settings.request_counter == mode,
+                            )
+                            .clicked()
+                                && app.settings.request_counter != mode
+                            {
+                                app.settings.request_counter = mode;
+                                changed = true;
+                            }
+                        };
+                        if ui.available_width() >= choices_width {
+                            // Laid right to left, so the last choice goes first.
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = choice_gap;
+                                for (mode, label) in choices.iter().rev() {
+                                    choose(ui, *mode, label);
+                                }
+                            });
+                        } else {
+                            ui.with_layout(Layout::top_down(Align::Max), |ui| {
+                                ui.spacing_mut().item_spacing.y = choice_gap;
+                                for (mode, label) in &choices {
+                                    choose(ui, *mode, label);
+                                }
+                            });
+                        }
                     },
                 );
             }

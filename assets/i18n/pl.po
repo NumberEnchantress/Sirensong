@@ -6028,3 +6028,46 @@ msgstr "Strony albumów, wykonawców i podcastów są zachowywane tak samo, ale 
 #: src/ui/settings.rs
 msgid "Album, artist and podcast pages: {pages}."
 msgstr "Strony albumów, wykonawców i podcastów: {pages}."
+
+#. Translators: A setting: show in the top bar how many requests were sent to Spotify this quarter hour.
+#: src/ui/settings.rs
+msgid "Request counter"
+msgstr "Licznik żądań"
+
+#: src/ui/settings.rs
+msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many were sent in the latest quarter hour in which Spotify refused one; until then the counter shows a plain count."
+msgstr "Pokazuje na górnym pasku, ile żądań Sirensong wysłał do Spotify w tym kwadransie. Spotify nie podaje swojego limitu, więc 100% to liczba wysłanych w ostatnim kwadransie, w którym Spotify odrzucił żądanie; do tego czasu licznik pokazuje zwykłą liczbę."
+
+#. Translators: Request counter: shown as a percentage.
+#: src/ui/settings.rs
+msgid "Percent"
+msgstr "Procent"
+
+#. Translators: Request counter: shown as a percentage on a small progress bar.
+#: src/ui/settings.rs
+msgid "Bar"
+msgstr "Pasek"
+
+#. Translators: The request counter in the top bar, such as 37%.
+#: src/ui/topbar.rs
+#, rust-format
+msgid "{percent}%"
+msgstr "{percent}%"
+
+#. Translators: The request counter in the top bar before Spotify has refused a request, so it has no 100%.
+#: src/ui/topbar.rs
+#, rust-format
+msgid "{count} request"
+msgid_plural "{count} requests"
+msgstr[0] "{count} żądanie"
+msgstr[1] "{count} żądania"
+msgstr[2] "{count} żądań"
+
+#: src/ui/topbar.rs
+#, rust-format
+msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many were sent in the latest quarter hour in which Spotify refused one."
+msgstr "Wysłane do Spotify w tym kwadransie: {sent}. 100% to {limit}, liczba wysłanych w ostatnim kwadransie, w którym Spotify odrzucił żądanie."
+
+#: src/ui/topbar.rs
+msgid "Sent to Spotify this quarter hour. Spotify hasn't refused a request on record yet, so there is no 100% to count toward."
+msgstr "Wysłane do Spotify w tym kwadransie. Nie odnotowano jeszcze żądania odrzuconego przez Spotify, więc nie ma 100%."

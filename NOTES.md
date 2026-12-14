@@ -1211,6 +1211,19 @@ record its own decisions and three rounds of adversarial grading.
   asked each time. A page's own Refresh lets its kept header go.
 - Playlists (header on open or only on Refresh) wait for the user's choice.
 
+### The request counter, 13 December 2026 (round 93)
+
+- **Requested by the user:** a request counter in the interface, off by
+  default, as a percentage or a percentage on a bar, "of my quota window".
+  Spotify publishes no number, so 100% is learned: how many requests were
+  sent in the latest quarter hour (a line of `request-counts.jsonl`) in which
+  Spotify refused one, read at start and updated when one is refused. Until a
+  refusal is on record it shows a plain count. This reading of "quota window"
+  is for the user to confirm.
+- Settings > Appearance > Request counter: Off, Percent, Bar. It sits at the
+  end of the top bar beside the versions and gives way with them. It only
+  shows: nothing is sent, held or read differently.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

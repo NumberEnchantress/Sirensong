@@ -6036,3 +6036,46 @@ msgstr "Сторінки альбомів, виконавців і подкас�
 #: src/ui/settings.rs
 msgid "Album, artist and podcast pages: {pages}."
 msgstr "Сторінки альбомів, виконавців і подкастів: {pages}."
+
+#. Translators: A setting: show in the top bar how many requests were sent to Spotify this quarter hour.
+#: src/ui/settings.rs
+msgid "Request counter"
+msgstr "Лічильник запитів"
+
+#: src/ui/settings.rs
+msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many were sent in the latest quarter hour in which Spotify refused one; until then the counter shows a plain count."
+msgstr "Показує на верхній панелі, скільки запитів Sirensong надіслав до Spotify за цю чверть години. Spotify не називає свого ліміту, тож 100 % — це скільки було надіслано за останню чверть години, у яку Spotify відхилив запит; доти лічильник показує просто число."
+
+#. Translators: Request counter: shown as a percentage.
+#: src/ui/settings.rs
+msgid "Percent"
+msgstr "Відсотки"
+
+#. Translators: Request counter: shown as a percentage on a small progress bar.
+#: src/ui/settings.rs
+msgid "Bar"
+msgstr "Смуга"
+
+#. Translators: The request counter in the top bar, such as 37%.
+#: src/ui/topbar.rs
+#, rust-format
+msgid "{percent}%"
+msgstr "{percent} %"
+
+#. Translators: The request counter in the top bar before Spotify has refused a request, so it has no 100%.
+#: src/ui/topbar.rs
+#, rust-format
+msgid "{count} request"
+msgid_plural "{count} requests"
+msgstr[0] "{count} запит"
+msgstr[1] "{count} запити"
+msgstr[2] "{count} запитів"
+
+#: src/ui/topbar.rs
+#, rust-format
+msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many were sent in the latest quarter hour in which Spotify refused one."
+msgstr "Надіслано до Spotify за цю чверть години: {sent}. 100 % — це {limit}: стільки було надіслано за останню чверть години, у яку Spotify відхилив запит."
+
+#: src/ui/topbar.rs
+msgid "Sent to Spotify this quarter hour. Spotify hasn't refused a request on record yet, so there is no 100% to count toward."
+msgstr "Надіслано до Spotify за цю чверть години. Відхилених Spotify запитів ще не записано, тож 100 % немає."

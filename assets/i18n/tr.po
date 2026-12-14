@@ -5990,3 +5990,45 @@ msgstr "Albüm, sanatçı ve podcast sayfaları da aynı şekilde saklanır; anc
 #: src/ui/settings.rs
 msgid "Album, artist and podcast pages: {pages}."
 msgstr "Albüm, sanatçı ve podcast sayfaları: {pages}."
+
+#. Translators: A setting: show in the top bar how many requests were sent to Spotify this quarter hour.
+#: src/ui/settings.rs
+msgid "Request counter"
+msgstr "İstek sayacı"
+
+#: src/ui/settings.rs
+msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many were sent in the latest quarter hour in which Spotify refused one; until then the counter shows a plain count."
+msgstr "Sirensong'un bu çeyrek saatte Spotify'a kaç istek gönderdiğini üst çubukta gösterir. Spotify sınırını söylemez; bu yüzden %100, Spotify'ın bir isteği en son reddettiği çeyrek saatte gönderilen istek sayısıdır. O zamana kadar sayaç düz bir sayı gösterir."
+
+#. Translators: Request counter: shown as a percentage.
+#: src/ui/settings.rs
+msgid "Percent"
+msgstr "Yüzde"
+
+#. Translators: Request counter: shown as a percentage on a small progress bar.
+#: src/ui/settings.rs
+msgid "Bar"
+msgstr "Çubuk"
+
+#. Translators: The request counter in the top bar, such as 37%.
+#: src/ui/topbar.rs
+#, rust-format
+msgid "{percent}%"
+msgstr "%{percent}"
+
+#. Translators: The request counter in the top bar before Spotify has refused a request, so it has no 100%.
+#: src/ui/topbar.rs
+#, rust-format
+msgid "{count} request"
+msgid_plural "{count} requests"
+msgstr[0] "{count} istek"
+msgstr[1] "{count} istek"
+
+#: src/ui/topbar.rs
+#, rust-format
+msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many were sent in the latest quarter hour in which Spotify refused one."
+msgstr "Bu çeyrek saatte Spotify'a gönderilen: {sent}. %100, {limit}; yani Spotify'ın bir isteği en son reddettiği çeyrek saatte gönderilen sayı."
+
+#: src/ui/topbar.rs
+msgid "Sent to Spotify this quarter hour. Spotify hasn't refused a request on record yet, so there is no 100% to count toward."
+msgstr "Bu çeyrek saatte Spotify'a gönderilenler. Spotify'ın reddettiği bir istek henüz kayıtlı değil, bu yüzden bir %100 yok."

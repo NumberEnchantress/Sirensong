@@ -5969,3 +5969,44 @@ msgstr "アルバム、アーティスト、ポッドキャストのページも
 #: src/ui/settings.rs
 msgid "Album, artist and podcast pages: {pages}."
 msgstr "アルバム、アーティスト、ポッドキャストのページ: {pages}"
+
+#. Translators: A setting: show in the top bar how many requests were sent to Spotify this quarter hour.
+#: src/ui/settings.rs
+msgid "Request counter"
+msgstr "リクエストカウンター"
+
+#: src/ui/settings.rs
+msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many were sent in the latest quarter hour in which Spotify refused one; until then the counter shows a plain count."
+msgstr "この15分間に Sirensong が Spotify に送ったリクエストの数をトップバーに表示します。Spotify は上限を公表していないため、Spotify が最後にリクエストを拒否した15分間に送った数を100%とします。それまではカウンターは単純な件数を表示します。"
+
+#. Translators: Request counter: shown as a percentage.
+#: src/ui/settings.rs
+msgid "Percent"
+msgstr "パーセント"
+
+#. Translators: Request counter: shown as a percentage on a small progress bar.
+#: src/ui/settings.rs
+msgid "Bar"
+msgstr "バー"
+
+#. Translators: The request counter in the top bar, such as 37%.
+#: src/ui/topbar.rs
+#, rust-format
+msgid "{percent}%"
+msgstr "{percent}%"
+
+#. Translators: The request counter in the top bar before Spotify has refused a request, so it has no 100%.
+#: src/ui/topbar.rs
+#, rust-format
+msgid "{count} request"
+msgid_plural "{count} requests"
+msgstr[0] "{count}件のリクエスト"
+
+#: src/ui/topbar.rs
+#, rust-format
+msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many were sent in the latest quarter hour in which Spotify refused one."
+msgstr "この15分間に Spotify に送った数: {sent}。100%は {limit} で、Spotify が最後にリクエストを拒否した15分間に送った数です。"
+
+#: src/ui/topbar.rs
+msgid "Sent to Spotify this quarter hour. Spotify hasn't refused a request on record yet, so there is no 100% to count toward."
+msgstr "この15分間に Spotify に送った数です。Spotify がリクエストを拒否した記録がまだないため、100%の基準はありません。"

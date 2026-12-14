@@ -75,6 +75,11 @@ impl Counts {
         }
     }
 
+    /// How many requests were sent, of every source, refused ones included.
+    pub fn total_sent(&self) -> u32 {
+        self.sent.values().map(|(sent, _)| sent).sum()
+    }
+
     /// Whether this computer's player plays now.
     pub fn listening(&mut self, playing: bool) {
         if playing {
@@ -169,6 +174,30 @@ impl Counts {
 /// Whole seconds in UTC: the place this computer is in is nobody's business.
 fn seconds(at: jiff::Timestamp) -> String {
     at.strftime("%Y-%m-%dT%H:%M:%SZ").to_string()
+}
+
+/// How many requests were sent in the latest stretch `file` keeps in which
+/// Spotify refused one: what the request counter takes as its 100%. `None`
+/// while no refusal is on record. Reads over the player's connection aren't
+/// requests, so they aren't in it.
+pub fn limit_from(file: &Path) -> Option<u32> {
+    let text = std::fs::read_to_string(file).ok()?;
+    let refused = text
+        .lines()
+        .rev()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .find(|line| {
+            line.get("refusals")
+                .and_then(Value::as_array)
+                .is_some_and(|refusals| !refusals.is_empty())
+        })?;
+    let sent: u64 = refused
+        .get("requests")
+        .and_then(Value::as_array)?
+        .iter()
+        .filter_map(|request| request.get("sent").and_then(Value::as_u64))
+        .sum();
+    u32::try_from(sent).ok().filter(|sent| *sent > 0)
 }
 
 /// Drops from `file` the lines older than [`KEPT`] before `now`, and one only
@@ -294,6 +323,53 @@ mod tests {
     }
 
     /// Lines older than 60 days and one cut short go; the rest stays.
+    /// The request counter's 100% is what was sent in the latest stretch
+    /// with a refusal; without one on record there is none.
+    #[test]
+    fn the_limit_is_what_was_sent_in_the_latest_refused_stretch() {
+        let dir = std::env::temp_dir().join(format!("sirensong-limit-{}", std::process::id()));
+        let file = dir.join("request-counts.jsonl");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(limit_from(&file), None, "no file");
+        let refusal = || Refusal {
+            at: jiff::Timestamp::now(),
+            source: ApiSource::Personal.to_string(),
+            endpoint: "/me/tracks".into(),
+            quota: false,
+            retry_after: None,
+        };
+        let mut counts = Counts::default();
+        counts.count(ApiSource::Personal, "/me/tracks".into(), false);
+        counts.take().append(&file);
+        assert_eq!(limit_from(&file), None, "nothing refused yet");
+        for _ in 0..40 {
+            counts.count(ApiSource::Personal, "/me/tracks".into(), false);
+        }
+        counts.count(ApiSource::Shared, "/me/playlists".into(), true);
+        counts.refusals.push(refusal());
+        *counts.player.entry("library check").or_default() += 7;
+        assert_eq!(counts.total_sent(), 41);
+        counts.take().append(&file);
+        assert_eq!(
+            limit_from(&file),
+            Some(41),
+            "the player's reads aren't requests"
+        );
+        for _ in 0..12 {
+            counts.count(ApiSource::Personal, "/me/tracks".into(), true);
+        }
+        counts.refusals.push(refusal());
+        counts.take().append(&file);
+        counts.count(ApiSource::Personal, "/me/tracks".into(), false);
+        counts.take().append(&file);
+        assert_eq!(
+            limit_from(&file),
+            Some(12),
+            "the latest refusal, not the most sent"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn old_counts_are_forgotten() {
         let dir = std::env::temp_dir().join(format!("sirensong-old-counts-{}", std::process::id()));
