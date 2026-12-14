@@ -20,6 +20,7 @@ const ABOUT: &str = "Requests Sirensong sent Spotify, by kind, kept 60 days on t
 `personal` is the listener's own Client ID, `shared` the old shared sign-in. `player_connection` counts \
 reads Sirensong asked of the player's connection for pages, not requests: what librespot itself sends to \
 play music, stay connected and fetch audio can't be counted here, and neither can Soloist's. \
+A refusal's `sent` is how many requests the stretch had sent by then. \
 `listening_seconds` is how long this computer's player played. `music_on_another_device` says whether music played on another device at some point in the stretch: yes or no, never which device or what.";
 
 /// A request Spotify asked to wait with.
@@ -31,6 +32,9 @@ pub struct Refusal {
     pub quota: bool,
     /// Spotify's `Retry-After`, when it sent one.
     pub retry_after: Option<Duration>,
+    /// How many requests this quarter hour had sent when Spotify refused,
+    /// the refused one included.
+    pub sent: Option<u32>,
 }
 
 /// What was sent since `since`.
@@ -123,13 +127,17 @@ impl Counts {
             .refusals
             .iter()
             .map(|refusal| {
-                json!({
+                let mut line = json!({
                     "at": seconds(refusal.at),
                     "app": refusal.source,
                     "endpoint": refusal.endpoint,
                     "why": if refusal.quota { "quota" } else { "rate limit" },
                     "retry_after": refusal.retry_after.map(|wait| wait.as_secs()),
-                })
+                });
+                if let Some(sent) = refusal.sent {
+                    line["sent"] = json!(sent);
+                }
+                line
             })
             .collect();
         let line = json!({
@@ -176,28 +184,29 @@ fn seconds(at: jiff::Timestamp) -> String {
     at.strftime("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
 
-/// How many requests were sent in the latest stretch `file` keeps in which
-/// Spotify refused one: what the request counter takes as its 100%. `None`
-/// while no refusal is on record. Reads over the player's connection aren't
+/// How many requests had been sent when Spotify last refused one, in the
+/// stretch `file` keeps it in: what the request counter takes as its 100%.
+/// A refusal written before it said so counts its whole stretch. `None` while
+/// no refusal is on record. Reads over the player's connection aren't
 /// requests, so they aren't in it.
 pub fn limit_from(file: &Path) -> Option<u32> {
     let text = std::fs::read_to_string(file).ok()?;
-    let refused = text
-        .lines()
+    text.lines()
         .rev()
         .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-        .find(|line| {
-            line.get("refusals")
-                .and_then(Value::as_array)
-                .is_some_and(|refusals| !refusals.is_empty())
-        })?;
-    let sent: u64 = refused
-        .get("requests")
-        .and_then(Value::as_array)?
-        .iter()
-        .filter_map(|request| request.get("sent").and_then(Value::as_u64))
-        .sum();
-    u32::try_from(sent).ok().filter(|sent| *sent > 0)
+        .find_map(|line| {
+            let refusal = line.get("refusals")?.as_array()?.last()?;
+            let sent = match refusal.get("sent").and_then(Value::as_u64) {
+                Some(sent) => sent,
+                None => line
+                    .get("requests")?
+                    .as_array()?
+                    .iter()
+                    .filter_map(|request| request.get("sent").and_then(Value::as_u64))
+                    .sum(),
+            };
+            u32::try_from(sent).ok().filter(|sent| *sent > 0)
+        })
 }
 
 /// Drops from `file` the lines older than [`KEPT`] before `now`, and one only
@@ -260,6 +269,7 @@ mod tests {
             endpoint: "/playlists/:id/items".into(),
             quota: true,
             retry_after: Some(Duration::from_secs(61)),
+            sent: None,
         });
         *counts.player.entry("library check").or_default() += 1;
         counts.listened = Duration::from_secs(90);
@@ -323,8 +333,9 @@ mod tests {
     }
 
     /// Lines older than 60 days and one cut short go; the rest stays.
-    /// The request counter's 100% is what was sent in the latest stretch
-    /// with a refusal; without one on record there is none.
+    /// The request counter's 100% is what was sent when Spotify last
+    /// refused, or in that stretch when the refusal doesn't say; without one
+    /// on record there is none.
     #[test]
     fn the_limit_is_what_was_sent_in_the_latest_refused_stretch() {
         let dir = std::env::temp_dir().join(format!("sirensong-limit-{}", std::process::id()));
@@ -337,6 +348,7 @@ mod tests {
             endpoint: "/me/tracks".into(),
             quota: false,
             retry_after: None,
+            sent: None,
         };
         let mut counts = Counts::default();
         counts.count(ApiSource::Personal, "/me/tracks".into(), false);
@@ -366,6 +378,22 @@ mod tests {
             limit_from(&file),
             Some(12),
             "the latest refusal, not the most sent"
+        );
+        for _ in 0..20 {
+            counts.count(ApiSource::Personal, "/me/tracks".into(), false);
+        }
+        counts.refusals.push(Refusal {
+            sent: Some(9),
+            ..refusal()
+        });
+        counts.take().append(&file);
+        assert_eq!(limit_from(&file), Some(9), "what was sent by the refusal");
+        counts.refusals.push(refusal());
+        counts.take().append(&file);
+        assert_eq!(
+            limit_from(&file),
+            Some(9),
+            "a refusal in a stretch with nothing sent gives none"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

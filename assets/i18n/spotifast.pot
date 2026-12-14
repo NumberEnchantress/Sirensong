@@ -5803,7 +5803,7 @@ msgid "Request counter"
 msgstr ""
 
 #: src/ui/settings.rs
-msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many were sent in the latest quarter hour in which Spotify refused one; until then the counter shows a plain count."
+msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many had been sent in a quarter hour when Spotify last refused one; until then the counter shows a plain count."
 msgstr ""
 
 #. Translators: Request counter: shown as a percentage.
@@ -5832,7 +5832,7 @@ msgstr[1] ""
 
 #: src/ui/topbar.rs
 #, rust-format
-msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many were sent in the latest quarter hour in which Spotify refused one."
+msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many had been sent in a quarter hour when Spotify last refused one."
 msgstr ""
 
 #: src/ui/topbar.rs

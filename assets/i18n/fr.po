@@ -6047,8 +6047,8 @@ msgid "Request counter"
 msgstr "Compteur de requêtes"
 
 #: src/ui/settings.rs
-msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many were sent in the latest quarter hour in which Spotify refused one; until then the counter shows a plain count."
-msgstr "Affiche dans la barre du haut combien de requêtes Sirensong a envoyées à Spotify pendant ce quart d'heure. Spotify ne donne pas sa limite : 100 % correspond donc au nombre envoyé pendant le dernier quart d'heure où Spotify en a refusé une ; d'ici là, le compteur affiche un simple nombre."
+msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many had been sent in a quarter hour when Spotify last refused one; until then the counter shows a plain count."
+msgstr "Affiche dans la barre du haut combien de requêtes Sirensong a envoyées à Spotify pendant ce quart d'heure. Spotify ne donne pas sa limite : 100 % correspond donc au nombre envoyé dans un quart d'heure au moment où Spotify en a refusé une pour la dernière fois ; d'ici là, le compteur affiche un simple nombre."
 
 #. Translators: Request counter: shown as a percentage.
 #: src/ui/settings.rs
@@ -6076,8 +6076,8 @@ msgstr[1] "{count} requêtes"
 
 #: src/ui/topbar.rs
 #, rust-format
-msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many were sent in the latest quarter hour in which Spotify refused one."
-msgstr "Envoyées à Spotify pendant ce quart d'heure : {sent}. 100 % correspond à {limit}, le nombre envoyé pendant le dernier quart d'heure où Spotify en a refusé une."
+msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many had been sent in a quarter hour when Spotify last refused one."
+msgstr "Envoyées à Spotify pendant ce quart d'heure : {sent}. 100 % correspond à {limit}, le nombre envoyé dans un quart d'heure au moment où Spotify en a refusé une pour la dernière fois."
 
 #: src/ui/topbar.rs
 msgid "Sent to Spotify this quarter hour. Spotify hasn't refused a request on record yet, so there is no 100% to count toward."

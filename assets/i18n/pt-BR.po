@@ -5998,8 +5998,8 @@ msgid "Request counter"
 msgstr "Contador de solicitações"
 
 #: src/ui/settings.rs
-msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many were sent in the latest quarter hour in which Spotify refused one; until then the counter shows a plain count."
-msgstr "Mostra na barra superior quantas solicitações o Sirensong enviou ao Spotify neste quarto de hora. O Spotify não informa seu limite, então 100% é quantas foram enviadas no último quarto de hora em que o Spotify recusou uma; até lá, o contador mostra um número simples."
+msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many had been sent in a quarter hour when Spotify last refused one; until then the counter shows a plain count."
+msgstr "Mostra na barra superior quantas solicitações o Sirensong enviou ao Spotify neste quarto de hora. O Spotify não informa seu limite, então 100% é quantas tinham sido enviadas em um quarto de hora quando o Spotify recusou uma pela última vez; até lá, o contador mostra um número simples."
 
 #. Translators: Request counter: shown as a percentage.
 #: src/ui/settings.rs
@@ -6027,8 +6027,8 @@ msgstr[1] "{count} solicitações"
 
 #: src/ui/topbar.rs
 #, rust-format
-msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many were sent in the latest quarter hour in which Spotify refused one."
-msgstr "Enviadas ao Spotify neste quarto de hora: {sent}. 100% é {limit}, quantas foram enviadas no último quarto de hora em que o Spotify recusou uma."
+msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many had been sent in a quarter hour when Spotify last refused one."
+msgstr "Enviadas ao Spotify neste quarto de hora: {sent}. 100% é {limit}, quantas tinham sido enviadas em um quarto de hora quando o Spotify recusou uma pela última vez."
 
 #: src/ui/topbar.rs
 msgid "Sent to Spotify this quarter hour. Spotify hasn't refused a request on record yet, so there is no 100% to count toward."

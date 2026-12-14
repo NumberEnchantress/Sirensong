@@ -6007,8 +6007,8 @@ msgid "Request counter"
 msgstr "Verzoekenteller"
 
 #: src/ui/settings.rs
-msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many were sent in the latest quarter hour in which Spotify refused one; until then the counter shows a plain count."
-msgstr "Toont in de bovenbalk hoeveel verzoeken Sirensong dit kwartier naar Spotify heeft gestuurd. Spotify noemt zijn limiet niet, dus 100% is hoeveel er werden gestuurd in het laatste kwartier waarin Spotify er een weigerde; tot dan toont de teller een gewoon aantal."
+msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many had been sent in a quarter hour when Spotify last refused one; until then the counter shows a plain count."
+msgstr "Toont in de bovenbalk hoeveel verzoeken Sirensong dit kwartier naar Spotify heeft gestuurd. Spotify noemt zijn limiet niet, dus 100% is hoeveel er in een kwartier waren gestuurd toen Spotify er voor het laatst een weigerde; tot dan toont de teller een gewoon aantal."
 
 #. Translators: Request counter: shown as a percentage.
 #: src/ui/settings.rs
@@ -6036,8 +6036,8 @@ msgstr[1] "{count} verzoeken"
 
 #: src/ui/topbar.rs
 #, rust-format
-msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many were sent in the latest quarter hour in which Spotify refused one."
-msgstr "Dit kwartier naar Spotify gestuurd: {sent}. 100% is {limit}, hoeveel er werden gestuurd in het laatste kwartier waarin Spotify er een weigerde."
+msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many had been sent in a quarter hour when Spotify last refused one."
+msgstr "Dit kwartier naar Spotify gestuurd: {sent}. 100% is {limit}, hoeveel er in een kwartier waren gestuurd toen Spotify er voor het laatst een weigerde."
 
 #: src/ui/topbar.rs
 msgid "Sent to Spotify this quarter hour. Spotify hasn't refused a request on record yet, so there is no 100% to count toward."

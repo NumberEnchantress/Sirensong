@@ -567,7 +567,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     response.on_hover_text(match limit {
                         Some(limit) => gettext(
                             locale,
-                            "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many were sent in the latest quarter hour in which Spotify refused one.",
+                            "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many had been sent in a quarter hour when Spotify last refused one.",
                         )
                         .replace("{sent}", &sent.to_string())
                         .replace("{limit}", &limit.to_string()),

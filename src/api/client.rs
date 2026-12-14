@@ -638,11 +638,13 @@ impl NetActivity {
     /// it; every [`COUNTS_EVERY`], the counts so far go to the log, the most
     /// sent first, and start again.
     fn count(&self, source: ApiSource, path: &str, refused: bool) {
+        // A quarter hour that is over ends first, so this request is counted
+        // in the one it was sent in.
+        self.sum_up_if_due();
         self.counts
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .count(source, endpoint_of(path), refused);
-        self.sum_up_if_due();
     }
 
     /// Counts a read asked of the player's connection, by its kind.
@@ -700,7 +702,9 @@ impl NetActivity {
         }
     }
 
-    /// A request to `path` Spotify asked to wait with.
+    /// Counts a request to `path` Spotify asked to wait with, and the
+    /// refusal, in the same quarter hour; what was sent by then becomes the
+    /// request counter's 100%.
     fn note_refusal(
         &self,
         source: ApiSource,
@@ -708,20 +712,22 @@ impl NetActivity {
         quota: bool,
         retry_after: Option<Duration>,
     ) {
+        self.sum_up_if_due();
         let mut counts = self
             .counts
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
+        counts.count(source, endpoint_of(path), true);
+        let sent = counts.total_sent();
         counts.refusals.push(super::counts::Refusal {
             at: jiff::Timestamp::now(),
             source: source.to_string(),
             endpoint: endpoint_of(path),
             quota,
             retry_after,
+            sent: Some(sent),
         });
-        // The refused request is counted already.
-        self.limit
-            .store(counts.total_sent().max(1), Ordering::SeqCst);
+        self.limit.store(sent.max(1), Ordering::SeqCst);
     }
 
     /// What the request counter shows: how many requests were sent in this
@@ -749,10 +755,10 @@ impl NetActivity {
     #[cfg(test)]
     pub(crate) fn count_for_test(&self, sent: u32, refused: bool) {
         for n in 0..sent {
-            let last = refused && n + 1 == sent;
-            self.count(ApiSource::Personal, "/me/tracks", last);
-            if last {
+            if refused && n + 1 == sent {
                 self.note_refusal(ApiSource::Personal, "/me/tracks", false, None);
+            } else {
+                self.count(ApiSource::Personal, "/me/tracks", false);
             }
         }
     }
@@ -1153,7 +1159,10 @@ impl ApiClient {
             }
             let response = request.send().await?;
             let status = response.status();
-            self.activity.count(self.source, path, !status.is_success());
+            // A refusal is counted with its reason, once that is read.
+            if status != StatusCode::TOO_MANY_REQUESTS {
+                self.activity.count(self.source, path, !status.is_success());
+            }
 
             if status == StatusCode::UNAUTHORIZED && attempt == 1 {
                 drop(permit);

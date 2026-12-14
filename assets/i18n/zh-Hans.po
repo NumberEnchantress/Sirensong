@@ -5838,8 +5838,8 @@ msgid "Request counter"
 msgstr "请求计数器"
 
 #: src/ui/settings.rs
-msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many were sent in the latest quarter hour in which Spotify refused one; until then the counter shows a plain count."
-msgstr "在顶栏显示 Sirensong 在这一刻钟内向 Spotify 发送了多少请求。Spotify 不公布其上限，因此 100% 是 Spotify 最近一次拒绝请求的那一刻钟内发送的数量；在此之前，计数器只显示数量。"
+msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many had been sent in a quarter hour when Spotify last refused one; until then the counter shows a plain count."
+msgstr "在顶栏显示 Sirensong 在这一刻钟内向 Spotify 发送了多少请求。Spotify 不公布其上限，因此 100% 是 Spotify 最近一次拒绝请求时，那一刻钟内已发送的数量；在此之前，计数器只显示数量。"
 
 #. Translators: Request counter: shown as a percentage.
 #: src/ui/settings.rs
@@ -5866,8 +5866,8 @@ msgstr[0] "{count} 个请求"
 
 #: src/ui/topbar.rs
 #, rust-format
-msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many were sent in the latest quarter hour in which Spotify refused one."
-msgstr "这一刻钟内发送给 Spotify 的数量：{sent}。100% 为 {limit}，即 Spotify 最近一次拒绝请求的那一刻钟内发送的数量。"
+msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many had been sent in a quarter hour when Spotify last refused one."
+msgstr "这一刻钟内发送给 Spotify 的数量：{sent}。100% 为 {limit}，即 Spotify 最近一次拒绝请求时，那一刻钟内已发送的数量。"
 
 #: src/ui/topbar.rs
 msgid "Sent to Spotify this quarter hour. Spotify hasn't refused a request on record yet, so there is no 100% to count toward."
