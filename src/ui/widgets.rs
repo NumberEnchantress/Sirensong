@@ -2466,6 +2466,7 @@ fn track_row_contents(
                 .layout(Layout::centered_and_justified(egui::Direction::LeftToRight)),
         );
         if !hovered
+            && !touch_screen()
             && !egui::Popup::is_id_open(ui.ctx(), menu_id)
             && !child.memory(|memory| memory.has_focus(child.next_auto_id()))
         {
@@ -2497,13 +2498,17 @@ fn track_row_contents(
     // Row interactions.
     let mut pick = None;
     let accessible_click = response.clicked() && response.interact_pointer_pos().is_none();
-    if ui.is_enabled() && (response.double_clicked() || accessible_click) && !unavailable {
+    let touch = touch_screen();
+    if ui.is_enabled()
+        && ((!touch && response.double_clicked()) || accessible_click)
+        && !unavailable
+    {
         app.actions.push(Action::PlayFromRow {
             context: row.context.clone(),
             uri: row.item.uri().to_string(),
             index: row.index as u32,
         });
-    } else if ui.is_enabled() && response.clicked() {
+    } else if ui.is_enabled() && response.clicked() && !(touch && response.double_clicked()) {
         // The cell that holds the play control: the number column when
         // there is one, the cover when there is not.
         let control = if cols.number > 0.0 {
@@ -2523,6 +2528,16 @@ fn track_row_contents(
             if is_current {
                 app.actions.push(Action::TogglePlay);
             } else {
+                app.actions.push(Action::PlayFromRow {
+                    context: row.context.clone(),
+                    uri: row.item.uri().to_string(),
+                    index: row.index as u32,
+                });
+            }
+        } else if !on_control && touch {
+            // On a touch screen one tap on the body plays the row, as a
+            // double-click does with a mouse.
+            if !unavailable {
                 app.actions.push(Action::PlayFromRow {
                     context: row.context.clone(),
                     uri: row.item.uri().to_string(),
@@ -3169,7 +3184,7 @@ pub fn card(
         ui.painter()
             .galley(subtitle_pos, subtitle_galley, palette.secondary);
 
-        if playable && hovered {
+        if playable && (hovered || touch_screen()) {
             let button_rect = Rect::from_center_size(
                 pos2(image_rect.right() - 26.0, image_rect.bottom() - 26.0),
                 Vec2::splat(44.0),
@@ -3480,11 +3495,37 @@ pub fn wheel_notches(ui: &Ui, response: &egui::Response) -> i32 {
     notches as i32
 }
 
+/// Whether the app runs on a touch screen, where nothing hovers: controls
+/// that a pointer reveals stay shown, and one tap does what a double-click
+/// does with a mouse.
+pub fn touch_screen() -> bool {
+    cfg!(target_os = "android")
+}
+
+/// Whether `response` asks to play what it shows: a double-click with a
+/// mouse, a single tap on a touch screen. The second tap of a double tap
+/// does not play again.
+pub fn play_gesture(response: &egui::Response) -> bool {
+    play_gesture_for(
+        touch_screen(),
+        response.clicked(),
+        response.double_clicked(),
+    )
+}
+
+fn play_gesture_for(touch: bool, clicked: bool, double_clicked: bool) -> bool {
+    if touch {
+        clicked && !double_clicked
+    } else {
+        double_clicked
+    }
+}
+
 /// How a list row (track, library row or card) senses the pointer. Rows
 /// can be dragged onto playlists, but on a touch screen a finger drag must
 /// scroll the list instead, so Android rows sense clicks only.
 pub fn row_sense() -> Sense {
-    if cfg!(target_os = "android") {
+    if touch_screen() {
         Sense::click()
     } else {
         Sense::click_and_drag()
@@ -4321,6 +4362,18 @@ mod tests {
     use crate::model::{Action, Page};
     use crate::paths::AppDirs;
     use crate::settings::Settings;
+
+    #[test]
+    fn a_tap_plays_on_a_touch_screen_and_a_double_click_with_a_mouse() {
+        // With a mouse one click picks the row and the double-click plays.
+        assert!(!play_gesture_for(false, true, false));
+        assert!(play_gesture_for(false, true, true));
+        // On a touch screen the first tap plays; the second tap of a
+        // double tap must not play it again.
+        assert!(play_gesture_for(true, true, false));
+        assert!(!play_gesture_for(true, true, true));
+        assert!(!play_gesture_for(true, false, false));
+    }
 
     #[test]
     fn editing_a_proxy_endpoint_clears_its_password_but_password_entry_is_preserved() {
