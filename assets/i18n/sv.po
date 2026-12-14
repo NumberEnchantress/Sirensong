@@ -5957,3 +5957,13 @@ msgstr "Låtar: {songs} · Gillningar: {likes} · {size}."
 #: src/ui/player_bar.rs
 msgid "Details as of {date}"
 msgstr "Uppgifter från {date}"
+
+#. Translators: Follows the explanation of Song details and likes.
+#: src/ui/settings.rs
+msgid "Album, artist and podcast pages are kept the same way, but not an artist's top songs or a podcast's episodes, which change."
+msgstr "Album-, artist- och poddsidor sparas på samma sätt, men inte en artists populäraste låtar eller en podds avsnitt, eftersom de ändras."
+
+#. Translators: Under Song details and likes. {pages} is a number.
+#: src/ui/settings.rs
+msgid "Album, artist and podcast pages: {pages}."
+msgstr "Album-, artist- och poddsidor: {pages}."

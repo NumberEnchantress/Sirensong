@@ -6018,3 +6018,13 @@ msgstr "Utwory: {songs} · Polubienia: {likes} · {size}."
 #: src/ui/player_bar.rs
 msgid "Details as of {date}"
 msgstr "Szczegóły z {date}"
+
+#. Translators: Follows the explanation of Song details and likes.
+#: src/ui/settings.rs
+msgid "Album, artist and podcast pages are kept the same way, but not an artist's top songs or a podcast's episodes, which change."
+msgstr "Strony albumów, wykonawców i podcastów są zachowywane tak samo, ale nie najpopularniejsze utwory wykonawcy ani odcinki podcastu, bo się zmieniają."
+
+#. Translators: Under Song details and likes. {pages} is a number.
+#: src/ui/settings.rs
+msgid "Album, artist and podcast pages: {pages}."
+msgstr "Strony albumów, wykonawców i podcastów: {pages}."

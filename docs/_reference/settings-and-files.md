@@ -39,7 +39,7 @@ Sirensong follows each platform's conventions. On Linux:
 | Account-scoped playlist page cache | `~/.cache/sirensong/playlists/<account-id>/` | Always |
 | Account-scoped playlist list | `~/.cache/sirensong/library/` | Always |
 | Account-scoped Home shelves | `~/.cache/sirensong/home/` | Always |
-| Kept song details and likes, with **Keep more** or **Everything** | `~/.cache/sirensong/kept/` | Always, they are asked of Spotify again |
+| Kept song details, likes and album, artist and podcast pages, with **Keep more** or **Everything** | `~/.cache/sirensong/kept/` | Always, they are asked of Spotify again |
 | Last run's log | `~/.local/state/sirensong/sirensong.log`, at most 10 MiB, with the lines before them in `sirensong.1.log` | Always |
 | Crash log | `~/.local/state/sirensong/panic.log` | Always |
 

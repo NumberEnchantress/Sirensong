@@ -5909,3 +5909,13 @@ msgstr "곡: {songs} · 좋아요: {likes} · {size}."
 #: src/ui/player_bar.rs
 msgid "Details as of {date}"
 msgstr "{date} 기준 정보"
+
+#. Translators: Follows the explanation of Song details and likes.
+#: src/ui/settings.rs
+msgid "Album, artist and podcast pages are kept the same way, but not an artist's top songs or a podcast's episodes, which change."
+msgstr "앨범, 아티스트, 팟캐스트 페이지도 같은 방식으로 보관합니다. 단, 바뀌는 아티스트의 인기 곡과 팟캐스트의 에피소드는 보관하지 않습니다."
+
+#. Translators: Under Song details and likes. {pages} is a number.
+#: src/ui/settings.rs
+msgid "Album, artist and podcast pages: {pages}."
+msgstr "앨범, 아티스트, 팟캐스트 페이지: {pages}"

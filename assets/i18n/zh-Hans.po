@@ -5821,3 +5821,13 @@ msgstr "歌曲：{songs} · 点赞：{likes} · {size}。"
 #: src/ui/player_bar.rs
 msgid "Details as of {date}"
 msgstr "{date} 时的信息"
+
+#. Translators: Follows the explanation of Song details and likes.
+#: src/ui/settings.rs
+msgid "Album, artist and podcast pages are kept the same way, but not an artist's top songs or a podcast's episodes, which change."
+msgstr "专辑、艺人和播客页面也以同样方式保留，但艺人的热门歌曲和播客的单集会变化，因此不保留。"
+
+#. Translators: Under Song details and likes. {pages} is a number.
+#: src/ui/settings.rs
+msgid "Album, artist and podcast pages: {pages}."
+msgstr "专辑、艺人和播客页面：{pages}。"

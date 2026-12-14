@@ -1,6 +1,7 @@
-//! Keep on this computer, step 2: song details and whether songs are saved,
-//! kept on disk so what was asked once need not be asked again. Filled only
-//! by answers Sirensong already gets; it reads nothing new.
+//! Keep on this computer, steps 2 and 3: song details, whether songs are
+//! saved, and the headers of albums, artists and podcasts, kept on disk so
+//! what was asked once need not be asked again. Filled only by answers
+//! Sirensong already gets; it reads nothing new.
 //!
 //! One file per account, `kept/<account>.log`: an 8-byte header (magic and
 //! format version), then records of a length, a CRC-32 and JSON. Appends
@@ -15,7 +16,7 @@ use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 
 use serde::{Deserialize, Serialize};
 
-use crate::api::models::Track;
+use crate::api::models::{Album, Artist, Show, Track};
 use crate::settings::KeepLevel;
 
 const MAGIC: &[u8; 6] = b"SSKEPT";
@@ -50,13 +51,46 @@ fn crc32(bytes: &[u8]) -> u32 {
 enum Record {
     /// A song's details, as the Track endpoint gave them.
     #[serde(rename = "t")]
-    Track { id: String, at: i64, track: Box<Track> },
+    Track {
+        id: String,
+        at: i64,
+        track: Box<Track>,
+    },
     /// Whether a song is saved, as Spotify said or as liked here.
     #[serde(rename = "s")]
     Saved { uri: String, at: i64, saved: bool },
     /// Refresh: everything kept before `at` is asked again when used.
     #[serde(rename = "r")]
     Refresh { at: i64 },
+    /// An album page's header and first songs, as the Album endpoint gave them.
+    #[serde(rename = "al")]
+    Album {
+        id: String,
+        at: i64,
+        album: Box<Album>,
+    },
+    /// An artist page's header (not its songs, albums or related artists).
+    #[serde(rename = "ar")]
+    Artist {
+        id: String,
+        at: i64,
+        artist: Box<Artist>,
+    },
+    /// A podcast's header, without its episodes, which are always asked.
+    #[serde(rename = "sh")]
+    Show {
+        id: String,
+        at: i64,
+        show: Box<Show>,
+    },
+}
+
+/// A page header the store keeps, by kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PageKind {
+    Album,
+    Artist,
+    Show,
 }
 
 fn encode(record: &Record) -> Vec<u8> {
@@ -80,6 +114,9 @@ fn header() -> [u8; HEADER] {
 pub struct Data {
     tracks: HashMap<String, (Track, i64)>,
     saved: HashMap<String, (bool, i64)>,
+    albums: HashMap<String, (Album, i64)>,
+    artists: HashMap<String, (Artist, i64)>,
+    shows: HashMap<String, (Show, i64)>,
     refreshed_at: Option<i64>,
     /// Records in the file, superseded ones too.
     records: usize,
@@ -98,11 +135,27 @@ impl Data {
             Record::Refresh { at } => {
                 self.refreshed_at = Some(self.refreshed_at.map_or(at, |was| was.max(at)));
             }
+            Record::Album { id, at, album } => {
+                self.albums.insert(id, (*album, at));
+            }
+            Record::Artist { id, at, artist } => {
+                self.artists.insert(id, (*artist, at));
+            }
+            Record::Show { id, at, show } => {
+                self.shows.insert(id, (*show, at));
+            }
         }
     }
 
+    fn pages(&self) -> usize {
+        self.albums.len() + self.artists.len() + self.shows.len()
+    }
+
     fn live(&self) -> usize {
-        self.tracks.len() + self.saved.len() + usize::from(self.refreshed_at.is_some())
+        self.tracks.len()
+            + self.saved.len()
+            + self.pages()
+            + usize::from(self.refreshed_at.is_some())
     }
 
     fn records(&self) -> Vec<Record> {
@@ -125,6 +178,23 @@ impl Data {
             at: *at,
             saved: *saved,
         }));
+        records.extend(sorted(&self.albums).map(|(id, (album, at))| Record::Album {
+            id: id.clone(),
+            at: *at,
+            album: Box::new(album.clone()),
+        }));
+        records.extend(
+            sorted(&self.artists).map(|(id, (artist, at))| Record::Artist {
+                id: id.clone(),
+                at: *at,
+                artist: Box::new(artist.clone()),
+            }),
+        );
+        records.extend(sorted(&self.shows).map(|(id, (show, at))| Record::Show {
+            id: id.clone(),
+            at: *at,
+            show: Box::new(show.clone()),
+        }));
         records
     }
 
@@ -141,8 +211,28 @@ impl Data {
         let before = self.live();
         self.tracks.retain(|_, (_, at)| *at >= oldest);
         self.saved.retain(|_, (_, at)| *at >= oldest);
+        self.albums.retain(|_, (_, at)| *at >= oldest);
+        self.artists.retain(|_, (_, at)| *at >= oldest);
+        self.shows.retain(|_, (_, at)| *at >= oldest);
         before != self.live()
     }
+
+    /// Whether what was kept at `at` needn't be asked again: song details and
+    /// page headers follow the same rule.
+    fn fresh(&self, at: i64, level: KeepLevel, now: i64) -> bool {
+        let fresh = match level {
+            KeepLevel::Standard => false,
+            KeepLevel::More => now - at < RECHECK_AFTER,
+            KeepLevel::Everything => true,
+        };
+        fresh && !self.stale(at)
+    }
+}
+
+fn sorted<T>(map: &HashMap<String, T>) -> impl Iterator<Item = (&String, &T)> {
+    let mut entries: Vec<_> = map.iter().collect();
+    entries.sort_by(|a, b| a.0.cmp(b.0));
+    entries.into_iter()
 }
 
 /// Reads a store file. A damaged tail is cut off; an unknown version is
@@ -338,12 +428,28 @@ impl Kept {
     pub fn track(&self, id: &str, level: KeepLevel, now: i64) -> Option<&Track> {
         let data = self.data()?;
         let (track, at) = data.tracks.get(id)?;
-        let fresh = match level {
-            KeepLevel::Standard => false,
-            KeepLevel::More => now - at < RECHECK_AFTER,
-            KeepLevel::Everything => true,
-        };
-        (fresh && !data.stale(*at)).then_some(track)
+        data.fresh(*at, level, now).then_some(track)
+    }
+
+    /// An album's kept header when it needn't be asked again.
+    pub fn album(&self, id: &str, level: KeepLevel, now: i64) -> Option<&Album> {
+        let data = self.data()?;
+        let (album, at) = data.albums.get(id)?;
+        data.fresh(*at, level, now).then_some(album)
+    }
+
+    /// An artist's kept header when it needn't be asked again.
+    pub fn artist(&self, id: &str, level: KeepLevel, now: i64) -> Option<&Artist> {
+        let data = self.data()?;
+        let (artist, at) = data.artists.get(id)?;
+        data.fresh(*at, level, now).then_some(artist)
+    }
+
+    /// A podcast's kept header when it needn't be asked again.
+    pub fn show(&self, id: &str, level: KeepLevel, now: i64) -> Option<&Show> {
+        let data = self.data()?;
+        let (show, at) = data.shows.get(id)?;
+        data.fresh(*at, level, now).then_some(show)
     }
 
     /// When a song's kept details were read, for the "as of" date.
@@ -415,6 +521,64 @@ impl Kept {
         }
     }
 
+    /// Keeps an album page's header and the songs that came with it.
+    pub fn put_album(&mut self, id: &str, album: &Album, now: i64) {
+        let unchanged = self
+            .data()
+            .and_then(|data| data.albums.get(id))
+            .is_some_and(|(kept, at)| kept == album && now - at < DAY && !self.stale(*at));
+        if !unchanged {
+            self.put(Record::Album {
+                id: id.to_owned(),
+                at: now,
+                album: Box::new(album.clone()),
+            });
+        }
+    }
+
+    pub fn put_artist(&mut self, id: &str, artist: &Artist, now: i64) {
+        let unchanged = self
+            .data()
+            .and_then(|data| data.artists.get(id))
+            .is_some_and(|(kept, at)| kept == artist && now - at < DAY && !self.stale(*at));
+        if !unchanged {
+            self.put(Record::Artist {
+                id: id.to_owned(),
+                at: now,
+                artist: Box::new(artist.clone()),
+            });
+        }
+    }
+
+    /// Keeps a podcast's header; its episodes are left out, as new ones come.
+    pub fn put_show(&mut self, id: &str, show: &Show, now: i64) {
+        let mut show = show.clone();
+        show.episodes = None;
+        let unchanged = self
+            .data()
+            .and_then(|data| data.shows.get(id))
+            .is_some_and(|(kept, at)| *kept == show && now - at < DAY && !self.stale(*at));
+        if !unchanged {
+            self.put(Record::Show {
+                id: id.to_owned(),
+                at: now,
+                show: Box::new(show),
+            });
+        }
+    }
+
+    /// A page refreshed by hand is asked again: its kept header is let go
+    /// here, and the answer is kept in its place.
+    pub fn forget(&mut self, kind: PageKind, id: &str) {
+        if let Some(data) = self.open.as_mut().and_then(|open| open.data.as_mut()) {
+            match kind {
+                PageKind::Album => data.albums.remove(id).is_some(),
+                PageKind::Artist => data.artists.remove(id).is_some(),
+                PageKind::Show => data.shows.remove(id).is_some(),
+            };
+        }
+    }
+
     /// Everything kept is asked again when next used. Deletes nothing.
     pub fn refresh(&mut self, now: i64) {
         self.put(Record::Refresh { at: now });
@@ -444,6 +608,11 @@ impl Kept {
                 log::warn!("couldn't delete kept song details: {error}");
             }
         }
+    }
+
+    /// Album, artist and podcast headers kept; `None` while closed or loading.
+    pub fn pages(&self) -> Option<usize> {
+        self.data().map(Data::pages)
     }
 
     /// Songs and saved checks kept, and the file's size; `None` while closed
@@ -517,10 +686,8 @@ mod tests {
     use super::*;
 
     fn temp(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "sirensong-kept-{}-{name}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("sirensong-kept-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -556,9 +723,21 @@ mod tests {
         write(
             &path,
             &[
-                Record::Track { id: "1".into(), at: 5, track: Box::new(song("1")) },
-                Record::Saved { uri: "spotify:track:1".into(), at: 6, saved: true },
-                Record::Saved { uri: "spotify:track:1".into(), at: 7, saved: false },
+                Record::Track {
+                    id: "1".into(),
+                    at: 5,
+                    track: Box::new(song("1")),
+                },
+                Record::Saved {
+                    uri: "spotify:track:1".into(),
+                    at: 6,
+                    saved: true,
+                },
+                Record::Saved {
+                    uri: "spotify:track:1".into(),
+                    at: 7,
+                    saved: false,
+                },
             ],
         );
         let data = read(&path);
@@ -573,14 +752,33 @@ mod tests {
     fn a_record_cut_short_is_dropped_and_cut_off_so_later_ones_read() {
         let dir = temp("cut");
         let path = dir.join("a.log");
-        write(&path, &[Record::Track { id: "1".into(), at: 5, track: Box::new(song("1")) }]);
+        write(
+            &path,
+            &[Record::Track {
+                id: "1".into(),
+                at: 5,
+                track: Box::new(song("1")),
+            }],
+        );
         let good = std::fs::metadata(&path).unwrap().len();
-        let half = encode(&Record::Track { id: "2".into(), at: 5, track: Box::new(song("2")) });
+        let half = encode(&Record::Track {
+            id: "2".into(),
+            at: 5,
+            track: Box::new(song("2")),
+        });
         append(&path, &half[..half.len() / 2]).unwrap();
         let data = read(&path);
         assert_eq!(data.tracks.len(), 1);
         assert_eq!(std::fs::metadata(&path).unwrap().len(), good);
-        append(&path, &encode(&Record::Saved { uri: "u".into(), at: 1, saved: true })).unwrap();
+        append(
+            &path,
+            &encode(&Record::Saved {
+                uri: "u".into(),
+                at: 1,
+                saved: true,
+            }),
+        )
+        .unwrap();
         assert_eq!(read(&path).saved["u"], (true, 1));
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -592,8 +790,16 @@ mod tests {
         write(
             &path,
             &[
-                Record::Saved { uri: "a".into(), at: 1, saved: true },
-                Record::Saved { uri: "b".into(), at: 1, saved: true },
+                Record::Saved {
+                    uri: "a".into(),
+                    at: 1,
+                    saved: true,
+                },
+                Record::Saved {
+                    uri: "b".into(),
+                    at: 1,
+                    saved: true,
+                },
             ],
         );
         let mut bytes = std::fs::read(&path).unwrap();
@@ -612,7 +818,11 @@ mod tests {
         let path = dir.join("a.log");
         let mut bytes = MAGIC.to_vec();
         bytes.extend_from_slice(&9u16.to_le_bytes());
-        bytes.extend(encode(&Record::Saved { uri: "a".into(), at: 1, saved: true }));
+        bytes.extend(encode(&Record::Saved {
+            uri: "a".into(),
+            at: 1,
+            saved: true,
+        }));
         std::fs::write(&path, &bytes).unwrap();
         assert_eq!(read(&path), Data::default());
         assert!(!path.exists());
@@ -625,7 +835,11 @@ mod tests {
         let dir = temp("compact");
         let path = dir.join("a.log");
         let records: Vec<Record> = (0..600)
-            .map(|at| Record::Saved { uri: "a".into(), at, saved: at % 2 == 0 })
+            .map(|at| Record::Saved {
+                uri: "a".into(),
+                at,
+                saved: at % 2 == 0,
+            })
             .collect();
         write(&path, &records);
         let data = load(&path, KeepLevel::Everything, 1000);
@@ -641,8 +855,16 @@ mod tests {
         let path = dir.join("a.log");
         let now = 400 * DAY;
         let records = [
-            Record::Saved { uri: "old".into(), at: now - 181 * DAY, saved: true },
-            Record::Saved { uri: "new".into(), at: now - 179 * DAY, saved: true },
+            Record::Saved {
+                uri: "old".into(),
+                at: now - 181 * DAY,
+                saved: true,
+            },
+            Record::Saved {
+                uri: "new".into(),
+                at: now - 179 * DAY,
+                saved: true,
+            },
         ];
         write(&path, &records);
         assert_eq!(load(&path, KeepLevel::Everything, now).saved.len(), 2);
@@ -666,13 +888,101 @@ mod tests {
     }
 
     #[test]
+    fn page_headers_are_kept_by_the_same_rules_and_survive_a_restart() {
+        let dir = temp("pages");
+        let mut kept = opened(&dir, KeepLevel::More);
+        let now = 100 * DAY;
+        let album = Album {
+            id: "al".into(),
+            name: "An album".into(),
+            ..Album::default()
+        };
+        let artist = Artist {
+            id: "ar".into(),
+            name: "An artist".into(),
+            ..Artist::default()
+        };
+        let show = Show {
+            id: "sh".into(),
+            name: "A podcast".into(),
+            episodes: Some(crate::api::models::Page::default()),
+            ..Show::default()
+        };
+        kept.put_album("al", &album, now);
+        kept.put_artist("ar", &artist, now);
+        kept.put_show("sh", &show, now);
+        assert_eq!(kept.pages(), Some(3));
+        let later = now + RECHECK_AFTER + 1;
+        assert_eq!(kept.album("al", KeepLevel::More, now + 1), Some(&album));
+        assert_eq!(kept.album("al", KeepLevel::More, later), None);
+        assert_eq!(
+            kept.artist("ar", KeepLevel::Everything, later),
+            Some(&artist)
+        );
+        assert_eq!(kept.artist("ar", KeepLevel::Standard, now), None);
+        let kept_show = kept.show("sh", KeepLevel::Everything, later).unwrap();
+        assert_eq!(kept_show.name, "A podcast");
+        assert!(kept_show.episodes.is_none(), "episodes are always asked");
+        let path = kept.path().unwrap().to_owned();
+        drop(kept);
+        for _ in 0..500 {
+            if read(&path).shows.contains_key("sh") {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let mut again = opened(&dir, KeepLevel::Everything);
+        assert_eq!(
+            again.album("al", KeepLevel::Everything, later),
+            Some(&album)
+        );
+        assert_eq!(
+            again.artist("ar", KeepLevel::Everything, later),
+            Some(&artist)
+        );
+        again.refresh(now + 5);
+        assert_eq!(again.album("al", KeepLevel::Everything, later), None);
+        assert_eq!(again.show("sh", KeepLevel::Everything, later), None);
+        again.clear();
+        assert_eq!(again.pages(), Some(0));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_file_with_page_headers_compacts_and_reads_back() {
+        let dir = temp("pages-compact");
+        let path = dir.join("a.log");
+        let album = Album {
+            id: "al".into(),
+            name: "x".into(),
+            ..Album::default()
+        };
+        let records: Vec<Record> = (0..600)
+            .map(|at| Record::Album {
+                id: "al".into(),
+                at,
+                album: Box::new(album.clone()),
+            })
+            .collect();
+        write(&path, &records);
+        let data = load(&path, KeepLevel::Everything, 700);
+        assert_eq!(data.albums.len(), 1);
+        assert_eq!(read(&path).records, 1, "compacted to the one live record");
+        assert_eq!(read(&path).albums.get("al").map(|(_, at)| *at), Some(599));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn standard_keeps_nothing_and_opens_nothing() {
         let dir = temp("standard");
         let mut kept = Kept::default();
         kept.sync(&dir, Some("me"), KeepLevel::Standard);
         assert!(!kept.is_open());
         kept.put_saved("spotify:track:1", true, 10);
-        assert_eq!(kept.saved("spotify:track:1", KeepLevel::Standard, false, 10), None);
+        assert_eq!(
+            kept.saved("spotify:track:1", KeepLevel::Standard, false, 10),
+            None
+        );
         assert!(std::fs::read_dir(&dir).unwrap().next().is_none());
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -687,15 +997,30 @@ mod tests {
         let later = now + RECHECK_AFTER + 1;
         assert_eq!(kept.track("1", KeepLevel::More, now + 1), Some(&song("1")));
         assert_eq!(kept.track("1", KeepLevel::More, later), None);
-        assert_eq!(kept.track("1", KeepLevel::Everything, later), Some(&song("1")));
+        assert_eq!(
+            kept.track("1", KeepLevel::Everything, later),
+            Some(&song("1"))
+        );
         assert_eq!(kept.track("1", KeepLevel::Standard, now), None);
-        assert_eq!(kept.saved("spotify:track:1", KeepLevel::Everything, false, later), None);
-        assert_eq!(kept.saved("spotify:track:1", KeepLevel::Everything, true, later), Some(true));
+        assert_eq!(
+            kept.saved("spotify:track:1", KeepLevel::Everything, false, later),
+            None
+        );
+        assert_eq!(
+            kept.saved("spotify:track:1", KeepLevel::Everything, true, later),
+            Some(true)
+        );
         kept.refresh(now + 5);
         assert_eq!(kept.track("1", KeepLevel::Everything, later), None);
-        assert_eq!(kept.saved("spotify:track:1", KeepLevel::Everything, true, later), None);
+        assert_eq!(
+            kept.saved("spotify:track:1", KeepLevel::Everything, true, later),
+            None
+        );
         kept.put_track("1", &song("1"), now + 6);
-        assert_eq!(kept.track("1", KeepLevel::Everything, later), Some(&song("1")));
+        assert_eq!(
+            kept.track("1", KeepLevel::Everything, later),
+            Some(&song("1"))
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -715,8 +1040,14 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         let mut again = opened(&dir, KeepLevel::Everything);
-        assert_eq!(again.track("1", KeepLevel::Everything, 60), Some(&song("1")));
-        assert_eq!(again.saved("spotify:track:1", KeepLevel::Everything, true, 60), Some(false));
+        assert_eq!(
+            again.track("1", KeepLevel::Everything, 60),
+            Some(&song("1"))
+        );
+        assert_eq!(
+            again.saved("spotify:track:1", KeepLevel::Everything, true, 60),
+            Some(false)
+        );
         again.clear();
         assert_eq!(again.size(), Some((0, 0, 0)));
         for _ in 0..500 {
@@ -733,7 +1064,14 @@ mod tests {
     fn records_made_while_loading_are_kept_on_top_of_the_file() {
         let dir = temp("pending");
         let path = file(&dir, "me");
-        write(&path, &[Record::Saved { uri: "a".into(), at: 1, saved: true }]);
+        write(
+            &path,
+            &[Record::Saved {
+                uri: "a".into(),
+                at: 1,
+                saved: true,
+            }],
+        );
         let mut kept = Kept::default();
         kept.sync(&dir, Some("me"), KeepLevel::Everything);
         kept.put_saved("a", false, 2);

@@ -5980,3 +5980,13 @@ msgstr "Şarkılar: {songs} · Beğeniler: {likes} · {size}."
 #: src/ui/player_bar.rs
 msgid "Details as of {date}"
 msgstr "{date} tarihli ayrıntılar"
+
+#. Translators: Follows the explanation of Song details and likes.
+#: src/ui/settings.rs
+msgid "Album, artist and podcast pages are kept the same way, but not an artist's top songs or a podcast's episodes, which change."
+msgstr "Albüm, sanatçı ve podcast sayfaları da aynı şekilde saklanır; ancak değiştikleri için bir sanatçının popüler şarkıları ve bir podcast'in bölümleri saklanmaz."
+
+#. Translators: Under Song details and likes. {pages} is a number.
+#: src/ui/settings.rs
+msgid "Album, artist and podcast pages: {pages}."
+msgstr "Albüm, sanatçı ve podcast sayfaları: {pages}."

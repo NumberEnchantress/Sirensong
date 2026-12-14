@@ -496,11 +496,11 @@ pub struct App {
     /// Song details and likes kept on this computer (Keep more, Everything).
     pub(crate) kept: crate::kept::Kept,
     /// Songs the store answered for, handled as answers on the next frame.
-    kept_answers: Vec<(String, Track)>,
+    kept_answers: Vec<ApiResponse>,
     /// While a kept answer is handled: it is not written back.
     kept_replay: bool,
     /// Songs and likes asked for while the store was still being read.
-    kept_waiting: (Vec<String>, Vec<String>),
+    kept_waiting: (Vec<String>, Vec<String>, Vec<(crate::kept::PageKind, String)>),
     pub(crate) clearing_audio_cache: bool,
     pub settings: Settings,
     /// Proxy policy actually handed to network workers. Manual form edits are
@@ -1528,7 +1528,7 @@ impl App {
             kept: crate::kept::Kept::default(),
             kept_answers: Vec::new(),
             kept_replay: false,
-            kept_waiting: (Vec::new(), Vec::new()),
+            kept_waiting: (Vec::new(), Vec::new(), Vec::new()),
             clearing_audio_cache: false,
             dirs,
             settings,
@@ -5371,11 +5371,16 @@ impl App {
             self.settings.keep_level,
         );
         if !self.kept.loading()
-            && (!self.kept_waiting.0.is_empty() || !self.kept_waiting.1.is_empty())
+            && (!self.kept_waiting.0.is_empty()
+                || !self.kept_waiting.1.is_empty()
+                || !self.kept_waiting.2.is_empty())
         {
-            let (tracks, uris) = std::mem::take(&mut self.kept_waiting);
+            let (tracks, uris, pages) = std::mem::take(&mut self.kept_waiting);
             for id in tracks {
                 self.ask_for_track(id);
+            }
+            for (kind, id) in pages {
+                self.ask_for_page(kind, id);
             }
             for uri in &uris {
                 self.saved_pending.remove(uri);
@@ -5386,13 +5391,45 @@ impl App {
             return;
         }
         self.kept_replay = true;
-        for (id, track) in std::mem::take(&mut self.kept_answers) {
-            self.handle_api(ApiResponse::Track {
-                id,
-                result: Ok(track),
-            });
+        for answer in std::mem::take(&mut self.kept_answers) {
+            self.handle_api(answer);
         }
         self.kept_replay = false;
+    }
+
+    /// Asks for an album, artist or podcast header, unless it is kept and
+    /// need not be asked again; then it comes as an answer on the next frame.
+    fn ask_for_page(&mut self, kind: crate::kept::PageKind, id: String) {
+        use crate::kept::PageKind;
+        let (level, now) = (self.settings.keep_level, crate::kept::now());
+        if self.kept.loading() {
+            self.kept_waiting.2.push((kind, id));
+            return;
+        }
+        let answer = match kind {
+            PageKind::Album => self.kept.album(&id, level, now).map(|album| {
+                ApiResponse::Album {
+                    id: id.clone(),
+                    result: Ok(album.clone()),
+                }
+            }),
+            PageKind::Artist => self.kept.artist(&id, level, now).map(|artist| {
+                ApiResponse::Artist {
+                    id: id.clone(),
+                    result: Ok(artist.clone()),
+                }
+            }),
+            PageKind::Show => self.kept.show(&id, level, now).map(|show| ApiResponse::Show {
+                id: id.clone(),
+                result: Ok(show.clone()),
+            }),
+        };
+        match (answer, kind) {
+            (Some(answer), _) => self.kept_answers.push(answer),
+            (None, PageKind::Album) => self.backend.api(ApiRequest::Album { id }),
+            (None, PageKind::Artist) => self.backend.api(ApiRequest::Artist { id }),
+            (None, PageKind::Show) => self.backend.api(ApiRequest::Show { id }),
+        }
     }
 
     /// Asks for a song's details, unless they are kept and need not be asked
@@ -5404,7 +5441,10 @@ impl App {
             self.kept
                 .track(&id, self.settings.keep_level, crate::kept::now())
         {
-            self.kept_answers.push((id, track.clone()));
+            self.kept_answers.push(ApiResponse::Track {
+                id,
+                result: Ok(track.clone()),
+            });
         } else {
             self.backend.api(ApiRequest::Track { id });
         }
@@ -8335,7 +8375,7 @@ impl App {
                 let page = self.album_pages.entry(id.clone()).or_default();
                 if page.album.needs_load() && self.network_reachable {
                     page.album = Loadable::Loading;
-                    self.backend.api(ApiRequest::Album { id: id.clone() });
+                    self.ask_for_page(crate::kept::PageKind::Album, id.clone());
                 }
                 if self.network_reachable {
                     self.request_contains(vec![format!("spotify:album:{id}")]);
@@ -8344,11 +8384,11 @@ impl App {
             Page::Artist(id) => {
                 let page = self.artist_pages.entry(id.clone()).or_default();
                 if self.network_reachable {
+                    let filter = page.filter;
                     if page.artist.needs_load() {
                         page.artist = Loadable::Loading;
-                        self.backend.api(ApiRequest::Artist { id: id.clone() });
+                        self.ask_for_page(crate::kept::PageKind::Artist, id.clone());
                     }
-                    let filter = page.filter;
                     self.load_artist_albums(&id, filter);
                     if !self.settings.only_what_i_ask_for
                         && page_related_needs_load(&self.artist_pages, &id)
@@ -8366,7 +8406,7 @@ impl App {
                 let page = self.show_pages.entry(id.clone()).or_default();
                 if page.show.needs_load() && self.network_reachable {
                     page.show = Loadable::Loading;
-                    self.backend.api(ApiRequest::Show { id: id.clone() });
+                    self.ask_for_page(crate::kept::PageKind::Show, id.clone());
                 }
                 if self.network_reachable {
                     self.request_contains(vec![format!("spotify:show:{id}")]);
@@ -9104,9 +9144,11 @@ impl App {
             }
             Page::Album(id) => {
                 self.album_pages.remove(id);
+                self.kept.forget(crate::kept::PageKind::Album, id);
             }
             Page::Artist(id) => {
                 self.artist_pages.remove(id);
+                self.kept.forget(crate::kept::PageKind::Artist, id);
                 let uri = format!("spotify:artist:{id}");
                 if self.play_count_reads.get(&uri) != Some(&PlayCountRead::Asked) {
                     self.play_count_reads.remove(&uri);
@@ -11727,6 +11769,9 @@ impl App {
             }
             ApiResponse::Artist { id, result } => {
                 if let Ok(artist) = &result {
+                    if !self.kept_replay {
+                        self.kept.put_artist(&id, artist, crate::kept::now());
+                    }
                     if let Some(image) = pick_image(&artist.images, 64) {
                         self.tint_for(Some(image));
                     }
@@ -11821,6 +11866,9 @@ impl App {
                 }
                 let mut uris = Vec::new();
                 if let Ok(album) = &result {
+                    if !self.kept_replay {
+                        self.kept.put_album(&id, album, crate::kept::now());
+                    }
                     self.request_album_types(std::iter::once(album));
                 }
                 if let Ok(album) = &result
@@ -11889,6 +11937,11 @@ impl App {
                 self.receive_album_queue(request, offset, result);
             }
             ApiResponse::Show { id, result } => {
+                if let Ok(show) = &result
+                    && !self.kept_replay
+                {
+                    self.kept.put_show(&id, show, crate::kept::now());
+                }
                 if let Ok(show) = &result
                     && let Some(image) = pick_image(&show.images, 64)
                 {
@@ -28839,6 +28892,86 @@ mod tests {
         assert!(!app.dirs.kept_dir().exists() || {
             std::fs::read_dir(app.dirs.kept_dir()).unwrap().next().is_none()
         });
+    }
+
+    /// Keep on this computer, step 3: an album, artist or podcast header read
+    /// once is answered from the store under Keep more and Everything, and is
+    /// asked again under Standard or after the page's own Refresh.
+    #[test]
+    fn kept_page_headers_are_answered_without_asking() {
+        use crate::api::models::{Album, Artist, Show};
+        use crate::kept::PageKind;
+        use crate::settings::KeepLevel;
+        for level in [KeepLevel::More, KeepLevel::Everything] {
+            let mut app = kept_app(&format!("kept-pages-{level:?}"), level);
+            // #given Spotify answered each once
+            app.handle_api(ApiResponse::Album {
+                id: "al".into(),
+                result: Ok(Album {
+                    id: "al".into(),
+                    name: "An album".into(),
+                    ..Album::default()
+                }),
+            });
+            app.handle_api(ApiResponse::Artist {
+                id: "ar".into(),
+                result: Ok(Artist {
+                    id: "ar".into(),
+                    name: "An artist".into(),
+                    ..Artist::default()
+                }),
+            });
+            app.handle_api(ApiResponse::Show {
+                id: "sh".into(),
+                result: Ok(Show {
+                    id: "sh".into(),
+                    name: "A podcast".into(),
+                    ..Show::default()
+                }),
+            });
+            assert_eq!(app.kept.pages(), Some(3), "{level:?}");
+
+            // #when each page is opened again, #then the store answers
+            for (kind, id) in [
+                (PageKind::Album, "al"),
+                (PageKind::Artist, "ar"),
+                (PageKind::Show, "sh"),
+            ] {
+                app.ask_for_page(kind, id.into());
+            }
+            assert_eq!(app.kept_answers.len(), 3, "{level:?}");
+            app.album_pages.insert(
+                "al".into(),
+                AlbumPage {
+                    generation: 1,
+                    album: Loadable::Loading,
+                    prerelease: None,
+                    tracks: Default::default(),
+                },
+            );
+            app.sync_kept();
+            assert!(app.kept_answers.is_empty());
+            assert!(matches!(
+                app.album_pages.get("al").map(|page| &page.album),
+                Some(Loadable::Loaded(album)) if album.name == "An album"
+            ));
+
+            // #when the album page is refreshed, #then it is asked again
+            app.kept.forget(PageKind::Album, "al");
+            app.ask_for_page(PageKind::Album, "al".into());
+            assert!(app.kept_answers.is_empty(), "{level:?}");
+            assert_eq!(app.kept.pages(), Some(2));
+        }
+
+        // #given Standard, nothing is kept or answered
+        let mut app = kept_app("kept-pages-standard", KeepLevel::Standard);
+        app.handle_api(ApiResponse::Artist {
+            id: "ar".into(),
+            result: Ok(Artist::default()),
+        });
+        app.ask_for_page(PageKind::Artist, "ar".into());
+        assert!(app.kept_answers.is_empty());
+        assert_eq!(app.kept.pages(), None);
     }
 
     /// A like read once is answered from the store; local files never are.

@@ -1821,10 +1821,18 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         RowText::new(
             // Translators: A row under Storage: song details and likes kept by Keep on this computer.
             gettext(locale, "Song details and likes"),
-            gettext(
-                locale,
-                // Translators: Explains the row Song details and likes.
-                "With Keep more or Everything, a song's details and whether you like it are kept here and not asked again. Keep more asks again after 30 days. Everything asks again only after Refresh, and likes after 30 days.",
+            format!(
+                "{} {}",
+                gettext(
+                    locale,
+                    // Translators: Explains the row Song details and likes.
+                    "With Keep more or Everything, a song's details and whether you like it are kept here and not asked again. Keep more asks again after 30 days. Everything asks again only after Refresh, and likes after 30 days.",
+                ),
+                gettext(
+                    locale,
+                    // Translators: Follows the explanation of Song details and likes.
+                    "Album, artist and podcast pages are kept the same way, but not an artist's top songs or a podcast's episodes, which change.",
+                ),
             ),
         ),
         RowText::new(
@@ -4373,12 +4381,15 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             });
             if let Some((songs, likes, bytes)) = app.kept.size() {
                 keep_rows[3].description = format!(
-                    "{} {}",
+                    "{} {} {}",
                     // Translators: Under Song details and likes. {songs} and {likes} are numbers; {size} a size such as 12 MB.
                     gettext(locale, "Songs: {songs} · Likes: {likes} · {size}.")
                         .replace("{songs}", &songs.to_string())
                         .replace("{likes}", &likes.to_string())
                         .replace("{size}", &crate::storage::format_bytes(bytes)),
+                    // Translators: Under Song details and likes. {pages} is a number.
+                    gettext(locale, "Album, artist and podcast pages: {pages}.")
+                        .replace("{pages}", &app.kept.pages().unwrap_or(0).to_string()),
                     keep_rows[3].description,
                 )
                 .into();
