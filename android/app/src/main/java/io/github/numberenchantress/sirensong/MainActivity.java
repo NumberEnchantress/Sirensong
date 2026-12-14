@@ -62,6 +62,12 @@ public class MainActivity extends NativeActivity {
     /** The window's insets in pixels; see bridge.rs. */
     private static native void nativeInsets(int left, int top, int right, int bottom);
 
+    /** Back, while the library takes it; see bridge.rs. */
+    private static native void nativeBack();
+
+    /** Whether Back goes to the library rather than backgrounding the app. */
+    private static volatile boolean backInApp;
+
     /**
      * The window's surface is about to come back (true), or eframe has let
      * it go (false); see background.rs.
@@ -106,10 +112,17 @@ public class MainActivity extends NativeActivity {
         if (replaces) {
             nativeWindow(false);
         }
-        // Back leaves the app running in the background, as Android does
-        // for a root activity, instead of finishing the activity.
+        // Back goes to the library while it has a use for it (bridge.rs);
+        // otherwise it leaves the app running in the background, as Android
+        // does for a root activity, instead of finishing the activity.
         getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-                OnBackInvokedDispatcher.PRIORITY_DEFAULT, () -> moveTaskToBack(true));
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT, () -> {
+                    if (backInApp) {
+                        nativeBack();
+                    } else {
+                        moveTaskToBack(true);
+                    }
+                });
 
         keyboardView = new KeyboardView(this);
         addContentView(keyboardView, new ViewGroup.LayoutParams(1, 1));
@@ -126,6 +139,11 @@ public class MainActivity extends NativeActivity {
     /** Shows the keyboard for the view holding its focus. */
     private final Runnable revealKeyboard =
             () -> getWindow().getInsetsController().show(WindowInsets.Type.ime());
+
+    /** Called by the library: whether Back goes to it; see bridge.rs. */
+    static void setBackInApp(boolean inApp) {
+        backInApp = inApp;
+    }
 
     /**
      * Called by the library: shows the keyboard for egui's focused text field,

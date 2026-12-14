@@ -13,8 +13,13 @@
 //! The other way, [`Keyboard`] shows and hides the keyboard for egui's
 //! focused text field by calling `MainActivity.showKeyboard`.
 //!
+//! Back backgrounds the app, unless [`Back`] has told the activity the app
+//! has a use for it (a phone pane other than the page on screen); then it
+//! comes through [`nativeBack`] as egui's `BrowserBack` key.
+//!
 //! [`nativeIme`]: Java_io_github_numberenchantress_sirensong_MainActivity_nativeIme
 //! [`nativeInsets`]: Java_io_github_numberenchantress_sirensong_MainActivity_nativeInsets
+//! [`nativeBack`]: Java_io_github_numberenchantress_sirensong_MainActivity_nativeBack
 
 use std::sync::{Mutex, OnceLock};
 
@@ -41,11 +46,14 @@ struct Pending {
     ime: Vec<ImeInput>,
     /// The window's insets in pixels: left, top, right, bottom.
     insets: Option<[i32; 4]>,
+    /// Back presses for the app.
+    back: usize,
 }
 
 static PENDING: Mutex<Pending> = Mutex::new(Pending {
     ime: Vec::new(),
     insets: None,
+    back: 0,
 });
 
 /// The window's context, so input arriving on Android's UI thread wakes the
@@ -142,11 +150,25 @@ pub extern "system" fn Java_io_github_numberenchantress_sirensong_MainActivity_n
     push(|pending| pending.insets = Some([left, top, right, bottom]));
 }
 
+/// `MainActivity.nativeBack()`, on Android's UI thread: Back, while [`Back`]
+/// has said the app takes it.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_numberenchantress_sirensong_MainActivity_nativeBack(
+    _env: JNIEnv,
+    _class: JClass,
+) {
+    push(|pending| pending.back += 1);
+}
+
 /// Hands egui the keyboard's text and the window's insets since the last
 /// frame.
 pub fn take_input(ctx: &egui::Context, raw_input: &mut egui::RawInput) {
-    let (ime, insets) = match PENDING.lock() {
-        Ok(mut pending) => (std::mem::take(&mut pending.ime), pending.insets.take()),
+    let (ime, insets, back) = match PENDING.lock() {
+        Ok(mut pending) => (
+            std::mem::take(&mut pending.ime),
+            pending.insets.take(),
+            std::mem::take(&mut pending.back),
+        ),
         Err(_) => return,
     };
     if let Some([left, top, right, bottom]) = insets {
@@ -160,6 +182,9 @@ pub fn take_input(ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         }));
     }
     let modifiers = ctx.input(|input| input.modifiers);
+    for _ in 0..back {
+        press(raw_input, egui::Key::BrowserBack, egui::Modifiers::NONE);
+    }
     for input in ime {
         match input {
             // egui leaves a committed or composed line break alone; it is
@@ -293,6 +318,31 @@ impl Keyboard {
 }
 
 /// `MainActivity.showKeyboard(show, password)`.
+/// Tells the activity whether Back is the app's: true while a phone pane
+/// other than the page is on screen.
+#[derive(Default)]
+pub struct Back {
+    /// What the activity was last told.
+    in_app: bool,
+}
+
+impl Back {
+    /// After the frame is drawn.
+    pub fn sync(&mut self, ctx: &egui::Context) {
+        let in_app = spotifast::ui::panes::back_stays_in_app(ctx);
+        if in_app == self.in_app {
+            return;
+        }
+        if let Err(error) = with_env(|env| {
+            call_main_activity(env, "setBackInApp", "(Z)V", &[JValue::Bool(in_app.into())])
+        }) {
+            log::warn!("unable to hand Back to the app: {error}");
+            return;
+        }
+        self.in_app = in_app;
+    }
+}
+
 fn show_keyboard(show: bool, password: bool) {
     if let Err(error) = with_env(|env| {
         call_main_activity(

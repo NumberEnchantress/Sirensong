@@ -107,6 +107,7 @@ mod android {
         let shell = Shell {
             core,
             keyboard: bridge::Keyboard::default(),
+            back: bridge::Back::default(),
         };
 
         let options = eframe::NativeOptions {
@@ -165,6 +166,7 @@ mod android {
     struct Shell {
         core: Shared,
         keyboard: bridge::Keyboard,
+        back: bridge::Back,
     }
 
     impl eframe::App for Shell {
@@ -194,6 +196,7 @@ mod android {
             });
             drop(core);
             self.keyboard.sync(ui.ctx());
+            self.back.sync(ui.ctx());
         }
 
         /// The app paints its own ground; this only shows before it does.
