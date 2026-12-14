@@ -163,6 +163,19 @@ pub extern "system" fn Java_io_github_numberenchantress_sirensong_MainActivity_n
 /// Hands egui the keyboard's text and the window's insets since the last
 /// frame.
 pub fn take_input(ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+    // A Back key (three-button navigation, a hardware key) also reaches
+    // winit, which passes it on as `BrowserBack`; the activity's callback
+    // sends the same press through `nativeBack`. Only that one counts, or
+    // one Back would go back twice.
+    raw_input.events.retain(|event| {
+        !matches!(
+            event,
+            egui::Event::Key {
+                key: egui::Key::BrowserBack,
+                ..
+            }
+        )
+    });
     let (ime, insets, back) = match PENDING.lock() {
         Ok(mut pending) => (
             std::mem::take(&mut pending.ime),
