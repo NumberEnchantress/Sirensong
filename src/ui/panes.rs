@@ -1,0 +1,458 @@
+//! The phone's layout: the Library, the page and each side panel fill the
+//! screen between the top bar and the player bar, one at a time, and a
+//! swipe moves between them. The player bar stays under every pane, so it
+//! is the phone's mini player.
+//!
+//! A swipe starts on the row of dots above the player bar, or sideways in
+//! a band just inside either edge of the screen. The middle of a pane keeps
+//! its own drags, and Android keeps the very edge for its Back gesture.
+//! Back goes to the page first, then to the system.
+//!
+//! The side panels' flags (`show_queue_panel` and the others) follow the
+//! pane on screen, through the same actions as their buttons, so the queue,
+//! the lyrics and the friends still load when their pane comes up. A button
+//! that opens a panel brings its pane, and a link to a page brings the page.
+
+use egui::{Context, Id, Key, Modifiers, Pos2, Rect, Sense, Ui, UiBuilder, Vec2, pos2, vec2};
+
+use crate::app::App;
+use crate::model::{Action, Page};
+
+use super::pager::Pager;
+
+/// The panes, left to right.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Pane {
+    Library,
+    Page,
+    Queue,
+    Lyrics,
+    Friends,
+}
+
+const PANES: [Pane; 5] = [
+    Pane::Library,
+    Pane::Page,
+    Pane::Queue,
+    Pane::Lyrics,
+    Pane::Friends,
+];
+
+/// The page: where the layout starts and where Back goes.
+const HOME: usize = 1;
+
+/// The row of dots above the player bar.
+const DOTS_HEIGHT: f32 = 28.0;
+const DOT_SPACING: f32 = 22.0;
+const DOT_RADIUS: f32 = 3.0;
+
+/// The band inside each edge where a sideways drag moves between panes.
+/// Android's Back gesture takes about the outer 24 of these points.
+const EDGE_BAND: f32 = 48.0;
+
+/// How far a finger in the band moves before its way counts.
+const DECIDE_DISTANCE: f32 = 10.0;
+
+const STATE: &str = "phone-panes";
+const PANE_WIDTH: &str = "phone-pane-width";
+const EDGE: &str = "phone-pane-edge";
+
+/// Whether this build lays the app out as panes.
+pub(crate) fn enabled() -> bool {
+    cfg!(target_os = "android")
+}
+
+/// The side panels' flags.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Flags {
+    queue: bool,
+    lyrics: bool,
+    friends: bool,
+}
+
+impl Flags {
+    fn of(app: &App) -> Self {
+        Self {
+            queue: app.show_queue_panel,
+            lyrics: app.show_lyrics_panel,
+            friends: app.show_friends_panel,
+        }
+    }
+
+    /// The flags with only `pane`'s panel open.
+    fn showing(pane: Pane) -> Self {
+        Self {
+            queue: pane == Pane::Queue,
+            lyrics: pane == Pane::Lyrics,
+            friends: pane == Pane::Friends,
+        }
+    }
+
+    fn get(self, pane: Pane) -> bool {
+        match pane {
+            Pane::Queue => self.queue,
+            Pane::Lyrics => self.lyrics,
+            Pane::Friends => self.friends,
+            Pane::Library | Pane::Page => false,
+        }
+    }
+}
+
+const PANELS: [Pane; 3] = [Pane::Queue, Pane::Lyrics, Pane::Friends];
+
+/// The pane something other than this layout asked for since the last
+/// frame: the flags were `seen` then, this layout flipped `flipped`, and
+/// they are `now` now. A panel someone opened brings its pane; closing the
+/// panel on screen goes back to the page.
+fn wanted_pane(seen: Flags, flipped: Flags, now: Flags, current: Pane) -> Option<Pane> {
+    let by_others = |pane| now.get(pane) != seen.get(pane) && !flipped.get(pane);
+    if let Some(&opened) = PANELS
+        .iter()
+        .find(|&&pane| by_others(pane) && now.get(pane))
+    {
+        return Some(opened);
+    }
+    (PANELS.contains(&current) && by_others(current) && !now.get(current)).then_some(Pane::Page)
+}
+
+/// The panels to flip so the flags go from `now` to `wanted`, closing
+/// first: opening one panel closes the others unless they stack, and a
+/// close after that would open one again.
+fn flips(now: Flags, wanted: Flags) -> Vec<Pane> {
+    let closes = PANELS
+        .iter()
+        .filter(|&&pane| now.get(pane) && !wanted.get(pane));
+    let opens = PANELS
+        .iter()
+        .filter(|&&pane| !now.get(pane) && wanted.get(pane));
+    closes.chain(opens).copied().collect()
+}
+
+/// What a finger in an edge band does.
+#[derive(Debug, PartialEq, Eq)]
+enum EdgeTouch {
+    /// Not far enough yet to tell.
+    Wait,
+    /// It moves the panes.
+    Swipe,
+    /// It is not the panes' (it started elsewhere or went up or down).
+    Leave,
+}
+
+/// A finger that went down at `origin` in `panes` and has `moved` since.
+fn edge_touch(panes: Rect, origin: Pos2, moved: Vec2) -> EdgeTouch {
+    let in_band = panes.contains(origin)
+        && (origin.x < panes.left() + EDGE_BAND || origin.x > panes.right() - EDGE_BAND);
+    if !in_band {
+        EdgeTouch::Leave
+    } else if moved.length() < DECIDE_DISTANCE {
+        EdgeTouch::Wait
+    } else if moved.x.abs() > 2.0 * moved.y.abs() {
+        EdgeTouch::Swipe
+    } else {
+        EdgeTouch::Leave
+    }
+}
+
+/// The x of each pane's dot in a row centred on `center`.
+fn dot_x(center: f32, pane: f32) -> f32 {
+    center + (pane - (PANES.len() - 1) as f32 / 2.0) * DOT_SPACING
+}
+
+/// The pane whose dot is nearest `x`.
+fn nearest_dot(center: f32, x: f32) -> usize {
+    let at = (x - center) / DOT_SPACING + (PANES.len() - 1) as f32 / 2.0;
+    at.round().clamp(0.0, (PANES.len() - 1) as f32) as usize
+}
+
+#[derive(Clone, Debug)]
+struct State {
+    pager: Pager,
+    /// The panels' flags last frame, and the ones this layout flipped then.
+    seen: Flags,
+    flipped: Flags,
+    /// The page last frame.
+    page: Page,
+    /// The finger now down started in an edge band but is not the panes'.
+    edge_left: bool,
+    /// The pass this layout last drew in.
+    drawn: u64,
+}
+
+/// Lays out the panes in what `ui` has left between the top bar and the
+/// player bar.
+pub(crate) fn show(app: &mut App, ui: &mut Ui) {
+    let ctx = ui.ctx().clone();
+    let id = Id::new(STATE);
+    let now = Flags::of(app);
+    let mut state = ctx
+        .data(|data| data.get_temp::<State>(id))
+        .unwrap_or_else(|| State {
+            pager: Pager::new(PANES.len(), HOME),
+            seen: now,
+            flipped: Flags::default(),
+            page: app.page().clone(),
+            edge_left: false,
+            drawn: 0,
+        });
+    let region = ui.available_rect_before_wrap();
+    let (panes, dots_rect) = region.split_top_bottom_at_y(region.bottom() - DOTS_HEIGHT);
+    let width = panes.width().max(1.0);
+
+    let current = PANES[state.pager.pane()];
+    if let Some(pane) = wanted_pane(state.seen, state.flipped, now, current) {
+        state.pager.go_to(index(pane), width);
+    }
+    if *app.page() != state.page {
+        state.page = app.page().clone();
+        state.pager.go_to(HOME, width);
+    }
+    if ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::BrowserBack)) {
+        state.pager.back(width);
+    }
+    edge_swipe(&ctx, &mut state, panes, width);
+    dots(app, ui, &mut state, dots_rect, width);
+    if state
+        .pager
+        .step(ctx.input(|input| input.stable_dt).min(0.1))
+    {
+        ctx.request_repaint();
+    }
+
+    let position = state.pager.position(width);
+    for (i, &pane) in PANES.iter().enumerate() {
+        let x = (i as f32 - position) * width;
+        if x.abs() >= width {
+            continue;
+        }
+        let rect = panes.translate(vec2(x, 0.0));
+        let mut child = ui.new_child(UiBuilder::new().id_salt(("phone-pane", i)).max_rect(rect));
+        child.shrink_clip_rect(panes);
+        ctx.data_mut(|data| data.insert_temp(Id::new(PANE_WIDTH), rect.width()));
+        draw(app, &mut child, pane);
+        ctx.data_mut(|data| data.remove_temp::<f32>(Id::new(PANE_WIDTH)));
+    }
+    ui.advance_cursor_after_rect(region);
+
+    // The panels' flags follow the pane, the way their buttons set them.
+    let wanted = Flags::showing(PANES[state.pager.pane()]);
+    let mut flipped = Flags::default();
+    for pane in flips(now, wanted) {
+        app.actions.push(match pane {
+            Pane::Queue => Action::ToggleQueuePanel,
+            Pane::Lyrics => Action::ToggleLyricsPanel,
+            _ => Action::ToggleFriendsPanel,
+        });
+        match pane {
+            Pane::Queue => flipped.queue = true,
+            Pane::Lyrics => flipped.lyrics = true,
+            _ => flipped.friends = true,
+        }
+    }
+    state.seen = now;
+    state.flipped = flipped;
+    state.drawn = ctx.cumulative_pass_nr();
+    ctx.data_mut(|data| data.insert_temp(id, state));
+}
+
+fn index(pane: Pane) -> usize {
+    PANES.iter().position(|&p| p == pane).unwrap_or(HOME)
+}
+
+fn draw(app: &mut App, ui: &mut Ui, pane: Pane) {
+    match pane {
+        Pane::Library => super::sidebar::show(app, ui),
+        Pane::Page => super::central(app, ui),
+        Pane::Queue => super::queue::side_panel(app, ui),
+        Pane::Lyrics => super::lyrics::side_panel(app, ui),
+        Pane::Friends => super::friends::side_panel(app, ui),
+    }
+}
+
+/// While a pane is drawn, its width: its panel fills it, and nothing it
+/// draws there is a width the person chose.
+pub(crate) fn pane_width(ctx: &Context) -> Option<f32> {
+    ctx.data(|data| data.get_temp::<f32>(Id::new(PANE_WIDTH)))
+}
+
+/// Whether Back should come to the app rather than the system this frame:
+/// the panes are on screen and away from the page.
+pub fn back_stays_in_app(ctx: &Context) -> bool {
+    ctx.data(|data| data.get_temp::<State>(Id::new(STATE)))
+        .is_some_and(|state| state.drawn == ctx.cumulative_pass_nr() && state.pager.pane() != HOME)
+}
+
+/// A sideways drag that started in a band inside either edge moves the
+/// panes. Up to `DECIDE_DISTANCE` it is nobody's in particular; once it
+/// goes sideways the panes take it from whatever had it, such as a list
+/// scrolling.
+fn edge_swipe(ctx: &Context, state: &mut State, panes: Rect, width: f32) {
+    let id = Id::new(EDGE);
+    if ctx.is_being_dragged(id) {
+        state
+            .pager
+            .drag(ctx.input(|input| input.pointer.delta().x), width);
+        return;
+    }
+    if ctx.drag_stopped_id() == Some(id) {
+        state
+            .pager
+            .release(ctx.input(|input| input.pointer.velocity().x), width);
+        return;
+    }
+    let (down, origin, latest) = ctx.input(|input| {
+        (
+            input.pointer.primary_down(),
+            input.pointer.press_origin(),
+            input.pointer.latest_pos(),
+        )
+    });
+    if !down {
+        state.edge_left = false;
+        return;
+    }
+    let (Some(origin), Some(latest), false) = (origin, latest, state.edge_left) else {
+        return;
+    };
+    match edge_touch(panes, origin, latest - origin) {
+        EdgeTouch::Wait => {}
+        EdgeTouch::Leave => state.edge_left = true,
+        EdgeTouch::Swipe => {
+            ctx.set_dragged_id(id);
+            state.pager.drag(latest.x - origin.x, width);
+        }
+    }
+}
+
+/// The row of dots, one a pane, the one on screen larger. A tap goes to
+/// the nearest dot's pane; a drag along the row moves the panes.
+fn dots(app: &App, ui: &mut Ui, state: &mut State, rect: Rect, width: f32) {
+    let response = ui.interact(rect, Id::new("phone-pane-dots"), Sense::click_and_drag());
+    if response.dragged() {
+        state.pager.drag(response.drag_delta().x, width);
+    }
+    if response.drag_stopped() {
+        let velocity = ui.input(|input| input.pointer.velocity().x);
+        state.pager.release(velocity, width);
+    }
+    if response.clicked()
+        && let Some(pos) = response.interact_pointer_pos()
+    {
+        state
+            .pager
+            .go_to(nearest_dot(rect.center().x, pos.x), width);
+    }
+    let palette = app.palette;
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 0.0, palette.panel);
+    let y = rect.center().y;
+    for i in 0..PANES.len() {
+        painter.circle_filled(
+            pos2(dot_x(rect.center().x, i as f32), y),
+            DOT_RADIUS,
+            palette.dim,
+        );
+    }
+    let at = state
+        .pager
+        .position(width)
+        .clamp(0.0, (PANES.len() - 1) as f32);
+    painter.circle_filled(
+        pos2(dot_x(rect.center().x, at), y),
+        DOT_RADIUS + 1.5,
+        palette.accent,
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NONE: Flags = Flags {
+        queue: false,
+        lyrics: false,
+        friends: false,
+    };
+
+    #[test]
+    fn a_panel_opened_elsewhere_brings_its_pane() {
+        let now = Flags::showing(Pane::Lyrics);
+        assert_eq!(wanted_pane(NONE, NONE, now, Pane::Page), Some(Pane::Lyrics));
+    }
+
+    #[test]
+    fn a_panel_this_layout_opened_brings_nothing() {
+        let now = Flags::showing(Pane::Queue);
+        let flipped = Flags::showing(Pane::Queue);
+        assert_eq!(wanted_pane(NONE, flipped, now, Pane::Queue), None);
+    }
+
+    #[test]
+    fn closing_the_panel_on_screen_goes_to_the_page() {
+        let seen = Flags::showing(Pane::Friends);
+        assert_eq!(
+            wanted_pane(seen, NONE, NONE, Pane::Friends),
+            Some(Pane::Page)
+        );
+        // Closed while another pane is on screen: nowhere to go.
+        assert_eq!(wanted_pane(seen, NONE, NONE, Pane::Library), None);
+    }
+
+    #[test]
+    fn opening_another_panel_wins_over_the_close_it_causes() {
+        // The queue's button on the lyrics pane: opening the queue closed
+        // the lyrics.
+        let seen = Flags::showing(Pane::Lyrics);
+        let now = Flags::showing(Pane::Queue);
+        assert_eq!(
+            wanted_pane(seen, NONE, now, Pane::Lyrics),
+            Some(Pane::Queue)
+        );
+    }
+
+    #[test]
+    fn flips_close_before_they_open() {
+        let now = Flags::showing(Pane::Queue);
+        let wanted = Flags::showing(Pane::Lyrics);
+        assert_eq!(flips(now, wanted), vec![Pane::Queue, Pane::Lyrics]);
+        let stacked = Flags {
+            queue: true,
+            lyrics: true,
+            friends: false,
+        };
+        assert_eq!(
+            flips(stacked, Flags::showing(Pane::Friends)),
+            vec![Pane::Queue, Pane::Lyrics, Pane::Friends]
+        );
+        assert!(flips(wanted, wanted).is_empty());
+    }
+
+    #[test]
+    fn edge_band_takes_sideways_drags_only() {
+        let panes = Rect::from_min_size(pos2(0.0, 100.0), vec2(400.0, 600.0));
+        let left = pos2(20.0, 300.0);
+        let right = pos2(380.0, 300.0);
+        let middle = pos2(200.0, 300.0);
+        assert_eq!(edge_touch(panes, left, vec2(4.0, 1.0)), EdgeTouch::Wait);
+        assert_eq!(edge_touch(panes, left, vec2(30.0, 5.0)), EdgeTouch::Swipe);
+        assert_eq!(edge_touch(panes, right, vec2(-30.0, 5.0)), EdgeTouch::Swipe);
+        assert_eq!(edge_touch(panes, left, vec2(5.0, 30.0)), EdgeTouch::Leave);
+        assert_eq!(edge_touch(panes, middle, vec2(60.0, 0.0)), EdgeTouch::Leave);
+        // Above the panes (the top bar) is not the band.
+        assert_eq!(
+            edge_touch(panes, pos2(20.0, 50.0), vec2(60.0, 0.0)),
+            EdgeTouch::Leave
+        );
+    }
+
+    #[test]
+    fn a_tap_goes_to_the_nearest_dot() {
+        let center = 200.0;
+        for i in 0..PANES.len() {
+            assert_eq!(nearest_dot(center, dot_x(center, i as f32)), i);
+        }
+        assert_eq!(nearest_dot(center, 0.0), 0);
+        assert_eq!(nearest_dot(center, 400.0), PANES.len() - 1);
+        assert_eq!(PANES[HOME], Pane::Page);
+    }
+}
