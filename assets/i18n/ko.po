@@ -5831,3 +5831,132 @@ msgstr "저장한 것 지우기"
 #: src/app.rs
 msgid "Cleared what was saved from Spotify"
 msgstr "Spotify에서 저장한 것을 지웠습니다"
+
+#: src/app.rs
+msgid "Kept song details and likes will be read again as they're needed"
+msgstr "보관한 곡 정보와 좋아요는 필요할 때 다시 읽습니다"
+
+#: src/app.rs
+msgid "Cleared the kept song details and likes"
+msgstr "보관한 곡 정보와 좋아요를 지웠습니다"
+
+#. Translators: Title of a dialog when signing out with Ask on sign-out on.
+#: src/ui/dialogs.rs
+msgid "Clear the kept song details and likes?"
+msgstr "보관한 곡 정보와 좋아요를 지울까요?"
+
+#. Translators: Body of the dialog asked on signing out.
+#: src/ui/dialogs.rs
+msgid "Song details and likes are kept on this computer for this account. Clear them now, or keep them for when you sign in again."
+msgstr "이 계정의 곡 정보와 좋아요가 이 컴퓨터에 보관되어 있습니다. 지금 지우거나 다음에 로그인할 때를 위해 보관하세요."
+
+#. Translators: Button: delete the kept song details and likes, then sign out.
+#: src/ui/dialogs.rs
+msgid "Clear and sign out"
+msgstr "지우고 로그아웃"
+
+#. Translators: Button: sign out and keep the song details and likes.
+#: src/ui/dialogs.rs
+msgid "Keep and sign out"
+msgstr "보관하고 로그아웃"
+
+#. Translators: A row under Storage: song details and likes kept by Keep on this computer.
+#: src/ui/settings.rs
+msgid "Song details and likes"
+msgstr "곡 정보와 좋아요"
+
+#. Translators: Explains the row Song details and likes.
+#: src/ui/settings.rs
+msgid "With Keep more or Everything, a song's details and whether you like it are kept here and not asked again. Keep more asks again after 30 days. Everything asks again only after Refresh, and likes after 30 days."
+msgstr "더 오래 보관 또는 모두에서는 곡 정보와 좋아요 여부를 여기에 보관하고 다시 묻지 않습니다. 더 오래 보관은 30일 후에 다시 묻습니다. 모두는 새로고침 후에만 다시 묻고, 좋아요는 30일 후에 묻습니다."
+
+#. Translators: A switch under Song details and likes.
+#: src/ui/settings.rs
+msgid "Show when details were read"
+msgstr "정보를 읽은 날짜 표시"
+
+#. Translators: Explains the switch Show when details were read.
+#: src/ui/settings.rs
+msgid "The player bar's song shows, when hovered, the date its kept details were read."
+msgstr "플레이어 바의 곡에 마우스를 올리면 보관한 정보를 읽은 날짜가 표시됩니다."
+
+#. Translators: A switch under Song details and likes.
+#: src/ui/settings.rs
+msgid "Ask on sign-out"
+msgstr "로그아웃할 때 묻기"
+
+#. Translators: Explains the switch Ask on sign-out.
+#: src/ui/settings.rs
+msgid "Signing out asks whether to clear the kept song details and likes. Off, they are kept."
+msgstr "로그아웃할 때 보관한 곡 정보와 좋아요를 지울지 묻습니다. 끄면 보관됩니다."
+
+#. Translators: A switch under Song details and likes.
+#: src/ui/settings.rs
+msgid "Likes only on Refresh"
+msgstr "좋아요는 새로고침할 때만"
+
+#. Translators: Explains the switch Likes only on Refresh.
+#: src/ui/settings.rs
+msgid "With Everything, kept likes are asked again only after Refresh, not after 30 days."
+msgstr "모두에서는 보관한 좋아요를 30일 후가 아니라 새로고침 후에만 다시 묻습니다."
+
+#. Translators: Under Song details and likes. {songs} and {likes} are numbers; {size} a size such as 12 MB.
+#: src/ui/settings.rs
+msgid "Songs: {songs} · Likes: {likes} · {size}."
+msgstr "곡: {songs} · 좋아요: {likes} · {size}."
+
+#. Translators: Hovering the song in the player bar. {date} is when its kept details were read.
+#: src/ui/player_bar.rs
+msgid "Details as of {date}"
+msgstr "{date} 기준 정보"
+
+#. Translators: Follows the explanation of Song details and likes.
+#: src/ui/settings.rs
+msgid "Album, artist and podcast pages are kept the same way, but not an artist's top songs or a podcast's episodes, which change."
+msgstr "앨범, 아티스트, 팟캐스트 페이지도 같은 방식으로 보관합니다. 단, 바뀌는 아티스트의 인기 곡과 팟캐스트의 에피소드는 보관하지 않습니다."
+
+#. Translators: Under Song details and likes. {pages} is a number.
+#: src/ui/settings.rs
+msgid "Album, artist and podcast pages: {pages}."
+msgstr "앨범, 아티스트, 팟캐스트 페이지: {pages}"
+
+#. Translators: A setting: show in the top bar how many requests were sent to Spotify this quarter hour.
+#: src/ui/settings.rs
+msgid "Request counter"
+msgstr "요청 카운터"
+
+#: src/ui/settings.rs
+msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many were sent in the latest quarter hour in which Spotify refused one; until then the counter shows a plain count."
+msgstr "이번 15분 동안 Sirensong이 Spotify에 보낸 요청 수를 상단 바에 표시합니다. Spotify는 한도를 알려 주지 않으므로, Spotify가 마지막으로 요청을 거부한 15분 동안 보낸 수를 100%로 삼습니다. 그 전까지는 단순한 개수를 표시합니다."
+
+#. Translators: Request counter: shown as a percentage.
+#: src/ui/settings.rs
+msgid "Percent"
+msgstr "퍼센트"
+
+#. Translators: Request counter: shown as a percentage on a small progress bar.
+#: src/ui/settings.rs
+msgid "Bar"
+msgstr "막대"
+
+#. Translators: The request counter in the top bar, such as 37%.
+#: src/ui/topbar.rs
+#, rust-format
+msgid "{percent}%"
+msgstr "{percent}%"
+
+#. Translators: The request counter in the top bar before Spotify has refused a request, so it has no 100%.
+#: src/ui/topbar.rs
+#, rust-format
+msgid "{count} request"
+msgid_plural "{count} requests"
+msgstr[0] "요청 {count}개"
+
+#: src/ui/topbar.rs
+#, rust-format
+msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many were sent in the latest quarter hour in which Spotify refused one."
+msgstr "이번 15분 동안 Spotify에 보낸 수: {sent}. 100%는 {limit}이며, Spotify가 마지막으로 요청을 거부한 15분 동안 보낸 수입니다."
+
+#: src/ui/topbar.rs
+msgid "Sent to Spotify this quarter hour. Spotify hasn't refused a request on record yet, so there is no 100% to count toward."
+msgstr "이번 15분 동안 Spotify에 보낸 수입니다. Spotify가 요청을 거부한 기록이 아직 없어 100% 기준이 없습니다."

@@ -25,7 +25,7 @@ Sirensong follows each platform's conventions. On Linux:
 | Last session | `~/.local/state/sirensong/session.json` | Yes |
 | Play history | `~/.local/state/sirensong/history.json` | Yes |
 | What Spotify asked each sign-in to wait with, and until when | `~/.local/state/sirensong/quota-hold.json` | Yes, the next start asks Spotify again and is refused if the wait is still on |
-| How many requests of each kind Spotify was sent, every 15 minutes, for 60 days | `~/.local/state/sirensong/request-counts.jsonl` | Yes, it only records |
+| How many requests of each kind Spotify was sent, every 15 minutes, for 60 days | `~/.local/state/sirensong/request-counts.jsonl` | Yes, it only records; the request counter has no 100% until Spotify refuses a request again |
 | Search log, with **Keep a search log** on | `~/.local/state/sirensong/search-log.json` | Yes, you lose the log |
 | Older plays, with Keep every play | `~/.local/state/sirensong/plays/` | Yes, those plays and their listening time are gone |
 | Vacuum's museum picks and learnt stand-ins, by seed id | `~/.local/state/sirensong/vacuum/` | Yes, pictures are looked up again; searching an old stand-in no longer finds its real name |
@@ -39,6 +39,7 @@ Sirensong follows each platform's conventions. On Linux:
 | Account-scoped playlist page cache | `~/.cache/sirensong/playlists/<account-id>/` | Always |
 | Account-scoped playlist list | `~/.cache/sirensong/library/` | Always |
 | Account-scoped Home shelves | `~/.cache/sirensong/home/` | Always |
+| Kept song details, likes and album, artist and podcast pages, with **Keep more** or **Everything** | `~/.cache/sirensong/kept/` | Always, they are asked of Spotify again |
 | Last run's log | `~/.local/state/sirensong/sirensong.log`, at most 10 MiB, with the lines before them in `sirensong.1.log` | Always |
 | Crash log | `~/.local/state/sirensong/panic.log` | Always |
 
@@ -430,6 +431,9 @@ main fields are:
 | `keep_level` | `"standard"` | **Keep on this computer**: how long artwork, lyrics and playlists' songs stay here unused, `standard` (60 days), `more` (180 days) or `everything` (for good) |
 | `keep_since` | `0` | When that was first counted, in Unix seconds. No copy counts as older |
 | `keep_delete_unused` | `false` | Unused copies go by themselves: on once you deleted them from Settings, off again when you choose another level |
+| `keep_show_as_of` | `false` | **Show when details were read**: hovering the player bar's song shows the date its kept details were read |
+| `keep_ask_on_sign_out` | `false` | **Ask on sign-out**: signing out asks whether to clear the kept song details and likes; off, they are kept |
+| `keep_likes_on_refresh` | `false` | **Likes only on Refresh**: with `everything`, kept likes are asked again only after Refresh, not after 30 days |
 | `queue_refresh_spaced` | `true` | **Refresh the queue less often**: while the same playlist or album plays untouched, the queue's rows move by themselves and Spotify is asked once in `queue_refresh_songs` songs. Anything else refreshes it soon |
 | `queue_refresh_songs` | `5` | In how many, 2 to 20 |
 | `ask_before_heavy_reads` | `true` | Ask before reading a lot from Spotify: before a read of about 40 requests or more, such as Relations reading every playlist's songs, say about how many and ask first. Its dialog's Don't ask again turns this off |
@@ -459,6 +463,7 @@ main fields are:
 | `custom_titlebar` | `false` | Windows and Linux: draw Sirensong's own title bar and window buttons instead of the desktop's |
 | `only_what_i_ask_for` | `false` | Show only what you look for, click or open: hides Made for you, Your top mixes, New releases, Recommended for you and an artist's Fans also like, asks Spotify for none of them, and turns Autoplay off |
 | `show_version` | `false` | With `custom_titlebar`, show Spotifast's version and this fork's in the top bar, beside the update button, since the borderless window has no title |
+| `request_counter` | `"off"` | `"percent"` or `"bar"`: show in the top bar how many requests were sent to Spotify this quarter hour, as a share of how many were sent in the latest quarter hour in which Spotify refused one (read from `request-counts.jsonl`); a plain count until a refusal is on record. It gives way with the versions when the bar is narrow |
 | `skin` | `Spotifast Wide` | File or folder name in the skins folder, or `Spotifast Tall` or `Spotifast Wide`; blank uses the built-in Winamp skin |
 | `random_skin` | `false` | Since 0.11.0: pick a different skin (built-in or installed) each time the mini player opens; `skin` holds the one picked |
 | `skin_scale` | by display | Screen pixels per skin pixel, 1 to 4 |

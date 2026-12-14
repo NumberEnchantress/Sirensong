@@ -642,8 +642,25 @@ fn now_playing_block(app: &mut App, ui: &mut egui::Ui, region: Rect, now: Option
     );
     text_ui.set_clip_rect(info_rect.intersect(ui.clip_rect()));
     text_ui.spacing_mut().item_spacing.y = 2.0;
-    let title_response = theme::link(&mut text_ui, &now.title, theme::medium(14.0), palette.text)
-        .interact(drag_sense);
+    let mut title_response =
+        theme::link(&mut text_ui, &now.title, theme::medium(14.0), palette.text)
+            .interact(drag_sense);
+    if app.settings.keep_show_as_of
+        && let Some(at) = now
+            .id
+            .as_deref()
+            .and_then(|id| app.kept.track_read_at(id))
+            .and_then(|at| jiff::Timestamp::from_second(at).ok())
+    {
+        let date = at
+            .to_zoned(jiff::tz::TimeZone::system())
+            .strftime("%Y-%m-%d")
+            .to_string();
+        title_response = title_response.on_hover_text(
+            // Translators: Hovering the song in the player bar. {date} is when its kept details were read.
+            gettext(app.locale, "Details as of {date}").replace("{date}", &date),
+        );
+    }
     if title_response.clicked() {
         if let Some(id) = &now.album_id {
             app.actions.push(Action::Open(Page::Album(id.clone())));

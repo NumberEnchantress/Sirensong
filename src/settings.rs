@@ -370,6 +370,18 @@ pub enum MapFocus {
     Only,
 }
 
+/// Whether the top bar counts the requests sent to Spotify, and how.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RequestCounter {
+    #[default]
+    Off,
+    /// As a percentage.
+    Percent,
+    /// As a percentage on a small bar.
+    Bar,
+}
+
 /// How long what came from Spotify is kept on this computer unused.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -739,6 +751,15 @@ pub struct Settings {
     /// Unused copies go by themselves: agreed to by deleting them once, and
     /// asked again after another level is chosen.
     pub keep_delete_unused: bool,
+    /// Keep more and Everything: a kept song's details show the date they
+    /// were read. Off until the listener confirms it.
+    pub keep_show_as_of: bool,
+    /// Signing out asks whether to keep or clear the song details and likes
+    /// kept for the account. Off, they are kept, as the playlists' songs are.
+    pub keep_ask_on_sign_out: bool,
+    /// Everything: kept likes are asked again only on Refresh, not after 30
+    /// days. Off until the listener confirms it.
+    pub keep_likes_on_refresh: bool,
     /// Last local volume, 0..=65535.
     pub volume: u16,
     /// Whether the library sidebar is visible.
@@ -877,6 +898,10 @@ pub struct Settings {
     /// With Spotifast's own title bar, show Spotifast's version and this
     /// fork's in the top bar, where the borderless window has no title.
     pub show_version: bool,
+    /// Show in the top bar how many requests were sent to Spotify this
+    /// quarter hour, against how many were sent in the latest one in which
+    /// Spotify refused one.
+    pub request_counter: RequestCounter,
     /// Playlist changes Spotify has not confirmed show at once, with a clock,
     /// and a refused one stays marked until retried or dismissed.
     pub show_pending_sync: bool,
@@ -1030,6 +1055,9 @@ impl Default for Settings {
             keep_level: KeepLevel::Standard,
             keep_since: 0,
             keep_delete_unused: false,
+            keep_show_as_of: false,
+            keep_ask_on_sign_out: false,
+            keep_likes_on_refresh: false,
             volume: (u16::MAX as u32 * 70 / 100) as u16,
             sidebar_visible: true,
             art_expanded: false,
@@ -1086,6 +1114,7 @@ impl Default for Settings {
             mini_player_beside: false,
             custom_titlebar: false,
             show_version: false,
+            request_counter: RequestCounter::Off,
             show_pending_sync: true,
             only_what_i_ask_for: false,
             // New installs open the mini player in our own wide skin; a file

@@ -5948,3 +5948,134 @@ msgstr "Очистити збережене"
 #: src/app.rs
 msgid "Cleared what was saved from Spotify"
 msgstr "Збережене зі Spotify очищено"
+
+#: src/app.rs
+msgid "Kept song details and likes will be read again as they're needed"
+msgstr "Збережені відомості про пісні та вподобання буде прочитано знову, коли знадобляться"
+
+#: src/app.rs
+msgid "Cleared the kept song details and likes"
+msgstr "Збережені відомості про пісні та вподобання видалено"
+
+#. Translators: Title of a dialog when signing out with Ask on sign-out on.
+#: src/ui/dialogs.rs
+msgid "Clear the kept song details and likes?"
+msgstr "Видалити збережені відомості про пісні та вподобання?"
+
+#. Translators: Body of the dialog asked on signing out.
+#: src/ui/dialogs.rs
+msgid "Song details and likes are kept on this computer for this account. Clear them now, or keep them for when you sign in again."
+msgstr "Відомості про пісні та вподобання зберігаються на цьому комп'ютері для цього облікового запису. Видаліть їх зараз або збережіть до наступного входу."
+
+#. Translators: Button: delete the kept song details and likes, then sign out.
+#: src/ui/dialogs.rs
+msgid "Clear and sign out"
+msgstr "Видалити й вийти"
+
+#. Translators: Button: sign out and keep the song details and likes.
+#: src/ui/dialogs.rs
+msgid "Keep and sign out"
+msgstr "Зберегти й вийти"
+
+#. Translators: A row under Storage: song details and likes kept by Keep on this computer.
+#: src/ui/settings.rs
+msgid "Song details and likes"
+msgstr "Відомості про пісні та вподобання"
+
+#. Translators: Explains the row Song details and likes.
+#: src/ui/settings.rs
+msgid "With Keep more or Everything, a song's details and whether you like it are kept here and not asked again. Keep more asks again after 30 days. Everything asks again only after Refresh, and likes after 30 days."
+msgstr "У режимах «Зберігати довше» та «Усе» відомості про пісню та те, чи вона вам подобається, зберігаються тут і не запитуються знову. «Зберігати довше» запитує їх знову через 30 днів. «Усе» запитує знову лише після «Оновити», а вподобання — через 30 днів."
+
+#. Translators: A switch under Song details and likes.
+#: src/ui/settings.rs
+msgid "Show when details were read"
+msgstr "Показувати, коли прочитано відомості"
+
+#. Translators: Explains the switch Show when details were read.
+#: src/ui/settings.rs
+msgid "The player bar's song shows, when hovered, the date its kept details were read."
+msgstr "Якщо навести на пісню в панелі програвача, видно дату, коли було прочитано її збережені відомості."
+
+#. Translators: A switch under Song details and likes.
+#: src/ui/settings.rs
+msgid "Ask on sign-out"
+msgstr "Питати під час виходу"
+
+#. Translators: Explains the switch Ask on sign-out.
+#: src/ui/settings.rs
+msgid "Signing out asks whether to clear the kept song details and likes. Off, they are kept."
+msgstr "Під час виходу з облікового запису з'являється питання, чи видалити збережені відомості про пісні та вподобання. Якщо вимкнено, вони зберігаються."
+
+#. Translators: A switch under Song details and likes.
+#: src/ui/settings.rs
+msgid "Likes only on Refresh"
+msgstr "Вподобання лише за «Оновити»"
+
+#. Translators: Explains the switch Likes only on Refresh.
+#: src/ui/settings.rs
+msgid "With Everything, kept likes are asked again only after Refresh, not after 30 days."
+msgstr "У режимі «Усе» збережені вподобання запитуються знову лише після «Оновити», а не через 30 днів."
+
+#. Translators: Under Song details and likes. {songs} and {likes} are numbers; {size} a size such as 12 MB.
+#: src/ui/settings.rs
+msgid "Songs: {songs} · Likes: {likes} · {size}."
+msgstr "Пісні: {songs} · Вподобання: {likes} · {size}."
+
+#. Translators: Hovering the song in the player bar. {date} is when its kept details were read.
+#: src/ui/player_bar.rs
+msgid "Details as of {date}"
+msgstr "Відомості на {date}"
+
+#. Translators: Follows the explanation of Song details and likes.
+#: src/ui/settings.rs
+msgid "Album, artist and podcast pages are kept the same way, but not an artist's top songs or a podcast's episodes, which change."
+msgstr "Сторінки альбомів, виконавців і подкастів зберігаються так само, але не популярні треки виконавця й не випуски подкасту — вони змінюються."
+
+#. Translators: Under Song details and likes. {pages} is a number.
+#: src/ui/settings.rs
+msgid "Album, artist and podcast pages: {pages}."
+msgstr "Сторінки альбомів, виконавців і подкастів: {pages}."
+
+#. Translators: A setting: show in the top bar how many requests were sent to Spotify this quarter hour.
+#: src/ui/settings.rs
+msgid "Request counter"
+msgstr "Лічильник запитів"
+
+#: src/ui/settings.rs
+msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many were sent in the latest quarter hour in which Spotify refused one; until then the counter shows a plain count."
+msgstr "Показує на верхній панелі, скільки запитів Sirensong надіслав до Spotify за цю чверть години. Spotify не називає свого ліміту, тож 100 % — це скільки було надіслано за останню чверть години, у яку Spotify відхилив запит; доти лічильник показує просто число."
+
+#. Translators: Request counter: shown as a percentage.
+#: src/ui/settings.rs
+msgid "Percent"
+msgstr "Відсотки"
+
+#. Translators: Request counter: shown as a percentage on a small progress bar.
+#: src/ui/settings.rs
+msgid "Bar"
+msgstr "Смуга"
+
+#. Translators: The request counter in the top bar, such as 37%.
+#: src/ui/topbar.rs
+#, rust-format
+msgid "{percent}%"
+msgstr "{percent} %"
+
+#. Translators: The request counter in the top bar before Spotify has refused a request, so it has no 100%.
+#: src/ui/topbar.rs
+#, rust-format
+msgid "{count} request"
+msgid_plural "{count} requests"
+msgstr[0] "{count} запит"
+msgstr[1] "{count} запити"
+msgstr[2] "{count} запитів"
+
+#: src/ui/topbar.rs
+#, rust-format
+msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many were sent in the latest quarter hour in which Spotify refused one."
+msgstr "Надіслано до Spotify за цю чверть години: {sent}. 100 % — це {limit}: стільки було надіслано за останню чверть години, у яку Spotify відхилив запит."
+
+#: src/ui/topbar.rs
+msgid "Sent to Spotify this quarter hour. Spotify hasn't refused a request on record yet, so there is no 100% to count toward."
+msgstr "Надіслано до Spotify за цю чверть години. Відхилених Spotify запитів ще не записано, тож 100 % немає."

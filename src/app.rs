@@ -493,6 +493,14 @@ pub struct App {
     pub(crate) storage_usage: crate::storage::Usage,
     /// What is kept from Spotify, and what of it goes unused.
     pub(crate) keep: crate::keep::Watch,
+    /// Song details and likes kept on this computer (Keep more, Everything).
+    pub(crate) kept: crate::kept::Kept,
+    /// Songs the store answered for, handled as answers on the next frame.
+    kept_answers: Vec<ApiResponse>,
+    /// While a kept answer is handled: it is not written back.
+    kept_replay: bool,
+    /// Songs and likes asked for while the store was still being read.
+    kept_waiting: (Vec<String>, Vec<String>, Vec<(crate::kept::PageKind, String)>),
     pub(crate) clearing_audio_cache: bool,
     pub settings: Settings,
     /// Proxy policy actually handed to network workers. Manual form edits are
@@ -1517,6 +1525,10 @@ impl App {
             custom_themes: theme::Catalog::default(),
             storage_usage: crate::storage::Usage::default(),
             keep: crate::keep::Watch::default(),
+            kept: crate::kept::Kept::default(),
+            kept_answers: Vec::new(),
+            kept_replay: false,
+            kept_waiting: (Vec::new(), Vec::new(), Vec::new()),
             clearing_audio_cache: false,
             dirs,
             settings,
@@ -2312,6 +2324,9 @@ impl App {
     }
 
     fn set_saved_state(&mut self, uri: String, saved: bool) {
+        if !self.kept_replay && uri.starts_with("spotify:track:") {
+            self.kept.put_saved(&uri, saved, crate::kept::now());
+        }
         self.saved.insert(uri.clone(), saved);
         let Some(key) = self.track_recordings.get(&uri).cloned() else {
             return;
@@ -4800,7 +4815,7 @@ impl App {
         if !self.track_requests.insert(id.clone()) {
             return;
         }
-        self.backend.api(ApiRequest::Track { id });
+        self.ask_for_track(id);
     }
 
     /// Whether the player bar shows the remembered track without live playback.
@@ -5093,7 +5108,7 @@ impl App {
         }
         for id in candidates {
             if self.track_requests.insert(id.clone()) {
-                self.backend.api(ApiRequest::Track { id });
+                self.ask_for_track(id);
             }
         }
     }
@@ -5207,7 +5222,7 @@ impl App {
                 .is_none_or(lacks_album)
             && self.track_requests.insert(id.clone())
         {
-            self.backend.api(ApiRequest::Track { id: id.clone() });
+            self.ask_for_track(id.clone());
         }
         self.request_contains(vec![now.uri.clone()]);
         if let Some(url) = now.art_small.or(now.art_url) {
@@ -5346,6 +5361,95 @@ impl App {
         }
     }
 
+    /// Opens or closes the store for the account and level, and hands on
+    /// what it answered for.
+    pub(crate) fn sync_kept(&mut self) {
+        let account = self.user_id().map(str::to_owned);
+        self.kept.sync(
+            &self.dirs.kept_dir(),
+            account.as_deref(),
+            self.settings.keep_level,
+        );
+        if !self.kept.loading()
+            && (!self.kept_waiting.0.is_empty()
+                || !self.kept_waiting.1.is_empty()
+                || !self.kept_waiting.2.is_empty())
+        {
+            let (tracks, uris, pages) = std::mem::take(&mut self.kept_waiting);
+            for id in tracks {
+                self.ask_for_track(id);
+            }
+            for (kind, id) in pages {
+                self.ask_for_page(kind, id);
+            }
+            for uri in &uris {
+                self.saved_pending.remove(uri);
+            }
+            self.request_contains(uris);
+        }
+        if self.kept_answers.is_empty() {
+            return;
+        }
+        self.kept_replay = true;
+        for answer in std::mem::take(&mut self.kept_answers) {
+            self.handle_api(answer);
+        }
+        self.kept_replay = false;
+    }
+
+    /// Asks for an album, artist or podcast header, unless it is kept and
+    /// need not be asked again; then it comes as an answer on the next frame.
+    fn ask_for_page(&mut self, kind: crate::kept::PageKind, id: String) {
+        use crate::kept::PageKind;
+        let (level, now) = (self.settings.keep_level, crate::kept::now());
+        if self.kept.loading() {
+            self.kept_waiting.2.push((kind, id));
+            return;
+        }
+        let answer = match kind {
+            PageKind::Album => self.kept.album(&id, level, now).map(|album| {
+                ApiResponse::Album {
+                    id: id.clone(),
+                    result: Ok(album.clone()),
+                }
+            }),
+            PageKind::Artist => self.kept.artist(&id, level, now).map(|artist| {
+                ApiResponse::Artist {
+                    id: id.clone(),
+                    result: Ok(artist.clone()),
+                }
+            }),
+            PageKind::Show => self.kept.show(&id, level, now).map(|show| ApiResponse::Show {
+                id: id.clone(),
+                result: Ok(show.clone()),
+            }),
+        };
+        match (answer, kind) {
+            (Some(answer), _) => self.kept_answers.push(answer),
+            (None, PageKind::Album) => self.backend.api(ApiRequest::Album { id }),
+            (None, PageKind::Artist) => self.backend.api(ApiRequest::Artist { id }),
+            (None, PageKind::Show) => self.backend.api(ApiRequest::Show { id }),
+        }
+    }
+
+    /// Asks for a song's details, unless they are kept and need not be asked
+    /// again; then they come as an answer on the next frame.
+    fn ask_for_track(&mut self, id: String) {
+        if self.kept.loading() {
+            self.kept_waiting.0.push(id);
+        } else if let Some(track) =
+            self.kept
+                .track(&id, self.settings.keep_level, crate::kept::now())
+        {
+            self.kept_answers.push(ApiResponse::Track {
+                id,
+                result: Ok(track.clone()),
+            });
+        } else {
+            self.backend.api(ApiRequest::Track { id });
+        }
+    }
+
     fn tick(&mut self, ctx: &egui::Context) {
         self.poll_custom_themes(ctx);
         self.retry_soloist_when_due(ctx);
@@ -5378,6 +5482,7 @@ impl App {
             ctx.request_repaint_after(wait);
         }
         self.note_keep_since();
+        self.sync_kept();
         if !self.offline {
             self.keep.delete_when_due(
                 &self.dirs,
@@ -8270,7 +8375,7 @@ impl App {
                 let page = self.album_pages.entry(id.clone()).or_default();
                 if page.album.needs_load() && self.network_reachable {
                     page.album = Loadable::Loading;
-                    self.backend.api(ApiRequest::Album { id: id.clone() });
+                    self.ask_for_page(crate::kept::PageKind::Album, id.clone());
                 }
                 if self.network_reachable {
                     self.request_contains(vec![format!("spotify:album:{id}")]);
@@ -8279,11 +8384,11 @@ impl App {
             Page::Artist(id) => {
                 let page = self.artist_pages.entry(id.clone()).or_default();
                 if self.network_reachable {
+                    let filter = page.filter;
                     if page.artist.needs_load() {
                         page.artist = Loadable::Loading;
-                        self.backend.api(ApiRequest::Artist { id: id.clone() });
+                        self.ask_for_page(crate::kept::PageKind::Artist, id.clone());
                     }
-                    let filter = page.filter;
                     self.load_artist_albums(&id, filter);
                     if !self.settings.only_what_i_ask_for
                         && page_related_needs_load(&self.artist_pages, &id)
@@ -8301,7 +8406,7 @@ impl App {
                 let page = self.show_pages.entry(id.clone()).or_default();
                 if page.show.needs_load() && self.network_reachable {
                     page.show = Loadable::Loading;
-                    self.backend.api(ApiRequest::Show { id: id.clone() });
+                    self.ask_for_page(crate::kept::PageKind::Show, id.clone());
                 }
                 if self.network_reachable {
                     self.request_contains(vec![format!("spotify:show:{id}")]);
@@ -9039,9 +9144,11 @@ impl App {
             }
             Page::Album(id) => {
                 self.album_pages.remove(id);
+                self.kept.forget(crate::kept::PageKind::Album, id);
             }
             Page::Artist(id) => {
                 self.artist_pages.remove(id);
+                self.kept.forget(crate::kept::PageKind::Artist, id);
                 let uri = format!("spotify:artist:{id}");
                 if self.play_count_reads.get(&uri) != Some(&PlayCountRead::Asked) {
                     self.play_count_reads.remove(&uri);
@@ -9939,7 +10046,24 @@ impl App {
             {
                 continue;
             }
+            if uri.starts_with("spotify:track:")
+                && let Some(saved) = self.kept.saved(
+                    &uri,
+                    self.settings.keep_level,
+                    self.settings.keep_likes_on_refresh,
+                    crate::kept::now(),
+                )
+            {
+                self.kept_replay = true;
+                self.set_saved_state(uri, saved);
+                self.kept_replay = false;
+                continue;
+            }
             self.saved_pending.insert(uri.clone());
+            if uri.starts_with("spotify:track:") && self.kept.loading() {
+                self.kept_waiting.1.push(uri);
+                continue;
+            }
             batch.push(uri);
             if batch.len() == CONTAINS_BATCH {
                 self.backend.api(ApiRequest::Contains {
@@ -11645,6 +11769,9 @@ impl App {
             }
             ApiResponse::Artist { id, result } => {
                 if let Ok(artist) = &result {
+                    if !self.kept_replay {
+                        self.kept.put_artist(&id, artist, crate::kept::now());
+                    }
                     if let Some(image) = pick_image(&artist.images, 64) {
                         self.tint_for(Some(image));
                     }
@@ -11739,6 +11866,9 @@ impl App {
                 }
                 let mut uris = Vec::new();
                 if let Ok(album) = &result {
+                    if !self.kept_replay {
+                        self.kept.put_album(&id, album, crate::kept::now());
+                    }
                     self.request_album_types(std::iter::once(album));
                 }
                 if let Ok(album) = &result
@@ -11808,6 +11938,11 @@ impl App {
             }
             ApiResponse::Show { id, result } => {
                 if let Ok(show) = &result
+                    && !self.kept_replay
+                {
+                    self.kept.put_show(&id, show, crate::kept::now());
+                }
+                if let Ok(show) = &result
                     && let Some(image) = pick_image(&show.images, 64)
                 {
                     self.tint_for(Some(image));
@@ -11857,6 +11992,9 @@ impl App {
                             &format!("spotify:track:{id}"),
                             Some(PlayableItem::Track(track.clone())),
                         );
+                        if !self.kept_replay {
+                            self.kept.put_track(&id, &track, crate::kept::now());
+                        }
                         self.track_cache.insert(id.clone(), track);
                         self.track_used.insert(id, Instant::now());
                     }
@@ -12251,7 +12389,7 @@ impl App {
                 } else if self.track_requests.insert(id.clone()) {
                     // The answer lands in the cache, and the link waits
                     // for the next frame to find it there.
-                    self.backend.api(ApiRequest::Track { id });
+                    self.ask_for_track(id);
                 }
             }
             Some("episode") => {
@@ -15372,7 +15510,7 @@ impl App {
                 paste.found.insert(uri, item);
             } else if let Some(id) = uri.strip_prefix("spotify:track:").map(str::to_string) {
                 if self.track_requests.insert(id.clone()) {
-                    self.backend.api(ApiRequest::Track { id });
+                    self.ask_for_track(id);
                 }
             } else {
                 // Episodes are only added from what this app has shown.
@@ -16470,7 +16608,20 @@ impl App {
                     );
                 });
             }
-            Action::SignOut => {
+            Action::SignOut
+                if self.settings.keep_ask_on_sign_out
+                    && self.kept.size().is_some_and(|(songs, likes, _)| songs + likes > 0) =>
+            {
+                self.dialog = Some(Dialog::ConfirmSignOutKept);
+            }
+            Action::SignOutKept { clear } => {
+                self.dialog = None;
+                if clear {
+                    self.kept.clear();
+                }
+                self.actions.push(Action::SignOutNow);
+            }
+            Action::SignOut | Action::SignOutNow => {
                 self.backend.send(Command::SignOut);
                 // The choice was about this account's orders.
                 if matches!(self.dialog, Some(Dialog::LibraryConflict { .. })) {
@@ -17214,8 +17365,20 @@ impl App {
                     ctx,
                 );
             }
+            Action::RefreshKept => {
+                self.kept.refresh(crate::kept::now());
+                self.toast(gettext(
+                    self.locale,
+                    "Kept song details and likes will be read again as they're needed",
+                ));
+            }
+            Action::ClearKept => {
+                self.kept.clear();
+                self.toast(gettext(self.locale, "Cleared the kept song details and likes"));
+            }
             Action::ClearSaved => {
                 self.backend.send(Command::ClearSaved);
+                self.kept.clear_all(&self.dirs.kept_dir());
                 // What is open stays; its copy is written whole again.
                 for page in self.playlist_pages.values_mut() {
                     page.cache_append_valid = false;
@@ -19421,7 +19584,7 @@ impl App {
         });
         self.liked_songs.change(uri.to_string(), saved, track);
         if saved && missing && self.track_requests.insert(id.to_string()) {
-            self.backend.api(ApiRequest::Track { id: id.to_string() });
+            self.ask_for_track(id.to_string());
         }
         true
     }
@@ -28615,6 +28778,243 @@ mod tests {
         );
         app.reveal_theme_changes = false;
         app
+    }
+
+    /// A test app signed in, with the store open at `level` and read.
+    fn kept_app(name: &str, level: crate::settings::KeepLevel) -> App {
+        let mut app = test_app(name);
+        app.user = Some(User {
+            id: "alice".into(),
+            ..Default::default()
+        });
+        app.settings.keep_level = level;
+        wait_for_kept(&mut app);
+        app
+    }
+
+    fn wait_for_kept(app: &mut App) {
+        let started = Instant::now();
+        app.sync_kept();
+        while app.kept.loading() {
+            assert!(started.elapsed() < Duration::from_secs(10), "store never read");
+            std::thread::sleep(Duration::from_millis(5));
+            app.sync_kept();
+        }
+    }
+
+    fn kept_track(id: &str) -> Track {
+        Track {
+            id: Some(id.into()),
+            uri: format!("spotify:track:{id}"),
+            name: format!("Song {id}"),
+            ..Default::default()
+        }
+    }
+
+    /// Keep on this computer, step 2: a song's details read once are not
+    /// asked for again under Keep more or Everything, also after a restart,
+    /// and are under Standard.
+    #[test]
+    fn kept_song_details_are_answered_without_asking() {
+        use crate::settings::KeepLevel;
+        for level in [KeepLevel::More, KeepLevel::Everything] {
+            let name = format!("kept-songs-{level:?}");
+            let mut app = kept_app(&name, level);
+            // #given Spotify answered once
+            app.handle_api(ApiResponse::Track {
+                id: "aaa".into(),
+                result: Ok(kept_track("aaa")),
+            });
+            assert_eq!(app.kept.size().map(|size| size.0), Some(1));
+
+            // #when the app starts again and the song is wanted
+            let dirs = app.dirs.clone();
+            drop(app);
+            // The writer finishes what was sent before it closes.
+            let file = crate::kept::file(&dirs.kept_dir(), "alice");
+            let started = Instant::now();
+            while !std::fs::read(&file).is_ok_and(|bytes| bytes.ends_with(b"}")) {
+                assert!(started.elapsed() < Duration::from_secs(10), "never written");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            let mut app = App::new(
+                &Waker::default(),
+                dirs,
+                Settings {
+                    keep_level: level,
+                    ..Settings::default()
+                },
+                AppOptions {
+                    media_controls: false,
+                    restore_sign_in: false,
+                    tray: false,
+                    autostart: false,
+                },
+            );
+            app.user = Some(User {
+                id: "alice".into(),
+                ..Default::default()
+            });
+            app.sync_kept();
+            assert!(app.kept.loading() || app.kept.size().is_some());
+            app.ask_for_track("aaa".into());
+            wait_for_kept(&mut app);
+            app.sync_kept();
+
+            // #then it comes from the store, and nothing is written back
+            assert_eq!(
+                app.track_cache.get("aaa").map(|track| track.name.as_str()),
+                Some("Song aaa"),
+                "{level:?}"
+            );
+            assert!(app.kept_answers.is_empty());
+            assert!(app.kept_waiting.0.is_empty());
+
+            // #when Refresh is pressed, the next ask goes out
+            app.apply(Action::RefreshKept, &egui::Context::default());
+            app.track_cache.clear();
+            app.ask_for_track("aaa".into());
+            app.sync_kept();
+            assert!(app.track_cache.get("aaa").is_none(), "{level:?}");
+        }
+
+        // #given Standard, nothing is kept or answered
+        let mut app = kept_app("kept-songs-standard", KeepLevel::Standard);
+        assert!(!app.kept.is_open());
+        app.handle_api(ApiResponse::Track {
+            id: "aaa".into(),
+            result: Ok(kept_track("aaa")),
+        });
+        app.track_cache.clear();
+        app.ask_for_track("aaa".into());
+        app.sync_kept();
+        assert!(app.track_cache.get("aaa").is_none());
+        assert!(!app.dirs.kept_dir().exists() || {
+            std::fs::read_dir(app.dirs.kept_dir()).unwrap().next().is_none()
+        });
+    }
+
+    /// Keep on this computer, step 3: an album, artist or podcast header read
+    /// once is answered from the store under Keep more and Everything, and is
+    /// asked again under Standard or after the page's own Refresh.
+    #[test]
+    fn kept_page_headers_are_answered_without_asking() {
+        use crate::api::models::{Album, Artist, Show};
+        use crate::kept::PageKind;
+        use crate::settings::KeepLevel;
+        for level in [KeepLevel::More, KeepLevel::Everything] {
+            let mut app = kept_app(&format!("kept-pages-{level:?}"), level);
+            // #given Spotify answered each once
+            app.handle_api(ApiResponse::Album {
+                id: "al".into(),
+                result: Ok(Album {
+                    id: "al".into(),
+                    name: "An album".into(),
+                    ..Album::default()
+                }),
+            });
+            app.handle_api(ApiResponse::Artist {
+                id: "ar".into(),
+                result: Ok(Artist {
+                    id: "ar".into(),
+                    name: "An artist".into(),
+                    ..Artist::default()
+                }),
+            });
+            app.handle_api(ApiResponse::Show {
+                id: "sh".into(),
+                result: Ok(Show {
+                    id: "sh".into(),
+                    name: "A podcast".into(),
+                    ..Show::default()
+                }),
+            });
+            assert_eq!(app.kept.pages(), Some(3), "{level:?}");
+
+            // #when each page is opened again, #then the store answers
+            for (kind, id) in [
+                (PageKind::Album, "al"),
+                (PageKind::Artist, "ar"),
+                (PageKind::Show, "sh"),
+            ] {
+                app.ask_for_page(kind, id.into());
+            }
+            assert_eq!(app.kept_answers.len(), 3, "{level:?}");
+            app.album_pages.insert(
+                "al".into(),
+                AlbumPage {
+                    generation: 1,
+                    album: Loadable::Loading,
+                    prerelease: None,
+                    tracks: Default::default(),
+                },
+            );
+            app.sync_kept();
+            assert!(app.kept_answers.is_empty());
+            assert!(matches!(
+                app.album_pages.get("al").map(|page| &page.album),
+                Some(Loadable::Loaded(album)) if album.name == "An album"
+            ));
+
+            // #when the album page is refreshed, #then it is asked again
+            app.kept.forget(PageKind::Album, "al");
+            app.ask_for_page(PageKind::Album, "al".into());
+            assert!(app.kept_answers.is_empty(), "{level:?}");
+            assert_eq!(app.kept.pages(), Some(2));
+        }
+
+        // #given Standard, nothing is kept or answered
+        let mut app = kept_app("kept-pages-standard", KeepLevel::Standard);
+        app.handle_api(ApiResponse::Artist {
+            id: "ar".into(),
+            result: Ok(Artist::default()),
+        });
+        app.ask_for_page(PageKind::Artist, "ar".into());
+        assert!(app.kept_answers.is_empty());
+        assert_eq!(app.kept.pages(), None);
+    }
+
+    /// A like read once is answered from the store; local files never are.
+    #[test]
+    fn kept_likes_are_answered_without_asking() {
+        use crate::settings::KeepLevel;
+        let mut app = kept_app("kept-likes", KeepLevel::More);
+        app.set_saved_state("spotify:track:aaa".into(), true);
+        app.set_saved_state("spotify:local:x:y:z:1".into(), true);
+        assert_eq!(app.kept.size().map(|size| size.1), Some(1));
+
+        app.saved.clear();
+        app.request_contains(vec!["spotify:track:aaa".into(), "spotify:track:bbb".into()]);
+        assert_eq!(app.saved.get("spotify:track:aaa"), Some(&true));
+        assert!(!app.saved_pending.contains("spotify:track:aaa"));
+        assert!(app.saved_pending.contains("spotify:track:bbb"));
+    }
+
+    /// With Ask on sign-out on and something kept, signing out asks first;
+    /// Clear and sign out empties the store.
+    #[test]
+    fn signing_out_asks_about_the_kept_store_when_chosen() {
+        use crate::settings::KeepLevel;
+        let ctx = egui::Context::default();
+        let mut app = kept_app("kept-sign-out", KeepLevel::More);
+        app.handle_api(ApiResponse::Track {
+            id: "aaa".into(),
+            result: Ok(kept_track("aaa")),
+        });
+
+        // #given the option is off, signing out does not ask
+        app.apply(Action::SignOut, &ctx);
+        assert!(app.dialog.is_none());
+
+        // #given it is on
+        app.settings.keep_ask_on_sign_out = true;
+        app.apply(Action::SignOut, &ctx);
+        assert!(matches!(app.dialog, Some(Dialog::ConfirmSignOutKept)));
+
+        app.apply(Action::SignOutKept { clear: true }, &ctx);
+        assert!(app.dialog.is_none());
+        assert_eq!(app.kept.size().map(|size| size.0), Some(0));
+        assert!(matches!(app.actions.as_slice(), [Action::SignOutNow]));
     }
 
     /// #1233: pages are made sure of on every frame. A playlist whose songs

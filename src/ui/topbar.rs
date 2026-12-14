@@ -6,7 +6,7 @@ use std::sync::Arc;
 use egui::{Align, CornerRadius, Galley, Layout, Sense, Vec2, pos2, vec2};
 
 use crate::app::App;
-use crate::i18n::gettext;
+use crate::i18n::{gettext, ngettext};
 use crate::model::{Action, BackgroundActivity, Page};
 use crate::theme::{self, Icon, Palette};
 
@@ -18,6 +18,8 @@ const ICON_BUTTON_ICON: f32 = 19.0;
 /// `theme::icon_button` pads its icon by 12 px.
 const ICON_BUTTON_SIZE: f32 = ICON_BUTTON_ICON + 12.0;
 const SPINNER_SIZE: f32 = 15.0;
+/// The request counter's bar, before its percentage.
+const METER_BAR_WIDTH: f32 = 36.0;
 /// A badge is as tall as its text plus this, and as wide as its text plus
 /// the padding its own label needs.
 const BADGE_PADDING_Y: f32 = 12.0;
@@ -345,6 +347,36 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     palette.dim,
                 )
             });
+            // The request counter sits beside the versions and gives way
+            // with them.
+            let meter = (app.settings.request_counter != crate::settings::RequestCounter::Off)
+                .then(|| app.backend.activity().request_meter());
+            let meter_bar = app.settings.request_counter == crate::settings::RequestCounter::Bar
+                && meter.is_some_and(|(_, limit)| limit.is_some());
+            let meter_galley = meter.map(|(sent, limit)| {
+                let text = match limit {
+                    // Translators: The request counter in the top bar, such as 37%.
+                    Some(limit) => gettext(locale, "{percent}%").replace(
+                        "{percent}",
+                        &(u64::from(sent) * 100 / u64::from(limit)).to_string(),
+                    ),
+                    None => ngettext(
+                        locale,
+                        // Translators: The request counter in the top bar before Spotify has refused a request, so it has no 100%.
+                        "{count} request",
+                        "{count} requests",
+                        sent,
+                    )
+                    .replace("{count}", &sent.to_string()),
+                };
+                ui.painter()
+                    .layout_no_wrap(text, theme::regular(12.0), palette.dim)
+            });
+            let meter_width = meter_galley.as_ref().map_or(0.0, |galley| {
+                galley.size().x
+                    + ITEM_SPACING
+                    + if meter_bar { METER_BAR_WIDTH + 6.0 } else { 0.0 }
+            });
             // Ask once, so the bar reserves room for exactly the spinner it
             // then draws.
             let activity = app.background_activity();
@@ -356,6 +388,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                         Some(galley) if version => galley.size().x + ITEM_SPACING,
                         _ => 0.0,
                     }
+                    + if version { meter_width } else { 0.0 }
             };
             let controls = RIGHT_CONTROLS_WIDTH
                 - if !app.visualizers_available() {
@@ -388,7 +421,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 badges(true, true),
                 badges(false, false),
             );
-            let show_version = version_galley.is_some() && with_version.labels;
+            let show_version =
+                (version_galley.is_some() || meter_galley.is_some()) && with_version.labels;
             let fit = if show_version {
                 with_version
             } else {
@@ -497,6 +531,52 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                         egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &text)
                     });
                     ui.painter().galley(rect.min, galley, palette.dim);
+                }
+                if let Some(galley) = meter_galley
+                    && let Some((sent, limit)) = meter
+                    && show_version
+                {
+                    let text = galley.text().to_owned();
+                    let bar_room = if meter_bar { METER_BAR_WIDTH + 6.0 } else { 0.0 };
+                    let (rect, response) = ui.allocate_exact_size(
+                        vec2(galley.size().x + bar_room, galley.size().y),
+                        Sense::hover(),
+                    );
+                    response.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &text)
+                    });
+                    if let Some(limit) = limit.filter(|_| meter_bar) {
+                        let bar = egui::Rect::from_min_size(
+                            pos2(rect.min.x, rect.center().y - 2.0),
+                            vec2(METER_BAR_WIDTH, 4.0),
+                        );
+                        ui.painter()
+                            .rect_filled(bar, 2.0, palette.dim.gamma_multiply(0.35));
+                        let share = (sent as f32 / limit as f32).min(1.0);
+                        ui.painter().rect_filled(
+                            egui::Rect::from_min_size(bar.min, vec2(METER_BAR_WIDTH * share, 4.0)),
+                            2.0,
+                            palette.accent,
+                        );
+                    }
+                    ui.painter().galley(
+                        pos2(rect.max.x - galley.size().x, rect.min.y),
+                        galley,
+                        palette.dim,
+                    );
+                    response.on_hover_text(match limit {
+                        Some(limit) => gettext(
+                            locale,
+                            "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many were sent in the latest quarter hour in which Spotify refused one.",
+                        )
+                        .replace("{sent}", &sent.to_string())
+                        .replace("{limit}", &limit.to_string()),
+                        None => gettext(
+                            locale,
+                            "Sent to Spotify this quarter hour. Spotify hasn't refused a request on record yet, so there is no 100% to count toward.",
+                        )
+                        .into(),
+                    });
                 }
                 // Account.
                 let (name, avatar) = app

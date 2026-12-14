@@ -5902,3 +5902,133 @@ msgstr "Kaydedilenleri temizle"
 #: src/app.rs
 msgid "Cleared what was saved from Spotify"
 msgstr "Spotify'dan kaydedilenler temizlendi"
+
+#: src/app.rs
+msgid "Kept song details and likes will be read again as they're needed"
+msgstr "Saklanan şarkı ayrıntıları ve beğeniler gerektiğinde yeniden okunacak"
+
+#: src/app.rs
+msgid "Cleared the kept song details and likes"
+msgstr "Saklanan şarkı ayrıntıları ve beğeniler temizlendi"
+
+#. Translators: Title of a dialog when signing out with Ask on sign-out on.
+#: src/ui/dialogs.rs
+msgid "Clear the kept song details and likes?"
+msgstr "Saklanan şarkı ayrıntıları ve beğeniler temizlensin mi?"
+
+#. Translators: Body of the dialog asked on signing out.
+#: src/ui/dialogs.rs
+msgid "Song details and likes are kept on this computer for this account. Clear them now, or keep them for when you sign in again."
+msgstr "Şarkı ayrıntıları ve beğeniler bu hesap için bu bilgisayarda saklanıyor. Şimdi temizleyin ya da yeniden oturum açtığınızda kullanmak için saklayın."
+
+#. Translators: Button: delete the kept song details and likes, then sign out.
+#: src/ui/dialogs.rs
+msgid "Clear and sign out"
+msgstr "Temizle ve oturumu kapat"
+
+#. Translators: Button: sign out and keep the song details and likes.
+#: src/ui/dialogs.rs
+msgid "Keep and sign out"
+msgstr "Sakla ve oturumu kapat"
+
+#. Translators: A row under Storage: song details and likes kept by Keep on this computer.
+#: src/ui/settings.rs
+msgid "Song details and likes"
+msgstr "Şarkı ayrıntıları ve beğeniler"
+
+#. Translators: Explains the row Song details and likes.
+#: src/ui/settings.rs
+msgid "With Keep more or Everything, a song's details and whether you like it are kept here and not asked again. Keep more asks again after 30 days. Everything asks again only after Refresh, and likes after 30 days."
+msgstr "Daha çok sakla veya Her şey seçiliyken bir şarkının ayrıntıları ve onu beğenip beğenmediğiniz burada saklanır ve yeniden sorulmaz. Daha çok sakla 30 gün sonra yeniden sorar. Her şey yalnızca Yenile'den sonra, beğenileri ise 30 gün sonra yeniden sorar."
+
+#. Translators: A switch under Song details and likes.
+#: src/ui/settings.rs
+msgid "Show when details were read"
+msgstr "Ayrıntıların ne zaman okunduğunu göster"
+
+#. Translators: Explains the switch Show when details were read.
+#: src/ui/settings.rs
+msgid "The player bar's song shows, when hovered, the date its kept details were read."
+msgstr "Oynatıcı çubuğundaki şarkının üzerine gelindiğinde saklanan ayrıntılarının okunduğu tarih gösterilir."
+
+#. Translators: A switch under Song details and likes.
+#: src/ui/settings.rs
+msgid "Ask on sign-out"
+msgstr "Oturum kapatırken sor"
+
+#. Translators: Explains the switch Ask on sign-out.
+#: src/ui/settings.rs
+msgid "Signing out asks whether to clear the kept song details and likes. Off, they are kept."
+msgstr "Oturum kapatılırken saklanan şarkı ayrıntılarının ve beğenilerin temizlenip temizlenmeyeceği sorulur. Kapalıyken saklanır."
+
+#. Translators: A switch under Song details and likes.
+#: src/ui/settings.rs
+msgid "Likes only on Refresh"
+msgstr "Beğeniler yalnızca Yenile ile"
+
+#. Translators: Explains the switch Likes only on Refresh.
+#: src/ui/settings.rs
+msgid "With Everything, kept likes are asked again only after Refresh, not after 30 days."
+msgstr "Her şey seçiliyken saklanan beğeniler 30 gün sonra değil, yalnızca Yenile'den sonra yeniden sorulur."
+
+#. Translators: Under Song details and likes. {songs} and {likes} are numbers; {size} a size such as 12 MB.
+#: src/ui/settings.rs
+msgid "Songs: {songs} · Likes: {likes} · {size}."
+msgstr "Şarkılar: {songs} · Beğeniler: {likes} · {size}."
+
+#. Translators: Hovering the song in the player bar. {date} is when its kept details were read.
+#: src/ui/player_bar.rs
+msgid "Details as of {date}"
+msgstr "{date} tarihli ayrıntılar"
+
+#. Translators: Follows the explanation of Song details and likes.
+#: src/ui/settings.rs
+msgid "Album, artist and podcast pages are kept the same way, but not an artist's top songs or a podcast's episodes, which change."
+msgstr "Albüm, sanatçı ve podcast sayfaları da aynı şekilde saklanır; ancak değiştikleri için bir sanatçının popüler şarkıları ve bir podcast'in bölümleri saklanmaz."
+
+#. Translators: Under Song details and likes. {pages} is a number.
+#: src/ui/settings.rs
+msgid "Album, artist and podcast pages: {pages}."
+msgstr "Albüm, sanatçı ve podcast sayfaları: {pages}."
+
+#. Translators: A setting: show in the top bar how many requests were sent to Spotify this quarter hour.
+#: src/ui/settings.rs
+msgid "Request counter"
+msgstr "İstek sayacı"
+
+#: src/ui/settings.rs
+msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many were sent in the latest quarter hour in which Spotify refused one; until then the counter shows a plain count."
+msgstr "Sirensong'un bu çeyrek saatte Spotify'a kaç istek gönderdiğini üst çubukta gösterir. Spotify sınırını söylemez; bu yüzden %100, Spotify'ın bir isteği en son reddettiği çeyrek saatte gönderilen istek sayısıdır. O zamana kadar sayaç düz bir sayı gösterir."
+
+#. Translators: Request counter: shown as a percentage.
+#: src/ui/settings.rs
+msgid "Percent"
+msgstr "Yüzde"
+
+#. Translators: Request counter: shown as a percentage on a small progress bar.
+#: src/ui/settings.rs
+msgid "Bar"
+msgstr "Çubuk"
+
+#. Translators: The request counter in the top bar, such as 37%.
+#: src/ui/topbar.rs
+#, rust-format
+msgid "{percent}%"
+msgstr "%{percent}"
+
+#. Translators: The request counter in the top bar before Spotify has refused a request, so it has no 100%.
+#: src/ui/topbar.rs
+#, rust-format
+msgid "{count} request"
+msgid_plural "{count} requests"
+msgstr[0] "{count} istek"
+msgstr[1] "{count} istek"
+
+#: src/ui/topbar.rs
+#, rust-format
+msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many were sent in the latest quarter hour in which Spotify refused one."
+msgstr "Bu çeyrek saatte Spotify'a gönderilen: {sent}. %100, {limit}; yani Spotify'ın bir isteği en son reddettiği çeyrek saatte gönderilen sayı."
+
+#: src/ui/topbar.rs
+msgid "Sent to Spotify this quarter hour. Spotify hasn't refused a request on record yet, so there is no 100% to count toward."
+msgstr "Bu çeyrek saatte Spotify'a gönderilenler. Spotify'ın reddettiği bir istek henüz kayıtlı değil, bu yüzden bir %100 yok."

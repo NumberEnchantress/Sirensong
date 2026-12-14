@@ -5881,3 +5881,132 @@ msgstr "保存したものを消去"
 #: src/app.rs
 msgid "Cleared what was saved from Spotify"
 msgstr "Spotify から保存したものを消去しました"
+
+#: src/app.rs
+msgid "Kept song details and likes will be read again as they're needed"
+msgstr "保持した曲の詳細といいねは、必要になったときに読み直されます"
+
+#: src/app.rs
+msgid "Cleared the kept song details and likes"
+msgstr "保持した曲の詳細といいねを消去しました"
+
+#. Translators: Title of a dialog when signing out with Ask on sign-out on.
+#: src/ui/dialogs.rs
+msgid "Clear the kept song details and likes?"
+msgstr "保持した曲の詳細といいねを消去しますか？"
+
+#. Translators: Body of the dialog asked on signing out.
+#: src/ui/dialogs.rs
+msgid "Song details and likes are kept on this computer for this account. Clear them now, or keep them for when you sign in again."
+msgstr "このアカウントの曲の詳細といいねはこのコンピューターに保持されています。今すぐ消去するか、次にログインするときのために保持してください。"
+
+#. Translators: Button: delete the kept song details and likes, then sign out.
+#: src/ui/dialogs.rs
+msgid "Clear and sign out"
+msgstr "消去してログアウト"
+
+#. Translators: Button: sign out and keep the song details and likes.
+#: src/ui/dialogs.rs
+msgid "Keep and sign out"
+msgstr "保持してログアウト"
+
+#. Translators: A row under Storage: song details and likes kept by Keep on this computer.
+#: src/ui/settings.rs
+msgid "Song details and likes"
+msgstr "曲の詳細といいね"
+
+#. Translators: Explains the row Song details and likes.
+#: src/ui/settings.rs
+msgid "With Keep more or Everything, a song's details and whether you like it are kept here and not asked again. Keep more asks again after 30 days. Everything asks again only after Refresh, and likes after 30 days."
+msgstr "「長く保持」または「すべて」では、曲の詳細といいねしたかどうかをここに保持し、再度問い合わせません。「長く保持」は30日後に再度問い合わせます。「すべて」は「更新」の後にだけ再度問い合わせ、いいねは30日後に問い合わせます。"
+
+#. Translators: A switch under Song details and likes.
+#: src/ui/settings.rs
+msgid "Show when details were read"
+msgstr "詳細を読み込んだ日時を表示"
+
+#. Translators: Explains the switch Show when details were read.
+#: src/ui/settings.rs
+msgid "The player bar's song shows, when hovered, the date its kept details were read."
+msgstr "プレーヤーバーの曲にカーソルを合わせると、保持した詳細を読み込んだ日付が表示されます。"
+
+#. Translators: A switch under Song details and likes.
+#: src/ui/settings.rs
+msgid "Ask on sign-out"
+msgstr "ログアウト時に確認"
+
+#. Translators: Explains the switch Ask on sign-out.
+#: src/ui/settings.rs
+msgid "Signing out asks whether to clear the kept song details and likes. Off, they are kept."
+msgstr "ログアウト時に、保持した曲の詳細といいねを消去するかどうか確認します。オフの場合は保持されます。"
+
+#. Translators: A switch under Song details and likes.
+#: src/ui/settings.rs
+msgid "Likes only on Refresh"
+msgstr "いいねは更新時のみ"
+
+#. Translators: Explains the switch Likes only on Refresh.
+#: src/ui/settings.rs
+msgid "With Everything, kept likes are asked again only after Refresh, not after 30 days."
+msgstr "「すべて」では、保持したいいねは30日後ではなく「更新」の後にだけ再度問い合わせます。"
+
+#. Translators: Under Song details and likes. {songs} and {likes} are numbers; {size} a size such as 12 MB.
+#: src/ui/settings.rs
+msgid "Songs: {songs} · Likes: {likes} · {size}."
+msgstr "曲: {songs} · いいね: {likes} · {size}"
+
+#. Translators: Hovering the song in the player bar. {date} is when its kept details were read.
+#: src/ui/player_bar.rs
+msgid "Details as of {date}"
+msgstr "{date} 時点の詳細"
+
+#. Translators: Follows the explanation of Song details and likes.
+#: src/ui/settings.rs
+msgid "Album, artist and podcast pages are kept the same way, but not an artist's top songs or a podcast's episodes, which change."
+msgstr "アルバム、アーティスト、ポッドキャストのページも同じように保持します。ただし、変わるため、アーティストの人気曲とポッドキャストのエピソードは保持しません。"
+
+#. Translators: Under Song details and likes. {pages} is a number.
+#: src/ui/settings.rs
+msgid "Album, artist and podcast pages: {pages}."
+msgstr "アルバム、アーティスト、ポッドキャストのページ: {pages}"
+
+#. Translators: A setting: show in the top bar how many requests were sent to Spotify this quarter hour.
+#: src/ui/settings.rs
+msgid "Request counter"
+msgstr "リクエストカウンター"
+
+#: src/ui/settings.rs
+msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many were sent in the latest quarter hour in which Spotify refused one; until then the counter shows a plain count."
+msgstr "この15分間に Sirensong が Spotify に送ったリクエストの数をトップバーに表示します。Spotify は上限を公表していないため、Spotify が最後にリクエストを拒否した15分間に送った数を100%とします。それまではカウンターは単純な件数を表示します。"
+
+#. Translators: Request counter: shown as a percentage.
+#: src/ui/settings.rs
+msgid "Percent"
+msgstr "パーセント"
+
+#. Translators: Request counter: shown as a percentage on a small progress bar.
+#: src/ui/settings.rs
+msgid "Bar"
+msgstr "バー"
+
+#. Translators: The request counter in the top bar, such as 37%.
+#: src/ui/topbar.rs
+#, rust-format
+msgid "{percent}%"
+msgstr "{percent}%"
+
+#. Translators: The request counter in the top bar before Spotify has refused a request, so it has no 100%.
+#: src/ui/topbar.rs
+#, rust-format
+msgid "{count} request"
+msgid_plural "{count} requests"
+msgstr[0] "{count}件のリクエスト"
+
+#: src/ui/topbar.rs
+#, rust-format
+msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many were sent in the latest quarter hour in which Spotify refused one."
+msgstr "この15分間に Spotify に送った数: {sent}。100%は {limit} で、Spotify が最後にリクエストを拒否した15分間に送った数です。"
+
+#: src/ui/topbar.rs
+msgid "Sent to Spotify this quarter hour. Spotify hasn't refused a request on record yet, so there is no 100% to count toward."
+msgstr "この15分間に Spotify に送った数です。Spotify がリクエストを拒否した記録がまだないため、100%の基準はありません。"

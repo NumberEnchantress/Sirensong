@@ -1210,6 +1210,32 @@ record its own decisions and three rounds of adversarial grading.
   patch outside the repository before main moved. It still applies to
   89ef0b5c. The same test landed as e4f70e35.
 
+### Keep on this computer, steps 2 and 3, 13 December 2026 (rounds 91 and 92)
+
+- **Requested by the user:** "something that's requested once, never has to
+  be requested again". With Keep more or Everything, `kept.rs` keeps song
+  details, likes, and the headers of album, artist and podcast pages in one
+  append-only file per account under the cache's `kept` folder, filled only
+  by answers Sirensong already gets. Keep more asks again after 30 days;
+  Everything only after Refresh. Standard opens no file.
+- An album is kept with the songs its answer carries. An artist's top songs,
+  albums and related artists, and a podcast's episodes, change, so they are
+  asked each time. A page's own Refresh lets its kept header go.
+- Playlists (header on open or only on Refresh) wait for the user's choice.
+
+### The request counter, 13 December 2026 (round 93)
+
+- **Requested by the user:** a request counter in the interface, off by
+  default, as a percentage or a percentage on a bar, "of my quota window".
+  Spotify publishes no number, so 100% is learned: how many requests were
+  sent in the latest quarter hour (a line of `request-counts.jsonl`) in which
+  Spotify refused one, read at start and updated when one is refused. Until a
+  refusal is on record it shows a plain count. This reading of "quota window"
+  is for the user to confirm.
+- Settings > Appearance > Request counter: Off, Percent, Bar. It sits at the
+  end of the top bar beside the versions and gives way with them. It only
+  shows: nothing is sent, held or read differently.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

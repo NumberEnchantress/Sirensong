@@ -1188,6 +1188,9 @@ pub enum Dialog {
     },
     /// Ask before letting go of every play kept.
     ConfirmClearHistory,
+    /// Signing out with Ask on sign-out on: keep or clear the song details
+    /// and likes kept for the account.
+    ConfirmSignOutKept,
     /// Ask before a read that takes many requests to Spotify: about how
     /// many, for how many playlists, and whether to ask again.
     ConfirmHeavyRead {
@@ -1674,6 +1677,16 @@ pub enum Action {
     DeleteUnusedCopies,
     /// Delete the saved playlists, Liked Songs, Library, Home and lyrics.
     ClearSaved,
+    /// Everything kept by Keep on this computer is asked again when used.
+    RefreshKept,
+    /// Delete the song details and likes kept for the account.
+    ClearKept,
+    /// Sign out, after the store's question: clear it first or keep it.
+    SignOutKept {
+        clear: bool,
+    },
+    /// Sign out without asking again.
+    SignOutNow,
     /// Clear local play history.
     ClearPlayHistory,
     /// Forget every search the search log keeps.

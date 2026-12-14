@@ -1111,6 +1111,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let custom_titlebar = gettext(locale, "Custom title bar");
     // Translators: A setting: with Spotifast's own title bar, show the app's version in the top bar.
     let show_version = gettext(locale, "Show version");
+    // Translators: A setting: show in the top bar how many requests were sent to Spotify this quarter hour.
+    let request_counter = gettext(locale, "Request counter");
     // Translators: A setting: the Queue, Lyrics and Listening activity panels may stay open side by side instead of one closing the others.
     let stack_panels = gettext(locale, "Side panels side by side");
     // Translators: A setting: ask LRCLIB, a lyrics service not run by Spotify, for lyrics Spotify does not have. LRCLIB is a name.
@@ -1353,6 +1355,13 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 locale,
                 // Translators: Explains the setting Lyrics from LRCLIB. LRCLIB is a name.
                 "When Spotify has no lyrics for a song, its artist, title, album and length are sent to LRCLIB, a third-party lyrics service. Sirensong asks only while lyrics are open, in the panel or full screen, or while the guessing game plays, which times a song by its lyrics.",
+            ),
+        ),
+        RowText::new(
+            request_counter.clone(),
+            gettext(
+                locale,
+                "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many were sent in the latest quarter hour in which Spotify refused one; until then the counter shows a plain count.",
             ),
         ),
     ];
@@ -1818,6 +1827,50 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 "The songs of playlists you opened, Liked Songs, your Library, Home and lyrics. Clearing them deletes nothing on Spotify; they are read again when needed.",
             ),
         ),
+        RowText::new(
+            // Translators: A row under Storage: song details and likes kept by Keep on this computer.
+            gettext(locale, "Song details and likes"),
+            format!(
+                "{} {}",
+                gettext(
+                    locale,
+                    // Translators: Explains the row Song details and likes.
+                    "With Keep more or Everything, a song's details and whether you like it are kept here and not asked again. Keep more asks again after 30 days. Everything asks again only after Refresh, and likes after 30 days.",
+                ),
+                gettext(
+                    locale,
+                    // Translators: Follows the explanation of Song details and likes.
+                    "Album, artist and podcast pages are kept the same way, but not an artist's top songs or a podcast's episodes, which change.",
+                ),
+            ),
+        ),
+        RowText::new(
+            // Translators: A switch under Song details and likes.
+            gettext(locale, "Show when details were read"),
+            gettext(
+                locale,
+                // Translators: Explains the switch Show when details were read.
+                "The player bar's song shows, when hovered, the date its kept details were read.",
+            ),
+        ),
+        RowText::new(
+            // Translators: A switch under Song details and likes.
+            gettext(locale, "Ask on sign-out"),
+            gettext(
+                locale,
+                // Translators: Explains the switch Ask on sign-out.
+                "Signing out asks whether to clear the kept song details and likes. Off, they are kept.",
+            ),
+        ),
+        RowText::new(
+            // Translators: A switch under Song details and likes.
+            gettext(locale, "Likes only on Refresh"),
+            gettext(
+                locale,
+                // Translators: Explains the switch Likes only on Refresh.
+                "With Everything, kept likes are asked again only after Refresh, not after 30 days.",
+            ),
+        ),
     ];
 
     let about = gettext(locale, "About");
@@ -1883,6 +1936,20 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     if !app.settings.vacuum.on {
         for row in &mut vacuum_rows[1..] {
             row.needs = Some(needs_on(locale, &vacuum_on));
+        }
+    }
+    {
+        use crate::settings::KeepLevel;
+        let level = app.settings.keep_level;
+        if level == KeepLevel::Standard {
+            let more = KeepLevel::More.label(locale);
+            for row in &mut keep_rows[3..6] {
+                row.needs = Some(needs_choice(locale, &keep_title, &more));
+            }
+        }
+        if level != KeepLevel::Everything {
+            let everything = KeepLevel::Everything.label(locale);
+            keep_rows[6].needs = Some(needs_choice(locale, &keep_title, &everything));
         }
     }
 
@@ -3278,6 +3345,63 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     },
                 );
             }
+            {
+                use crate::settings::RequestCounter;
+                let choices = [
+                    (RequestCounter::Off, gettext(locale, "Off")),
+                    // Translators: Request counter: shown as a percentage.
+                    (RequestCounter::Percent, gettext(locale, "Percent")),
+                    // Translators: Request counter: shown as a percentage on a small progress bar.
+                    (RequestCounter::Bar, gettext(locale, "Bar")),
+                ];
+                let choice_gap = 6.0;
+                let choices_width = choices
+                    .iter()
+                    .map(|(_, label)| theme::soft_button_width(ui, label))
+                    .sum::<f32>()
+                    + choice_gap * (choices.len() - 1) as f32;
+                filtered_row_sized(
+                    ui,
+                    &palette,
+                    &needle,
+                    &appearance,
+                    &appearance_rows[27],
+                    choices_width,
+                    |ui| {
+                        let mut choose = |ui: &mut egui::Ui, mode: RequestCounter, label: &str| {
+                            if theme::soft_button(
+                                ui,
+                                &palette,
+                                None,
+                                label,
+                                app.settings.request_counter == mode,
+                            )
+                            .clicked()
+                                && app.settings.request_counter != mode
+                            {
+                                app.settings.request_counter = mode;
+                                changed = true;
+                            }
+                        };
+                        if ui.available_width() >= choices_width {
+                            // Laid right to left, so the last choice goes first.
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = choice_gap;
+                                for (mode, label) in choices.iter().rev() {
+                                    choose(ui, *mode, label);
+                                }
+                            });
+                        } else {
+                            ui.with_layout(Layout::top_down(Align::Max), |ui| {
+                                ui.spacing_mut().item_spacing.y = choice_gap;
+                                for (mode, label) in &choices {
+                                    choose(ui, *mode, label);
+                                }
+                            });
+                        }
+                    },
+                );
+            }
         });
     }
 
@@ -4321,6 +4445,48 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     app.actions.push(Action::ClearSaved);
                 }
             });
+            if let Some((songs, likes, bytes)) = app.kept.size() {
+                keep_rows[3].description = format!(
+                    "{} {} {}",
+                    // Translators: Under Song details and likes. {songs} and {likes} are numbers; {size} a size such as 12 MB.
+                    gettext(locale, "Songs: {songs} · Likes: {likes} · {size}.")
+                        .replace("{songs}", &songs.to_string())
+                        .replace("{likes}", &likes.to_string())
+                        .replace("{size}", &crate::storage::format_bytes(bytes)),
+                    // Translators: Under Song details and likes. {pages} is a number.
+                    gettext(locale, "Album, artist and podcast pages: {pages}.")
+                        .replace("{pages}", &app.kept.pages().unwrap_or(0).to_string()),
+                    keep_rows[3].description,
+                )
+                .into();
+            }
+            let open = app.kept.size().is_some();
+            filtered_row(ui, &palette, &needle, &storage, &keep_rows[3], |ui| {
+                ui.add_enabled_ui(open, |ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    if theme::soft_button(ui, &palette, Some(Icon::Trash), &gettext(locale, "Clear"), false)
+                        .clicked()
+                    {
+                        app.actions.push(Action::ClearKept);
+                    }
+                    if theme::soft_button(ui, &palette, None, &gettext(locale, "Refresh"), false)
+                        .clicked()
+                    {
+                        app.actions.push(Action::RefreshKept);
+                    }
+                });
+            });
+            for (row, on) in keep_rows[4..].iter().zip([
+                &mut app.settings.keep_show_as_of,
+                &mut app.settings.keep_ask_on_sign_out,
+                &mut app.settings.keep_likes_on_refresh,
+            ]) {
+                filtered_row(ui, &palette, &needle, &storage, row, |ui| {
+                    if widgets::switch(ui, &palette, &row.title, on).changed() {
+                        changed = true;
+                    }
+                });
+            }
             filtered_row(ui, &palette, &needle, &storage, &storage_rows[4], |_| {});
         });
     }

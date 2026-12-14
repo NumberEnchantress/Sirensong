@@ -5749,3 +5749,132 @@ msgstr "清除已儲存的內容"
 #: src/app.rs
 msgid "Cleared what was saved from Spotify"
 msgstr "已清除從 Spotify 儲存的內容"
+
+#: src/app.rs
+msgid "Kept song details and likes will be read again as they're needed"
+msgstr "保留的歌曲資訊和按讚會在需要時重新讀取"
+
+#: src/app.rs
+msgid "Cleared the kept song details and likes"
+msgstr "已清除保留的歌曲資訊和按讚"
+
+#. Translators: Title of a dialog when signing out with Ask on sign-out on.
+#: src/ui/dialogs.rs
+msgid "Clear the kept song details and likes?"
+msgstr "要清除保留的歌曲資訊和按讚嗎？"
+
+#. Translators: Body of the dialog asked on signing out.
+#: src/ui/dialogs.rs
+msgid "Song details and likes are kept on this computer for this account. Clear them now, or keep them for when you sign in again."
+msgstr "此帳戶的歌曲資訊和按讚保留在這台電腦上。現在清除，或保留到下次登入時使用。"
+
+#. Translators: Button: delete the kept song details and likes, then sign out.
+#: src/ui/dialogs.rs
+msgid "Clear and sign out"
+msgstr "清除並登出"
+
+#. Translators: Button: sign out and keep the song details and likes.
+#: src/ui/dialogs.rs
+msgid "Keep and sign out"
+msgstr "保留並登出"
+
+#. Translators: A row under Storage: song details and likes kept by Keep on this computer.
+#: src/ui/settings.rs
+msgid "Song details and likes"
+msgstr "歌曲資訊和按讚"
+
+#. Translators: Explains the row Song details and likes.
+#: src/ui/settings.rs
+msgid "With Keep more or Everything, a song's details and whether you like it are kept here and not asked again. Keep more asks again after 30 days. Everything asks again only after Refresh, and likes after 30 days."
+msgstr "選擇「保留更久」或「全部」時，歌曲的資訊以及你是否按讚會保留在這裡，不再重新要求。「保留更久」會在 30 天後重新要求。「全部」只在「重新整理」後重新要求，按讚則在 30 天後重新要求。"
+
+#. Translators: A switch under Song details and likes.
+#: src/ui/settings.rs
+msgid "Show when details were read"
+msgstr "顯示資訊的讀取時間"
+
+#. Translators: Explains the switch Show when details were read.
+#: src/ui/settings.rs
+msgid "The player bar's song shows, when hovered, the date its kept details were read."
+msgstr "將滑鼠停在播放列中的歌曲上時，會顯示其保留資訊的讀取日期。"
+
+#. Translators: A switch under Song details and likes.
+#: src/ui/settings.rs
+msgid "Ask on sign-out"
+msgstr "登出時詢問"
+
+#. Translators: Explains the switch Ask on sign-out.
+#: src/ui/settings.rs
+msgid "Signing out asks whether to clear the kept song details and likes. Off, they are kept."
+msgstr "登出時詢問是否清除保留的歌曲資訊和按讚。關閉時會保留。"
+
+#. Translators: A switch under Song details and likes.
+#: src/ui/settings.rs
+msgid "Likes only on Refresh"
+msgstr "按讚僅在重新整理時更新"
+
+#. Translators: Explains the switch Likes only on Refresh.
+#: src/ui/settings.rs
+msgid "With Everything, kept likes are asked again only after Refresh, not after 30 days."
+msgstr "選擇「全部」時，保留的按讚只在「重新整理」後重新要求，而不是 30 天後。"
+
+#. Translators: Under Song details and likes. {songs} and {likes} are numbers; {size} a size such as 12 MB.
+#: src/ui/settings.rs
+msgid "Songs: {songs} · Likes: {likes} · {size}."
+msgstr "歌曲：{songs} · 按讚：{likes} · {size}。"
+
+#. Translators: Hovering the song in the player bar. {date} is when its kept details were read.
+#: src/ui/player_bar.rs
+msgid "Details as of {date}"
+msgstr "{date} 時的資訊"
+
+#. Translators: Follows the explanation of Song details and likes.
+#: src/ui/settings.rs
+msgid "Album, artist and podcast pages are kept the same way, but not an artist's top songs or a podcast's episodes, which change."
+msgstr "專輯、藝人和 Podcast 頁面也以相同方式保留，但藝人的熱門歌曲和 Podcast 的單集會變動，因此不保留。"
+
+#. Translators: Under Song details and likes. {pages} is a number.
+#: src/ui/settings.rs
+msgid "Album, artist and podcast pages: {pages}."
+msgstr "專輯、藝人和 Podcast 頁面：{pages}。"
+
+#. Translators: A setting: show in the top bar how many requests were sent to Spotify this quarter hour.
+#: src/ui/settings.rs
+msgid "Request counter"
+msgstr "請求計數器"
+
+#: src/ui/settings.rs
+msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many were sent in the latest quarter hour in which Spotify refused one; until then the counter shows a plain count."
+msgstr "在頂列顯示 Sirensong 在這一刻鐘內向 Spotify 傳送了多少請求。Spotify 不公布其上限，因此 100% 是 Spotify 最近一次拒絕請求的那一刻鐘內傳送的數量；在此之前，計數器只顯示數量。"
+
+#. Translators: Request counter: shown as a percentage.
+#: src/ui/settings.rs
+msgid "Percent"
+msgstr "百分比"
+
+#. Translators: Request counter: shown as a percentage on a small progress bar.
+#: src/ui/settings.rs
+msgid "Bar"
+msgstr "進度列"
+
+#. Translators: The request counter in the top bar, such as 37%.
+#: src/ui/topbar.rs
+#, rust-format
+msgid "{percent}%"
+msgstr "{percent}%"
+
+#. Translators: The request counter in the top bar before Spotify has refused a request, so it has no 100%.
+#: src/ui/topbar.rs
+#, rust-format
+msgid "{count} request"
+msgid_plural "{count} requests"
+msgstr[0] "{count} 個請求"
+
+#: src/ui/topbar.rs
+#, rust-format
+msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many were sent in the latest quarter hour in which Spotify refused one."
+msgstr "這一刻鐘內傳送給 Spotify 的數量：{sent}。100% 為 {limit}，即 Spotify 最近一次拒絕請求的那一刻鐘內傳送的數量。"
+
+#: src/ui/topbar.rs
+msgid "Sent to Spotify this quarter hour. Spotify hasn't refused a request on record yet, so there is no 100% to count toward."
+msgstr "這一刻鐘內傳送給 Spotify 的數量。尚無 Spotify 拒絕請求的紀錄，因此沒有 100% 的基準。"

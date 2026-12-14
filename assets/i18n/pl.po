@@ -5940,3 +5940,134 @@ msgstr "Wyczyść zapisane"
 #: src/app.rs
 msgid "Cleared what was saved from Spotify"
 msgstr "Wyczyszczono to, co zapisano ze Spotify"
+
+#: src/app.rs
+msgid "Kept song details and likes will be read again as they're needed"
+msgstr "Zachowane szczegóły utworów i polubienia zostaną odczytane ponownie, gdy będą potrzebne"
+
+#: src/app.rs
+msgid "Cleared the kept song details and likes"
+msgstr "Wyczyszczono zachowane szczegóły utworów i polubienia"
+
+#. Translators: Title of a dialog when signing out with Ask on sign-out on.
+#: src/ui/dialogs.rs
+msgid "Clear the kept song details and likes?"
+msgstr "Wyczyścić zachowane szczegóły utworów i polubienia?"
+
+#. Translators: Body of the dialog asked on signing out.
+#: src/ui/dialogs.rs
+msgid "Song details and likes are kept on this computer for this account. Clear them now, or keep them for when you sign in again."
+msgstr "Szczegóły utworów i polubienia są zachowywane na tym komputerze dla tego konta. Wyczyść je teraz lub zachowaj na następne logowanie."
+
+#. Translators: Button: delete the kept song details and likes, then sign out.
+#: src/ui/dialogs.rs
+msgid "Clear and sign out"
+msgstr "Wyczyść i wyloguj"
+
+#. Translators: Button: sign out and keep the song details and likes.
+#: src/ui/dialogs.rs
+msgid "Keep and sign out"
+msgstr "Zachowaj i wyloguj"
+
+#. Translators: A row under Storage: song details and likes kept by Keep on this computer.
+#: src/ui/settings.rs
+msgid "Song details and likes"
+msgstr "Szczegóły utworów i polubienia"
+
+#. Translators: Explains the row Song details and likes.
+#: src/ui/settings.rs
+msgid "With Keep more or Everything, a song's details and whether you like it are kept here and not asked again. Keep more asks again after 30 days. Everything asks again only after Refresh, and likes after 30 days."
+msgstr "Przy opcji Zachowuj więcej lub Wszystko szczegóły utworu i to, czy go lubisz, są zachowywane tutaj i nie są pobierane ponownie. Zachowuj więcej pobiera je ponownie po 30 dniach. Wszystko pobiera je ponownie tylko po Odśwież, a polubienia po 30 dniach."
+
+#. Translators: A switch under Song details and likes.
+#: src/ui/settings.rs
+msgid "Show when details were read"
+msgstr "Pokazuj, kiedy odczytano szczegóły"
+
+#. Translators: Explains the switch Show when details were read.
+#: src/ui/settings.rs
+msgid "The player bar's song shows, when hovered, the date its kept details were read."
+msgstr "Po najechaniu na utwór na pasku odtwarzacza widać datę odczytania jego zachowanych szczegółów."
+
+#. Translators: A switch under Song details and likes.
+#: src/ui/settings.rs
+msgid "Ask on sign-out"
+msgstr "Pytaj przy wylogowaniu"
+
+#. Translators: Explains the switch Ask on sign-out.
+#: src/ui/settings.rs
+msgid "Signing out asks whether to clear the kept song details and likes. Off, they are kept."
+msgstr "Przy wylogowaniu pojawia się pytanie, czy wyczyścić zachowane szczegóły utworów i polubienia. Wyłączone: są zachowywane."
+
+#. Translators: A switch under Song details and likes.
+#: src/ui/settings.rs
+msgid "Likes only on Refresh"
+msgstr "Polubienia tylko po Odśwież"
+
+#. Translators: Explains the switch Likes only on Refresh.
+#: src/ui/settings.rs
+msgid "With Everything, kept likes are asked again only after Refresh, not after 30 days."
+msgstr "Przy opcji Wszystko zachowane polubienia są pobierane ponownie tylko po Odśwież, a nie po 30 dniach."
+
+#. Translators: Under Song details and likes. {songs} and {likes} are numbers; {size} a size such as 12 MB.
+#: src/ui/settings.rs
+msgid "Songs: {songs} · Likes: {likes} · {size}."
+msgstr "Utwory: {songs} · Polubienia: {likes} · {size}."
+
+#. Translators: Hovering the song in the player bar. {date} is when its kept details were read.
+#: src/ui/player_bar.rs
+msgid "Details as of {date}"
+msgstr "Szczegóły z {date}"
+
+#. Translators: Follows the explanation of Song details and likes.
+#: src/ui/settings.rs
+msgid "Album, artist and podcast pages are kept the same way, but not an artist's top songs or a podcast's episodes, which change."
+msgstr "Strony albumów, wykonawców i podcastów są zachowywane tak samo, ale nie najpopularniejsze utwory wykonawcy ani odcinki podcastu, bo się zmieniają."
+
+#. Translators: Under Song details and likes. {pages} is a number.
+#: src/ui/settings.rs
+msgid "Album, artist and podcast pages: {pages}."
+msgstr "Strony albumów, wykonawców i podcastów: {pages}."
+
+#. Translators: A setting: show in the top bar how many requests were sent to Spotify this quarter hour.
+#: src/ui/settings.rs
+msgid "Request counter"
+msgstr "Licznik żądań"
+
+#: src/ui/settings.rs
+msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many were sent in the latest quarter hour in which Spotify refused one; until then the counter shows a plain count."
+msgstr "Pokazuje na górnym pasku, ile żądań Sirensong wysłał do Spotify w tym kwadransie. Spotify nie podaje swojego limitu, więc 100% to liczba wysłanych w ostatnim kwadransie, w którym Spotify odrzucił żądanie; do tego czasu licznik pokazuje zwykłą liczbę."
+
+#. Translators: Request counter: shown as a percentage.
+#: src/ui/settings.rs
+msgid "Percent"
+msgstr "Procent"
+
+#. Translators: Request counter: shown as a percentage on a small progress bar.
+#: src/ui/settings.rs
+msgid "Bar"
+msgstr "Pasek"
+
+#. Translators: The request counter in the top bar, such as 37%.
+#: src/ui/topbar.rs
+#, rust-format
+msgid "{percent}%"
+msgstr "{percent}%"
+
+#. Translators: The request counter in the top bar before Spotify has refused a request, so it has no 100%.
+#: src/ui/topbar.rs
+#, rust-format
+msgid "{count} request"
+msgid_plural "{count} requests"
+msgstr[0] "{count} żądanie"
+msgstr[1] "{count} żądania"
+msgstr[2] "{count} żądań"
+
+#: src/ui/topbar.rs
+#, rust-format
+msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many were sent in the latest quarter hour in which Spotify refused one."
+msgstr "Wysłane do Spotify w tym kwadransie: {sent}. 100% to {limit}, liczba wysłanych w ostatnim kwadransie, w którym Spotify odrzucił żądanie."
+
+#: src/ui/topbar.rs
+msgid "Sent to Spotify this quarter hour. Spotify hasn't refused a request on record yet, so there is no 100% to count toward."
+msgstr "Wysłane do Spotify w tym kwadransie. Nie odnotowano jeszcze żądania odrzuconego przez Spotify, więc nie ma 100%."
