@@ -750,6 +750,24 @@ shares the colours out from the top of the Library instead, so a folder
 keeps its colour wherever you open. **Folder colours in the Library** (on,
 `"sidebar_folder_colours"`) marks each folder in the Library's list and
 grid with its colour on the map.
+**Folder colours behind the map** (on, `"map_folder_backgrounds"`) fills
+each coloured folder's slice of the tree in its colour; off, only its
+branches and name take the colour.
+
+In Tree, **A branch for what is in no folder** (on,
+`"map_loose_branch"`) gives what lies beside folders but in none of them a
+branch of its own, with no name or node, rather than gathering it round
+the folder that holds it; **Shorter branch for what is in no folder**
+(off, `"map_loose_near"`) ends that branch halfway out to the folders
+beside it. **Playlists in a folder on the map** (`"map_leaves"`) lays out
+what a folder holds: **Line** (the default, `"line"`) from the centre out
+in the order the Library is sorted by, a long one folded into lines side
+by side, each read from the centre out before the next; **Grid**
+(`"grid"`) in rows across the folder's slice, with room for their names;
+**Packed** (`"clump"`) close together, as before. While Tree lays them out
+in a line or grid, the Library's sort is also chosen in the bar above the
+map. What the Library's filters leave out, with **Filters: Zoom in**, now
+waits further out on the way out, as what is outside an open folder does.
 
 **Time listened**, beside the layouts, makes each node's area grow with
 the time you listened to what it plays: the songs played from that

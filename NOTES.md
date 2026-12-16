@@ -1317,6 +1317,12 @@ Ctrl and the mouse wheel over the lyrics moved the size several steps for one no
 
 Each folder's band in the tree reached only from just inside it to just past what it held, so a folder deep down was a small box round its playlists, and the bands were see-through, so those inside others mixed with them; folder names had a coloured outline too. Now each band is solid and runs from just inside its folder out to the edge of the map, the bands of folders inside it lying over it, with a thin gap of the map's own colour between them, like the rings of a colour wheel; the names have no outline. The first folders share the whole colour wheel at full strength; each level down is a little deeper in tone, and every other folder beside another a shade darker, so neighbours stand apart even where their colours are near. A folder in the tree had also kept a dot where its branches meet, large near the root, which read as the node it was meant to replace; now nothing is drawn there, not on hover either, only a ring while something is dropped on it. A test reads the circles each frame paints and fails if one sits on a folder with the colours on.
 
+### Folder contents in order, 16 December 2026 (round 99)
+
+What a folder held was packed round the end of its branch, and with the folder's own node gone a folder holding both playlists and folders left a hole where it had been. Now the tree lays what a folder holds out in a line from the centre outward, in the Library's sort order, with a long line folded into lines side by side; rows across the slice (Grid) and the old packing (Packed) are the other two choices. What lies loose beside folders gets a branch of its own, with no name or node, optionally shorter. The coloured backgrounds behind folders are now a switch of their own, on by default. The sort shows in the map's bar while the tree uses it. Laid out like this, the loose playlists reached far enough that the view fitted to them took in what the Library's filters leave out. So what the filters leave out now waits on the way out, as what lies outside an open folder already did, and the turning test now lists only what the filters keep.
+
+Still open: whether the line of loose playlists should start nearer the centre or run beside the folders; whether folder contents should keep the larger size that loose playlists get near the centre; and how the Grid should look against her library.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

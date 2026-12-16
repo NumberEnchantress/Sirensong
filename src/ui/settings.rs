@@ -1151,6 +1151,14 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let folder_bands = gettext(locale, "Folders in colour on the map");
     // Translators: A setting: the playlist map's folder colours start from the top of the Library instead of from the open folder.
     let absolute_colours = gettext(locale, "Colours from the top of the Library");
+    // Translators: A setting: on the playlist map, each coloured folder's part of the map is filled in behind it, not only its branches.
+    let folder_backgrounds = gettext(locale, "Folder colours behind the map");
+    // Translators: A setting: on the playlist map's tree, playlists outside any folder get a branch of their own.
+    let loose_branch = gettext(locale, "A branch for what is in no folder");
+    // Translators: A setting: on the playlist map's tree, the branch for playlists outside any folder is shorter, nearer the centre.
+    let loose_near = gettext(locale, "Shorter branch for what is in no folder");
+    // Translators: A setting: how the playlist map's tree lays out the playlists in a folder.
+    let map_leaves = gettext(locale, "Playlists in a folder on the map");
     // Translators: A setting: folders in the Library list are marked in the same colours as on the playlist map.
     let sidebar_colours = gettext(locale, "Folder colours in the Library");
     let player_bar_vis_click = gettext(locale, "Click player bar to change visualizer");
@@ -2027,6 +2035,34 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             gettext(
                 locale,
                 "Folders in the Library list and grid show the colour they have on the map.",
+            ),
+        ),
+        RowText::new(
+            folder_backgrounds.clone(),
+            gettext(
+                locale,
+                "With folders in colour, each folder's slice of the tree is filled in its colour out to the edge. Off, only its branches and name take the colour.",
+            ),
+        ),
+        RowText::new(
+            loose_branch.clone(),
+            gettext(
+                locale,
+                "In Tree, what lies beside folders but in none of them takes a branch of its own, with no name, rather than gathering round the folder that holds it.",
+            ),
+        ),
+        RowText::new(
+            loose_near.clone(),
+            gettext(
+                locale,
+                "That branch ends halfway out to the folders beside it, nearer the centre.",
+            ),
+        ),
+        RowText::new(
+            map_leaves.clone(),
+            gettext(
+                locale,
+                "In Tree: in a line from the centre out, in the order the Library is sorted by; in rows across the folder's slice, with room for their names; or packed close together.",
             ),
         ),
     ];
@@ -2948,6 +2984,68 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     changed = true;
                 }
             });
+            for (row, value) in [
+                (12, &mut app.settings.home.map_folder_backgrounds),
+                (13, &mut app.settings.home.map_loose_branch),
+                (14, &mut app.settings.home.map_loose_near),
+            ] {
+                let label = [&folder_backgrounds, &loose_branch, &loose_near][row - 12];
+                filtered_row(ui, &palette, &needle, &home_map, &home_rows[row], |ui| {
+                    if widgets::switch(ui, &palette, label, value).changed() {
+                        changed = true;
+                    }
+                });
+            }
+            {
+                use crate::settings::MapLeaves;
+                // Translators: How the playlist map lays out a folder's playlists: in a line from the centre out.
+                let line = gettext(locale, "Line");
+                // Translators: How the playlist map lays out a folder's playlists: in rows with room for their names.
+                let grid = gettext(locale, "Grid");
+                // Translators: How the playlist map lays out a folder's playlists: packed close together.
+                let clump = gettext(locale, "Packed");
+                let choices = [
+                    (MapLeaves::Line, line),
+                    (MapLeaves::Grid, grid),
+                    (MapLeaves::Clump, clump),
+                ];
+                let choices_width = choices
+                    .iter()
+                    .map(|(_, label)| theme::soft_button_width(ui, label))
+                    .sum::<f32>()
+                    + 6.0 * (choices.len() - 1) as f32;
+                filtered_row_sized(
+                    ui,
+                    &palette,
+                    &needle,
+                    &home_map,
+                    &home_rows[15],
+                    choices_width,
+                    |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 6.0;
+                            // Laid right to left, so the last choice goes first.
+                            for (mode, label) in choices.iter().rev() {
+                                let selected = app.settings.home.map_leaves == *mode;
+                                let response =
+                                    theme::soft_button(ui, &palette, None, label, selected);
+                                response.widget_info(|| {
+                                    egui::WidgetInfo::selected(
+                                        egui::WidgetType::RadioButton,
+                                        true,
+                                        selected,
+                                        &**label,
+                                    )
+                                });
+                                if response.clicked() && !selected {
+                                    app.settings.home.map_leaves = *mode;
+                                    changed = true;
+                                }
+                            }
+                        });
+                    },
+                );
+            }
             filtered_row(ui, &palette, &needle, &home_map, &home_rows[11], |ui| {
                 if widgets::switch(
                     ui,

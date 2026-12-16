@@ -459,3 +459,95 @@ fn a_band_holds_what_lies_across_its_angles_and_between_its_rings() {
     };
     assert!(whole.contains(Pos2::new(3.0, -4.0)));
 }
+
+/// Nothing overlaps another in `places`, for the nodes that are drawn.
+fn overlapping(nodes: &[Node], places: &[Place]) -> Option<(usize, usize)> {
+    for a in 0..nodes.len() {
+        for b in a + 1..nodes.len() {
+            let apart = (places[a].at - places[b].at).length();
+            if apart + 0.5 < places[a].radius + places[b].radius {
+                return Some((a, b));
+            }
+        }
+    }
+    None
+}
+
+/// What lies loose beside folders takes a branch of its own: its spoke
+/// leaves the folder that holds it, and what it holds gathers out along
+/// that spoke rather than round the folder, overlapping nothing; nearer,
+/// the spoke ends short of the folders beside it.
+#[test]
+fn what_lies_loose_takes_a_branch_of_its_own() {
+    use crate::settings::MapLeaves;
+    let nodes = big_library();
+    let loose: Vec<usize> = nodes[0]
+        .children
+        .iter()
+        .copied()
+        .filter(|child| nodes[*child].children.is_empty())
+        .collect();
+    let folders: Vec<usize> = nodes[0]
+        .children
+        .iter()
+        .copied()
+        .filter(|child| !nodes[*child].children.is_empty())
+        .collect();
+    for leaves in [MapLeaves::Line, MapLeaves::Grid, MapLeaves::Clump] {
+        for near in [false, true] {
+            let how = Arrange { leaves, loose: true, near };
+            let (places, spokes) = arrange(&nodes, 2.0, how);
+            assert_eq!(places.len(), nodes.len());
+            assert_eq!(overlapping(&nodes, &places), None, "{how:?}");
+            // One spoke from the root, and one from each folder holding
+            // both playlists and folders.
+            assert_eq!(spokes.len(), 1 + 3, "{how:?}");
+            let (parent, first, hub) = spokes
+                .iter()
+                .copied()
+                .find(|(parent, _, _)| *parent == 0)
+                .expect("the root's spoke");
+            assert_eq!((parent, first), (0, loose[0]));
+            let out = hub.at.normalized();
+            for leaf in &loose {
+                let along = places[*leaf].at.dot(out);
+                assert!(along >= hub.at.length() - 1.0, "{how:?}: {along} inside the hub");
+            }
+            let folder_at = places[folders[0]].at.length();
+            if near {
+                assert!(hub.at.length() < folder_at - 1.0, "{how:?}");
+            } else {
+                assert!((hub.at.length() - folder_at).abs() < 1.0, "{how:?}");
+            }
+        }
+    }
+    // Without its own branch, nothing changes from before.
+    assert_eq!(arrange(&nodes, 2.0, Arrange::default()).1.len(), 0);
+}
+
+/// In a line, what a folder holds runs from the centre out in the
+/// Library's order, and a long line folds into lines side by side, each
+/// read from the centre out before the next.
+#[test]
+fn a_folders_playlists_line_up_from_the_centre_in_order() {
+    let nodes = big_library();
+    let how = Arrange {
+        leaves: crate::settings::MapLeaves::Line,
+        loose: true,
+        near: false,
+    };
+    let (places, _) = arrange(&nodes, 2.0, how);
+    for folder in nodes[0].children.iter().filter(|kid| !nodes[**kid].children.is_empty()) {
+        let leaves: Vec<usize> = nodes[*folder]
+            .children
+            .iter()
+            .copied()
+            .filter(|kid| nodes[*kid].children.is_empty())
+            .collect();
+        let per = ((3.0 * leaves.len() as f32).sqrt().ceil() as usize).max(8);
+        for pair in leaves.chunks(per).flat_map(|line| line.windows(2)) {
+            let (a, b) = (places[pair[0]].at.length(), places[pair[1]].at.length());
+            assert!(a < b, "{} before {}: {a} >= {b}", pair[0], pair[1]);
+        }
+    }
+}

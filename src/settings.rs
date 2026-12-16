@@ -133,6 +133,16 @@ pub struct HomeSettings {
     /// In Tree and Circles, folders are coloured parts of the map, each
     /// with its own share of the rainbow, rather than plain nodes.
     pub map_folder_bands: bool,
+    /// With folders in colour, each folder's band is filled in behind it,
+    /// out to the edge; off, only the tree itself takes the colours.
+    pub map_folder_backgrounds: bool,
+    /// In the tree, what lies loose beside folders takes a branch of its
+    /// own, with no name or node, rather than gathering round its folder.
+    pub map_loose_branch: bool,
+    /// That branch is shorter, nearer the root than the folders beside it.
+    pub map_loose_near: bool,
+    /// How the tree lays out what a folder holds.
+    pub map_leaves: MapLeaves,
     /// The map's colours start from the top of the Library rather than
     /// from the open folder.
     pub map_absolute_colours: bool,
@@ -161,6 +171,10 @@ impl Default for HomeSettings {
             map_relation: RelationMode::Absolute,
             map_bigger_near_centre: true,
             map_folder_bands: true,
+            map_folder_backgrounds: true,
+            map_loose_branch: true,
+            map_loose_near: false,
+            map_leaves: MapLeaves::default(),
             map_absolute_colours: false,
             sidebar_folder_colours: true,
         }
@@ -373,6 +387,19 @@ pub enum RelationMode {
 /// What the Home map does with what lies outside its focus, the open
 /// folder or what the Library's filters list: zooms in past it, or leaves
 /// it out.
+/// How the tree lays out the playlists a folder holds.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MapLeaves {
+    /// In a line from the centre out, in the Library's order.
+    #[default]
+    Line,
+    /// In rows across the folder's slice, with room for their names.
+    Grid,
+    /// Packed close round where the folder's branch ends.
+    Clump,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum MapFocus {

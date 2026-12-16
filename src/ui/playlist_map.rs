@@ -32,6 +32,9 @@ pub struct MapState {
     camera: Camera,
     /// The layout last worked out, and what it was worked out from.
     cache: Option<(u64, Vec<Place>)>,
+    /// In the tree, the branches of the layout last worked out that hold
+    /// what lies loose, with no node of their own.
+    spokes: Vec<Spoke>,
     /// In the relation graph, the related pairs of the layout last worked
     /// out, by their place in its nodes, with their strength from 0 to 1.
     edges: Vec<(usize, usize, f32)>,
@@ -737,11 +740,101 @@ fn size_by_listening(nodes: &mut [Node]) {
 /// rings inside, so a large pile does not push every ring apart. The way
 /// back out of an open folder starts on a ring of its own, `outside` times
 /// as far as the folder reaches, past what a view fitted to it shows.
+#[cfg(test)]
 pub(crate) fn radial(nodes: &[Node], outside: f32) -> Vec<Place> {
-    let count = nodes.len();
-    if count == 0 {
-        return Vec::new();
+    arrange(nodes, outside, Arrange::default()).0
+}
+
+/// How the tree lays out what folders hold.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct Arrange {
+    pub(crate) leaves: crate::settings::MapLeaves,
+    /// What lies loose beside folders takes a branch of its own.
+    pub(crate) loose: bool,
+    /// That branch ends halfway to the ring of the folders beside it.
+    pub(crate) near: bool,
+}
+
+impl Default for Arrange {
+    fn default() -> Self {
+        Self {
+            leaves: crate::settings::MapLeaves::Clump,
+            loose: false,
+            near: false,
+        }
     }
+}
+
+/// A branch with no node of its own: what lies loose beside folders,
+/// from the parent at this index out to the place given.
+/// From the parent at the first index, holding the one at the second
+/// first, out to the place given.
+pub(crate) type Spoke = (usize, usize, Place);
+
+/// The tree, laid out as `how` says: a place for each node, and the
+/// spokes of the branches that hold what lies loose.
+pub(crate) fn arrange(given: &[Node], outside: f32, how: Arrange) -> (Vec<Place>, Vec<Spoke>) {
+    let real = given.len();
+    if real == 0 {
+        return (Vec::new(), Vec::new());
+    }
+    // What lies loose beside folders moves onto a branch of its own: a
+    // node with no size, after the rest, that is never drawn.
+    let mut owned: Vec<Node> = given.to_vec();
+    let mut near = vec![false; real];
+    if how.loose {
+        let holds = |index: usize| index == 0 || !given[index].children.is_empty();
+        for index in 0..real {
+            let leaves: Vec<usize> = given[index]
+                .children
+                .iter()
+                .copied()
+                .filter(|child| !holds(*child))
+                .collect();
+            if leaves.is_empty() || leaves.len() == given[index].children.len() {
+                continue;
+            }
+            let hub = owned.len();
+            let mut node = given[index].clone();
+            node.key = format!("{}\u{1f}loose", given[index].key);
+            node.radius = 0.0;
+            node.parent = Some(index);
+            node.depth += 1;
+            node.focus = leaves.iter().any(|leaf| given[*leaf].focus);
+            node.away = leaves.iter().all(|leaf| given[*leaf].away);
+            node.children = leaves.clone();
+            owned.push(node);
+            near.push(how.near);
+            for leaf in &leaves {
+                owned[*leaf].parent = Some(hub);
+            }
+            // In the folder's order, where its first loose one was.
+            let first = given[index]
+                .children
+                .iter()
+                .position(|child| leaves.contains(child))
+                .unwrap_or(0);
+            let mut children: Vec<usize> = given[index]
+                .children
+                .iter()
+                .copied()
+                .filter(|child| !leaves.contains(child))
+                .collect();
+            children.insert(first.min(children.len()), hub);
+            owned[index].children = children;
+        }
+    }
+    let nodes = owned.as_slice();
+    let count = nodes.len();
+    // What the map is not about waits further out, on the way out: what
+    // is outside the open folder, and what the Library's filters leave
+    // out, with nothing they list under it.
+    fn listed(nodes: &[Node], index: usize) -> bool {
+        nodes[index].focus || nodes[index].children.iter().any(|kid| listed(nodes, *kid))
+    }
+    let aside: Vec<bool> = (0..count)
+        .map(|index| index != 0 && (nodes[index].away || !listed(nodes, index)))
+        .collect();
     let branch = |index: usize| index == 0 || !nodes[index].children.is_empty();
     let branches = |index: usize| {
         nodes[index]
@@ -766,14 +859,59 @@ pub(crate) fn radial(nodes: &[Node], outside: f32) -> Vec<Place> {
             .filter(|child| !branch(*child))
             .collect();
         leaves.sort_by_key(|leaf| !nodes[*leaf].focus);
-        let own = nodes[index].radius + GAP / 2.0;
+        let own = if nodes[index].radius > 0.0 {
+            nodes[index].radius + GAP / 2.0
+        } else {
+            0.0
+        };
         let sizes = |leaves: &[usize]| {
             leaves
                 .iter()
                 .map(|leaf| nodes[*leaf].radius + GAP / 2.0)
                 .collect::<Vec<f32>>()
         };
-        if index != 0 && !leaves.is_empty() && branches(index).is_empty() {
+        let widest = sizes(&leaves).into_iter().fold(0.0f32, f32::max);
+        if leaves.is_empty() {
+            inner[index] = own;
+            outer[index] = own;
+            bulk[index] = [(own, 0.0), (0.0, 0.0)];
+        } else if how.leaves == crate::settings::MapLeaves::Line {
+            // In a line out from the branch, in the Library's order, with
+            // room under each for its name; a long one in lines side by
+            // side, each read from the centre out before the next.
+            let per = ((3.0 * leaves.len() as f32).sqrt().ceil() as usize).max(8);
+            let lines = leaves.len().div_ceil(per);
+            let along = widest * 2.6;
+            let across = widest * 3.2;
+            for (at, leaf) in leaves.iter().enumerate() {
+                let (line, step) = (at / per, at % per);
+                offset[*leaf] = vec2(
+                    own + along * (step as f32 + 0.5),
+                    (line as f32 - (lines as f32 - 1.0) / 2.0) * across,
+                );
+            }
+            inner[index] = own;
+            outer[index] = own + along * per.min(leaves.len()) as f32;
+            let half = (across * (lines as f32 - 1.0) / 2.0 + widest).max(widest);
+            bulk[index] = [(own, 0.0), (half, own + along / 2.0)];
+        } else if how.leaves == crate::settings::MapLeaves::Grid {
+            // In rows across the slice, each wide enough for a name.
+            let columns = (leaves.len() as f32).sqrt().ceil().max(1.0) as usize;
+            let across = widest * 3.6;
+            let along = widest * 2.8;
+            for (at, leaf) in leaves.iter().enumerate() {
+                let (row, column) = (at / columns, at % columns);
+                let in_row = columns.min(leaves.len() - row * columns);
+                offset[*leaf] = vec2(
+                    own + along * (row as f32 + 0.5),
+                    (column as f32 - (in_row as f32 - 1.0) / 2.0) * across,
+                );
+            }
+            let rows = leaves.len().div_ceil(columns);
+            inner[index] = own;
+            outer[index] = own + along * rows as f32;
+            bulk[index] = [(own, 0.0), (across * columns as f32 / 2.0, own + along / 2.0)];
+        } else if index != 0 && branches(index).is_empty() {
             let (centres, enclosing) = pack(&sizes(&leaves));
             let lift = own + enclosing;
             for (leaf, centre) in leaves.iter().zip(centres) {
@@ -803,26 +941,37 @@ pub(crate) fn radial(nodes: &[Node], outside: f32) -> Vec<Place> {
         level[index] = level[nodes[index].parent.unwrap_or(0)] + 1;
     }
     let home = (0..count)
-        .filter(|index| branch(*index) && !nodes[*index].away)
+        .filter(|index| branch(*index) && !aside[*index])
         .map(|index| level[index])
         .max()
         .unwrap_or(0);
     let mut ring = vec![0usize; count];
     for index in (1..count).filter(|index| branch(*index)) {
         let parent = nodes[index].parent.unwrap_or(0);
-        ring[index] = if nodes[index].away && !nodes[parent].away {
+        ring[index] = if aside[index] && !aside[parent] {
             (ring[parent] + 1).max(home + 2)
         } else {
             ring[parent] + 1
         };
     }
     let rings = ring.iter().max().copied().unwrap_or(0) + 1;
+    // How far out a branch ends: on its ring, or, nearer, halfway there
+    // from its parent's.
+    let reach = |distance: &[f32], index: usize| {
+        let at = distance[ring[index]];
+        if near[index] {
+            let from = distance[ring[nodes[index].parent.unwrap_or(0)]];
+            from + (at - from) / 2.0
+        } else {
+            at
+        }
+    };
     // How far each ring's piles reach in, and, beside the open folder, out.
     let mut widest_in = vec![0.0f32; rings];
     let mut near_out = vec![0.0f32; rings];
     for index in (0..count).filter(|index| branch(*index)) {
         widest_in[ring[index]] = widest_in[ring[index]].max(inner[index]);
-        if !nodes[index].away {
+        if !aside[index] {
             near_out[ring[index]] = near_out[ring[index]].max(outer[index]);
         }
     }
@@ -850,7 +999,7 @@ pub(crate) fn radial(nodes: &[Node], outside: f32) -> Vec<Place> {
     let needs = |distance: &[f32]| {
         let mut need = vec![0.0f32; count];
         for index in (1..count).rev().filter(|index| branch(*index)) {
-            let at = distance[ring[index]];
+            let at = reach(distance, index);
             let mut own = 0.0f32;
             for (size, lift) in bulk[index] {
                 if size > 0.0 {
@@ -894,7 +1043,7 @@ pub(crate) fn radial(nodes: &[Node], outside: f32) -> Vec<Place> {
     // the rest of the Library keeps a slice of the circle and moves out
     // until it fits that, so it never spreads the folder's own tree.
     let (near_top, out_top): (Vec<usize>, Vec<usize>) =
-        branches(0).into_iter().partition(|kid| !nodes[*kid].away);
+        branches(0).into_iter().partition(|kid| !aside[*kid]);
     let room = if out_top.is_empty() { TAU } else { TAU * 0.9 };
     let sum = |need: &[f32], kids: &[usize]| kids.iter().map(|kid| need[*kid]).sum::<f32>();
     // The step clears each branch's pile from its folders' on the next
@@ -944,7 +1093,7 @@ pub(crate) fn radial(nodes: &[Node], outside: f32) -> Vec<Place> {
         let out_need = sum(&need, &out_top);
         let mut angle = start[index];
         for &kid in &kids {
-            span[kid] = if parted && nodes[kid].away {
+            span[kid] = if parted && aside[kid] {
                 if out_need > 0.0 {
                     way_out * need[kid] / out_need
                 } else {
@@ -962,7 +1111,11 @@ pub(crate) fn radial(nodes: &[Node], outside: f32) -> Vec<Place> {
     }
     let mut places = vec![Place::default(); count];
     let mut facing = vec![0.0f32; count];
-    for index in 0..count {
+    // Branches first, then what they hold, which may come before them.
+    let order = (0..count)
+        .filter(|index| branch(*index))
+        .chain((0..count).filter(|index| !branch(*index)));
+    for index in order {
         let radius = nodes[index].radius;
         let parent = nodes[index].parent.unwrap_or(0);
         places[index] = if index == 0 {
@@ -983,10 +1136,11 @@ pub(crate) fn radial(nodes: &[Node], outside: f32) -> Vec<Place> {
                 .map(|kid| inner[kid])
                 .fold(0.0f32, f32::max);
             let turn = (distance[ring[parent]] + outer[parent] + distance[k] - beside) / 2.0;
+            let at = reach(&distance, index);
             Place {
-                at: vec2(angle.cos(), angle.sin()) * distance[k],
+                at: vec2(angle.cos(), angle.sin()) * at,
                 radius,
-                elbow: turn / distance[k].max(1e-3),
+                elbow: turn.min(at) / at.max(1e-3),
             }
         } else {
             let (sin, cos) = facing[parent].sin_cos();
@@ -999,7 +1153,11 @@ pub(crate) fn radial(nodes: &[Node], outside: f32) -> Vec<Place> {
             }
         };
     }
-    places
+    let spokes = (real..count)
+        .map(|hub| (nodes[hub].parent.unwrap_or(0), nodes[hub].children[0], places[hub]))
+        .collect();
+    places.truncate(real);
+    (places, spokes)
 }
 
 /// Circles in circles: each folder around everything it holds, packed
@@ -1499,6 +1657,11 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui, side: bool, search: bool, choices: 
                 search_log_button(app, ui, icons);
                 ui.add_space(10.0);
             }
+            // The tree lays what folders hold out in the Library's order.
+            if layout == MapLayout::Tree && home.map_leaves != crate::settings::MapLeaves::Clump {
+                super::sidebar::sort_choice(app, ui, icons);
+                ui.add_space(10.0);
+            }
         }
         let response = if icons {
             theme::soft_icon_button(
@@ -1840,7 +2003,20 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
     // the corners either: past the view's half-diagonal.
     let short = (rect.width().min(rect.height()) - 56.0).max(40.0);
     let outside = (rect.width().hypot(rect.height()) / short * 1.15 * 10.0).round() / 10.0;
+    let home = app.settings.home;
+    let how = Arrange {
+        leaves: home.map_leaves,
+        loose: home.map_loose_branch,
+        near: home.map_loose_near,
+    };
     let mut shape = shape_of(&nodes, layout, outside);
+    if tree {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        shape.hash(&mut hasher);
+        how.hash(&mut hasher);
+        shape = hasher.finish();
+    }
     if relating {
         use std::hash::{Hash, Hasher};
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -1859,8 +2035,13 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
             state.edges = edges;
             places
         } else {
-            radial(&nodes, outside)
+            let (places, spokes) = arrange(&nodes, outside, how);
+            state.spokes = spokes;
+            places
         };
+        if !tree {
+            state.spokes.clear();
+        }
         state.cache = Some((shape, places));
     }
     let base = state
@@ -2183,7 +2364,7 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
     .map(|corner| (*corner - hub).length())
     .fold(0.0, f32::max)
         + 8.0;
-    if tree && bands {
+    if tree && bands && app.settings.home.map_folder_backgrounds {
         for node in &nodes {
             let (Kind::Folder(_) | Kind::Group(_), Some(colour), Some(drawn), false) = (
                 &node.kind,
@@ -2269,6 +2450,33 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
             .gamma_multiply(presence);
             let turn = (drawn.at - root_at).length() * drawn.elbow;
             let points = branch(parent.at - root_at, drawn.at - root_at, turn, zoom)
+                .into_iter()
+                .map(|at| screen(at + root_at))
+                .collect();
+            child
+                .painter()
+                .add(egui::Shape::line(points, Stroke::new(width, colour)));
+        }
+        // What lies loose, on a branch of its own with no node.
+        for (parent, first, hub) in &state.spokes {
+            let (Some(from), Some(node)) = (
+                nodes.get(*parent).and_then(|parent| state.drawn.get(&parent.key)),
+                nodes.get(*first),
+            ) else {
+                continue;
+            };
+            let height = deepest.saturating_sub(node.depth.saturating_sub(1)) as f32;
+            let width = (0.8 + 0.9 * height) * zoom.sqrt().clamp(0.5, 1.4);
+            let colour = if node.focus {
+                colour_of(node).map_or(palette.secondary.gamma_multiply(0.55), |colour| {
+                    colour.gamma_multiply(0.7)
+                })
+            } else {
+                palette.outline
+            }
+            .gamma_multiply(from.shown);
+            let turn = hub.at.length() * hub.elbow;
+            let points = branch(from.at - root_at, hub.at - root_at, turn, zoom)
                 .into_iter()
                 .map(|at| screen(at + root_at))
                 .collect();

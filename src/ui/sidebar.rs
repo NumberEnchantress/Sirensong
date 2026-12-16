@@ -1317,6 +1317,19 @@ fn sort_button(app: &App, ui: &mut egui::Ui, selected: LibrarySort, icons: bool)
 }
 
 /// Offer only the sort modes supported by this shelf and queue the selected change.
+/// The Library's sort, the same choice as above its list, for the map's
+/// own bar: the tree lays folders out in its order.
+pub(super) fn sort_choice(app: &mut App, ui: &mut egui::Ui, icons: bool) {
+    let shelves = listed_shelves(app, Shown::of(&app.settings.library_kinds));
+    if shelves.len() > 1 {
+        let sort = mixed_sort(app, &shelves);
+        mixed_sort_menu(app, ui, &shelves, sort, icons);
+    } else {
+        let sort = selected_sort(app, shelves[0]);
+        sort_menu(app, ui, shelves[0], sort, icons);
+    }
+}
+
 fn sort_menu(app: &mut App, ui: &mut egui::Ui, shelf: Filter, selected: LibrarySort, icons: bool) {
     let locale = app.locale;
     let labels = [

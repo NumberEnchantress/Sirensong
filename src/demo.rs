@@ -11122,6 +11122,9 @@ mod tests {
         {
             let (ctx, mut app) = accessible_app(&format!("map-turn-{index}"));
             apply_flags(&mut app, None, Some("playlist-map,folders"));
+            // Only what the filters list, so the two playlists and the
+            // centre stay in view however the map turns.
+            app.settings.home.map_filters = crate::settings::MapFocus::Only;
             app.settings.home.map_turn_at_pointer = at_pointer;
             app.settings.home.map_turn_reversed = reversed;
             app.settings.home.map_alt_hold = hold;
@@ -11581,6 +11584,80 @@ mod tests {
             gather(&clipped.shape, &mut circles);
         }
         circles
+    }
+
+    /// The filled shapes one frame paints in a plain colour, with no
+    /// picture or letters on them: the folders' bands behind the map.
+    fn painted_fills(ctx: &egui::Context, app: &mut App) -> usize {
+        fn gather(shape: &egui::Shape, fills: &mut usize) {
+            match shape {
+                egui::Shape::Mesh(mesh) => {
+                    if mesh.texture_id == egui::TextureId::default()
+                        && mesh.vertices.len() >= 6
+                        && mesh.vertices.iter().all(|vertex| vertex.uv == egui::epaint::WHITE_UV)
+                    {
+                        *fills += 1;
+                    }
+                }
+                egui::Shape::Vec(shapes) => {
+                    for shape in shapes {
+                        gather(shape, fills);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 800.0),
+                )),
+                ..Default::default()
+            },
+            |ui| app.frame_ui(ui),
+        );
+        let mut fills = 0;
+        for clipped in &output.shapes {
+            gather(&clipped.shape, &mut fills);
+        }
+        fills
+    }
+
+    /// Folder colours behind the map are their own choice: off, the tree
+    /// keeps its colours and no folder's slice is filled in. The tree lays
+    /// what folders hold out in the Library's order, so its sort is chosen
+    /// above the map too, and not when they are packed.
+    #[test]
+    fn the_maps_backgrounds_and_sort_are_choices_of_their_own() {
+        use egui::accesskit::Role;
+        let (ctx, mut app) = accessible_app("map-backgrounds-sort");
+        apply_flags(&mut app, None, Some("playlist-map,big-library"));
+        app.settings.home.map_layout = crate::settings::MapLayout::Tree;
+        assert!(app.settings.home.map_folder_backgrounds && app.settings.home.map_loose_branch);
+        assert_eq!(app.settings.home.map_leaves, crate::settings::MapLeaves::Line);
+        let tree = settled_map(&ctx, &mut app, vec![]);
+        let sorts = |tree: &egui::accesskit::TreeUpdate| {
+            tree.nodes
+                .iter()
+                .filter(|(_, node)| {
+                    node.label() == Some("Recently played") && node.role() == Role::Button
+                })
+                .count()
+        };
+        assert_eq!(sorts(&tree), 2, "above the list and above the map");
+        let with = painted_fills(&ctx, &mut app);
+        assert!(with >= 10, "{with} bands");
+        app.settings.home.map_folder_backgrounds = false;
+        settled_map(&ctx, &mut app, vec![]);
+        let without = painted_fills(&ctx, &mut app);
+        assert!(without + 10 <= with, "{without} fills left of {with}");
+        assert!(!painted_circles(&ctx, &mut app).is_empty());
+
+        app.settings.home.map_leaves = crate::settings::MapLeaves::Clump;
+        let tree = settled_map(&ctx, &mut app, vec![]);
+        assert_eq!(sorts(&tree), 1, "only above the list");
+        app.backend.shutdown();
     }
 
     /// With folders in colour, a folder in the tree is its band and its
