@@ -89,7 +89,11 @@ fn unused(dirs: &AppDirs, limit: Duration, since: SystemTime, now: SystemTime) -
             .is_ok_and(|age| age > limit)
     };
     let mut copies = Vec::new();
-    for dir in [dirs.art_cache_dir(), dirs.lyrics_cache_dir()] {
+    for dir in [
+        dirs.art_cache_dir(),
+        dirs.lyrics_cache_dir(),
+        dirs.waveform_cache_dir(),
+    ] {
         for (path, bytes, at) in files(&dir) {
             if old(at) {
                 copies.push(Copy {

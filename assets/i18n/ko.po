@@ -5960,3 +5960,18 @@ msgstr "이번 15분 동안 Spotify에 보낸 수: {sent}. 100%는 {limit}이며
 #: src/ui/topbar.rs
 msgid "Sent to Spotify this quarter hour. Spotify hasn't refused a request on record yet, so there is no 100% to count toward."
 msgstr "이번 15분 동안 Spotify에 보낸 수입니다. Spotify가 요청을 거부한 기록이 아직 없어 100% 기준이 없습니다."
+
+#. Translators: Add to playlist menu: heads the playlists that already hold the song, listed first.
+#: src/ui/widgets.rs
+msgid "Already in"
+msgstr "이미 추가됨"
+
+#. Translators: A setting: the seek bar under the player's buttons is drawn as the song's waveform, like SoundCloud's.
+#: src/ui/settings.rs
+msgid "Waveform seek bar"
+msgstr "파형 탐색 바"
+
+#. Translators: Explains the setting Waveform seek bar.
+#: src/ui/settings.rs
+msgid "Draw the seek bar as the song's waveform: tall where it is loud, warm where it is bass, cool where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
+msgstr "탐색 바를 곡의 파형으로 표시합니다. 소리가 큰 곳은 높게, 저음이 강한 곳은 따뜻한 색, 고음이 강한 곳은 차가운 색으로 나타납니다. 여기서 처음 재생하는 곡은 재생되는 동안 채워지고, 그다음부터는 전체가 표시됩니다. 이 컴퓨터에만 저장됩니다."

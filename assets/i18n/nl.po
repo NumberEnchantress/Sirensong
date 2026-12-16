@@ -6042,3 +6042,18 @@ msgstr "Dit kwartier naar Spotify gestuurd: {sent}. 100% is {limit}, hoeveel er 
 #: src/ui/topbar.rs
 msgid "Sent to Spotify this quarter hour. Spotify hasn't refused a request on record yet, so there is no 100% to count toward."
 msgstr "Dit kwartier naar Spotify gestuurd. Er staat nog geen door Spotify geweigerd verzoek geregistreerd, dus er is geen 100%."
+
+#. Translators: Add to playlist menu: heads the playlists that already hold the song, listed first.
+#: src/ui/widgets.rs
+msgid "Already in"
+msgstr "Staat al in"
+
+#. Translators: A setting: the seek bar under the player's buttons is drawn as the song's waveform, like SoundCloud's.
+#: src/ui/settings.rs
+msgid "Waveform seek bar"
+msgstr "Golfvorm als voortgangsbalk"
+
+#. Translators: Explains the setting Waveform seek bar.
+#: src/ui/settings.rs
+msgid "Draw the seek bar as the song's waveform: tall where it is loud, warm where it is bass, cool where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
+msgstr "Toont de voortgangsbalk als de golfvorm van het nummer: hoog waar het luid is, warm waar de bas overheerst, koel waar het helder klinkt. De eerste keer hier vult hij zich tijdens het afspelen, daarna staat hij er meteen helemaal. Alleen op deze computer bewaard."

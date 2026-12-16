@@ -35,6 +35,7 @@ Sirensong follows each platform's conventions. On Linux:
 | Audio cache | `~/.cache/sirensong/audio/` | Always |
 | Artwork cache | `~/.cache/sirensong/art/` | Always |
 | Lyrics cache | `~/.cache/sirensong/lyrics/` | Always |
+| Seek bar waveforms, with **Waveform seek bar** on | `~/.cache/sirensong/waveforms/` | Always, a song is drawn again as it plays |
 | Skin previews | `~/.cache/sirensong/skin-previews/` | Always, they are drawn again |
 | Account-scoped playlist page cache | `~/.cache/sirensong/playlists/<account-id>/` | Always |
 | Account-scoped playlist list | `~/.cache/sirensong/library/` | Always |
@@ -85,8 +86,8 @@ until closed, and ongoing playback can populate the cache again.
 Clearing caches never signs you out. Sign-out from Settings covers the shared
 and personal Web API grants and the independent playback credential. It also
 removes the cached library of every account: playlist pages, the playlist
-list, Home shelves and Liked Songs metadata. The audio, artwork and lyrics
-caches stay, since they belong to no account.
+list, Home shelves and Liked Songs metadata. The audio, artwork, lyrics and
+waveform caches stay, since they belong to no account.
 
 The following credential storage is available since 0.8.0.
 

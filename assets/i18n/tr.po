@@ -6032,3 +6032,18 @@ msgstr "Bu çeyrek saatte Spotify'a gönderilen: {sent}. %100, {limit}; yani Spo
 #: src/ui/topbar.rs
 msgid "Sent to Spotify this quarter hour. Spotify hasn't refused a request on record yet, so there is no 100% to count toward."
 msgstr "Bu çeyrek saatte Spotify'a gönderilenler. Spotify'ın reddettiği bir istek henüz kayıtlı değil, bu yüzden bir %100 yok."
+
+#. Translators: Add to playlist menu: heads the playlists that already hold the song, listed first.
+#: src/ui/widgets.rs
+msgid "Already in"
+msgstr "Zaten ekli"
+
+#. Translators: A setting: the seek bar under the player's buttons is drawn as the song's waveform, like SoundCloud's.
+#: src/ui/settings.rs
+msgid "Waveform seek bar"
+msgstr "Dalga formlu ilerleme çubuğu"
+
+#. Translators: Explains the setting Waveform seek bar.
+#: src/ui/settings.rs
+msgid "Draw the seek bar as the song's waveform: tall where it is loud, warm where it is bass, cool where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
+msgstr "İlerleme çubuğunu şarkının dalga formu olarak gösterir: sesin yüksek olduğu yerde uzun, basın baskın olduğu yerde sıcak, parlak olduğu yerde soğuk renkte. Burada ilk kez çalınan şarkıda çalarken dolar, sonra tamamı görünür. Yalnızca bu bilgisayarda saklanır."

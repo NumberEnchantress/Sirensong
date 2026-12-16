@@ -1148,6 +1148,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     // Translators: A setting: on the playlist map, nodes nearer the centre are drawn larger.
     let bigger_centre = gettext(locale, "Bigger nodes near the centre");
     let player_bar_vis_click = gettext(locale, "Click player bar to change visualizer");
+    // Translators: A setting: the seek bar under the player's buttons is drawn as the song's waveform, like SoundCloud's.
+    let waveform_seek = gettext(locale, "Waveform seek bar");
     // Translators: A setting: the visualizers keep their full frame rate while another window has focus.
     let full_rate_unfocused = gettext(locale, "Full frame rate when unfocused");
     // Follow system's own light and dark palettes. Omarchy's palette already
@@ -2033,6 +2035,14 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 locale,
                 // Translators: Explains the setting Full frame rate when unfocused.
                 "Draw the visualizers at their full rate while another window has focus. Off halves it. They still stop while the window is hidden, the computer is locked or the display is off.",
+            ),
+        ),
+        RowText::new(
+            waveform_seek.clone(),
+            gettext(
+                locale,
+                // Translators: Explains the setting Waveform seek bar.
+                "Draw the seek bar as the song's waveform: tall where it is loud, warm where it is bass, cool where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only.",
             ),
         ),
     ];
@@ -3482,6 +3492,25 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                         &palette,
                         &player_bar_vis_click,
                         &mut app.settings.player_bar_vis_click,
+                    )
+                    .changed()
+                    {
+                        changed = true;
+                    }
+                },
+            );
+            filtered_row(
+                ui,
+                &palette,
+                &needle,
+                &visualizers_title,
+                &visualizer_rows[4],
+                |ui| {
+                    if widgets::switch(
+                        ui,
+                        &palette,
+                        &waveform_seek,
+                        &mut app.settings.waveform_seek,
                     )
                     .changed()
                     {

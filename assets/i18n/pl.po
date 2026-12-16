@@ -6071,3 +6071,18 @@ msgstr "Wysłane do Spotify w tym kwadransie: {sent}. 100% to {limit}, liczba ż
 #: src/ui/topbar.rs
 msgid "Sent to Spotify this quarter hour. Spotify hasn't refused a request on record yet, so there is no 100% to count toward."
 msgstr "Wysłane do Spotify w tym kwadransie. Nie odnotowano jeszcze żądania odrzuconego przez Spotify, więc nie ma 100%."
+
+#. Translators: Add to playlist menu: heads the playlists that already hold the song, listed first.
+#: src/ui/widgets.rs
+msgid "Already in"
+msgstr "Już dodano do"
+
+#. Translators: A setting: the seek bar under the player's buttons is drawn as the song's waveform, like SoundCloud's.
+#: src/ui/settings.rs
+msgid "Waveform seek bar"
+msgstr "Pasek postępu jako fala dźwięku"
+
+#. Translators: Explains the setting Waveform seek bar.
+#: src/ui/settings.rs
+msgid "Draw the seek bar as the song's waveform: tall where it is loud, warm where it is bass, cool where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
+msgstr "Pokazuje pasek postępu jako przebieg fali utworu: wysoki tam, gdzie jest głośno, ciepły tam, gdzie dominuje bas, chłodny tam, gdzie brzmi jasno. Przy pierwszym odtworzeniu tutaj wypełnia się w trakcie, potem widać go od razu w całości. Zapisywany tylko na tym komputerze."

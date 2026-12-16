@@ -717,6 +717,9 @@ pub struct Settings {
     pub player_bar_vis: PlayerBarVis,
     /// Allow clicks on the player bar background to cycle visualizer modes.
     pub player_bar_vis_click: bool,
+    /// The seek bar drawn as the playing song's waveform, coloured by its
+    /// low and high sound, as heard here and kept on this computer.
+    pub waveform_seek: bool,
     /// How many frames a second the player bar's visualizer and the mini
     /// player's analyser draw; 0 is uncapped. MilkDrop has its own.
     pub visualizer_fps: u32,
@@ -1045,6 +1048,7 @@ impl Default for Settings {
             accent_from_art: true,
             player_bar_vis: PlayerBarVis::Off,
             player_bar_vis_click: true,
+            waveform_seek: false,
             visualizer_fps: crate::milkdrop::DEFAULT_FPS,
             full_rate_unfocused: true,
             ask_before_heavy_reads: true,
@@ -2146,6 +2150,19 @@ mod tests {
             let restored: Settings = serde_json::from_value(json).unwrap();
             assert_eq!(restored.tray_icon, choice);
         }
+    }
+
+    #[test]
+    fn the_waveform_seek_bar_is_opt_in_and_round_trips() {
+        let settings: Settings = serde_json::from_str("{}").unwrap();
+        assert!(!settings.waveform_seek);
+        let on = Settings {
+            waveform_seek: true,
+            ..Settings::default()
+        };
+        let json = serde_json::to_string(&on).unwrap();
+        let restored: Settings = serde_json::from_str(&json).unwrap();
+        assert!(restored.waveform_seek);
     }
 
     #[test]

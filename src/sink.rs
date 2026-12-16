@@ -106,6 +106,9 @@ pub struct AudioControl {
     /// its queue) rather than on audio from the network.
     output_busy: AtomicBool,
     buffer_ms: u32,
+    /// What the player said since the sound last went through, for the
+    /// waveform to follow in order.
+    wave_marks: Mutex<Vec<crate::waveform::Mark>>,
 }
 
 /// Marks the output busy until dropped.
@@ -132,12 +135,14 @@ impl AudioControl {
             reset_processing: AtomicBool::new(false),
             output_busy: AtomicBool::new(false),
             buffer_ms: buffer_ms.clamp(*BUFFER_MS_RANGE.start(), *BUFFER_MS_RANGE.end()),
+            wave_marks: Mutex::new(Vec::new()),
         })
     }
 
     /// Follows confirmed decoder transitions, including seeks requested by
     /// another Spotify client. Natural track changes retain gapless audio.
     pub(crate) fn handle_player_event(&self, event: &PlayerEvent) {
+        self.mark_wave(event);
         match event {
             PlayerEvent::TrackChanged { .. } => self.track_changed(),
             PlayerEvent::Seeked { .. } => {
@@ -155,6 +160,44 @@ impl AudioControl {
             PlayerEvent::Stopped { .. } => self.stopped(),
             _ => {}
         }
+    }
+
+    /// Notes for the waveform where the song is: the player's events come
+    /// before the sound they speak of.
+    fn mark_wave(&self, event: &PlayerEvent) {
+        use crate::waveform::Mark;
+        let mark = match event {
+            PlayerEvent::TrackChanged { audio_item } => Mark::Track {
+                uri: audio_item.uri.clone(),
+                duration_ms: audio_item.duration_ms,
+            },
+            PlayerEvent::Playing { position_ms, .. }
+            | PlayerEvent::Seeked { position_ms, .. }
+            | PlayerEvent::PositionCorrection { position_ms, .. } => Mark::At {
+                position_ms: *position_ms,
+            },
+            PlayerEvent::Stopped { .. } | PlayerEvent::EndOfTrack { .. } => Mark::Stopped,
+            _ => return,
+        };
+        let mut marks = self
+            .wave_marks
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        // A player left alone keeps no more than the latest few.
+        if marks.len() >= 64 {
+            marks.remove(0);
+        }
+        marks.push(mark);
+    }
+
+    /// The player's marks for the waveform, in order, since last taken.
+    pub(crate) fn take_wave_marks(&self) -> Vec<crate::waveform::Mark> {
+        std::mem::take(
+            &mut *self
+                .wave_marks
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+        )
     }
 
     /// Fades and discards the current output before a user-requested track

@@ -927,9 +927,9 @@ impl PlaylistChecks {
         let mut holding = std::collections::BTreeSet::new();
         let mut unread = std::collections::BTreeSet::new();
         for (id, _) in app.editable_playlists() {
-            match app.local_playlist_duplicates(&id, std::slice::from_ref(item)) {
-                Some(found) if found.is_empty() => {}
-                Some(_) => {
+            match app.playlist_holds(&id, item.uri()) {
+                Some(false) => {}
+                Some(true) => {
                     holding.insert(id);
                 }
                 None => {
@@ -953,6 +953,24 @@ impl PlaylistChecks {
             Mark::Unknown
         } else {
             Mark::Unchecked
+        }
+    }
+
+    /// Settles the playlists that were unread when the menu opened and are
+    /// known now, as their copies on disk come in: one found to hold the
+    /// song is checked, as it would have been had it been known at once.
+    fn refresh(&mut self, app: &App) {
+        let settled: Vec<(String, bool)> = self
+            .unread
+            .iter()
+            .filter_map(|id| Some((id.clone(), app.playlist_holds(id, &self.uri)?)))
+            .collect();
+        for (id, holds) in settled {
+            self.unread.remove(&id);
+            if holds {
+                self.holding.insert(id.clone());
+                self.chosen.insert(id);
+            }
         }
     }
 
@@ -1020,6 +1038,32 @@ pub(crate) fn playlist_picker_for(
     if let Adding::Playlist(from) = adding {
         playlists.retain(|(id, _)| id != from);
     }
+    // On opening, the copies on disk of the playlists not yet read are
+    // read, so the playlists that already hold the songs can lead the list.
+    let opened_id = ui.make_persistent_id("playlist-holds-asked");
+    let frame = ui.ctx().cumulative_frame_nr();
+    let opened = ui
+        .data(|data| data.get_temp::<u64>(opened_id))
+        .is_none_or(|last| frame.saturating_sub(last) > 1);
+    ui.data_mut(|data| data.insert_temp(opened_id, frame));
+    if opened && matches!(adding, Adding::Items(items) if !items.is_empty()) {
+        app.want_playlist_holds();
+    }
+    if let Some(checks) = checks.as_deref_mut() {
+        checks.refresh(app);
+    }
+    // The playlists that already hold the songs, first, in library order,
+    // as Spotify lists them: the heart's menu keeps those known when it
+    // opened, so a row never moves under the pointer as it is checked.
+    let held: std::collections::HashSet<String> = match (adding, checks.as_deref()) {
+        (_, Some(checks)) => checks.holding.iter().cloned().collect(),
+        (Adding::Items(items), None) => {
+            let uris: Vec<&str> = items.iter().map(PlayableItem::uri).collect();
+            app.playlists_holding(&uris)
+        }
+        _ => std::collections::HashSet::new(),
+    };
+    playlists.sort_by_key(|(id, _)| !held.contains(id));
     let matching = |query: &str| {
         let needle = query.trim().to_lowercase();
         playlists
@@ -1031,7 +1075,6 @@ pub(crate) fn playlist_picker_for(
     // under. Typing chooses the first match; Up and Down move the choice
     // and Enter adds to it. The keys are taken before the field sees them.
     // Like the filter itself, the choice lasts while the menu is drawn.
-    let frame = ui.ctx().cumulative_frame_nr();
     let (mut highlighted, chosen_for) = ui
         .data(|data| data.get_temp::<(u64, Option<usize>, String)>(highlight_id))
         .filter(|(last_frame, _, _)| frame.saturating_sub(*last_frame) <= 1)
@@ -1157,7 +1200,19 @@ pub(crate) fn playlist_picker_for(
             .min_scrolled_height(list_height),
         egui::Vec2b::new(false, true),
         |ui| {
+            let leading = matches
+                .iter()
+                .take_while(|(id, _)| held.contains(id))
+                .count();
+            if leading > 0 {
+                // Translators: Add to playlist menu: heads the playlists that already hold the song, listed first.
+                theme::subtle(ui, &palette, &gettext(locale, "Already in"));
+            }
+            let all = matches.len();
             for (index, (id, name)) in matches.into_iter().enumerate() {
+                if index == leading && leading > 0 && leading < all {
+                    menu_separator(ui, &palette);
+                }
                 ui.push_id(id, |ui| {
                     let chosen = highlighted == Some(index);
                     let image = covers.get(id).map(String::as_str);
@@ -3503,6 +3558,145 @@ pub fn thin_slider(
     wheel_step: Option<f32>,
 ) -> SliderEvent {
     let (_, rect) = ui.allocate_space(vec2(width, 16.0));
+    let (event, shown, active) = slider_input(ui, id, label, value, rect, wheel_step);
+    if ui.is_rect_visible(rect) {
+        let bar = Rect::from_center_size(rect.center(), vec2(rect.width(), 4.0));
+        let track_color = if palette.dark {
+            Color32::from_white_alpha(50)
+        } else {
+            Color32::from_black_alpha(40)
+        };
+        ui.painter().rect_filled(bar, 2.0, track_color);
+        let filled = Rect::from_min_max(
+            bar.min,
+            pos2(bar.left() + bar.width() * shown.clamp(0.0, 1.0), bar.max.y),
+        );
+        let fill = if active { palette.accent } else { palette.text };
+        ui.painter().rect_filled(filled, 2.0, fill);
+        if active {
+            ui.painter()
+                .circle_filled(pos2(filled.right(), bar.center().y), 6.0, palette.text);
+        }
+    }
+    event
+}
+
+/// The seek bar drawn as `wave`, a song's waveform, `height` tall: a bar
+/// for every three points, as tall as the loudest of what it spans and
+/// coloured from warm to cool as its sound goes from bass to bright, with a
+/// faint reflection under it. What has played is full; what is to come is
+/// faint; what was never heard is a thin line. It takes the pointer, keys
+/// and screen readers as [`thin_slider`] does.
+#[allow(clippy::too_many_arguments)]
+pub fn wave_slider(
+    ui: &mut Ui,
+    palette: &Palette,
+    id: egui::Id,
+    label: &str,
+    value: f32,
+    width: f32,
+    height: f32,
+    wave: &crate::waveform::Wave,
+) -> SliderEvent {
+    let (_, rect) = ui.allocate_space(vec2(width, height));
+    let (event, shown, active) = slider_input(ui, id, label, value, rect, None);
+    if !ui.is_rect_visible(rect) {
+        return event;
+    }
+    const PITCH: f32 = 3.0;
+    let painter = ui.painter_at(rect.expand(1.0));
+    let count = ((rect.width() / PITCH).floor() as usize).max(1);
+    let bins = &wave.bins;
+    let loudest = bins.iter().map(|bin| bin.peak).max().unwrap_or(0).max(1);
+    // The line the bars stand on, two thirds of the way down.
+    let base = rect.top() + rect.height() * 0.68;
+    let up = base - rect.top() - 1.0;
+    let down = rect.bottom() - base - 1.0;
+    let unheard = if palette.dark {
+        Color32::from_white_alpha(45)
+    } else {
+        Color32::from_black_alpha(35)
+    };
+    let played_x = rect.left() + rect.width() * shown.clamp(0.0, 1.0);
+    for index in 0..count {
+        let x = rect.left() + index as f32 * PITCH;
+        let from = index * bins.len() / count;
+        let to = ((index + 1) * bins.len() / count)
+            .max(from + 1)
+            .min(bins.len());
+        let span = &bins[from.min(bins.len())..to];
+        let heard: Vec<_> = span.iter().filter(|bin| bin.heard()).collect();
+        if heard.is_empty() {
+            painter.line_segment(
+                [pos2(x, base), pos2(x + PITCH - 1.0, base)],
+                Stroke::new(1.0, unheard),
+            );
+            continue;
+        }
+        let peak = heard.iter().map(|bin| bin.peak).max().unwrap_or(1);
+        let sum = |band: fn(&crate::waveform::Bin) -> u8| -> f32 {
+            heard.iter().map(|bin| f32::from(band(bin))).sum::<f32>()
+        };
+        let color = wave_color(
+            palette,
+            sum(|bin| bin.low),
+            sum(|bin| bin.mid),
+            sum(|bin| bin.high),
+        );
+        let played = x + PITCH * 0.5 <= played_x;
+        let alpha = match (played, active) {
+            (true, _) => 1.0,
+            (false, true) => 0.55,
+            (false, false) => 0.4,
+        };
+        let level = (f32::from(peak) / f32::from(loudest)).max(0.06);
+        let top = Rect::from_min_max(pos2(x, base - up * level), pos2(x + PITCH - 1.0, base));
+        painter.rect_filled(top, 0.0, color.gamma_multiply(alpha));
+        let under = Rect::from_min_max(
+            pos2(x, base + 1.0),
+            pos2(x + PITCH - 1.0, base + 1.0 + down * level),
+        );
+        painter.rect_filled(under, 0.0, color.gamma_multiply(alpha * 0.45));
+    }
+    if active {
+        painter.line_segment(
+            [pos2(played_x, rect.top()), pos2(played_x, rect.bottom())],
+            Stroke::new(1.5, palette.text),
+        );
+    }
+    event
+}
+
+/// A waveform bar's colour from its low, middle and high sound: red where
+/// bass leads, through yellow and green, to blue where it is bright.
+fn wave_color(palette: &Palette, low: f32, mid: f32, high: f32) -> Color32 {
+    let total = low + mid + high;
+    // 0 all bass, 1 all treble.
+    let brightness = if total > 0.0 {
+        (mid * 0.5 + high) / total
+    } else {
+        0.5
+    };
+    let hue = 0.02 + brightness.clamp(0.0, 1.0) * 0.58;
+    let (saturation, value) = if palette.dark {
+        (0.62, 0.95)
+    } else {
+        (0.7, 0.72)
+    };
+    let color: Color32 = egui::ecolor::Hsva::new(hue, saturation, value, 1.0).into();
+    color
+}
+
+/// What a slider's pointer, keys and screen-reader actions did over `rect`
+/// this frame, the value to show, and whether it is being handled.
+fn slider_input(
+    ui: &mut Ui,
+    id: egui::Id,
+    label: &str,
+    value: f32,
+    rect: Rect,
+    wheel_step: Option<f32>,
+) -> (SliderEvent, f32, bool) {
     let response = ui.interact(rect, id, Sense::click_and_drag());
     let dragging_value = ui.data(|data| data.get_temp::<f32>(id));
     let pointer_value = response
@@ -3589,30 +3783,11 @@ pub fn thin_slider(
             node.add_action(Action::Increment);
         }
     });
-    if ui.is_rect_visible(rect) {
-        let active = response.hovered()
-            || response.has_focus()
-            || response.dragged()
-            || dragging_value.is_some();
-        let bar = Rect::from_center_size(rect.center(), vec2(rect.width(), 4.0));
-        let track_color = if palette.dark {
-            Color32::from_white_alpha(50)
-        } else {
-            Color32::from_black_alpha(40)
-        };
-        ui.painter().rect_filled(bar, 2.0, track_color);
-        let filled = Rect::from_min_max(
-            bar.min,
-            pos2(bar.left() + bar.width() * shown.clamp(0.0, 1.0), bar.max.y),
-        );
-        let fill = if active { palette.accent } else { palette.text };
-        ui.painter().rect_filled(filled, 2.0, fill);
-        if active {
-            ui.painter()
-                .circle_filled(pos2(filled.right(), bar.center().y), 6.0, palette.text);
-        }
-    }
-    event
+    let active = response.hovered()
+        || response.has_focus()
+        || response.dragged()
+        || dragging_value.is_some();
+    (event, shown, active)
 }
 
 /// A tab-like chip row: returns the newly selected index, if any.

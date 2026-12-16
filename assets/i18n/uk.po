@@ -6079,3 +6079,18 @@ msgstr "Надіслано до Spotify за цю чверть години: {se
 #: src/ui/topbar.rs
 msgid "Sent to Spotify this quarter hour. Spotify hasn't refused a request on record yet, so there is no 100% to count toward."
 msgstr "Надіслано до Spotify за цю чверть години. Відхилених Spotify запитів ще не записано, тож 100 % немає."
+
+#. Translators: Add to playlist menu: heads the playlists that already hold the song, listed first.
+#: src/ui/widgets.rs
+msgid "Already in"
+msgstr "Уже додано до"
+
+#. Translators: A setting: the seek bar under the player's buttons is drawn as the song's waveform, like SoundCloud's.
+#: src/ui/settings.rs
+msgid "Waveform seek bar"
+msgstr "Шкала перемотування у вигляді хвилі"
+
+#. Translators: Explains the setting Waveform seek bar.
+#: src/ui/settings.rs
+msgid "Draw the seek bar as the song's waveform: tall where it is loud, warm where it is bass, cool where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
+msgstr "Показує шкалу перемотування як хвильову форму пісні: високу там, де гучно, теплу там, де переважає бас, холодну там, де звук яскравий. Під час першого прослуховування тут вона заповнюється разом із відтворенням, а потім видно її повністю. Зберігається лише на цьому комп’ютері."

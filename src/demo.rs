@@ -3653,6 +3653,46 @@ mod tests {
     }
 
     #[test]
+    fn the_waveform_seek_bar_takes_the_thin_bars_place_once_a_song_is_heard() {
+        use crate::waveform::Mark;
+        use egui::accesskit::Role;
+        let (ctx, mut app) = accessible_app("waveform-seek-bar");
+        let thin = accessible_frame(&ctx, &mut app, vec![]);
+        let seek = |tree: &egui::accesskit::TreeUpdate| {
+            let id = accessible_node(tree, "Playback position (%)", Role::Slider);
+            let (_, node) = tree.nodes.iter().find(|(node, _)| *node == id).unwrap();
+            let bounds = node.bounds().unwrap();
+            bounds.y1 - bounds.y0
+        };
+        let thin_height = seek(&thin);
+
+        app.settings.waveform_seek = true;
+        let now = app.now_playing().expect("the demo plays a song");
+        let recorder = &app.winamp.tap.wave;
+        recorder.set_on(true);
+        recorder.mark(Mark::Track {
+            uri: now.uri.clone(),
+            duration_ms: now.duration_ms,
+        });
+        recorder.mark(Mark::At { position_ms: 0 });
+        recorder.record(&vec![0.5; 44_100 * 2], 1.0);
+        accessible_frame(&ctx, &mut app, vec![]);
+        let wave = accessible_frame(&ctx, &mut app, vec![]);
+
+        assert!(
+            app.seek_wave(&now.uri)
+                .is_some_and(|wave| wave.bins.iter().any(|bin| bin.heard()))
+        );
+        assert!(seek(&wave) > thin_height, "the waveform stands taller");
+
+        app.settings.waveform_seek = false;
+        accessible_frame(&ctx, &mut app, vec![]);
+        let off = accessible_frame(&ctx, &mut app, vec![]);
+        assert_eq!(seek(&off), thin_height);
+        app.backend.shutdown();
+    }
+
+    #[test]
     fn translated_player_bar_keeps_control_identity_and_keyboard_actions() {
         use crate::i18n::{Locale, gettext};
         use clap::ValueEnum;
@@ -8537,11 +8577,60 @@ mod tests {
     }
 
     #[test]
+    fn add_to_playlist_lists_the_playlists_already_holding_the_song_first() {
+        use egui::accesskit::{Action, Role};
+        let (ctx, mut app) = accessible_app("playlist-submenu-already-in");
+        app.backend.set_offline(true);
+        // The open playlist, Late night focus, holds the first song.
+        let songs = vec![PlayableItem::Track(track(0))];
+        let draw = |app: &mut App, events| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(900.0, 900.0),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ui| crate::ui::widgets::picked_menu(ui, app, &songs, &[], None),
+            );
+            output.textures_delta.clear();
+            output.platform_output.accesskit_update.unwrap()
+        };
+        let tree = draw(&mut app, vec![]);
+        let add = accessible_node(&tree, "Add to playlist", Role::Button);
+        draw(&mut app, vec![accessible_action(add, Action::Click, None)]);
+        draw(&mut app, vec![]);
+        let tree = draw(&mut app, vec![]);
+        let top = |label: &str| {
+            tree.nodes
+                .iter()
+                .find(|(_, node)| node.label() == Some(label) || node.value() == Some(label))
+                .and_then(|(_, node)| node.bounds())
+                .unwrap_or_else(|| panic!("missing {label:?}"))
+                .y0
+        };
+        assert!(top("Already in") < top("Late night focus"));
+        for other in ["Sunday morning", "Berlin nights"] {
+            assert!(
+                top("Late night focus") < top(other),
+                "the playlist holding the song leads {other}"
+            );
+        }
+        app.backend.shutdown();
+    }
+
+    #[test]
     fn playlist_submenu_stays_open_for_a_click_in_its_filter_and_grows_back_when_cleared() {
         use egui::accesskit::{Action, Role};
         let (ctx, mut app) = accessible_app("playlist-submenu-click");
         app.backend.set_offline(true);
-        let songs = vec![PlayableItem::Track(track(0))];
+        // A song no playlist holds, so the menu keeps the size it opened at.
+        let songs = vec![PlayableItem::Track(Track {
+            uri: "spotify:track:held-nowhere".into(),
+            ..track(0)
+        })];
         let draw = |app: &mut App, events| {
             let mut output = ctx.run_ui(
                 egui::RawInput {

@@ -1156,6 +1156,14 @@ pub enum Command {
     },
     /// Read a playlist's copy on disk for the relation graph.
     LoadPlaylistCopy(String),
+    /// Read which songs each of these playlists' copies on disk holds,
+    /// for the playlists a song is already in.
+    LoadPlaylistHolds(Vec<String>),
+    /// Read the seek bar's waveform kept for a song.
+    LoadWaveform(String),
+    /// Keep the seek bar's waveforms of songs heard, each joined with what
+    /// was kept of it before.
+    StoreWaveforms(Vec<crate::waveform::Wave>),
     /// Remember a playlist prefix on disk under its snapshot.
     StorePlaylistCache {
         id: String,
@@ -1423,6 +1431,18 @@ pub enum Event {
         account_id: String,
         id: String,
         cache: Option<PlaylistCache>,
+    },
+    /// The songs a playlist's copy on disk holds, or None without a usable
+    /// copy.
+    PlaylistHolds {
+        account_id: String,
+        id: String,
+        holds: Option<crate::model::PlaylistHolds>,
+    },
+    /// The seek bar's waveform kept for a song, if any.
+    Waveform {
+        uri: String,
+        wave: Option<crate::waveform::Wave>,
     },
     PlaylistCacheStored {
         account_id: String,
@@ -3391,6 +3411,27 @@ impl Worker {
                     self.load_playlist_cache(id, generation)
                 }
                 Command::LoadPlaylistCopy(id) => self.load_playlist_copy(id),
+                Command::LoadPlaylistHolds(ids) => self.load_playlist_holds(ids),
+                Command::LoadWaveform(uri) => {
+                    let dir = self.dirs.waveform_cache_dir();
+                    let events = self.events.clone();
+                    let waker = self.waker.clone();
+                    tokio::task::spawn_blocking(move || {
+                        let wave = crate::waveform::read(&dir, &uri);
+                        let _ = events.send(Event::Waveform { uri, wave });
+                        waker.wake();
+                    });
+                }
+                Command::StoreWaveforms(waves) => {
+                    let dir = self.dirs.waveform_cache_dir();
+                    tokio::task::spawn_blocking(move || {
+                        for wave in waves {
+                            if let Err(error) = crate::waveform::store(&dir, &wave) {
+                                log::warn!("could not keep a waveform: {error}");
+                            }
+                        }
+                    });
+                }
                 Command::StorePlaylistCache {
                     id,
                     generation,
@@ -5759,6 +5800,46 @@ impl Worker {
         });
     }
 
+    /// The songs in each playlist's copy on disk, one playlist after
+    /// another so a large library never reads all at once. Only the disk is
+    /// read: a playlist without a copy stays unknown. The copies are not
+    /// marked used, so this reading never keeps one from being cleared.
+    fn load_playlist_holds(&self, ids: Vec<String>) {
+        let events = self.events.clone();
+        let waker = self.waker.clone();
+        let Some(account_id) = self
+            .api
+            .account()
+            .map(|account| account.as_str().to_string())
+        else {
+            return;
+        };
+        let paths: Vec<_> = ids
+            .into_iter()
+            .map(|id| {
+                let path = self.dirs.playlist_cache_file(&account_id, &id);
+                (id, path)
+            })
+            .collect();
+        tokio::spawn(async move {
+            for (id, path) in paths {
+                let holds = match path.try_exists() {
+                    Ok(true) => read_playlist_cache(path)
+                        .await
+                        .ok()
+                        .and_then(|(cached, _)| playlist_holds(cached)),
+                    _ => None,
+                };
+                let _ = events.send(Event::PlaylistHolds {
+                    account_id: account_id.clone(),
+                    id,
+                    holds,
+                });
+                waker.wake();
+            }
+        });
+    }
+
     /// Ask Spotify who is behind each user id. Only the streaming session
     /// can ask; without one the interface shows the bare ids.
     fn fetch_user_names(&self, ids: Vec<String>) {
@@ -7914,6 +7995,34 @@ fn read_incremental_playlist_cache_file(path: &std::path::Path) -> std::io::Resu
 
 /// Keep writes in command order without making the command loop wait for disk.
 /// A playlist's copy on disk, if it reads whole and agrees with itself.
+/// The songs of a playlist's copy, checked as [`checked_playlist_cache`]
+/// checks it, or None for a copy that cannot be trusted.
+fn playlist_holds(cached: CachedPlaylist) -> Option<crate::model::PlaylistHolds> {
+    let total = cached
+        .total
+        .unwrap_or_else(|| cached.items.len().try_into().unwrap_or(u32::MAX));
+    if cached.items.len() > total as usize
+        || cached
+            .next_offset
+            .is_some_and(|offset| offset > total || offset == 0)
+        || crate::app::hollow(&cached.items)
+    {
+        return None;
+    }
+    let whole = cached.next_offset.is_none() && cached.items.len() == total as usize;
+    Some(crate::model::PlaylistHolds {
+        snapshot: cached.snapshot,
+        total,
+        whole,
+        songs: cached
+            .items
+            .iter()
+            .filter_map(PlaylistItem::playable)
+            .map(|item| item.uri().to_string())
+            .collect(),
+    })
+}
+
 async fn checked_playlist_cache(path: std::path::PathBuf) -> Option<PlaylistCache> {
     let (cached, appendable) = read_playlist_cache(path.clone()).await.ok()?;
     // Its manifest, or the whole older file, says the copy was used.
@@ -12193,5 +12302,69 @@ mod tests {
                 .try_iter()
                 .any(|event| matches!(event, Event::Playback(LocalPlayback::Failed(_))))
         );
+    }
+
+    #[test]
+    fn a_kept_copy_says_which_songs_a_playlist_holds() {
+        let song = |uri: &str| {
+            PlayableItem::Track(Track {
+                uri: uri.into(),
+                ..Track::default()
+            })
+        };
+        let rows = vec![
+            PlaylistItem {
+                item: Some(song("spotify:track:new")),
+                ..PlaylistItem::default()
+            },
+            // The older format kept the song under `track`.
+            PlaylistItem {
+                track: Some(song("spotify:track:old")),
+                ..PlaylistItem::default()
+            },
+        ];
+        let whole = playlist_holds(CachedPlaylist {
+            snapshot: "s".into(),
+            items: rows.clone(),
+            total: Some(2),
+            next_offset: None,
+        })
+        .unwrap();
+        assert!(whole.whole);
+        assert_eq!(whole.total, 2);
+        assert!(whole.songs.contains("spotify:track:new"));
+        assert!(whole.songs.contains("spotify:track:old"));
+
+        let prefix = playlist_holds(CachedPlaylist {
+            snapshot: "s".into(),
+            items: rows.clone(),
+            total: Some(900),
+            next_offset: Some(2),
+        })
+        .unwrap();
+        assert!(!prefix.whole, "a prefix cannot say a song is missing");
+
+        for broken in [
+            CachedPlaylist {
+                snapshot: "s".into(),
+                items: rows.clone(),
+                total: Some(1),
+                next_offset: None,
+            },
+            CachedPlaylist {
+                snapshot: "s".into(),
+                items: rows,
+                total: Some(900),
+                next_offset: Some(0),
+            },
+            CachedPlaylist {
+                snapshot: "s".into(),
+                items: vec![PlaylistItem::default(); 3],
+                total: Some(3),
+                next_offset: None,
+            },
+        ] {
+            assert_eq!(playlist_holds(broken), None);
+        }
     }
 }

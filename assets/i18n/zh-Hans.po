@@ -5872,3 +5872,18 @@ msgstr "这一刻钟内发送给 Spotify 的数量：{sent}。100% 为 {limit}�
 #: src/ui/topbar.rs
 msgid "Sent to Spotify this quarter hour. Spotify hasn't refused a request on record yet, so there is no 100% to count toward."
 msgstr "这一刻钟内发送给 Spotify 的数量。尚无 Spotify 拒绝请求的记录，因此没有 100% 的基准。"
+
+#. Translators: Add to playlist menu: heads the playlists that already hold the song, listed first.
+#: src/ui/widgets.rs
+msgid "Already in"
+msgstr "已在"
+
+#. Translators: A setting: the seek bar under the player's buttons is drawn as the song's waveform, like SoundCloud's.
+#: src/ui/settings.rs
+msgid "Waveform seek bar"
+msgstr "波形进度条"
+
+#. Translators: Explains the setting Waveform seek bar.
+#: src/ui/settings.rs
+msgid "Draw the seek bar as the song's waveform: tall where it is loud, warm where it is bass, cool where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
+msgstr "将进度条显示为歌曲的波形：响亮处更高，低音为主处呈暖色，明亮处呈冷色。首次在这里播放时会随播放逐渐填满，之后会完整显示。仅保存在这台电脑上。"

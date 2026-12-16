@@ -905,6 +905,17 @@ pub struct PlaylistPage {
     pub snapshot_recheck_at: Option<Instant>,
 }
 
+/// The songs a playlist's copy on disk holds, for the playlists a song is
+/// already in: true only at `snapshot` and `total`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PlaylistHolds {
+    pub snapshot: String,
+    pub total: u32,
+    /// The copy has every song, so a song missing from it is not there.
+    pub whole: bool,
+    pub songs: std::collections::HashSet<String>,
+}
+
 /// A contiguous playlist prefix on disk, valid for exactly one snapshot.
 #[derive(Clone, Debug)]
 pub struct PlaylistCache {

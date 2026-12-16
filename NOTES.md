@@ -1265,6 +1265,42 @@ Read-only reviews of rounds 91 to 93 found these; each has a test.
   age. Signing out while the library-conflict dialog is open closes it, as
   before.
 
+### Already in, and the waveform seek bar, 15 December 2026 (round 95)
+
+- **Requested by the user:** in Add to playlist, the playlists that already
+  hold the song listed first, as Spotify does. They lead the list under
+  "Already in", with a line before the rest, in the right-click menus and
+  the heart's checklist alike. Only what Sirensong already knows is used:
+  songs added here this run, an open playlist page, the relation map's
+  songs while its count matches, and the copies on disk, read when the menu
+  opens and trusted only for the account, snapshot and song count the
+  library lists now. A copy that is only a first part can say a song is
+  there but never that it is not. Nothing is asked of Spotify, so a
+  playlist never opened here stays in the main list.
+- **Requested by the user:** a seek bar like SoundCloud's, drawn as the
+  song's waveform. Settings > Appearance > Visualizers > Waveform seek bar,
+  off by default. Spotify gives no song's sound ahead of playing it, so the
+  waveform is recorded while the song plays here (before the equalizer),
+  ten bars a second, each with its loudness and its low, middle and high
+  sound. It is kept in `cache/waveforms`, one small file per song named by a
+  hash of its address, joined with what was kept before, so a song shows
+  whole once it has played through, and a part skipped fills in later.
+  Bars are coloured from red where bass leads to blue where it is bright;
+  what has played is full, what is to come faint, what was never heard a
+  thin line. Pointer, keys and screen readers seek as on the thin bar.
+  Off, nothing is listened to and nothing new is kept. Songs playing on
+  another device show only what was kept from playing them here.
+- The waveforms belong to no account, so they stay after sign-out, as the
+  audio, artwork and lyrics caches do. Clear saved leaves them, since they
+  are made here, not read from Spotify. Those unused for the Storage
+  setting's time go with the unused artwork and lyrics. They say no more
+  about what was played than the audio cache already does.
+- Not in this round: local files could be read ahead and drawn whole before
+  they play.
+- Seen while testing, not changed: a submenu too tall for the window can
+  move to the menu's other side when a filter shrinks it; the "Already in"
+  line makes the playlist submenu a little taller.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

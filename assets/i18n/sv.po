@@ -6009,3 +6009,18 @@ msgstr "Skickade till Spotify den här kvarten: {sent}. 100 % är {limit}, hur m
 #: src/ui/topbar.rs
 msgid "Sent to Spotify this quarter hour. Spotify hasn't refused a request on record yet, so there is no 100% to count toward."
 msgstr "Skickade till Spotify den här kvarten. Ingen förfrågan som Spotify avvisat finns noterad än, så det finns ingen 100 %."
+
+#. Translators: Add to playlist menu: heads the playlists that already hold the song, listed first.
+#: src/ui/widgets.rs
+msgid "Already in"
+msgstr "Redan i"
+
+#. Translators: A setting: the seek bar under the player's buttons is drawn as the song's waveform, like SoundCloud's.
+#: src/ui/settings.rs
+msgid "Waveform seek bar"
+msgstr "Vågform som förloppsfält"
+
+#. Translators: Explains the setting Waveform seek bar.
+#: src/ui/settings.rs
+msgid "Draw the seek bar as the song's waveform: tall where it is loud, warm where it is bass, cool where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
+msgstr "Visar förloppsfältet som låtens vågform: högt där det är starkt, varmt där basen dominerar, kallt där det är ljust. Första gången låten spelas här fylls det i medan den spelas, sedan visas det helt. Sparas bara på den här datorn."

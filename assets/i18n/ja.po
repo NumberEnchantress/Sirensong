@@ -6010,3 +6010,18 @@ msgstr "この15分間に Spotify に送った数: {sent}。100%は {limit} で�
 #: src/ui/topbar.rs
 msgid "Sent to Spotify this quarter hour. Spotify hasn't refused a request on record yet, so there is no 100% to count toward."
 msgstr "この15分間に Spotify に送った数です。Spotify がリクエストを拒否した記録がまだないため、100%の基準はありません。"
+
+#. Translators: Add to playlist menu: heads the playlists that already hold the song, listed first.
+#: src/ui/widgets.rs
+msgid "Already in"
+msgstr "追加済み"
+
+#. Translators: A setting: the seek bar under the player's buttons is drawn as the song's waveform, like SoundCloud's.
+#: src/ui/settings.rs
+msgid "Waveform seek bar"
+msgstr "波形シークバー"
+
+#. Translators: Explains the setting Waveform seek bar.
+#: src/ui/settings.rs
+msgid "Draw the seek bar as the song's waveform: tall where it is loud, warm where it is bass, cool where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
+msgstr "シークバーを曲の波形で表示します。音が大きいところは高く、低音が強いところは暖色、高音が強いところは寒色になります。ここで初めて再生する曲は再生に合わせて描かれ、次からは最初から全体が表示されます。このコンピューターにのみ保存されます。"

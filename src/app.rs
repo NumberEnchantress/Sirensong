@@ -1193,6 +1193,21 @@ pub struct App {
     start_folder_pending: bool,
     /// The songs of the playlists the relation graph shows, as read.
     pub relation_songs: crate::relations::RelationSongs,
+    /// The songs in playlists' copies on disk, read for the playlists a
+    /// song is already in, with the account each copy belongs to.
+    copy_holds: HashMap<String, (String, crate::model::PlaylistHolds)>,
+    /// The playlists whose copies were asked for, at the snapshot and song
+    /// count listed then: each is read once until either changes.
+    copy_holds_asked: HashSet<(String, String, u32)>,
+    /// Songs added to playlists in this run, so a playlist shows as
+    /// already holding a song before its copy or page says so.
+    added_here: HashMap<String, HashSet<String>>,
+    /// The song whose kept waveform was asked for, and what came back.
+    wave_asked: Option<String>,
+    wave_kept: Option<crate::waveform::Wave>,
+    /// The seek bar's waveform as last drawn, with the recorder's version
+    /// it was copied at.
+    wave_shown: Option<(u64, std::sync::Arc<crate::waveform::Wave>)>,
     /// Playlists whose songs or header Spotify holds back: their saved copy
     /// may show unconfirmed.
     held_playlists: HashSet<String>,
@@ -1901,6 +1916,12 @@ impl App {
             library_folder: None,
             start_folder_pending: true,
             relation_songs: crate::relations::RelationSongs::default(),
+            copy_holds: HashMap::new(),
+            copy_holds_asked: HashSet::new(),
+            added_here: HashMap::new(),
+            wave_asked: None,
+            wave_kept: None,
+            wave_shown: None,
             held_playlists: HashSet::new(),
             unconfirmed_copies: HashSet::new(),
             relation_rows: None,
@@ -3813,6 +3834,24 @@ impl App {
                     id,
                     cache,
                 } => self.receive_playlist_copy(&account_id, &id, cache),
+                Event::Waveform { uri, wave } => {
+                    if self.wave_asked.as_deref() == Some(uri.as_str()) {
+                        self.wave_kept = wave;
+                        self.wave_shown = None;
+                    }
+                }
+                Event::PlaylistHolds {
+                    account_id,
+                    id,
+                    holds,
+                } => match holds {
+                    Some(holds) => {
+                        self.copy_holds.insert(id, (account_id, holds));
+                    }
+                    None => {
+                        self.copy_holds.remove(&id);
+                    }
+                },
                 Event::PlaylistCacheStored {
                     account_id,
                     id,
@@ -5486,6 +5525,7 @@ impl App {
         }
         self.note_keep_since();
         self.sync_kept();
+        self.follow_waveform();
         if !self.offline {
             self.keep.delete_when_due(
                 &self.dirs,
@@ -5921,6 +5961,63 @@ impl App {
             && !self.milkdrop_framed()
             && !self.skin_return
             && !self.milkdrop_behind_lyrics()
+    }
+
+    /// Keeps the seek bar's waveform in step with the setting and the song:
+    /// the recorder listens only while it is on, songs it heard are kept,
+    /// and a new song's kept waveform is read.
+    fn follow_waveform(&mut self) {
+        let recorder = &self.winamp.tap.wave;
+        recorder.set_on(self.settings.waveform_seek);
+        if !self.settings.waveform_seek {
+            self.wave_asked = None;
+            self.wave_kept = None;
+            self.wave_shown = None;
+            return;
+        }
+        let finished = recorder.take_finished();
+        if !finished.is_empty() {
+            self.backend.send(Command::StoreWaveforms(finished));
+        }
+        let uri = self.now_playing().map(|now| now.uri);
+        if uri != self.wave_asked {
+            self.wave_kept = None;
+            self.wave_shown = None;
+            if let Some(uri) = &uri {
+                self.backend.send(Command::LoadWaveform(uri.clone()));
+            }
+            self.wave_asked = uri;
+        }
+    }
+
+    /// The seek bar's waveform of `uri`: what the player has heard of it,
+    /// with what was kept from earlier plays filling the rest. None while
+    /// the setting is off or nothing of the song is known.
+    pub(crate) fn seek_wave(&mut self, uri: &str) -> Option<std::sync::Arc<crate::waveform::Wave>> {
+        if !self.settings.waveform_seek {
+            return None;
+        }
+        let recorder = &self.winamp.tap.wave;
+        let version = recorder.version();
+        let stale = self
+            .wave_shown
+            .as_ref()
+            .is_none_or(|(at, wave)| *at != version || wave.uri != uri);
+        if stale {
+            let kept = self.wave_kept.as_ref().filter(|kept| kept.uri == uri);
+            let wave = match (recorder.current(uri), kept) {
+                (Some(mut heard), Some(kept)) => {
+                    heard.fill_from(kept);
+                    Some(heard)
+                }
+                (Some(heard), None) => Some(heard),
+                (None, kept) => kept.cloned(),
+            };
+            self.wave_shown = wave.map(|wave| (version, std::sync::Arc::new(wave)));
+        }
+        self.wave_shown
+            .as_ref()
+            .map(|(_, wave)| std::sync::Arc::clone(wave))
     }
 
     /// Whether full screen lyrics want MilkDrop behind them.
@@ -7207,9 +7304,7 @@ impl App {
 
     /// The snapshot and song count the library list gives `id`.
     fn listed_snapshot(&self, id: &str) -> Option<(String, u32)> {
-        let listed = self.library_entry(id)?;
-        let count = listed.items_count.as_ref().or(listed.tracks.as_ref())?;
-        Some((listed.snapshot_id.clone()?, count.total))
+        listed_of(self.library_entry(id)?).map(|(snapshot, total)| (snapshot.to_string(), total))
     }
 
     /// A playlist's copy on disk, for the relation graph: used when it is of
@@ -11351,6 +11446,16 @@ impl App {
                 }
                 match result {
                     Ok(snapshot) => {
+                        if let Some(PlaylistChange {
+                            kind: ChangeKind::Add { uris, .. },
+                            ..
+                        }) = self.playlist_changes.get(&write)
+                        {
+                            self.added_here
+                                .entry(id.clone())
+                                .or_default()
+                                .extend(uris.iter().cloned());
+                        }
                         if !self.confirm_playlist_change(write) && !message.is_empty() {
                             self.toast(message);
                         }
@@ -14525,6 +14630,106 @@ impl App {
     /// Answer from the rows already held locally. A found duplicate is
     /// definitive even for a partial playlist; an empty answer is definitive
     /// only when the whole playlist is present.
+    /// Whether playlist `id` holds the song `uri`, as far as is known here
+    /// without asking Spotify: from what this run added, the playlist's open
+    /// page, the relation graph's reading, or its copy on disk, each only
+    /// while it matches the snapshot and song count the library lists.
+    /// None when nothing here can tell.
+    pub(crate) fn playlist_holds(&self, id: &str, uri: &str) -> Option<bool> {
+        let listed = self.listed_snapshot(id);
+        self.holds_at(id, listed.as_ref().map(|(s, t)| (s.as_str(), *t)), uri)
+    }
+
+    /// The editable playlists known to hold every one of `uris`, as
+    /// [`Self::playlist_holds`] knows it, read in one pass over the library.
+    pub(crate) fn playlists_holding(&self, uris: &[&str]) -> HashSet<String> {
+        if uris.is_empty() {
+            return HashSet::new();
+        }
+        let editable: HashSet<String> = self
+            .editable_playlists()
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        self.library
+            .playlists
+            .get()
+            .into_iter()
+            .flatten()
+            .filter(|playlist| editable.contains(&playlist.id))
+            .filter(|playlist| {
+                let listed = listed_of(playlist);
+                uris.iter()
+                    .all(|uri| self.holds_at(&playlist.id, listed, uri) == Some(true))
+            })
+            .map(|playlist| playlist.id.clone())
+            .collect()
+    }
+
+    /// [`Self::playlist_holds`] for playlist `id` listed at `listed`.
+    fn holds_at(&self, id: &str, listed: Option<(&str, u32)>, uri: &str) -> Option<bool> {
+        if self
+            .added_here
+            .get(id)
+            .is_some_and(|songs| songs.contains(uri))
+        {
+            return Some(true);
+        }
+        if let Some(page) = self.playlist_pages.get(id) {
+            let found = page
+                .items
+                .items
+                .iter()
+                .filter_map(PlaylistItem::playable)
+                .any(|item| item.uri() == uri)
+                || page.local_additions.iter().any(|added| added == uri);
+            if found || page.items.is_complete() {
+                return Some(found);
+            }
+        }
+        if let Some((count, songs)) = self.relation_songs.songs.get(id)
+            && listed.is_some_and(|(_, total)| total == *count)
+        {
+            return Some(songs.contains(uri));
+        }
+        let (account, holds) = self.copy_holds.get(id)?;
+        if self.user_id() != Some(account.as_str())
+            || listed != Some((holds.snapshot.as_str(), holds.total))
+        {
+            return None;
+        }
+        if holds.songs.contains(uri) {
+            Some(true)
+        } else {
+            holds.whole.then_some(false)
+        }
+    }
+
+    /// Reads, from the disk only, the copies of the editable playlists not
+    /// yet read at the snapshot and song count the library lists now, so
+    /// [`Self::playlist_holds`] can answer for them. Nothing is asked of
+    /// Spotify.
+    pub(crate) fn want_playlist_holds(&mut self) {
+        let Some(account) = self.user_id().map(str::to_string) else {
+            return;
+        };
+        let mut wanted = Vec::new();
+        for (id, _) in self.editable_playlists() {
+            let Some((snapshot, total)) = self.listed_snapshot(&id) else {
+                continue;
+            };
+            let current = self.copy_holds.get(&id).is_some_and(|(owner, holds)| {
+                *owner == account && holds.snapshot == snapshot && holds.total == total
+            });
+            if !current && self.copy_holds_asked.insert((id.clone(), snapshot, total)) {
+                wanted.push(id);
+            }
+        }
+        if !wanted.is_empty() {
+            self.backend.send(Command::LoadPlaylistHolds(wanted));
+        }
+    }
+
     pub(crate) fn local_playlist_duplicates(
         &self,
         id: &str,
@@ -16188,6 +16393,11 @@ impl App {
                 uris,
                 positions,
             } => {
+                if let Some(added) = self.added_here.get_mut(&playlist_id) {
+                    for uri in &uris {
+                        added.remove(uri);
+                    }
+                }
                 if let Some(rows) = self.repeated_rows_to_remove(&playlist_id, &uris, &positions) {
                     self.remove_playlist_rows(playlist_id, rows);
                     return;
@@ -19433,6 +19643,7 @@ impl App {
         }
         self.save_state();
         self.save_vacuum_names();
+        self.keep_waveforms_now();
         self.settle_listening();
         self.plays.save(&self.files, &self.dirs.history_file());
         self.search_log
@@ -19447,6 +19658,25 @@ impl App {
 }
 
 impl App {
+    /// Keeps, before the app closes, the waveforms of the songs heard,
+    /// the playing one as far as it went.
+    fn keep_waveforms_now(&mut self) {
+        if !self.settings.waveform_seek {
+            return;
+        }
+        let recorder = &self.winamp.tap.wave;
+        let dir = self.dirs.waveform_cache_dir();
+        let waves = recorder
+            .take_finished()
+            .into_iter()
+            .chain(recorder.playing());
+        for wave in waves {
+            if let Err(error) = crate::waveform::store(&dir, &wave) {
+                log::warn!("could not keep a waveform: {error}");
+            }
+        }
+    }
+
     fn ensure_liked_songs(&mut self) {
         if self.liked_songs.cache_loading || self.liked_songs.refreshing() {
             return;
@@ -19742,7 +19972,13 @@ fn increase_playlist_total(playlist: &mut Playlist, added: u32) {
 /// and 74 saved other people's playlists: it read them a page at a time, the
 /// rest coming from an earlier copy or just as empty. It is read again. Local
 /// files name their song in their own address, so they say nothing.
-fn hollow(rows: &[crate::api::models::PlaylistItem]) -> bool {
+/// The snapshot and song count the library list gives `playlist`.
+fn listed_of(playlist: &Playlist) -> Option<(&str, u32)> {
+    let count = playlist.items_count.as_ref().or(playlist.tracks.as_ref())?;
+    Some((playlist.snapshot_id.as_deref()?, count.total))
+}
+
+pub(crate) fn hollow(rows: &[crate::api::models::PlaylistItem]) -> bool {
     let page = PLAYLIST_PAGE_SIZE as usize;
     let last = rows.len().saturating_sub(1) / page * page;
     let mut songs = rows[last..].iter().filter(|row| !row.is_local).peekable();
@@ -45259,5 +45495,68 @@ mod tests {
         });
         assert_eq!(app.playlist_sync("best"), None);
         assert_eq!(toast_texts(&app), ["Removed from The best music ever"]);
+    }
+
+    #[test]
+    fn add_to_playlist_knows_the_playlists_already_holding_a_song() {
+        use crate::model::PlaylistHolds;
+        let mut app = test_app("already-in");
+        app.user = Some(User {
+            id: "alice".into(),
+            ..Default::default()
+        });
+        let listed = |id: &str| Playlist {
+            id: id.into(),
+            collaborative: true,
+            snapshot_id: Some("s1".into()),
+            items_count: Some(TrackCount { total: 2 }),
+            ..Default::default()
+        };
+        app.library.playlists =
+            Loadable::Loaded(vec![listed("a"), listed("b"), listed("c"), listed("d")]);
+        let holds = |songs: &[&str], whole: bool| PlaylistHolds {
+            snapshot: "s1".into(),
+            total: 2,
+            whole,
+            songs: songs.iter().map(|uri| uri.to_string()).collect(),
+        };
+        let song = "spotify:track:x";
+        app.copy_holds
+            .insert("a".into(), ("alice".into(), holds(&[song, "y"], true)));
+        app.copy_holds
+            .insert("b".into(), ("alice".into(), holds(&["y", "z"], true)));
+        app.copy_holds
+            .insert("c".into(), ("alice".into(), holds(&["y"], false)));
+        // Another account's copy says nothing about this one's playlist.
+        app.copy_holds
+            .insert("d".into(), ("bob".into(), holds(&[song, "y"], true)));
+
+        assert_eq!(app.playlist_holds("a", song), Some(true));
+        assert_eq!(app.playlist_holds("b", song), Some(false));
+        assert_eq!(app.playlist_holds("c", song), None);
+        assert_eq!(app.playlist_holds("d", song), None);
+        assert_eq!(
+            app.playlists_holding(&[song]),
+            HashSet::from(["a".to_string()])
+        );
+        assert!(app.playlists_holding(&[song, "y"]).contains("a"));
+        assert!(app.playlists_holding(&[song, "w"]).is_empty());
+
+        // A song added here holds before any copy says so.
+        app.added_here
+            .entry("b".into())
+            .or_default()
+            .insert(song.into());
+        assert_eq!(app.playlist_holds("b", song), Some(true));
+
+        // A copy of an older snapshot no longer answers.
+        if let Loadable::Loaded(playlists) = &mut app.library.playlists {
+            playlists[0].snapshot_id = Some("s2".into());
+        }
+        assert_eq!(app.playlist_holds("a", song), None);
+        assert_eq!(
+            app.playlists_holding(&[song]),
+            HashSet::from(["b".to_string()])
+        );
     }
 }
