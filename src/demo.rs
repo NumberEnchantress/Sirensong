@@ -11499,6 +11499,59 @@ mod tests {
         }
     }
 
+    /// Folders in colour, on by default, gives each folder its colour, which
+    /// the Library's folders show too; a click on a folder's band in the
+    /// tree opens it, as a click on its name does. Colours from the top of
+    /// the Library are off by default.
+    #[test]
+    fn a_folders_band_has_its_colour_and_opens_it() {
+        let older: crate::settings::Settings = serde_json::from_str("{}").unwrap();
+        assert!(older.home.map_folder_bands, "on by default");
+        assert!(older.home.sidebar_folder_colours, "on by default");
+        assert!(!older.home.map_absolute_colours, "off by default");
+        let (ctx, mut app) = accessible_app("map-bands");
+        apply_flags(&mut app, None, Some("playlist-map,folders"));
+        app.settings.home.map_layout = crate::settings::MapLayout::Tree;
+        assert!(crate::ui::playlist_map::folder_colours(&app).contains_key("f1"));
+        // Between the folder and what it holds, on its band, off anything
+        // drawn on it.
+        let bare_point = |tree: &egui::accesskit::TreeUpdate| {
+            let folder = map_node(tree, "Focus").expect("the folder on the map");
+            let inside = map_node(tree, "Late night focus").expect("what it holds");
+            let nodes = map_nodes(tree);
+            let along = inside.center() - folder.center();
+            let across = egui::vec2(-along.y, along.x).normalized();
+            (1..10)
+                .flat_map(|step| {
+                    [0.0, 6.0, -6.0, 12.0, -12.0].map(|off| {
+                        folder.center() + along * (step as f32 / 10.0) + across * off
+                    })
+                })
+                .find(|at| nodes.iter().all(|(_, rect)| !rect.contains(*at)))
+                .expect("a bare point of the band")
+        };
+        app.settings.home.map_folder_bands = false;
+        let tree = settled_map(&ctx, &mut app, vec![]);
+        let on_band = bare_point(&tree);
+        settled_map(
+            &ctx,
+            &mut app,
+            pointer_click(on_band, egui::PointerButton::Primary),
+        );
+        assert_eq!(app.library_folder, None, "without colours, no bands");
+
+        app.settings.home.map_folder_bands = true;
+        let tree = settled_map(&ctx, &mut app, vec![]);
+        assert_eq!(bare_point(&tree), on_band, "the colours move nothing");
+        settled_map(
+            &ctx,
+            &mut app,
+            pointer_click(on_band, egui::PointerButton::Primary),
+        );
+        assert_eq!(app.library_folder.as_deref(), Some("f1"));
+        app.backend.shutdown();
+    }
+
     /// Only what I ask for, ticked in Settings, takes away what Spotify
     /// suggests: Home's Made for you, top mixes, new releases and
     /// recommendations, an artist's Fans also like, and Autoplay, whose own

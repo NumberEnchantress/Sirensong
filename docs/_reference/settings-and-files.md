@@ -734,6 +734,20 @@ and the Library's too while it has none of its own), `"sidebar_map_layout"`
 `"map_relation"`, `"absolute"` or `"relative"`, for Relations. `"map_bigger_near_centre"` (`true`) grows nodes nearer the centre in Tree and Circles. A map
 layout of `"graph"` is Relations.
 
+**Folders in colour on the map** (on by default, `"map_folder_bands"`)
+draws each folder in Tree as a coloured band behind what it holds, with
+its name, and in Circles fills its circle with its colour; a click on the
+band, or the name, opens the folder. The folders in the open folder share
+the rainbow from red to purple, with one more share for what lies loose
+there, and each folder shares its own part again among the folders inside
+it. What lies loose in the open folder is ringed in white on a dark theme
+and black on a light one; anything else is ringed in its folder's colour.
+**Colours from the top of the Library** (off, `"map_absolute_colours"`)
+shares the colours out from the top of the Library instead, so a folder
+keeps its colour wherever you open. **Folder colours in the Library** (on,
+`"sidebar_folder_colours"`) marks each folder in the Library's list and
+grid with its colour on the map.
+
 **Time listened**, beside the layouts, makes each node's area grow with
 the time you listened to what it plays: the songs played from that
 playlist, album, artist or podcast, or from Liked Songs. A folder holds the

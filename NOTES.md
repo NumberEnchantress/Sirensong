@@ -1307,6 +1307,12 @@ A rename showed on the playlist page only after Spotify answered and the header 
 
 Following a playlist adds it to the library list at once, marked until Spotify answers; unfollowing takes it out at once. Removing a saved album, podcast, episode or followed artist takes it out of its list at once; a refusal reads that list again. Saving one still shows after its list is read again, and a new playlist still waits for Spotify, which gives it its id.
 
+### Folder colours on the map, 16 December 2026 (round 97)
+
+Folders on the map are coloured now, in place of their nodes. In the tree, each folder is a tinted band from the root out past everything it holds, with its name in its colour and a small dot where its node was; in circles, its circle takes the tint. The colours start from the open folder: each folder in it, and one more share for what lies loose there, takes an even part of the rainbow, and each folder's part is shared out again among the folders inside it, so a folder and what it holds stay in the same family of colours. What lies loose where the colours start is drawn in white on a dark theme and black on a light one; what lies loose deeper down takes its folder's colour, as a ring. The kinds' own branches (Playlists, Albums and the rest) take no share. Clicking a band, or a folder's name, opens the folder; clicking a band of the open folder goes up one; a double-click still shows everything. "Colours from the top of the Library" (off by default) keeps the colours fixed from the Library's root, whatever is open, and "Folder colours in the Library" (on by default) puts the same colours on folder rows and cards in the sidebar. "Folders in colour on the map" turns the whole thing off.
+
+Ctrl and the mouse wheel over the lyrics moved the size several steps for one notch (12 to 48 points); now each notch is a tenth, and a pinch follows the fingers.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

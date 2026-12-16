@@ -6083,3 +6083,30 @@ msgstr "Шкала перемотки в виде волны"
 #: src/ui/settings.rs
 msgid "Draw the seek bar as the song's waveform: tall where it is loud, warm where it is bass, cool where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
 msgstr "Показывает шкалу перемотки как волновую форму трека: высокую там, где громко, тёплую там, где преобладает бас, холодную там, где звук яркий. При первом прослушивании здесь она заполняется по ходу воспроизведения, а потом видна целиком. Хранится только на этом компьютере."
+
+#. Translators: A setting: on the playlist map, folders are drawn as coloured parts of the map, each with its own share of the rainbow, instead of plain nodes.
+#: src/ui/settings.rs
+msgid "Folders in colour on the map"
+msgstr "Цветные папки на карте"
+
+#. Translators: A setting: the playlist map's folder colours start from the top of the Library instead of from the open folder.
+#: src/ui/settings.rs
+msgid "Colours from the top of the Library"
+msgstr "Цвета от верхнего уровня медиатеки"
+
+#. Translators: A setting: folders in the Library list are marked in the same colours as on the playlist map.
+#: src/ui/settings.rs
+msgid "Folder colours in the Library"
+msgstr "Цвета папок в медиатеке"
+
+#: src/ui/settings.rs
+msgid "In Tree and Circles, each folder is a coloured band with its name, and a click on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one."
+msgstr "В видах «Дерево» и «Круги» каждая папка — цветная полоса со своим названием; щелчок по полосе открывает её. Папки в открытой папке делят между собой радугу, а каждая снова делит свою часть между вложенными папками; то, что лежит отдельно, белое в тёмной теме и чёрное в светлой."
+
+#: src/ui/settings.rs
+msgid "Every folder keeps one colour, shared out from the top of the Library, wherever you open. Off, the colours start again from the open folder."
+msgstr "Каждая папка сохраняет один цвет, распределённый от верхнего уровня медиатеки, что бы вы ни открыли. Если выключено, цвета распределяются заново от открытой папки."
+
+#: src/ui/settings.rs
+msgid "Folders in the Library list and grid show the colour they have on the map."
+msgstr "Папки в списке и сетке медиатеки показывают тот же цвет, что и на карте."

@@ -6024,3 +6024,30 @@ msgstr "Vågform som förloppsfält"
 #: src/ui/settings.rs
 msgid "Draw the seek bar as the song's waveform: tall where it is loud, warm where it is bass, cool where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
 msgstr "Visar förloppsfältet som låtens vågform: högt där det är starkt, varmt där basen dominerar, kallt där det är ljust. Första gången låten spelas här fylls det i medan den spelas, sedan visas det helt. Sparas bara på den här datorn."
+
+#. Translators: A setting: on the playlist map, folders are drawn as coloured parts of the map, each with its own share of the rainbow, instead of plain nodes.
+#: src/ui/settings.rs
+msgid "Folders in colour on the map"
+msgstr "Mappar i färg på kartan"
+
+#. Translators: A setting: the playlist map's folder colours start from the top of the Library instead of from the open folder.
+#: src/ui/settings.rs
+msgid "Colours from the top of the Library"
+msgstr "Färger från toppen av biblioteket"
+
+#. Translators: A setting: folders in the Library list are marked in the same colours as on the playlist map.
+#: src/ui/settings.rs
+msgid "Folder colours in the Library"
+msgstr "Mappfärger i biblioteket"
+
+#: src/ui/settings.rs
+msgid "In Tree and Circles, each folder is a coloured band with its name, and a click on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one."
+msgstr "I Träd och Cirklar är varje mapp ett färgat band med sitt namn, och ett klick på bandet öppnar den. Mapparna i den öppna mappen delar på regnbågen, och var och en delar sin del igen mellan mapparna i den; det som ligger löst är vitt med ett mörkt tema och svart med ett ljust."
+
+#: src/ui/settings.rs
+msgid "Every folder keeps one colour, shared out from the top of the Library, wherever you open. Off, the colours start again from the open folder."
+msgstr "Varje mapp behåller en färg, fördelad från toppen av biblioteket, vad du än öppnar. Av: färgerna börjar om från den öppna mappen."
+
+#: src/ui/settings.rs
+msgid "Folders in the Library list and grid show the colour they have on the map."
+msgstr "Mappar i bibliotekets lista och rutnät visar färgen de har på kartan."

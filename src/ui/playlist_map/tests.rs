@@ -26,6 +26,7 @@ fn big_library() -> Vec<Node> {
             entry: None,
             listened: None,
             matched: false,
+            tint: Tint::Plain,
             radius: if holds {
                 12.0
             } else {
@@ -333,4 +334,91 @@ fn playlists_step_down_ring_by_ring_whatever_their_folder() {
             );
         }
     }
+}
+
+/// Each folder where the colours start takes an even share of the
+/// rainbow, with one share more for what lies loose there; each folder
+/// shares its own part again among the folders in it, and what lies loose
+/// in it takes its colour. From a folder, only what it holds is coloured.
+#[test]
+fn folders_share_the_rainbow_and_share_their_own_part_again() {
+    // A, holding the folder a1 (holding x) and y; B; z, loose; a kind's
+    // branch the Library does not list, holding w; and one it does,
+    // holding the folder C and v.
+    let rows = [
+        (0, Role::Folder),
+        (1, Role::Folder),
+        (2, Role::Item),
+        (1, Role::Item),
+        (0, Role::Folder),
+        (0, Role::Item),
+        (0, Role::Aside),
+        (1, Role::Item),
+        (0, Role::Branch),
+        (1, Role::Folder),
+        (1, Role::Item),
+    ];
+    let hue = |tint: Tint| match tint {
+        Tint::Band(hue) => hue,
+        other => panic!("{other:?}"),
+    };
+    let from_top = tints(&rows, None);
+    let share = RAINBOW / 3.0;
+    assert!((hue(from_top[0]) - share / 2.0).abs() < 1e-5, "A, first");
+    assert!((hue(from_top[4]) - share * 1.5).abs() < 1e-5, "B, second");
+    assert_eq!(from_top[5], Tint::Loose, "z, loose");
+    let a1 = hue(from_top[1]);
+    assert!(a1 > 0.0 && a1 < share / 2.0, "a1 within A's share: {a1}");
+    assert_eq!(from_top[2], from_top[1], "x takes a1's colour");
+    assert_eq!(from_top[3], from_top[0], "y takes A's colour");
+    assert_eq!(from_top[6], Tint::Plain, "no share");
+    assert_eq!(from_top[7], Tint::Plain, "nor what it holds");
+    assert_eq!(from_top[8], Tint::Plain, "a listed branch takes no share");
+    assert!(
+        (hue(from_top[9]) - RAINBOW / 4.0).abs() < 1e-5,
+        "what it holds shares the rainbow afresh"
+    );
+    assert_eq!(from_top[10], Tint::Loose);
+
+    let from_a = tints(&rows, Some(0));
+    for outside in [0, 4, 5, 6, 7, 8, 9, 10] {
+        assert_eq!(from_a[outside], Tint::Plain);
+    }
+    assert!(
+        (hue(from_a[1]) - RAINBOW / 4.0).abs() < 1e-5,
+        "a1 and the loose y share the whole rainbow"
+    );
+    assert_eq!(from_a[3], Tint::Loose);
+}
+
+/// A click falls in a folder's band between its rings and across its
+/// angles, where those cross the left, too.
+#[test]
+fn a_band_holds_what_lies_across_its_angles_and_between_its_rings() {
+    let band = Band {
+        folder: "f".into(),
+        hub: Pos2::ZERO,
+        inner: 10.0,
+        outer: 20.0,
+        from: -0.5,
+        to: 0.5,
+    };
+    assert!(band.contains(Pos2::new(15.0, 0.0)));
+    assert!(!band.contains(Pos2::new(5.0, 0.0)), "inside its inner ring");
+    assert!(!band.contains(Pos2::new(25.0, 0.0)), "beyond its outer ring");
+    assert!(!band.contains(Pos2::new(0.0, 15.0)), "another angle");
+    let left = Band {
+        from: PI - 0.5,
+        to: PI + 0.5,
+        ..band
+    };
+    assert!(left.contains(Pos2::new(-15.0, 2.0)));
+    assert!(left.contains(Pos2::new(-15.0, -2.0)));
+    let whole = Band {
+        from: 0.0,
+        to: TAU,
+        inner: 0.0,
+        ..left
+    };
+    assert!(whole.contains(Pos2::new(3.0, -4.0)));
 }

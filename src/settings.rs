@@ -130,6 +130,14 @@ pub struct HomeSettings {
     /// In Tree and Circles, nodes grow the nearer the centre they sit, so
     /// the map fills its room rather than leaving it mostly empty.
     pub map_bigger_near_centre: bool,
+    /// In Tree and Circles, folders are coloured parts of the map, each
+    /// with its own share of the rainbow, rather than plain nodes.
+    pub map_folder_bands: bool,
+    /// The map's colours start from the top of the Library rather than
+    /// from the open folder.
+    pub map_absolute_colours: bool,
+    /// The Library's folders are marked in the map's colours.
+    pub sidebar_folder_colours: bool,
 }
 
 impl Default for HomeSettings {
@@ -152,6 +160,9 @@ impl Default for HomeSettings {
             map_alt_hold: false,
             map_relation: RelationMode::Absolute,
             map_bigger_near_centre: true,
+            map_folder_bands: true,
+            map_absolute_colours: false,
+            sidebar_folder_colours: true,
         }
     }
 }

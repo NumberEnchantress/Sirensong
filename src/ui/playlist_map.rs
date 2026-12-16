@@ -43,6 +43,56 @@ pub struct MapState {
     whole: bool,
     /// The playlist or folder being dragged to a new place, by its key.
     moving: Option<String>,
+    /// A folder's band clicked, and when: opened once it is clear the
+    /// click was not the first of a double-click.
+    band_click: Option<(f64, String)>,
+}
+
+/// How long after a click on a folder's band a second makes it a
+/// double-click, in seconds, as egui counts it.
+const DOUBLE_CLICK: f64 = 0.3;
+
+/// A folder's part of the map on screen, to find what a click on it means:
+/// the ring round `hub` from `inner` to `outer` across the angles `from`
+/// to `to`, in radians clockwise from the right.
+struct Band {
+    folder: String,
+    hub: Pos2,
+    inner: f32,
+    outer: f32,
+    from: f32,
+    to: f32,
+}
+
+impl Band {
+    fn contains(&self, at: Pos2) -> bool {
+        let off = at - self.hub;
+        let distance = off.length();
+        if distance < self.inner || distance > self.outer {
+            return false;
+        }
+        self.to - self.from >= TAU
+            || (off.y.atan2(off.x) - self.from).rem_euclid(TAU) <= self.to - self.from
+    }
+}
+
+/// A filled ring round `hub` from `inner` to `outer`, across the angles
+/// `from` to `to`.
+fn band_shape(hub: Pos2, inner: f32, outer: f32, from: f32, to: f32, colour: Color32) -> egui::Shape {
+    let steps = ((to - from).abs() * outer / 6.0).ceil().clamp(2.0, 128.0) as u32;
+    let mut mesh = egui::Mesh::default();
+    for step in 0..=steps {
+        let angle = from + (to - from) * step as f32 / steps as f32;
+        let towards = vec2(angle.cos(), angle.sin());
+        mesh.colored_vertex(hub + towards * inner, colour);
+        mesh.colored_vertex(hub + towards * outer, colour);
+        if step > 0 {
+            let at = 2 * step;
+            mesh.add_triangle(at - 2, at - 1, at);
+            mesh.add_triangle(at - 1, at + 1, at);
+        }
+    }
+    egui::Shape::mesh(mesh)
 }
 
 #[cfg(test)]
@@ -239,6 +289,158 @@ pub(crate) struct Node {
     pub(crate) listened: Option<u64>,
     /// The Library's search finds it: marked, and named.
     pub(crate) matched: bool,
+    /// Its colour, from the folder it is in.
+    pub(crate) tint: Tint,
+}
+
+/// Where something on the map falls in the rainbow of the folder its
+/// colours start from.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) enum Tint {
+    /// Outside the folder the colours start from: drawn as before.
+    #[default]
+    Plain,
+    /// Loose in the folder the colours start from, in no folder of its
+    /// own: white on a dark theme, black on a light one.
+    Loose,
+    /// In a folder's share of the rainbow, at this hue, from 0 for red.
+    Band(f32),
+}
+
+/// The part of the colour wheel the rainbow takes, red to purple: further
+/// round would come back to red.
+const RAINBOW: f32 = 0.78;
+
+/// What a row is to the colours.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Role {
+    /// Anything that opens a page.
+    Item,
+    /// A folder: it takes a share of the rainbow.
+    Folder,
+    /// A kind's own branch: it takes no share, and what it holds shares
+    /// out the part of the rainbow the branch is in, as though nothing
+    /// else were there.
+    Branch,
+    /// The branch of a kind the Library does not list: left plain, with
+    /// all it holds.
+    Aside,
+}
+
+/// The tint of each row, for rows in tree order, each held by the last
+/// row before it one `depth` higher that holds others; coloured from the
+/// row `base`, or from the top. Each folder where the colours start, and
+/// one more share for what lies loose there, takes an even share of the
+/// rainbow, and each folder's share is shared out again among the folders
+/// in it, and so on down. What lies loose in a folder takes the folder's
+/// own colour.
+pub(crate) fn tints(rows: &[(u8, Role)], base: Option<usize>) -> Vec<Tint> {
+    let mut tints = vec![Tint::Plain; rows.len()];
+    let mut children: Vec<Vec<usize>> = vec![Vec::new(); rows.len()];
+    let mut top = Vec::new();
+    let mut open: Vec<usize> = Vec::new();
+    for (index, &(depth, role)) in rows.iter().enumerate() {
+        while open.last().is_some_and(|&last| rows[last].0 >= depth) {
+            open.pop();
+        }
+        match open.last() {
+            Some(&parent) => children[parent].push(index),
+            None => top.push(index),
+        }
+        if role != Role::Item {
+            open.push(index);
+        }
+    }
+    let first = match base {
+        Some(base) => std::mem::take(&mut children[base]),
+        None => top,
+    };
+    let mut stack: Vec<(Vec<usize>, f32, f32, Option<f32>)> = vec![(first, 0.0, RAINBOW, None)];
+    while let Some((members, from, to, hue)) = stack.pop() {
+        let mut folders = Vec::new();
+        let mut loose = Vec::new();
+        for member in members {
+            match rows[member].1 {
+                Role::Item => loose.push(member),
+                Role::Folder => folders.push(member),
+                Role::Branch => {
+                    stack.push((std::mem::take(&mut children[member]), from, to, hue));
+                }
+                Role::Aside => {}
+            }
+        }
+        for &item in &loose {
+            tints[item] = hue.map_or(Tint::Loose, Tint::Band);
+        }
+        let shares = folders.len() + usize::from(!loose.is_empty());
+        let share = (to - from) / shares.max(1) as f32;
+        for (slot, &folder) in folders.iter().enumerate() {
+            let start = from + share * slot as f32;
+            let own = start + share / 2.0;
+            tints[folder] = Tint::Band(own);
+            stack.push((
+                std::mem::take(&mut children[folder]),
+                start,
+                start + share,
+                Some(own),
+            ));
+        }
+    }
+    tints
+}
+
+/// The colour a tint is drawn in, if any.
+pub(crate) fn tint_colour(tint: Tint, palette: &theme::Palette) -> Option<Color32> {
+    match tint {
+        Tint::Plain => None,
+        Tint::Loose => Some(if palette.dark {
+            Color32::WHITE
+        } else {
+            Color32::BLACK
+        }),
+        Tint::Band(hue) => {
+            let (saturation, value) = if palette.dark { (0.7, 0.95) } else { (0.85, 0.7) };
+            Some(egui::ecolor::Hsva::new(hue, saturation, value, 1.0).into())
+        }
+    }
+}
+
+/// The row where the map's colours start: the open folder's, unless they
+/// start from the top of the Library.
+fn colour_base(app: &App, rows: &[super::sidebar::MapRow]) -> Option<usize> {
+    if app.settings.home.map_absolute_colours {
+        return None;
+    }
+    let open = app.library_folder.as_deref()?;
+    rows.iter().position(|row| row.folder.as_deref() == Some(open))
+}
+
+/// The tints of the map's rows, as `tints` gives them.
+fn row_tints(app: &App, rows: &[super::sidebar::MapRow]) -> Vec<Tint> {
+    let shape: Vec<(u8, Role)> = rows
+        .iter()
+        .map(|row| {
+            let role = match (&row.page, &row.group) {
+                (Some(_), _) => Role::Item,
+                (None, Some(_)) if row.listed => Role::Branch,
+                (None, Some(_)) => Role::Aside,
+                (None, None) => Role::Folder,
+            };
+            (row.depth, role)
+        })
+        .collect();
+    tints(&shape, colour_base(app, rows))
+}
+
+/// Each folder's colour on the map, by its rootlist id, for the Library to
+/// mark its folders the same.
+pub(crate) fn folder_colours(app: &App) -> HashMap<String, Color32> {
+    let rows = super::sidebar::map_rows(app);
+    let tints = row_tints(app, &rows);
+    rows.into_iter()
+        .zip(tints)
+        .filter_map(|(row, tint)| Some((row.folder?, tint_colour(tint, &app.palette)?)))
+        .collect()
 }
 
 impl Node {
@@ -275,11 +477,13 @@ pub(crate) fn graph(app: &App, side: bool) -> Vec<Node> {
         entry: None,
         listened: None,
         matched: false,
+        tint: Tint::Plain,
     });
     let mut listed = vec![true];
     let mut keys: HashSet<String> = HashSet::from(["library".to_string()]);
     let mut open: Vec<(u8, usize)> = Vec::new();
-    for row in rows {
+    let tints = row_tints(app, &rows);
+    for (row, tint) in rows.into_iter().zip(tints) {
         while open.last().is_some_and(|(depth, _)| *depth >= row.depth) {
             open.pop();
         }
@@ -319,6 +523,7 @@ pub(crate) fn graph(app: &App, side: bool) -> Vec<Node> {
             entry: row.entry,
             listened: None,
             matched: row.matched,
+            tint,
         });
         listed.push(row.listed);
     }
@@ -1924,6 +2129,73 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
             );
         }
     }
+    // Folders in their colours: in the tree, each folder's band, from just
+    // inside it to just past the farthest thing it holds, across the angles
+    // they take round the root, the deeper over the shallower; in circles,
+    // the folder's own circle.
+    let bands = app.settings.home.map_folder_bands && !relating;
+    let colour_of = |node: &Node| tint_colour(node.tint, &palette).filter(|_| bands);
+    let mut folder_bands: Vec<Band> = Vec::new();
+    let hub = screen(root_at);
+    if tree && bands {
+        for node in &nodes {
+            let (Kind::Folder(_) | Kind::Group(_), Some(colour), Some(drawn), false) = (
+                &node.kind,
+                colour_of(node),
+                state.drawn.get(&node.key),
+                node.away || node.depth == 0,
+            ) else {
+                continue;
+            };
+            let own = screen(drawn.at) - hub;
+            let towards = own.y.atan2(own.x);
+            let reach = drawn.radius * zoom + 4.0;
+            let spread = (reach / own.length().max(1.0)).min(PI / 2.0);
+            let (mut least, mut most) = (-spread, spread);
+            let (mut inner, mut outer) = (own.length() - reach, own.length() + reach);
+            let mut held = node.children.clone();
+            while let Some(index) = held.pop() {
+                let Some(inside) = nodes.get(index) else {
+                    continue;
+                };
+                held.extend(inside.children.iter().copied());
+                let Some(drawn) = state.drawn.get(&inside.key) else {
+                    continue;
+                };
+                let at = screen(drawn.at) - hub;
+                let distance = at.length();
+                let reach = drawn.radius * zoom + 4.0;
+                let turn = (at.y.atan2(at.x) - towards + PI).rem_euclid(TAU) - PI;
+                let spread = (reach / distance.max(1.0)).min(PI / 2.0);
+                least = least.min(turn - spread);
+                most = most.max(turn + spread);
+                inner = inner.min(distance - reach);
+                outer = outer.max(distance + reach);
+            }
+            let presence = drawn.shown * if node.focus { 1.0 } else { 0.35 };
+            let band = Band {
+                folder: match &node.kind {
+                    Kind::Folder(id) => id.clone(),
+                    _ => String::new(),
+                },
+                hub,
+                inner: inner.max(0.0),
+                outer,
+                from: towards + least,
+                to: towards + most,
+            };
+            child.painter().add(band_shape(
+                hub,
+                band.inner,
+                band.outer,
+                band.from,
+                band.to,
+                colour.gamma_multiply(0.14 * presence),
+            ));
+            folder_bands.push(band);
+        }
+    }
+
     // The tree's branches: out from the parent, round its ring, and out to
     // the child, thicker the nearer the root.
     if tree {
@@ -1938,7 +2210,9 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
             let height = deepest.saturating_sub(node.depth.saturating_sub(1)) as f32;
             let width = (0.8 + 0.9 * height) * zoom.sqrt().clamp(0.5, 1.4);
             let colour = if node.focus {
-                palette.secondary.gamma_multiply(0.55)
+                colour_of(node).map_or(palette.secondary.gamma_multiply(0.55), |colour| {
+                    colour.gamma_multiply(0.7)
+                })
             } else {
                 palette.outline
             }
@@ -1990,8 +2264,10 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
     let mut hovered_now: Option<String> = None;
     let mut hovered_label: Option<(Pos2, String)> = None;
     // Names, the more important first: folders, then what is in focus,
-    // the larger before the smaller.
-    let mut names: Vec<(u8, f32, Pos2, egui::Align2, String, f32)> = Vec::new();
+    // the larger before the smaller; each with where, which way, its
+    // size and its folder's colour.
+    type Name = (u8, f32, Pos2, egui::Align2, String, f32, Option<Color32>);
+    let mut names: Vec<Name> = Vec::new();
     // Folders' circles first, so what they hold is drawn, and hovered, on
     // top of them.
     let (containers, items): (Vec<Shown>, Vec<Shown>) = order
@@ -2063,9 +2339,16 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
         if pointed && !container && dragging.is_none() {
             hovered_now = Some(node.key.clone());
         }
+        let colour = colour_of(node);
         if container {
             let height = deepest.saturating_sub(node.depth) as f32;
-            painter.circle_filled(centre, radius, palette.surface.gamma_multiply(0.55));
+            painter.circle_filled(
+                centre,
+                radius,
+                colour.map_or(palette.surface.gamma_multiply(0.55), |colour| {
+                    colour.gamma_multiply(0.14)
+                }),
+            );
             painter.circle_stroke(
                 centre,
                 radius,
@@ -2076,10 +2359,23 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
                     } else if pointed {
                         palette.text
                     } else {
-                        palette.outline
+                        colour.map_or(palette.outline, |colour| colour.gamma_multiply(0.7))
                     },
                 ),
             );
+            if colour.is_some() && !node.away {
+                folder_bands.push(Band {
+                    folder: match &node.kind {
+                        Kind::Folder(id) => id.clone(),
+                        _ => String::new(),
+                    },
+                    hub: centre,
+                    inner: 0.0,
+                    outer: radius,
+                    from: 0.0,
+                    to: TAU,
+                });
+            }
             // A folder's name in the band at its top, or, where it is too
             // small for that, just below it.
             if radius > 28.0 {
@@ -2090,6 +2386,7 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
                     egui::Align2::CENTER_TOP,
                     node.name.chars().take(28).collect(),
                     presence,
+                    colour,
                 ));
             } else if radius > 8.0 {
                 names.push((
@@ -2099,6 +2396,7 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
                     egui::Align2::CENTER_TOP,
                     node.name.chars().take(28).collect(),
                     presence,
+                    colour,
                 ));
             }
         } else {
@@ -2109,6 +2407,12 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
                     Icon::Library
                         .image(palette.on_accent, size)
                         .paint_at(&child, Rect::from_center_size(centre, Vec2::splat(size)));
+                }
+                // In its colour, a folder is its band and its name: where
+                // its branches meet, only a dot.
+                Kind::Folder(_) | Kind::Group(_) if tree && colour.is_some() => {
+                    let colour = colour.unwrap_or(palette.secondary);
+                    painter.circle_filled(centre, (radius * 0.4).max(2.5), colour);
                 }
                 Kind::Folder(_) | Kind::Group(_) => {
                     painter.circle_filled(centre, radius, palette.surface_active);
@@ -2145,6 +2449,17 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
                 Kind::Item(_) => playing.as_deref() == Some(node.key.as_str()),
                 _ => false,
             };
+            // What a folder holds, ringed in its colour; what lies loose
+            // where the colours start, in white or black.
+            if !node.holds()
+                && let Some(colour) = colour
+            {
+                painter.circle_stroke(
+                    centre,
+                    radius + 0.5,
+                    Stroke::new(1.5, colour.gamma_multiply(0.85)),
+                );
+            }
             if is_playing || pointed || landing_here || node.matched {
                 painter.circle_stroke(
                     centre,
@@ -2191,6 +2506,7 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
                     align,
                     node.name.chars().take(24).collect(),
                     presence,
+                    colour.filter(|_| node.holds()),
                 ));
             }
         }
@@ -2300,11 +2616,11 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
     // pointer still shows it.
     names.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.total_cmp(&a.1)));
     let mut taken: Vec<Rect> = Vec::new();
-    for (rank, _, at, align, name, presence) in names {
+    for (rank, _, at, align, name, presence, colour) in names {
         let galley = painter.layout_no_wrap(
             name,
             theme::regular(11.5),
-            palette.secondary.gamma_multiply(presence),
+            colour.unwrap_or(palette.secondary).gamma_multiply(presence),
         );
         let place = align.anchor_size(at, galley.size());
         if taken
@@ -2322,6 +2638,14 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
                 egui::CornerRadius::same(5),
                 palette.overlay.gamma_multiply(0.6 * presence),
             );
+            if let Some(colour) = colour {
+                painter.rect_stroke(
+                    place.expand2(vec2(4.0, 1.0)),
+                    egui::CornerRadius::same(5),
+                    Stroke::new(1.0, colour.gamma_multiply(0.8 * presence)),
+                    egui::StrokeKind::Outside,
+                );
+            }
         }
         painter.galley(place.min, galley, Color32::PLACEHOLDER);
     }
@@ -2333,6 +2657,41 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
         );
         painter.rect_filled(back, egui::CornerRadius::same(6), palette.overlay);
         painter.galley(back.min + vec2(6.0, 3.0), galley, Color32::PLACEHOLDER);
+    }
+    // A click on a folder's band opens it as a click on its name does,
+    // once it is clear it was not the first of a double-click.
+    if !picking {
+        let now = ui.input(|input| input.time);
+        if background.double_clicked() {
+            state.band_click = None;
+        } else if background.clicked()
+            && let Some(at) = background.interact_pointer_pos()
+        {
+            state.band_click = folder_bands
+                .iter()
+                .rev()
+                .find(|band| band.contains(at))
+                .filter(|band| !band.folder.is_empty())
+                .map(|band| (now, band.folder.clone()));
+        }
+        if let Some((when, folder)) = state.band_click.clone() {
+            if now - when > DOUBLE_CLICK {
+                state.band_click = None;
+                app.actions.push(Action::EnterLibraryFolder(
+                    if open_folder.as_ref() == Some(&folder) {
+                        crate::folders::parent(
+                            app.shown_tree(),
+                            &crate::folders::Row::Folder(folder),
+                        )
+                    } else {
+                        Some(folder)
+                    },
+                ));
+            } else {
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(60));
+            }
+        }
     }
     if hovered_now != state.hovered {
         state.hovered = hovered_now;

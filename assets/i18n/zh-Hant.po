@@ -5893,3 +5893,30 @@ msgstr "波形進度列"
 #: src/ui/settings.rs
 msgid "Draw the seek bar as the song's waveform: tall where it is loud, warm where it is bass, cool where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
 msgstr "將進度列顯示為歌曲的波形：響亮處較高，低音為主處呈暖色，明亮處呈冷色。首次在這裡播放時會隨播放逐漸填滿，之後會完整顯示。僅儲存在這台電腦上。"
+
+#. Translators: A setting: on the playlist map, folders are drawn as coloured parts of the map, each with its own share of the rainbow, instead of plain nodes.
+#: src/ui/settings.rs
+msgid "Folders in colour on the map"
+msgstr "在地圖上以顏色顯示資料夾"
+
+#. Translators: A setting: the playlist map's folder colours start from the top of the Library instead of from the open folder.
+#: src/ui/settings.rs
+msgid "Colours from the top of the Library"
+msgstr "從音樂庫頂層分配顏色"
+
+#. Translators: A setting: folders in the Library list are marked in the same colours as on the playlist map.
+#: src/ui/settings.rs
+msgid "Folder colours in the Library"
+msgstr "在音樂庫中顯示資料夾顏色"
+
+#: src/ui/settings.rs
+msgid "In Tree and Circles, each folder is a coloured band with its name, and a click on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one."
+msgstr "在樹狀和圓圈視圖中，每個資料夾是一條帶名稱的彩色色帶，點擊色帶即可開啟。開啟的資料夾中的各資料夾平分彩虹，每個資料夾再把自己的部分分給其中的資料夾；不在任何資料夾中的項目在深色主題下為白色，在淺色主題下為黑色。"
+
+#: src/ui/settings.rs
+msgid "Every folder keeps one colour, shared out from the top of the Library, wherever you open. Off, the colours start again from the open folder."
+msgstr "無論開啟哪裡，每個資料夾都保持從音樂庫頂層分配的同一種顏色。關閉時，顏色從開啟的資料夾重新分配。"
+
+#: src/ui/settings.rs
+msgid "Folders in the Library list and grid show the colour they have on the map."
+msgstr "音樂庫清單和格狀檢視中的資料夾顯示與地圖上相同的顏色。"

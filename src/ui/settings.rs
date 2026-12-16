@@ -1147,6 +1147,12 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let alt_hold = gettext(locale, "Hold Alt to turn about the pointer");
     // Translators: A setting: on the playlist map, nodes nearer the centre are drawn larger.
     let bigger_centre = gettext(locale, "Bigger nodes near the centre");
+    // Translators: A setting: on the playlist map, folders are drawn as coloured parts of the map, each with its own share of the rainbow, instead of plain nodes.
+    let folder_bands = gettext(locale, "Folders in colour on the map");
+    // Translators: A setting: the playlist map's folder colours start from the top of the Library instead of from the open folder.
+    let absolute_colours = gettext(locale, "Colours from the top of the Library");
+    // Translators: A setting: folders in the Library list are marked in the same colours as on the playlist map.
+    let sidebar_colours = gettext(locale, "Folder colours in the Library");
     let player_bar_vis_click = gettext(locale, "Click player bar to change visualizer");
     // Translators: A setting: the seek bar under the player's buttons is drawn as the song's waveform, like SoundCloud's.
     let waveform_seek = gettext(locale, "Waveform seek bar");
@@ -2000,6 +2006,27 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             gettext(
                 locale,
                 "In Tree and Circles, playlists and folders grow the nearer the centre they sit, so the map fills its room. Off, they keep the size their songs give them.",
+            ),
+        ),
+        RowText::new(
+            folder_bands.clone(),
+            gettext(
+                locale,
+                "In Tree and Circles, each folder is a coloured band with its name, and a click on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one.",
+            ),
+        ),
+        RowText::new(
+            absolute_colours.clone(),
+            gettext(
+                locale,
+                "Every folder keeps one colour, shared out from the top of the Library, wherever you open. Off, the colours start again from the open folder.",
+            ),
+        ),
+        RowText::new(
+            sidebar_colours.clone(),
+            gettext(
+                locale,
+                "Folders in the Library list and grid show the colour they have on the map.",
             ),
         ),
     ];
@@ -2891,6 +2918,42 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     &palette,
                     &bigger_centre,
                     &mut app.settings.home.map_bigger_near_centre,
+                )
+                .changed()
+                {
+                    changed = true;
+                }
+            });
+            filtered_row(ui, &palette, &needle, &home_map, &home_rows[9], |ui| {
+                if widgets::switch(
+                    ui,
+                    &palette,
+                    &folder_bands,
+                    &mut app.settings.home.map_folder_bands,
+                )
+                .changed()
+                {
+                    changed = true;
+                }
+            });
+            filtered_row(ui, &palette, &needle, &home_map, &home_rows[10], |ui| {
+                if widgets::switch(
+                    ui,
+                    &palette,
+                    &absolute_colours,
+                    &mut app.settings.home.map_absolute_colours,
+                )
+                .changed()
+                {
+                    changed = true;
+                }
+            });
+            filtered_row(ui, &palette, &needle, &home_map, &home_rows[11], |ui| {
+                if widgets::switch(
+                    ui,
+                    &palette,
+                    &sidebar_colours,
+                    &mut app.settings.home.sidebar_folder_colours,
                 )
                 .changed()
                 {
