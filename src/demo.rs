@@ -11377,11 +11377,12 @@ mod tests {
     /// folder inside it.
     #[test]
     fn bigger_nodes_fill_a_large_tree_and_step_down_from_the_root() {
-        use crate::settings::MapLayout;
-        let measure = |on: bool| {
-            let (ctx, mut app) = accessible_app(&format!("map-cover-{on}"));
+        use crate::settings::{MapLayout, MapLeaves};
+        let measure = |on: bool, leaves: MapLeaves| {
+            let (ctx, mut app) = accessible_app(&format!("map-cover-{on}-{leaves:?}"));
             apply_flags(&mut app, None, Some("big-library"));
             app.settings.home.map_layout = MapLayout::Tree;
+            app.settings.home.map_leaves = leaves;
             app.settings.home.map_bigger_near_centre = on;
             let tree = settled_map(&ctx, &mut app, vec![]);
             let nodes = map_nodes(&tree);
@@ -11401,10 +11402,14 @@ mod tests {
             app.backend.shutdown();
             (area / extent.area(), sizes)
         };
-        let (off, _) = measure(false);
-        let (on, (root, folder, inner)) = measure(true);
-        assert!(on > off * 2.0, "covers {off:.3} off, {on:.3} on");
-        assert!(root > folder && folder > inner, "{root} > {folder} > {inner}");
+        // Packed nodes cover twice as much; laid out in lines, which
+        // spread further, still clearly more.
+        for (leaves, more) in [(MapLeaves::Clump, 2.0), (MapLeaves::Line, 1.6)] {
+            let (off, _) = measure(false, leaves);
+            let (on, (root, folder, inner)) = measure(true, leaves);
+            assert!(on > off * more, "{leaves:?}: covers {off:.3} off, {on:.3} on");
+            assert!(root > folder && folder > inner, "{leaves:?}: {root} > {folder} > {inner}");
+        }
     }
 
     /// A notch of the wheel turns the map over a few frames, not at once,
@@ -11569,7 +11574,7 @@ mod tests {
                 _ => {}
             }
         }
-        let output = ctx.run_ui(
+        let mut output = ctx.run_ui(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
@@ -11579,6 +11584,7 @@ mod tests {
             },
             |ui| app.frame_ui(ui),
         );
+        output.textures_delta.clear();
         let mut circles = Vec::new();
         for clipped in &output.shapes {
             gather(&clipped.shape, &mut circles);
@@ -11607,7 +11613,7 @@ mod tests {
                 _ => {}
             }
         }
-        let output = ctx.run_ui(
+        let mut output = ctx.run_ui(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
@@ -11617,6 +11623,7 @@ mod tests {
             },
             |ui| app.frame_ui(ui),
         );
+        output.textures_delta.clear();
         let mut fills = 0;
         for clipped in &output.shapes {
             gather(&clipped.shape, &mut fills);
