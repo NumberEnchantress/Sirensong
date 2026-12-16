@@ -303,13 +303,16 @@ pub(crate) enum Tint {
     /// Loose in the folder the colours start from, in no folder of its
     /// own: white on a dark theme, black on a light one.
     Loose,
-    /// In a folder's share of the rainbow, at this hue, from 0 for red.
-    Band(f32),
+    /// In a folder's share of the rainbow, at this hue, from 0 for red;
+    /// `level` folders down from where the colours start, from 1; and
+    /// whether it is an odd one of the folders beside it, drawn a shade
+    /// darker to stand apart from its neighbours.
+    Band { hue: f32, level: u8, odd: bool },
 }
 
-/// The part of the colour wheel the rainbow takes, red to purple: further
-/// round would come back to red.
-const RAINBOW: f32 = 0.78;
+/// The part of the colour wheel the rainbow takes: all of it, so the
+/// first folders' colours are as far apart as they can be.
+const RAINBOW: f32 = 1.0;
 
 /// What a row is to the colours.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -355,8 +358,11 @@ pub(crate) fn tints(rows: &[(u8, Role)], base: Option<usize>) -> Vec<Tint> {
         Some(base) => std::mem::take(&mut children[base]),
         None => top,
     };
-    let mut stack: Vec<(Vec<usize>, f32, f32, Option<f32>)> = vec![(first, 0.0, RAINBOW, None)];
-    while let Some((members, from, to, hue)) = stack.pop() {
+    // What shares out a part of the rainbow: its members, the part, the
+    // tint of the folder holding them, and the level they are at.
+    type Share = (Vec<usize>, f32, f32, Option<Tint>, u8);
+    let mut stack: Vec<Share> = vec![(first, 0.0, RAINBOW, None, 1)];
+    while let Some((members, from, to, holder, level)) = stack.pop() {
         let mut folders = Vec::new();
         let mut loose = Vec::new();
         for member in members {
@@ -364,32 +370,39 @@ pub(crate) fn tints(rows: &[(u8, Role)], base: Option<usize>) -> Vec<Tint> {
                 Role::Item => loose.push(member),
                 Role::Folder => folders.push(member),
                 Role::Branch => {
-                    stack.push((std::mem::take(&mut children[member]), from, to, hue));
+                    stack.push((std::mem::take(&mut children[member]), from, to, holder, level));
                 }
                 Role::Aside => {}
             }
         }
         for &item in &loose {
-            tints[item] = hue.map_or(Tint::Loose, Tint::Band);
+            tints[item] = holder.unwrap_or(Tint::Loose);
         }
         let shares = folders.len() + usize::from(!loose.is_empty());
         let share = (to - from) / shares.max(1) as f32;
         for (slot, &folder) in folders.iter().enumerate() {
             let start = from + share * slot as f32;
-            let own = start + share / 2.0;
-            tints[folder] = Tint::Band(own);
+            let tint = Tint::Band {
+                hue: start + share / 2.0,
+                level,
+                odd: slot % 2 == 1,
+            };
+            tints[folder] = tint;
             stack.push((
                 std::mem::take(&mut children[folder]),
                 start,
                 start + share,
-                Some(own),
+                Some(tint),
+                level.saturating_add(1),
             ));
         }
     }
     tints
 }
 
-/// The colour a tint is drawn in, if any.
+/// The colour a tint is drawn in, if any: the first folders in the
+/// starkest colours there are, those deeper a little deeper in tone, and
+/// every other one of those beside each other a shade darker still.
 pub(crate) fn tint_colour(tint: Tint, palette: &theme::Palette) -> Option<Color32> {
     match tint {
         Tint::Plain => None,
@@ -398,11 +411,34 @@ pub(crate) fn tint_colour(tint: Tint, palette: &theme::Palette) -> Option<Color3
         } else {
             Color32::BLACK
         }),
-        Tint::Band(hue) => {
-            let (saturation, value) = if palette.dark { (0.7, 0.95) } else { (0.85, 0.7) };
-            Some(egui::ecolor::Hsva::new(hue, saturation, value, 1.0).into())
+        Tint::Band { hue, level, odd } => {
+            let deeper = f32::from(level.saturating_sub(1)).min(3.0);
+            let top = if palette.dark { 1.0 } else { 0.85 };
+            let shade = if odd && level > 1 { 0.16 } else { 0.0 };
+            let value = top - 0.17 * deeper - shade;
+            Some(egui::ecolor::Hsva::new(hue, 1.0 - 0.1 * deeper, value, 1.0).into())
         }
     }
+}
+
+/// A folder's colour as it fills its part of the map: solid, so the
+/// parts of folders inside it lie over it and do not mix with it, each
+/// clearly its own.
+fn swatch(palette: &theme::Palette, colour: Color32, presence: f32) -> Color32 {
+    let strength = if palette.dark { 0.36 } else { 0.55 };
+    palette.panel.lerp_to_gamma(colour, strength * presence)
+}
+
+/// The edges of a ring round `hub` from `inner` out, across the angles
+/// `from` to `to`: up its sides and along its inner edge, where it meets
+/// what lies round it.
+fn band_edges(hub: Pos2, inner: f32, outer: f32, from: f32, to: f32) -> Vec<Pos2> {
+    let steps = ((to - from).abs() * inner / 6.0).ceil().clamp(1.0, 128.0) as u32;
+    let at = |angle: f32, distance: f32| hub + vec2(angle.cos(), angle.sin()) * distance;
+    let mut points = vec![at(from, outer)];
+    points.extend((0..=steps).map(|step| at(from + (to - from) * step as f32 / steps as f32, inner)));
+    points.push(at(to, outer));
+    points
 }
 
 /// The row where the map's colours start: the open folder's, unless they
@@ -2130,13 +2166,23 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
         }
     }
     // Folders in their colours: in the tree, each folder's band, from just
-    // inside it to just past the farthest thing it holds, across the angles
-    // they take round the root, the deeper over the shallower; in circles,
-    // the folder's own circle.
+    // inside it out to the edge of the map, across the angles what it holds
+    // takes round the root, the deeper over the shallower, like the rings
+    // of a colour wheel; in circles, the folder's own circle.
     let bands = app.settings.home.map_folder_bands && !relating;
     let colour_of = |node: &Node| tint_colour(node.tint, &palette).filter(|_| bands);
     let mut folder_bands: Vec<Band> = Vec::new();
     let hub = screen(root_at);
+    let edge = [
+        rect.left_top(),
+        rect.right_top(),
+        rect.left_bottom(),
+        rect.right_bottom(),
+    ]
+    .iter()
+    .map(|corner| (*corner - hub).length())
+    .fold(0.0, f32::max)
+        + 8.0;
     if tree && bands {
         for node in &nodes {
             let (Kind::Folder(_) | Kind::Group(_), Some(colour), Some(drawn), false) = (
@@ -2152,7 +2198,7 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
             let reach = drawn.radius * zoom + 4.0;
             let spread = (reach / own.length().max(1.0)).min(PI / 2.0);
             let (mut least, mut most) = (-spread, spread);
-            let (mut inner, mut outer) = (own.length() - reach, own.length() + reach);
+            let mut inner = own.length() - reach;
             let mut held = node.children.clone();
             while let Some(index) = held.pop() {
                 let Some(inside) = nodes.get(index) else {
@@ -2170,9 +2216,9 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
                 least = least.min(turn - spread);
                 most = most.max(turn + spread);
                 inner = inner.min(distance - reach);
-                outer = outer.max(distance + reach);
             }
-            let presence = drawn.shown * if node.focus { 1.0 } else { 0.35 };
+            let outer = edge.max(own.length() + reach);
+            let presence = if node.focus { 1.0 } else { 0.35 };
             let band = Band {
                 folder: match &node.kind {
                     Kind::Folder(id) => id.clone(),
@@ -2190,7 +2236,11 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
                 band.outer,
                 band.from,
                 band.to,
-                colour.gamma_multiply(0.14 * presence),
+                swatch(&palette, colour, presence).gamma_multiply(drawn.shown),
+            ));
+            child.painter().add(egui::Shape::line(
+                band_edges(hub, band.inner, band.outer, band.from, band.to),
+                Stroke::new(2.0, palette.panel.gamma_multiply(drawn.shown)),
             ));
             folder_bands.push(band);
         }
@@ -2346,7 +2396,7 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
                 centre,
                 radius,
                 colour.map_or(palette.surface.gamma_multiply(0.55), |colour| {
-                    colour.gamma_multiply(0.14)
+                    swatch(&palette, colour, 1.0)
                 }),
             );
             painter.circle_stroke(
@@ -2638,14 +2688,6 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
                 egui::CornerRadius::same(5),
                 palette.overlay.gamma_multiply(0.6 * presence),
             );
-            if let Some(colour) = colour {
-                painter.rect_stroke(
-                    place.expand2(vec2(4.0, 1.0)),
-                    egui::CornerRadius::same(5),
-                    Stroke::new(1.0, colour.gamma_multiply(0.8 * presence)),
-                    egui::StrokeKind::Outside,
-                );
-            }
         }
         painter.galley(place.min, galley, Color32::PLACEHOLDER);
     }

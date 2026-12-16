@@ -359,7 +359,7 @@ fn folders_share_the_rainbow_and_share_their_own_part_again() {
         (1, Role::Item),
     ];
     let hue = |tint: Tint| match tint {
-        Tint::Band(hue) => hue,
+        Tint::Band { hue, .. } => hue,
         other => panic!("{other:?}"),
     };
     let from_top = tints(&rows, None);
@@ -389,6 +389,43 @@ fn folders_share_the_rainbow_and_share_their_own_part_again() {
         "a1 and the loose y share the whole rainbow"
     );
     assert_eq!(from_a[3], Tint::Loose);
+}
+
+/// The first folders are in the starkest colours there are; those inside
+/// them are their own swatches, within their folder's part of the wheel,
+/// each beside the next a shade apart.
+#[test]
+fn the_first_folders_are_stark_and_those_inside_stand_apart() {
+    // A, holding a1, a2 and a3; B.
+    let rows = [
+        (0, Role::Folder),
+        (1, Role::Folder),
+        (1, Role::Folder),
+        (1, Role::Folder),
+        (0, Role::Folder),
+    ];
+    let tinted = tints(&rows, None);
+    for palette in [theme::Palette::dark(), theme::Palette::light()] {
+        let hsva = |at: usize| {
+            egui::ecolor::Hsva::from(tint_colour(tinted[at], &palette).expect("coloured"))
+        };
+        for first in [0, 4] {
+            assert!(hsva(first).s > 0.99, "{:?}", hsva(first));
+            assert!(hsva(first).v > 0.84, "{:?}", hsva(first));
+        }
+        assert!((hsva(0).h - hsva(4).h).abs() > 0.45, "as far apart as can be");
+        for (inside, next) in [(1, 2), (2, 3)] {
+            assert!(hsva(inside).h < 0.5, "within A's half");
+            assert!(hsva(inside).h < hsva(next).h);
+            assert!((hsva(inside).v - hsva(next).v).abs() > 0.1, "a shade apart");
+        }
+    }
+    let swatch_of = |at: usize| {
+        let palette = theme::Palette::dark();
+        swatch(&palette, tint_colour(tinted[at], &palette).expect("coloured"), 1.0)
+    };
+    assert_eq!(swatch_of(0).a(), 255, "solid, so nothing mixes");
+    assert_ne!(swatch_of(1), swatch_of(2));
 }
 
 /// A click falls in a folder's band between its rings and across its

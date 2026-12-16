@@ -1313,6 +1313,10 @@ Folders on the map are coloured now, in place of their nodes. In the tree, each 
 
 Ctrl and the mouse wheel over the lyrics moved the size several steps for one notch (12 to 48 points); now each notch is a tenth, and a pinch follows the fingers.
 
+### Starker folder colours, 16 December 2026 (round 98)
+
+Each folder's band in the tree reached only from just inside it to just past what it held, so a folder deep down was a small box round its playlists, and the bands were see-through, so those inside others mixed with them; folder names had a coloured outline too. Now each band is solid and runs from just inside its folder out to the edge of the map, the bands of folders inside it lying over it, with a thin gap of the map's own colour between them, like the rings of a colour wheel; the names have no outline. The first folders share the whole colour wheel at full strength; each level down is a little deeper in tone, and every other folder beside another a shade darker, so neighbours stand apart even where their colours are near.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the
