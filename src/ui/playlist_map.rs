@@ -2385,11 +2385,15 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
             .is_some_and(|response| response.hover_pos().is_some_and(on_it))
             || drop_here;
         let landing_here = dropping.as_ref().is_some_and(|drop| drop.to == node.key);
-        // Nothing grows under a dragged playlist or folder.
-        if pointed && !container && dragging.is_none() {
+        let colour = colour_of(node);
+        // In its colour, a folder in the tree is its band and its name,
+        // with nothing drawn where its branches meet.
+        let bare = tree && colour.is_some() && matches!(node.kind, Kind::Folder(_) | Kind::Group(_));
+        // Nothing grows under a dragged playlist or folder, nor where
+        // nothing is drawn.
+        if pointed && !container && !bare && dragging.is_none() {
             hovered_now = Some(node.key.clone());
         }
-        let colour = colour_of(node);
         if container {
             let height = deepest.saturating_sub(node.depth) as f32;
             painter.circle_filled(
@@ -2458,11 +2462,11 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
                         .image(palette.on_accent, size)
                         .paint_at(&child, Rect::from_center_size(centre, Vec2::splat(size)));
                 }
-                // In its colour, a folder is its band and its name: where
-                // its branches meet, only a dot.
-                Kind::Folder(_) | Kind::Group(_) if tree && colour.is_some() => {
-                    let colour = colour.unwrap_or(palette.secondary);
-                    painter.circle_filled(centre, (radius * 0.4).max(2.5), colour);
+                // Nothing, unless something is being dropped on it.
+                Kind::Folder(_) | Kind::Group(_) if bare => {
+                    if landing_here || drop_here {
+                        painter.circle_stroke(centre, radius, Stroke::new(2.0, palette.accent));
+                    }
                 }
                 Kind::Folder(_) | Kind::Group(_) => {
                     painter.circle_filled(centre, radius, palette.surface_active);
@@ -2510,7 +2514,7 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
                     Stroke::new(1.5, colour.gamma_multiply(0.85)),
                 );
             }
-            if is_playing || pointed || landing_here || node.matched {
+            if (is_playing || pointed || landing_here || node.matched) && !bare {
                 painter.circle_stroke(
                     centre,
                     radius + 2.0,

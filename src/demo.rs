@@ -11552,6 +11552,85 @@ mod tests {
         app.backend.shutdown();
     }
 
+    /// The circles one frame paints, as centre and radius, read from what
+    /// it hands to be drawn.
+    fn painted_circles(ctx: &egui::Context, app: &mut App) -> Vec<(egui::Pos2, f32)> {
+        fn gather(shape: &egui::Shape, circles: &mut Vec<(egui::Pos2, f32)>) {
+            match shape {
+                egui::Shape::Circle(circle) => circles.push((circle.center, circle.radius)),
+                egui::Shape::Vec(shapes) => {
+                    for shape in shapes {
+                        gather(shape, circles);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 800.0),
+                )),
+                ..Default::default()
+            },
+            |ui| app.frame_ui(ui),
+        );
+        let mut circles = Vec::new();
+        for clipped in &output.shapes {
+            gather(&clipped.shape, &mut circles);
+        }
+        circles
+    }
+
+    /// With folders in colour, a folder in the tree is its band and its
+    /// name: nothing is painted where it sits, deep down or near the root,
+    /// as a node was before, and is again with the colours off. In circles
+    /// its circle is drawn round what it holds, never as a node of its own.
+    #[test]
+    fn folders_in_colour_are_drawn_as_no_node() {
+        let (ctx, mut app) = accessible_app("map-no-folder-nodes");
+        apply_flags(&mut app, None, Some("playlist-map,big-library"));
+        app.settings.home.map_layout = crate::settings::MapLayout::Tree;
+        let painted_on_folders = |ctx: &egui::Context, app: &mut App| {
+            let tree = settled_map(ctx, app, vec![]);
+            let folders: Vec<egui::Rect> = map_nodes(&tree)
+                .into_iter()
+                .filter(|(name, _)| name.starts_with("Folder ") || name.starts_with("Inside "))
+                .map(|(_, rect)| rect)
+                .collect();
+            assert!(folders.len() >= 10, "{} folders on the map", folders.len());
+            let circles = painted_circles(ctx, app);
+            folders
+                .iter()
+                .filter(|folder| {
+                    circles
+                        .iter()
+                        .any(|(centre, _)| centre.distance(folder.center()) < 1.5)
+                })
+                .count()
+        };
+        assert_eq!(painted_on_folders(&ctx, &mut app), 0, "no folder drawn as a node");
+        app.settings.home.map_folder_bands = false;
+        assert!(painted_on_folders(&ctx, &mut app) > 0, "nodes again without the colours");
+
+        app.backend.shutdown();
+
+        let (ctx, mut app) = accessible_app("map-no-folder-nodes-circles");
+        apply_flags(&mut app, None, Some("playlist-map,folders"));
+        app.settings.home.map_layout = crate::settings::MapLayout::Circles;
+        let tree = settled_map(&ctx, &mut app, vec![]);
+        let folder = map_node(&tree, "Focus").expect("the folder");
+        let inside = map_node(&tree, "Late night focus").expect("what it holds");
+        let reach = folder.center().distance(inside.center());
+        for (centre, radius) in painted_circles(&ctx, &mut app) {
+            if centre.distance(folder.center()) < 1.5 {
+                assert!(radius > reach, "a circle round what it holds: {radius} <= {reach}");
+            }
+        }
+        app.backend.shutdown();
+    }
+
     /// Only what I ask for, ticked in Settings, takes away what Spotify
     /// suggests: Home's Made for you, top mixes, new releases and
     /// recommendations, an artist's Fans also like, and Autoplay, whose own
