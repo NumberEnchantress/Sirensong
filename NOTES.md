@@ -1327,6 +1327,17 @@ Still open: whether the line of loose playlists should start nearer the centre o
 
 The Grid laid a folder's playlists in a square block facing out along its branch, so in a wide slice the block floated in the middle of it, apart from the slice's edges and from the blocks beside it. Now each row is an arc across the folder's whole slice at its own distance from the centre. Each row holds as many as its arc has room for, with a name's width each, so the rows hold more as the slice widens outward. The playlists are shared among the rows by that room, so every row is as full as the others and reaches both edges. Before the slices are shared out, the folder still asks only for a square block's first row, so the grid takes no more of the circle than before, and no more rows.
 
+### The queue panel follows play, 16 December 2026 (round 101)
+
+The queue panel has a third choice, Both, beside Queue and Recent: the playing song in the middle, what comes next above it and what played below it. Each choice now runs the way play does. In Queue the playing song sits at the bottom with what comes next above it, the next song just above the playing one and the furthest at the top; the panel opens scrolled to the bottom and stays there as songs come and go. In Recent the playing song sits on top with what played below it, newest first. In Both, the queue reads the same way as in Queue and the history the same way as in Recent, with the playing song between them, and the panel opens with it in the middle. A new setting under Appearance, Queue the other way up, turns all three over: Queue reads downward from the playing song, Recent upward to it, and Both has what played above and what comes next below. Dropping a song into Playing next lands it where the line shows either way up. The Queue page in the main view is unchanged.
+
+Open for the user:
+
+- Both centres the playing song when it opens, when the song changes and when it is turned over; in between it scrolls freely and does not pull back. It could instead keep the song in the middle while scrolling, or come back to it after a pause.
+- The Queue page in the main view still reads downward. It could follow the same setting.
+- Recent now shows the playing song too, as the queue does. When it is also the newest play it can show twice.
+- Turned over, Recent loads older plays at its top. Scrolled up near it, more load by themselves, as at the bottom before.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

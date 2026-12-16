@@ -16954,7 +16954,7 @@ impl App {
             Action::SetQueueTab(tab) => {
                 self.queue_tab = tab;
                 self.session_dirty = true;
-                if tab == QueueTab::Recents
+                if tab != QueueTab::Queue
                     && self.recents.items.is_empty()
                     && !self.recents.loading
                 {

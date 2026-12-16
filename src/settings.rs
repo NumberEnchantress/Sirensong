@@ -824,6 +824,11 @@ pub struct Settings {
     pub vacuum: VacuumSettings,
     pub lyrics_width: f32,
     pub queue_width: f32,
+    /// The queue panel the other way up: the playing song on top of Queue
+    /// with what comes next below it, under Recent's history, and in Both
+    /// what played above it and what comes next below. Off, play runs down
+    /// the panel: what comes next above the song, what played below.
+    pub queue_flipped: bool,
     /// Use compact single-line rows without cover art in track lists.
     pub tracklist_compact: bool,
     /// Linux: middle-click a list to autoscroll it. Off by default, because
@@ -1112,6 +1117,7 @@ impl Default for Settings {
             vacuum: VacuumSettings::default(),
             lyrics_width: 360.0,
             queue_width: 360.0,
+            queue_flipped: false,
             tracklist_compact: false,
             middle_click_autoscroll: false,
             search_history: Vec::new(),

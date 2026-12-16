@@ -207,6 +207,9 @@ pub enum QueueTab {
     #[default]
     Queue,
     Recents,
+    /// Both at once: the playing song in the middle, what comes next on
+    /// one side and what played on the other.
+    Both,
 }
 
 impl QueueTab {
@@ -214,6 +217,7 @@ impl QueueTab {
         match self {
             Self::Queue => "queue",
             Self::Recents => "recents",
+            Self::Both => "both",
         }
     }
 
@@ -221,6 +225,7 @@ impl QueueTab {
         match text {
             "queue" => Some(Self::Queue),
             "recents" => Some(Self::Recents),
+            "both" => Some(Self::Both),
             // Backward compatibility with the old tab name.
             "recently_played" => Some(Self::Recents),
             _ => None,

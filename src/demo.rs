@@ -15431,6 +15431,8 @@ mod tests {
     fn dragging_a_queued_row_within_the_queue_reorders_it() {
         let (ctx, mut app) = accessible_app("queue-reorder");
         app.show_queue_panel = true;
+        // The next song on top, under the playing one, as this was written for.
+        app.settings.queue_flipped = true;
         let uris = seed_queued_songs(&mut app);
         for _ in 0..3 {
             frame_events(&ctx, &mut app, vec![]);
@@ -15797,6 +15799,8 @@ mod tests {
         use egui::accesskit::Role;
         let (ctx, mut app) = accessible_app("queue-drag-scroll");
         app.show_queue_panel = true;
+        // The next song on top, under the playing one, as this was written for.
+        app.settings.queue_flipped = true;
         seed_queued_songs(&mut app);
         let songs: Vec<Track> = (3..40)
             .map(|index| {
@@ -16029,12 +16033,79 @@ mod tests {
         app.backend.shutdown();
     }
 
+    /// The queue panel runs the way play does: in Queue the next song sits
+    /// just above the playing one, in Recent the newest play just below
+    /// it, and Both holds the queue above it and what played below; the
+    /// setting turns all three the other way up.
+    #[test]
+    fn the_queue_panel_runs_the_way_play_does() {
+        use crate::model::QueueTab;
+        let (ctx, mut app) = accessible_app("queue-flow");
+        app.show_queue_panel = true;
+        seed_queued_songs(&mut app);
+        app.recents_view = crate::history::merged(&[], &app.recents.items).into();
+        assert!(app.recents_view.len() > 1, "the demo has recent plays");
+        let newest = app.recents_view[0].track.name.clone();
+        let older = app.recents_view[1].track.name.clone();
+        let playing = app
+            .queue
+            .get()
+            .and_then(|queue| queue.currently_playing.clone())
+            .unwrap()
+            .name()
+            .to_string();
+        assert!(playing != newest && playing != older);
+        for flipped in [false, true] {
+            for tab in [QueueTab::Queue, QueueTab::Recents, QueueTab::Both] {
+                app.queue_tab = tab;
+                app.settings.queue_flipped = flipped;
+                for _ in 0..4 {
+                    frame_events(&ctx, &mut app, vec![]);
+                }
+                let tree = accessible_frame(&ctx, &mut app, vec![]);
+                // Only the panel's own rows, on the right of the window.
+                let left = ctx.content_rect().right() - app.settings.queue_width - 40.0;
+                let y = |role: egui::accesskit::Role, prefix: &str| {
+                    tree.nodes
+                        .iter()
+                        .filter(|(_, node)| node.role() == role)
+                        .filter(|(_, node)| node.label().is_some_and(|text| text.starts_with(prefix)))
+                        .filter_map(|(_, node)| node.bounds())
+                        .find(|bounds| bounds.x0 as f32 >= left)
+                        .map(|bounds| bounds.y0 as f32)
+                        .unwrap_or_else(|| panic!("{tab:?} flipped {flipped}: no {prefix}"))
+                };
+                let row = |name: &str| y(egui::accesskit::Role::Button, &format!("Play {name},"));
+                let now = row(&playing);
+                let order: Vec<f32> = match (tab, flipped) {
+                    (QueueTab::Queue, false) => vec![row("Queued 2"), row("Queued 0"), now],
+                    (QueueTab::Queue, true) => vec![now, row("Queued 0"), row("Queued 2")],
+                    (QueueTab::Recents, false) => vec![now, row(&newest), row(&older)],
+                    (QueueTab::Recents, true) => vec![row(&older), row(&newest), now],
+                    (QueueTab::Both, false) => vec![row("Queued 0"), now, row(&newest)],
+                    (QueueTab::Both, true) => vec![row(&newest), now, row("Queued 0")],
+                };
+                assert!(
+                    order.windows(2).all(|pair| pair[0] < pair[1]),
+                    "{tab:?} flipped {flipped}: {order:?}"
+                );
+                // Both opens with the playing song in the middle.
+                if tab == QueueTab::Both {
+                    assert!((now - 400.0).abs() < 120.0, "flipped {flipped}: {now}");
+                }
+            }
+        }
+        app.backend.shutdown();
+    }
+
     /// Dropping a song from elsewhere at a specific row in "Playing next"
     /// inserts it there instead of always appending at the end.
     #[test]
     fn dropping_a_new_song_at_a_queue_position_inserts_it_there() {
-        let (ctx, mut app) = accessible_app("queue-insert-position");
+        for flipped in [true, false] {
+        let (ctx, mut app) = accessible_app(&format!("queue-insert-position-{flipped}"));
         app.show_queue_panel = true;
+        app.settings.queue_flipped = flipped;
         let uris = seed_queued_songs(&mut app);
         for _ in 0..3 {
             frame_events(&ctx, &mut app, vec![]);
@@ -16058,7 +16129,7 @@ mod tests {
                 egui::pos2(bounds.x1 as f32, bounds.y1 as f32),
             )
         };
-        // Drop on top of "Queued 1": inserts before it.
+        // Drop on top of "Queued 1".
         let target_row = row_rect("Queued 1");
         let end = egui::pos2(target_row.left() + 130.0, target_row.top() + 1.0);
 
@@ -16097,16 +16168,16 @@ mod tests {
             }],
         );
 
-        assert_eq!(
-            app.manual_queue,
-            vec![
-                uris[0].clone(),
-                dropped_uri,
-                uris[1].clone(),
-                uris[2].clone(),
-            ],
-        );
+        // Above it reads before it in play when play runs up the panel,
+        // after it when the next song sits just above the playing one.
+        let expected = if flipped {
+            vec![uris[0].clone(), dropped_uri, uris[1].clone(), uris[2].clone()]
+        } else {
+            vec![uris[0].clone(), uris[1].clone(), dropped_uri, uris[2].clone()]
+        };
+        assert_eq!(app.manual_queue, expected, "flipped {flipped}");
         app.backend.shutdown();
+        }
     }
 
     /// Without local playback active, neither the Web API nor librespot can

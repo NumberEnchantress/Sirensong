@@ -1115,6 +1115,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let request_counter = gettext(locale, "Request counter");
     // Translators: A setting: the Queue, Lyrics and Listening activity panels may stay open side by side instead of one closing the others.
     let stack_panels = gettext(locale, "Side panels side by side");
+    // Translators: A setting: turn the queue panel the other way up, the playing song on top of the queue.
+    let queue_flipped = gettext(locale, "Queue the other way up");
     // Translators: A setting: ask LRCLIB, a lyrics service not run by Spotify, for lyrics Spotify does not have. LRCLIB is a name.
     let lyrics_from_lrclib = gettext(locale, "Lyrics from LRCLIB");
     // Translators: A setting: whether menus offer Pin to top and Unpin.
@@ -1378,6 +1380,13 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             gettext(
                 locale,
                 "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many had been sent in a quarter hour when Spotify last refused one; until then the counter shows a plain count.",
+            ),
+        ),
+        RowText::new(
+            queue_flipped.clone(),
+            gettext(
+                locale,
+                "Play runs up the queue panel instead of down: the playing song on top of Queue with what comes next below it, under Recent's history, and in Both what played above it and what comes next below. Off, the next song sits just above the playing one and what played lies below it.",
             ),
         ),
     ];
@@ -3438,6 +3447,25 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                         &palette,
                         &stack_panels,
                         &mut app.settings.stack_side_panels,
+                    )
+                    .changed()
+                    {
+                        changed = true;
+                    }
+                },
+            );
+            filtered_row(
+                ui,
+                &palette,
+                &needle,
+                &appearance,
+                &appearance_rows[28],
+                |ui| {
+                    if widgets::switch(
+                        ui,
+                        &palette,
+                        &queue_flipped,
+                        &mut app.settings.queue_flipped,
                     )
                     .changed()
                     {
