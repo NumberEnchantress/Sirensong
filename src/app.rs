@@ -2362,6 +2362,38 @@ impl App {
         }
     }
 
+    /// Spotify answered a follow: its waiting mark goes.
+    fn answered_follow<T>(&mut self, id: &str, result: T) -> T {
+        self.playlist_changes.retain(|_, change| {
+            !(change.playlist_id == id && matches!(change.kind, ChangeKind::Follow))
+        });
+        result
+    }
+
+    /// Takes a saved album, show, episode or followed artist out of the
+    /// library's lists, as soon as it is removed here.
+    fn drop_from_library(&mut self, uri: &str) {
+        let library = &mut self.library;
+        match util::uri_kind(uri) {
+            Some("album") => library.albums.retain(|saved| saved.album.uri != uri),
+            Some("show") => library.shows.retain(|saved| saved.show.uri != uri),
+            Some("episode") => library.episodes.retain(|saved| saved.episode.uri != uri),
+            Some("artist") => library.artists.items.retain(|artist| artist.uri != uri),
+            _ => {}
+        }
+    }
+
+    /// Has the library list holding `uri`'s kind read again.
+    fn reread_library_list(&mut self, uri: &str) {
+        match util::uri_kind(uri) {
+            Some("album") => self.library.albums.reset(),
+            Some("artist") => self.library.artists.reset(),
+            Some("show") => self.library.shows.reset(),
+            Some("episode") => self.library.episodes.reset(),
+            _ => {}
+        }
+    }
+
     fn saved_toggle_targets(&self, uri: &str) -> Vec<String> {
         let Some(key) = self.track_recordings.get(uri) else {
             return vec![uri.to_string()];
@@ -8102,6 +8134,7 @@ impl App {
                 None => playlists.retain(|listed| listed.uri != edit.uri),
             }
         }
+        self.apply_detail_changes();
     }
 
     /// Takes what a whole list says about each listed playlist.
@@ -11054,6 +11087,7 @@ impl App {
                     if let Some(listed) = self.library_entry(&id) {
                         playlist.fill_from(listed);
                     }
+                    show_detail_changes(&self.playlist_changes, playlist);
                     if let Some(image) = pick_image(&playlist.images, 64) {
                         self.tint_for(Some(image));
                     }
@@ -11377,17 +11411,16 @@ impl App {
                     Err(error) => self.toast_error(cover_error(self.locale, &error)),
                 }
             }
-            ApiResponse::PlaylistUpdated { id, result } => {
+            ApiResponse::PlaylistUpdated { write, result, .. } => {
                 self.playlist_busy = false;
+                // The new details are already shown; nothing is read again.
                 match result {
                     Ok(()) => {
-                        self.toast(gettext(self.locale, "Playlist updated"));
-                        self.playlist_pages.remove(&id);
-                        self.load_playlists();
-                        if matches!(self.page(), Page::Playlist(current) if *current == id) {
-                            self.ensure_loaded(Page::Playlist(id));
+                        if !self.confirm_playlist_change(write) {
+                            self.toast(gettext(self.locale, "Playlist updated"));
                         }
                     }
+                    Err(error) if self.fail_playlist_change(write, &error).is_some() => {}
                     Err(error) => {
                         self.toast_error(
                             // Translators: {error} is an error message.
@@ -11521,7 +11554,7 @@ impl App {
                 id,
                 followed,
                 result,
-            } => match result {
+            } => match self.answered_follow(&id, result) {
                 Ok(()) => {
                     self.settle_playlist_edit(&format!("spotify:playlist:{id}"), true);
                     self.saved
@@ -11719,10 +11752,9 @@ impl App {
                                         }
                                     }
                                 }
-                                Some("album") => self.library.albums.reset(),
-                                Some("artist") => self.library.artists.reset(),
-                                Some("show") => self.library.shows.reset(),
-                                Some("episode") => self.library.episodes.reset(),
+                                // A removal already left the lists; an addition
+                                // shows once they are read again.
+                                _ if saved => self.reread_library_list(uri),
                                 _ => {}
                             }
                         }
@@ -11747,6 +11779,9 @@ impl App {
                         for uri in &current_uris {
                             self.set_saved_state(uri.clone(), !saved);
                             self.liked_songs.confirm(uri, saved, false);
+                            if !saved {
+                                self.reread_library_list(uri);
+                            }
                         }
                         if !current_uris.is_empty() {
                             self.toast_error(
@@ -15468,8 +15503,16 @@ impl App {
                 gettext(self.locale, "Removed from {name}").replace("{name}", &name),
             ),
             ChangeKind::Move => None,
+            ChangeKind::Details(_) => Some(gettext(self.locale, "Playlist updated").into_owned()),
+            ChangeKind::Follow => None,
         };
-        let keep = matches!(change.kind, ChangeKind::Add { .. }) && self.settings.show_pending_sync;
+        // Changed details stay shown over reads that lag behind Spotify,
+        // whether or not waiting changes are marked.
+        let keep = match change.kind {
+            ChangeKind::Add { .. } => self.settings.show_pending_sync,
+            ChangeKind::Details(_) => true,
+            ChangeKind::Remove | ChangeKind::Move | ChangeKind::Follow => false,
+        };
         if keep {
             change.state = ChangeState::Confirmed(Instant::now());
         } else {
@@ -15506,13 +15549,34 @@ impl App {
                 gettext(self.locale, "Couldn't move songs in {name}: {reason}"),
                 false,
             ),
+            // Kept shown and marked, to retry or dismiss, when waiting
+            // changes are marked; put back at once otherwise.
+            ChangeKind::Details(_) => (
+                gettext(self.locale, "Couldn't update the playlist: {error}")
+                    .replace("{error}", "{reason}")
+                    .into(),
+                self.settings.show_pending_sync,
+            ),
+            ChangeKind::Follow => (
+                gettext(self.locale, "Couldn't update the playlist: {error}")
+                    .replace("{error}", "{reason}")
+                    .into(),
+                false,
+            ),
         };
-        let message = message.replace("{name}", &name).replace("{reason}", &reason);
+        let message = message
+            .replace("{name}", &name)
+            .replace("{reason}", &reason);
         let keep_rows = retry && self.settings.show_pending_sync;
         if retry {
             change.state = ChangeState::Failed(reason);
-        } else {
-            self.playlist_changes.remove(&write);
+        } else if let Some(PlaylistChange {
+            playlist_id,
+            kind: ChangeKind::Details(details),
+            ..
+        }) = self.playlist_changes.remove(&write)
+        {
+            self.undo_details(&playlist_id, &details);
         }
         log::warn!("{message}");
         self.toasts.retain(|toast| toast.write != Some(write));
@@ -15533,6 +15597,21 @@ impl App {
         let Some(change) = self.playlist_changes.get(&write).cloned() else {
             return;
         };
+        if let ChangeKind::Details(details) = &change.kind {
+            if let Some(change) = self.playlist_changes.get_mut(&write) {
+                change.state = ChangeState::Waiting;
+            }
+            self.apply_detail_changes();
+            self.playlist_busy = true;
+            self.backend.api(ApiRequest::UpdatePlaylist {
+                id: change.playlist_id.clone(),
+                name: details.name.clone(),
+                description: details.description.clone(),
+                public: details.public,
+                write,
+            });
+            return;
+        }
         let ChangeKind::Add {
             items,
             uris,
@@ -15576,7 +15655,73 @@ impl App {
             .is_some_and(|change| matches!(change.state, ChangeState::Failed(_)))
         {
             self.take_added_rows(write);
-            self.playlist_changes.remove(&write);
+            if let Some(PlaylistChange {
+                playlist_id,
+                kind: ChangeKind::Details(details),
+                ..
+            }) = self.playlist_changes.remove(&write)
+            {
+                self.undo_details(&playlist_id, &details);
+            }
+        }
+    }
+
+    /// What a playlist's details are as shown now, to put back if a change
+    /// to them is dismissed.
+    fn known_details(&self, id: &str) -> (String, Option<String>, Option<bool>) {
+        self.playlist_pages
+            .get(id)
+            .and_then(|page| page.playlist.get())
+            .or_else(|| self.library_entry(id))
+            .map(|playlist| {
+                (
+                    playlist.name.clone(),
+                    playlist.description.clone(),
+                    playlist.public,
+                )
+            })
+            .unwrap_or_default()
+    }
+
+    /// Shows details changed here wherever the playlist is held: the
+    /// library list every list and menu reads, and its page. Called again
+    /// after each read, so one that lags behind Spotify cannot undo them.
+    fn apply_detail_changes(&mut self) {
+        self.playlist_changes.retain(|_, change| {
+            !(matches!(change.kind, ChangeKind::Details(_))
+                && matches!(change.state, ChangeState::Confirmed(at) if at.elapsed() > CONFIRMED_ADD_KEPT))
+        });
+        let changes = &self.playlist_changes;
+        if !changes
+            .values()
+            .any(|change| matches!(change.kind, ChangeKind::Details(_)))
+        {
+            return;
+        }
+        if let Some(playlists) = self.library.playlists.get_mut() {
+            for playlist in playlists.iter_mut() {
+                show_detail_changes(changes, playlist);
+            }
+        }
+        for page in self.playlist_pages.values_mut() {
+            if let Some(playlist) = page.playlist.get_mut() {
+                show_detail_changes(changes, playlist);
+            }
+        }
+    }
+
+    fn undo_details(&mut self, id: &str, details: &DetailChange) {
+        if let Some(playlists) = self.library.playlists.get_mut() {
+            for playlist in playlists.iter_mut().filter(|playlist| playlist.id == id) {
+                details.undo(playlist);
+            }
+        }
+        if let Some(playlist) = self
+            .playlist_pages
+            .get_mut(id)
+            .and_then(|page| page.playlist.get_mut())
+        {
+            details.undo(playlist);
         }
     }
 
@@ -15799,12 +15944,41 @@ impl App {
         if uri.starts_with("spotify:playlist:") {
             self.saved.insert(uri.clone(), saved);
             let id = util::uri_id(&uri).unwrap_or_default().to_string();
+            // The library list, and every list and menu reading it, shows
+            // the change at once; a followed playlist is marked until
+            // Spotify answers.
+            let added = saved
+                .then(|| {
+                    self.playlist_pages
+                        .get(&id)
+                        .and_then(|page| page.playlist.get())
+                        .or_else(|| self.known_playlist(&id))
+                        .cloned()
+                })
+                .flatten();
+            if !saved || added.is_some() {
+                self.edit_playlists(PlaylistEdit {
+                    uri: uri.clone(),
+                    added,
+                    settled_by: None,
+                });
+            }
+            self.playlist_changes.retain(|_, change| {
+                !(change.playlist_id == id && matches!(change.kind, ChangeKind::Follow))
+            });
+            if saved {
+                self.follow_playlist_change(&id, ChangeKind::Follow);
+            }
             self.backend
                 .api(ApiRequest::FollowPlaylist { id, follow: saved });
             return;
         }
         self.set_saved_state(uri.clone(), saved);
         self.saved_writes.insert(uri.clone(), saved);
+        if !saved {
+            // Out of the library's lists at once; a refusal reads them again.
+            self.drop_from_library(&uri);
+        }
         if self.change_liked_song(&uri, saved) {
             self.sync_liked_songs();
             self.ensure_liked_songs();
@@ -16598,12 +16772,41 @@ impl App {
                     || changes.description.is_some()
                     || changes.public.is_some()
                 {
+                    // Shown at once everywhere the playlist is, and marked
+                    // until Spotify answers; an earlier change to the same
+                    // details is overtaken.
+                    let before = self.known_details(&id);
+                    let overtaken: Vec<u64> = self
+                        .playlist_changes
+                        .iter()
+                        .filter(|(_, change)| {
+                            change.playlist_id == id
+                                && matches!(change.kind, ChangeKind::Details(_))
+                        })
+                        .map(|(write, _)| *write)
+                        .collect();
+                    for write in &overtaken {
+                        self.playlist_changes.remove(write);
+                    }
+                    self.toasts.retain(|toast| {
+                        toast.write.is_none_or(|write| !overtaken.contains(&write))
+                    });
+                    let details = DetailChange {
+                        name: changes.name.clone(),
+                        description: changes.description.clone(),
+                        public: changes.public,
+                        before,
+                    };
+                    let write =
+                        self.follow_playlist_change(&id, ChangeKind::Details(Box::new(details)));
+                    self.apply_detail_changes();
                     self.playlist_busy = true;
                     self.backend.api(ApiRequest::UpdatePlaylist {
                         id,
                         name: changes.name,
                         description: changes.description,
                         public: changes.public,
+                        write,
                     });
                 }
             }
@@ -19888,6 +20091,62 @@ pub(crate) enum ChangeKind {
     },
     Remove,
     Move,
+    /// The playlist's name, description or public flag changed.
+    Details(Box<DetailChange>),
+    /// The playlist was added to the library.
+    Follow,
+}
+
+/// Details changed here; only those that changed are set.
+#[derive(Clone, Debug)]
+pub(crate) struct DetailChange {
+    pub(crate) name: Option<String>,
+    pub(crate) description: Option<String>,
+    pub(crate) public: Option<bool>,
+    /// Name, description and public flag as shown before, put back if the
+    /// change is dismissed.
+    pub(crate) before: (String, Option<String>, Option<bool>),
+}
+
+impl DetailChange {
+    fn apply(&self, playlist: &mut Playlist) {
+        if let Some(name) = &self.name {
+            playlist.name.clone_from(name);
+        }
+        if let Some(description) = &self.description {
+            playlist.description = Some(description.clone());
+        }
+        if let Some(public) = self.public {
+            playlist.public = Some(public);
+        }
+    }
+
+    fn undo(&self, playlist: &mut Playlist) {
+        if self.name.is_some() {
+            playlist.name.clone_from(&self.before.0);
+        }
+        if self.description.is_some() {
+            playlist.description.clone_from(&self.before.1);
+        }
+        if self.public.is_some() {
+            playlist.public = self.before.2;
+        }
+    }
+}
+
+/// Puts the details changed here, and not yet seen in Spotify's reads, on
+/// `playlist`.
+fn show_detail_changes(
+    changes: &std::collections::BTreeMap<u64, PlaylistChange>,
+    playlist: &mut Playlist,
+) {
+    for change in changes.values() {
+        if let ChangeKind::Details(details) = &change.kind
+            && change.playlist_id == playlist.id
+        {
+            details.apply(playlist);
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -22085,14 +22344,17 @@ mod tests {
     fn saving_playlist_details_sends_only_what_changed() {
         let mut app = headless_app();
         let ctx = egui::Context::default();
-        app.library.playlists = Loadable::Loaded(vec![Playlist {
+        let original = Playlist {
             id: "pl1".into(),
             name: "Mix".into(),
             description: Some("<b>Old</b> notes".into()),
             public: Some(true),
             ..Playlist::default()
-        }]);
+        };
+        // Each save starts from the same details: one shows at once.
         let save = |app: &mut App, name: &str, description: &str, public| {
+            app.playlist_changes.clear();
+            app.library.playlists = Loadable::Loaded(vec![original.clone()]);
             app.apply(
                 Action::UpdatePlaylist {
                     id: "pl1".into(),
@@ -45477,6 +45739,119 @@ mod tests {
         assert!(app.playlist_changes.is_empty());
         assert_eq!(app.playlist_pages["best"].items.items.len(), 2);
         assert!(app.backend.take_playlist_item_requests().is_empty());
+    }
+
+    #[test]
+    fn a_rename_shows_everywhere_at_once_and_stays_over_lagging_reads() {
+        let mut app = app_with_a_read_playlist();
+        let ctx = egui::Context::default();
+        let name_in_list = |app: &App| app.library_entry("best").map(|p| p.name.clone());
+        let name_on_page = |app: &App| {
+            app.playlist_pages
+                .get("best")
+                .and_then(|page| page.playlist.get())
+                .map(|p| p.name.clone())
+        };
+        let rename = |app: &mut App, name: &str| {
+            app.apply(
+                Action::UpdatePlaylist {
+                    id: "best".into(),
+                    name: name.into(),
+                    description: String::new(),
+                    public: None,
+                },
+                &ctx,
+            );
+            match app.backend.take_playlist_add_requests().as_slice() {
+                [ApiRequest::UpdatePlaylist { write, .. }] => *write,
+                sent => panic!("{sent:?}"),
+            }
+        };
+
+        let write = rename(&mut app, "Renamed");
+        assert_eq!(name_in_list(&app).as_deref(), Some("Renamed"));
+        assert_eq!(name_on_page(&app).as_deref(), Some("Renamed"));
+        assert_eq!(app.playlist_sync("best"), Some(RowSync::Waiting));
+
+        app.handle_api(ApiResponse::PlaylistUpdated {
+            id: "best".into(),
+            write,
+            result: Ok(()),
+        });
+        assert_eq!(app.playlist_sync("best"), None);
+        assert!(
+            app.playlist_pages.contains_key("best"),
+            "the page is not thrown away to be read again"
+        );
+        assert_eq!(toast_texts(&app), ["Playlist updated"]);
+
+        // A list read that Spotify has not caught up with yet.
+        if let Loadable::Loaded(playlists) = &mut app.library.playlists {
+            playlists[0].name = "Old".into();
+        }
+        app.apply_playlist_edits();
+        assert_eq!(name_in_list(&app).as_deref(), Some("Renamed"));
+
+        // Refused: kept and marked with the reason; dismissing puts it back.
+        let write = rename(&mut app, "Again");
+        app.handle_api(ApiResponse::PlaylistUpdated {
+            id: "best".into(),
+            write,
+            result: Err(crate::api::ApiError::Status {
+                status: 403,
+                message: "Forbidden".into(),
+            }),
+        });
+        assert!(matches!(
+            app.playlist_sync("best"),
+            Some(RowSync::Failed(_))
+        ));
+        assert_eq!(name_in_list(&app).as_deref(), Some("Again"));
+        app.dismiss_playlist_change(write);
+        assert_eq!(app.playlist_sync("best"), None);
+        assert_eq!(name_in_list(&app).as_deref(), Some("Renamed"));
+        assert_eq!(name_on_page(&app).as_deref(), Some("Renamed"));
+    }
+
+    #[test]
+    fn following_or_removing_shows_in_the_library_at_once() {
+        let mut app = app_with_a_read_playlist();
+        if let Loadable::Loaded(playlists) = &mut app.library.playlists {
+            playlists[0].uri = "spotify:playlist:best".into();
+        }
+        if let Some(playlist) = app
+            .playlist_pages
+            .get_mut("best")
+            .and_then(|page| page.playlist.get_mut())
+        {
+            playlist.uri = "spotify:playlist:best".into();
+        }
+        let listed = |app: &App, id: &str| app.library_entry(id).is_some();
+        app.set_saved("spotify:playlist:best".into(), false);
+        assert!(!listed(&app, "best"), "unfollowed leaves the list at once");
+
+        app.set_saved("spotify:playlist:best".into(), true);
+        assert!(listed(&app, "best"), "followed joins the list at once");
+        assert_eq!(app.playlist_sync("best"), Some(RowSync::Waiting));
+        app.handle_api(ApiResponse::PlaylistFollowChanged {
+            id: "best".into(),
+            followed: true,
+            result: Ok(()),
+        });
+        assert_eq!(app.playlist_sync("best"), None);
+        assert!(listed(&app, "best"));
+
+        let album = crate::api::models::Album {
+            uri: "spotify:album:a".into(),
+            ..Default::default()
+        };
+        let saved = crate::api::models::SavedAlbum {
+            album,
+            ..Default::default()
+        };
+        app.library.albums.items.push(saved);
+        app.set_saved("spotify:album:a".into(), false);
+        assert!(app.library.albums.items.is_empty(), "removed albums leave");
     }
 
     #[test]

@@ -1301,6 +1301,12 @@ Read-only reviews of rounds 91 to 93 found these; each has a test.
   move to the menu's other side when a filter shrinks it; the "Already in"
   line makes the playlist submenu a little taller.
 
+### Changes shown everywhere at once, 16 December 2026 (round 96)
+
+A rename showed on the playlist page only after Spotify answered and the header was read again, and in the sidebar only after the whole library list was read again. Now a change to a playlist's name, description or public flag is written into the library list and the page as soon as it is saved, so the sidebar, the map, Add to playlist, Home, the queue's "playing from" line and the edit dialog all show it at once. It is kept over reads that lag behind Spotify for ten minutes after Spotify takes it, and nothing is read again on success. With "show pending sync" on (the default) the playlist carries the clock in the sidebar and the "Saving to Spotify" line on its page until Spotify answers; a refusal stays marked with its reason, with Retry and Dismiss, and Dismiss puts the old details back. With it off, a refusal puts them back at once.
+
+Following a playlist adds it to the library list at once, marked until Spotify answers; unfollowing takes it out at once. Removing a saved album, podcast, episode or followed artist takes it out of its list at once; a refusal reads that list again. Saving one still shows after its list is read again, and a new playlist still waits for Spotify, which gives it its id.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

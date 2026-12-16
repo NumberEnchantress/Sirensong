@@ -432,6 +432,8 @@ pub enum ApiRequest {
         name: Option<String>,
         description: Option<String>,
         public: Option<bool>,
+        /// The app's own number for this change, echoed in the answer.
+        write: u64,
     },
     CheckPlaylistDuplicates {
         playlist_id: String,
@@ -706,6 +708,7 @@ pub enum ApiResponse {
     },
     PlaylistUpdated {
         id: String,
+        write: u64,
         result: ApiResult<()>,
     },
     PlaylistDuplicatesChecked {
@@ -6205,6 +6208,7 @@ fn observe_playlists(api: &ApiGateway, response: &ApiResponse) {
         ApiResponse::PlaylistUpdated {
             id,
             result: Err(error),
+            ..
         }
         | ApiResponse::PlaylistItemsChanged {
             id,
@@ -6805,7 +6809,9 @@ async fn handle_routed(
             name,
             description,
             public,
+            write,
         } => ApiResponse::PlaylistUpdated {
+            write,
             result: routed!(update_playlist(
                 &id,
                 name.as_deref(),
