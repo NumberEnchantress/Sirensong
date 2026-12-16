@@ -895,7 +895,9 @@ pub(crate) fn arrange(given: &[Node], outside: f32, how: Arrange) -> (Vec<Place>
             let half = (across * (lines as f32 - 1.0) / 2.0 + widest).max(widest);
             bulk[index] = [(own, 0.0), (half, own + along / 2.0)];
         } else if how.leaves == crate::settings::MapLeaves::Grid {
-            // In rows across the slice, each wide enough for a name.
+            // In rows across the slice, each wide enough for a name: here
+            // only as much as the slice must hold, a square block's first
+            // row; once the slices are shared out the rows follow them.
             let columns = (leaves.len() as f32).sqrt().ceil().max(1.0) as usize;
             let across = widest * 3.6;
             let along = widest * 2.8;
@@ -1152,6 +1154,69 @@ pub(crate) fn arrange(given: &[Node], outside: f32, how: Arrange) -> (Vec<Place>
                 elbow: 0.0,
             }
         };
+    }
+    // In a grid, the rows are arcs across the folder's whole slice, out
+    // from the branch, each holding as many as its arc has room for, so
+    // the rows grow as the slice widens; what the folder holds is shared
+    // among them by that room, so every row is as full as the others and
+    // reaches from one edge of the slice to the other.
+    if how.leaves == crate::settings::MapLeaves::Grid {
+        for index in (0..count).filter(|index| branch(*index)) {
+            let mut leaves: Vec<usize> = nodes[index]
+                .children
+                .iter()
+                .copied()
+                .filter(|child| !branch(*child))
+                .collect();
+            if leaves.is_empty() {
+                continue;
+            }
+            leaves.sort_by_key(|leaf| !nodes[*leaf].focus);
+            let own = if nodes[index].radius > 0.0 {
+                nodes[index].radius + GAP / 2.0
+            } else {
+                0.0
+            };
+            let widest = leaves
+                .iter()
+                .map(|leaf| nodes[*leaf].radius + GAP / 2.0)
+                .fold(0.0f32, f32::max);
+            let (across, along) = (widest * 3.6, widest * 2.8);
+            let from = places[index].at.length() + own;
+            let mut room = Vec::new();
+            while room.iter().sum::<usize>() < leaves.len() {
+                let at = from + along * (room.len() as f32 + 0.5);
+                room.push(((at * span[index] / across).floor() as usize).max(1));
+            }
+            let whole: usize = room.iter().sum();
+            let mut rows: Vec<usize> = room
+                .iter()
+                .map(|fits| (leaves.len() * fits / whole).max(1).min(*fits))
+                .collect();
+            // What rounding left over goes to the rows with room, outer first.
+            let mut left = leaves.len() as isize - rows.iter().sum::<usize>() as isize;
+            while left != 0 {
+                for row in (0..rows.len()).rev() {
+                    if left > 0 && rows[row] < room[row] {
+                        rows[row] += 1;
+                        left -= 1;
+                    } else if left < 0 && rows[row] > 1 {
+                        rows[row] -= 1;
+                        left += 1;
+                    }
+                }
+            }
+            let mut next = leaves.iter();
+            for (row, held) in rows.iter().enumerate() {
+                let at = from + along * (row as f32 + 0.5);
+                for column in 0..*held {
+                    let angle = start[index] + span[index] * (column as f32 + 0.5) / *held as f32;
+                    if let Some(leaf) = next.next() {
+                        places[*leaf].at = vec2(angle.cos(), angle.sin()) * at;
+                    }
+                }
+            }
+        }
     }
     let spokes = (real..count)
         .map(|hub| (nodes[hub].parent.unwrap_or(0), nodes[hub].children[0], places[hub]))

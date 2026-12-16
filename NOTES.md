@@ -1323,6 +1323,10 @@ What a folder held was packed round the end of its branch, and with the folder's
 
 Still open: whether the line of loose playlists should start nearer the centre or run beside the folders; whether folder contents should keep the larger size that loose playlists get near the centre; and how the Grid should look against her library.
 
+### A grid that follows the slice, 16 December 2026 (round 100)
+
+The Grid laid a folder's playlists in a square block facing out along its branch, so in a wide slice the block floated in the middle of it, apart from the slice's edges and from the blocks beside it. Now each row is an arc across the folder's whole slice at its own distance from the centre. Each row holds as many as its arc has room for, with a name's width each, so the rows hold more as the slice widens outward. The playlists are shared among the rows by that room, so every row is as full as the others and reaches both edges. Before the slices are shared out, the folder still asks only for a square block's first row, so the grid takes no more of the circle than before, and no more rows.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

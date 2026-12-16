@@ -510,7 +510,12 @@ fn what_lies_loose_takes_a_branch_of_its_own() {
             assert_eq!((parent, first), (0, loose[0]));
             let out = hub.at.normalized();
             for leaf in &loose {
-                let along = places[*leaf].at.dot(out);
+                // A grid's rows are arcs across the slice, out past the hub.
+                let along = if leaves == MapLeaves::Grid {
+                    places[*leaf].at.length()
+                } else {
+                    places[*leaf].at.dot(out)
+                };
                 assert!(along >= hub.at.length() - 1.0, "{how:?}: {along} inside the hub");
             }
             let folder_at = places[folders[0]].at.length();
@@ -549,5 +554,84 @@ fn a_folders_playlists_line_up_from_the_centre_in_order() {
             let (a, b) = (places[pair[0]].at.length(), places[pair[1]].at.length());
             assert!(a < b, "{} before {}: {a} >= {b}", pair[0], pair[1]);
         }
+    }
+}
+
+/// In a grid, a folder's playlists lie in arcs across its whole slice:
+/// each row reaches the same two edges, its playlists evenly spread, and
+/// the rows hold more as the slice widens outward, overlapping nothing.
+#[test]
+fn a_folders_grid_follows_its_slice_out_from_the_centre() {
+    let nodes = big_library();
+    for loose in [true, false] {
+        let how = Arrange {
+            leaves: crate::settings::MapLeaves::Grid,
+            loose,
+            near: false,
+        };
+        let (places, _) = arrange(&nodes, 2.0, how);
+        assert_eq!(overlapping(&nodes, &places), None, "loose {loose}");
+        let mut checked = 0;
+        for folder in (1..nodes.len()).filter(|index| !nodes[*index].children.is_empty()) {
+            let leaves: Vec<usize> = nodes[folder]
+                .children
+                .iter()
+                .copied()
+                .filter(|kid| nodes[*kid].children.is_empty())
+                .collect();
+            if leaves.len() < 8 {
+                continue;
+            }
+            // Rows by distance from the centre, nearest first.
+            let mut rows: Vec<(f32, Vec<f32>)> = Vec::new();
+            for leaf in &leaves {
+                let at = places[*leaf].at;
+                let angle = at.y.atan2(at.x);
+                match rows.iter_mut().find(|(r, _)| (r - at.length()).abs() < 0.5) {
+                    Some((_, angles)) => angles.push(angle),
+                    None => rows.push((at.length(), vec![angle])),
+                }
+            }
+            rows.sort_by(|a, b| a.0.total_cmp(&b.0));
+            assert!(rows.len() >= 2, "folder {folder}: {} rows", rows.len());
+            let mut edges = Vec::new();
+            for (row, (_, angles)) in rows.iter_mut().enumerate() {
+                // Unwrapped about the row's first angle.
+                let first = angles[0];
+                for angle in angles.iter_mut() {
+                    *angle = first + (*angle - first + PI).rem_euclid(TAU) - PI;
+                }
+                angles.sort_by(f32::total_cmp);
+                let n = angles.len() as f32;
+                let step = if angles.len() > 1 {
+                    (angles[angles.len() - 1] - angles[0]) / (n - 1.0)
+                } else {
+                    0.0
+                };
+                for pair in angles.windows(2) {
+                    assert!(
+                        (pair[1] - pair[0] - step).abs() < 1e-3,
+                        "folder {folder} row {row}: evenly spread"
+                    );
+                }
+                if angles.len() > 1 {
+                    edges.push((angles[0] - step / 2.0, angles[angles.len() - 1] + step / 2.0));
+                }
+            }
+            for pair in edges.windows(2) {
+                let close = |a: f32, b: f32| (a - b + PI).rem_euclid(TAU) - PI;
+                assert!(
+                    close(pair[0].0, pair[1].0).abs() < 1e-3
+                        && close(pair[0].1, pair[1].1).abs() < 1e-3,
+                    "folder {folder}: every row reaches the slice's edges"
+                );
+            }
+            let counts: Vec<usize> = rows.iter().map(|(_, angles)| angles.len()).collect();
+            for pair in counts[..counts.len() - 1].windows(2) {
+                assert!(pair[0] <= pair[1], "folder {folder}: rows grow outward {counts:?}");
+            }
+            checked += 1;
+        }
+        assert!(checked > 0, "some folder holds enough for rows");
     }
 }

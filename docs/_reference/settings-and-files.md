@@ -763,7 +763,9 @@ beside it. **Playlists in a folder on the map** (`"map_leaves"`) lays out
 what a folder holds: **Line** (the default, `"line"`) from the centre out
 in the order the Library is sorted by, a long one folded into lines side
 by side, each read from the centre out before the next; **Grid**
-(`"grid"`) in rows across the folder's slice, with room for their names;
+(`"grid"`) in rows that are arcs across the folder's whole slice, from one
+edge to the other, each further row holding more as the slice widens, with
+room for their names;
 **Packed** (`"clump"`) close together, as before. While Tree lays them out
 in a line or grid, the Library's sort is also chosen in the bar above the
 map. What the Library's filters leave out, with **Filters: Zoom in**, now
