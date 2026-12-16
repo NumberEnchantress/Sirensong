@@ -11752,10 +11752,9 @@ impl App {
                                         }
                                     }
                                 }
-                                // A removal already left the lists; an addition
-                                // shows once they are read again.
-                                _ if saved => self.reread_library_list(uri),
-                                _ => {}
+                                // Read again from the top, so a page asked for
+                                // before the change is not taken.
+                                _ => self.reread_library_list(uri),
                             }
                         }
                         let message = match (
