@@ -98,7 +98,7 @@ fn band_shape(hub: Pos2, inner: f32, outer: f32, from: f32, to: f32, colour: Col
     egui::Shape::mesh(mesh)
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "demo"))]
 impl MapState {
     /// Whether the map still draws `key`, here or shrinking away.
     pub(crate) fn draws(&self, key: &str) -> bool {
@@ -3294,10 +3294,10 @@ fn relation_places(
     let table = crate::relations::strengths(&sets, mode);
     let strongest = table.iter().flatten().copied().fold(0.0_f32, f32::max);
     let mut edges = Vec::new();
-    for i in 0..nodes.len() {
-        for j in i + 1..nodes.len() {
-            if table[i][j] > 0.0 && strongest > 0.0 {
-                edges.push((i, j, table[i][j] / strongest));
+    for (i, row) in table.iter().enumerate() {
+        for (j, strength) in row.iter().enumerate().skip(i + 1) {
+            if *strength > 0.0 && strongest > 0.0 {
+                edges.push((i, j, strength / strongest));
             }
         }
     }

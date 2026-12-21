@@ -6020,6 +6020,7 @@ impl App {
     /// skin, whose panel has it; not on a trip to full screen from a skin,
     /// which took it along; and not while MilkDrop is behind the lyrics. One
     /// child draws at a time, and the window comes back when that ends.
+    #[cfg(feature = "milkdrop")]
     fn plain_milkdrop_wanted(&self) -> bool {
         self.settings.milkdrop_open
             && !self.milkdrop_framed()
@@ -7346,7 +7347,7 @@ impl App {
     }
 
     /// Hand the app an answer from Spotify, as the backend would.
-    #[cfg(test)]
+    #[cfg(all(test, feature = "demo"))]
     pub(crate) fn answer(&mut self, response: ApiResponse) {
         self.handle_api(response);
     }
@@ -8038,7 +8039,7 @@ impl App {
 
     /// The session's read of the tree taken as it is, for demo tests,
     /// which run offline and so hear nothing from a session.
-    #[cfg(test)]
+    #[cfg(all(test, feature = "demo"))]
     pub(crate) fn adopt_rootlist_offline(&mut self, entries: Vec<crate::player::RootlistEntry>) {
         self.adopt_rootlist(crate::player::Rootlist {
             entries,
@@ -29447,7 +29448,7 @@ mod tests {
             app.track_cache.clear();
             app.ask_for_track("aaa".into());
             app.sync_kept();
-            assert!(app.track_cache.get("aaa").is_none(), "{level:?}");
+            assert!(!app.track_cache.contains_key("aaa"), "{level:?}");
         }
 
         // #given Standard, nothing is kept or answered
@@ -29460,7 +29461,7 @@ mod tests {
         app.track_cache.clear();
         app.ask_for_track("aaa".into());
         app.sync_kept();
-        assert!(app.track_cache.get("aaa").is_none());
+        assert!(!app.track_cache.contains_key("aaa"));
         assert!(!app.dirs.kept_dir().exists() || {
             std::fs::read_dir(app.dirs.kept_dir()).unwrap().next().is_none()
         });
@@ -29821,7 +29822,7 @@ mod tests {
         let dirs = app.dirs.clone();
         app.backend.shutdown();
         let open_after = |stack_side_panels: bool| {
-            let app = App::new(
+            let mut app = App::new(
                 &Waker::default(),
                 dirs.clone(),
                 Settings {
@@ -35462,7 +35463,8 @@ mod tests {
         assert_eq!(app.optimistic_playing, None);
         assert_eq!(app.remote_recheck_at, None);
 
-        let changes: [(&str, fn(&mut App)); 4] = [
+        type Change = (&'static str, fn(&mut App));
+        let changes: [Change; 4] = [
             ("another song", |app: &mut App| {
                 app.remote.as_mut().unwrap().state.item = Some(queued_song("spotify:track:b"));
             }),

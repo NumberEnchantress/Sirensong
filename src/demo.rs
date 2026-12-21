@@ -2713,6 +2713,7 @@ mod tests {
     /// drawn, given to the screen reader, put in the window's title or the
     /// system's media controls, and no real picture is asked for, on any
     /// page or panel.
+    #[cfg(feature = "demo")]
     #[test]
     fn vacuum_shows_no_real_name_or_picture_anywhere() {
         let (ctx, mut app) = accessible_app("vacuum-leaks");
@@ -2973,6 +2974,7 @@ mod tests {
     /// guessed or hidden; a round left before its reveal is not kept; the
     /// search box keeps what was typed; ending the game lets everything be
     /// real again.
+    #[cfg(feature = "demo")]
     #[test]
     fn a_guessing_game_round_hides_the_song_until_it_is_revealed() {
         use crate::game::{Category, Hiding, LIBRARY, Mode, Session, Setup};
@@ -3102,7 +3104,7 @@ mod tests {
         assert!(!app.settings.vacuum.hide_popularity, "off by default");
         let older: crate::settings::Settings = serde_json::from_str("{}").unwrap();
         assert!(!older.vacuum.hide_popularity);
-        let mut painted_on = |app: &mut App, page: Page| {
+        let painted_on = |app: &mut App, page: Page| {
             // Vacuum lets the pages go when it changes; read them again.
             vacuum_frame(&ctx, app);
             populate(app);
@@ -3192,6 +3194,7 @@ mod tests {
 
     /// The `nth` control named `label` with `role`, counted in reading
     /// order, for names a view gives more than one control.
+    #[cfg(feature = "demo")]
     fn accessible_nth(
         tree: &egui::accesskit::TreeUpdate,
         label: &str,
@@ -4424,6 +4427,7 @@ mod tests {
 
     /// Local Files lists the songs found on this computer by their plain
     /// names, and a double click plays the list from that song.
+    #[cfg(feature = "demo")]
     #[test]
     fn local_files_page_lists_and_plays_the_songs_found() {
         let (ctx, mut app) = accessible_app("local-files-page");
@@ -4787,7 +4791,7 @@ mod tests {
         // heading: they take a line of their own under it, full size and
         // still one click each.
         app.settings.sidebar_width = crate::ui::SIDEBAR_MIN_WIDTH;
-        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        let _ = accessible_frame(&ctx, &mut app, vec![]);
         let tree = accessible_frame(&ctx, &mut app, vec![]);
         assert_eq!(chosen(&tree), ["Show as list"], "the views stay in view");
         let bounds = |tree: &egui::accesskit::TreeUpdate, label: &str, role: Role| {
@@ -4906,6 +4910,7 @@ mod tests {
     /// A playlist in the Library offers Move to folder and Pin from its own
     /// page's More menu too, as its row in the Library does; one not in the
     /// Library does not.
+    #[cfg(feature = "demo")]
     #[test]
     fn a_library_playlists_page_menu_offers_move_to_folder_and_pin() {
         use egui::accesskit::{Action as AccessibleAction, Role};
@@ -4975,6 +4980,7 @@ mod tests {
     /// The picker window chooses as a list or on the map: Move to folder
     /// moves a playlist into the folder clicked, in the list or on the map
     /// in any layout; on the map what cannot take it does nothing.
+    #[cfg(feature = "demo")]
     #[test]
     fn the_picker_window_moves_a_playlist_from_the_list_or_the_map() {
         use crate::folders::Row;
@@ -5007,7 +5013,7 @@ mod tests {
                     })
                 })
                 .map(|(id, _)| *id)
-                .last()
+                .next_back()
         };
         for view in [
             PickView::List,
@@ -5084,7 +5090,7 @@ mod tests {
                     })
                 })
                 .map(|(id, _)| *id)
-                .last()
+                .next_back()
         };
         for layout in [MapLayout::Circles, MapLayout::Graph] {
             app.apply(
@@ -5122,6 +5128,7 @@ mod tests {
 
     /// Pin, Radio and Open in Spotify show in menus by default, and each
     /// setting leaves its item out.
+    #[cfg(feature = "demo")]
     #[test]
     fn menu_settings_leave_out_pin_radio_and_open_in_spotify() {
         use egui::accesskit::{Action as AccessibleAction, Role};
@@ -7547,6 +7554,7 @@ mod tests {
     }
 
     /// Where a line of lyrics was drawn, in a frame of full screen lyrics.
+    #[cfg(feature = "milkdrop")]
     fn lyric_at(ctx: &egui::Context, app: &mut App, line: &str) -> egui::Pos2 {
         let input = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
@@ -10835,6 +10843,7 @@ mod tests {
 
     /// Runs the whole app long enough for the Home map to come to rest,
     /// and returns the last frame's screen-reader tree.
+    #[cfg(feature = "demo")]
     fn settled_map(
         ctx: &egui::Context,
         app: &mut App,
@@ -10849,6 +10858,7 @@ mod tests {
 
     /// Where the Home map draws the node named `name`, if it is in view.
     /// The sidebar's rows and the map's own buttons lie elsewhere.
+    #[cfg(feature = "demo")]
     fn map_node(tree: &egui::accesskit::TreeUpdate, name: &str) -> Option<egui::Rect> {
         map_nodes(tree)
             .into_iter()
@@ -10856,6 +10866,7 @@ mod tests {
             .map(|(_, rect)| rect)
     }
 
+    #[cfg(feature = "demo")]
     fn map_nodes(tree: &egui::accesskit::TreeUpdate) -> Vec<(String, egui::Rect)> {
         tree.nodes
             .iter()
@@ -10881,6 +10892,7 @@ mod tests {
     /// The map's choices show their icons and names where they fit on one
     /// line, and their icons alone where the names would wrap; the group
     /// labels keep their words, and every choice its name and its use.
+    #[cfg(feature = "demo")]
     #[test]
     fn the_home_maps_choices_turn_to_icons_where_their_names_would_wrap() {
         use egui::accesskit::{Action as Do, Role};
@@ -10957,6 +10969,7 @@ mod tests {
         app.backend.shutdown();
     }
 
+    #[cfg(feature = "demo")]
     #[test]
     fn the_home_map_follows_the_library_filters_and_keeps_them() {
         use crate::settings::{LibraryShelf, MapFocus};
@@ -11025,6 +11038,7 @@ mod tests {
     /// them. It turns about the centre node, which stays put, or about the
     /// pointer once Alt is pressed over the map (or while it is held, with
     /// Hold Alt). Alt alone leaves the wheel zooming.
+    #[cfg(feature = "demo")]
     #[test]
     fn shift_and_ctrl_turn_the_map_and_alt_turns_it_about_the_pointer() {
         use egui::Modifiers;
@@ -11255,6 +11269,7 @@ mod tests {
     /// The map's corner shows what it turns about, named for screen
     /// readers and in its tooltip: the centre, then, after Alt is pressed
     /// over the map, the pointer.
+    #[cfg(feature = "demo")]
     #[test]
     fn the_maps_corner_shows_what_it_turns_about() {
         let (ctx, mut app) = accessible_app("map-turn-icon");
@@ -11290,6 +11305,7 @@ mod tests {
     /// The relation graph reads each playlist's songs a page at a time and
     /// places playlists that share more of them closer: two that share
     /// most, one that shares a song, and the rest that share none.
+    #[cfg(feature = "demo")]
     #[test]
     fn the_relation_graph_places_playlists_by_the_songs_they_share() {
         use crate::api::models::{Page, PlayableItem, PlaylistItem, Track};
@@ -11358,6 +11374,7 @@ mod tests {
     /// playlists clearly larger on screen in Tree and Circles than with it
     /// off, and those in a folder grow less than those beside it, so the two
     /// levels differ more than before rather than the map only zooming.
+    #[cfg(feature = "demo")]
     #[test]
     fn nodes_grow_nearer_the_centre_of_the_map() {
         use crate::settings::MapLayout;
@@ -11398,6 +11415,7 @@ mod tests {
     /// least twice as much of the map, and sizes step down from the centre:
     /// the root larger than a folder on the ring, which is larger than a
     /// folder inside it.
+    #[cfg(feature = "demo")]
     #[test]
     fn bigger_nodes_fill_a_large_tree_and_step_down_from_the_root() {
         use crate::settings::{MapLayout, MapLeaves};
@@ -11437,6 +11455,7 @@ mod tests {
 
     /// A notch of the wheel turns the map over a few frames, not at once,
     /// and comes to the same turn in the end.
+    #[cfg(feature = "demo")]
     #[test]
     fn a_wheel_notch_turns_the_map_smoothly() {
         let pi = std::f32::consts::PI;
@@ -11480,6 +11499,7 @@ mod tests {
     /// Clicking a folder on the map opens it as the root: what it holds in
     /// view and the rest further out, or, with Only, the rest shrinking
     /// away. Clicking the root goes back out.
+    #[cfg(feature = "demo")]
     #[test]
     fn a_folder_opened_on_the_map_is_its_root() {
         use crate::settings::MapLayout;
@@ -11534,6 +11554,7 @@ mod tests {
     /// the Library's folders show too; a click on a folder's band in the
     /// tree opens it, as a click on its name does. Colours from the top of
     /// the Library are off by default.
+    #[cfg(feature = "demo")]
     #[test]
     fn a_folders_band_has_its_colour_and_opens_it() {
         let older: crate::settings::Settings = serde_json::from_str("{}").unwrap();
@@ -11585,6 +11606,7 @@ mod tests {
 
     /// The circles one frame paints, as centre and radius, read from what
     /// it hands to be drawn.
+    #[cfg(feature = "demo")]
     fn painted_circles(ctx: &egui::Context, app: &mut App) -> Vec<(egui::Pos2, f32)> {
         fn gather(shape: &egui::Shape, circles: &mut Vec<(egui::Pos2, f32)>) {
             match shape {
@@ -11617,6 +11639,7 @@ mod tests {
 
     /// The filled shapes one frame paints in a plain colour, with no
     /// picture or letters on them: the folders' bands behind the map.
+    #[cfg(feature = "demo")]
     fn painted_fills(ctx: &egui::Context, app: &mut App) -> usize {
         fn gather(shape: &egui::Shape, fills: &mut usize) {
             match shape {
@@ -11658,6 +11681,7 @@ mod tests {
     /// keeps its colours and no folder's slice is filled in. The tree lays
     /// what folders hold out in the Library's order, so its sort is chosen
     /// above the map too, and not when they are packed.
+    #[cfg(feature = "demo")]
     #[test]
     fn the_maps_backgrounds_and_sort_are_choices_of_their_own() {
         use egui::accesskit::Role;
@@ -11694,6 +11718,7 @@ mod tests {
     /// name: nothing is painted where it sits, deep down or near the root,
     /// as a node was before, and is again with the colours off. In circles
     /// its circle is drawn round what it holds, never as a node of its own.
+    #[cfg(feature = "demo")]
     #[test]
     fn folders_in_colour_are_drawn_as_no_node() {
         let (ctx, mut app) = accessible_app("map-no-folder-nodes");
@@ -11895,6 +11920,7 @@ mod tests {
     /// A large library, hundreds of playlists in folders with every kind
     /// listed, fits in the first view in both layouts, nothing to drag or
     /// zoom to see it all.
+    #[cfg(feature = "demo")]
     #[test]
     fn a_large_library_fits_the_map_at_once() {
         use crate::settings::MapLayout;
@@ -11911,6 +11937,7 @@ mod tests {
 
     /// Under the pointer a node grows, and the others move to keep the
     /// usual gap from it and from each other, in both layouts.
+    #[cfg(feature = "demo")]
     #[test]
     fn a_hovered_map_node_grows_and_the_others_keep_clear() {
         use crate::settings::MapLayout;
@@ -11953,6 +11980,7 @@ mod tests {
     /// Time listened, above the map, makes each node as large as the
     /// time listened to what it plays, a folder as large as what it holds,
     /// says the time when pointed at, and is kept with the settings.
+    #[cfg(feature = "demo")]
     #[test]
     fn the_map_sizes_its_nodes_by_listening_when_asked() {
         use egui::accesskit::{Action as Do, Role};
@@ -12022,6 +12050,7 @@ mod tests {
     /// onto a folder moves into it, a right click opens its row's menu, and
     /// the map can stand in for the sidebar's rows, opening what is clicked
     /// beside it.
+    #[cfg(feature = "demo")]
     #[test]
     fn the_map_moves_playlists_opens_their_menus_and_stands_in_for_the_library() {
         use crate::folders::Row;
@@ -12191,6 +12220,7 @@ mod tests {
 
     /// A song dragged onto a playlist on the map is added to it, as on the
     /// sidebar's row, asking first when it is there already.
+    #[cfg(feature = "demo")]
     #[test]
     fn a_song_dropped_on_a_map_playlist_is_added_to_it() {
         let (ctx, mut app) = accessible_app("map-drop");
@@ -18295,7 +18325,7 @@ mod tests {
         let tree = output.platform_output.accesskit_update.expect("tree");
         tree.nodes
             .iter()
-            .filter(|(_, node)| node.label().as_deref() == Some("Zoom in"))
+            .filter(|(_, node)| node.label() == Some("Zoom in"))
             .filter_map(|(_, node)| node.bounds())
             .filter(|bounds| bounds.x1 < 420.0)
             .map(|bounds| bounds.y0)

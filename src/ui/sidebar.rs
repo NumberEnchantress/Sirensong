@@ -1851,7 +1851,7 @@ fn paint_expanded_art(app: &mut App, ui: &mut egui::Ui, rect: Rect) {
 /// Project the playlist shelf without changing its saved order or pins.
 /// Ownership filtering is flat, like text search, so matching playlists in
 /// collapsed folders remain reachable. Liked Songs belongs to the account.
-#[cfg(test)]
+#[cfg(all(test, feature = "demo"))]
 fn playlist_rows(app: &App, sort: LibrarySort, needle: &str, entries: &mut Vec<Entry>) {
     playlist_rows_with(app, sort, needle, true, false, entries);
 }
@@ -1938,7 +1938,7 @@ fn playlist_rows_with(
 /// With By You on, the tree keeps its shape and its open and closed
 /// folders but holds only the account's own playlists; a folder holding
 /// none of them leaves the view.
-#[cfg(test)]
+#[cfg(all(test, feature = "demo"))]
 fn folder_rows(app: &App, user_id: &str, entries: &mut Vec<Entry>) {
     folder_rows_in(app, user_id, false, entries);
 }
@@ -3432,6 +3432,7 @@ fn folder_colours(
     colours
 }
 
+#[allow(clippy::too_many_arguments)]
 fn library_grid(
     app: &mut App,
     ui: &mut egui::Ui,

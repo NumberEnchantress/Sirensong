@@ -276,8 +276,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             {
                 app.actions.push(Action::Forward);
             }
-            if !app.settings.sidebar_visible {
-                if nav_button(
+            if !app.settings.sidebar_visible
+                && nav_button(
                     ui,
                     &palette,
                     Icon::PanelLeft,
@@ -288,9 +288,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     ),
                 )
                 .clicked()
-                {
-                    app.actions.push(Action::ToggleSidebar);
-                }
+            {
+                app.actions.push(Action::ToggleSidebar);
             }
             ui.add_space(8.0);
 
