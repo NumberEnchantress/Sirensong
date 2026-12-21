@@ -1365,6 +1365,15 @@ The Library's pane can hold a page in place of the Library, as the middle can ho
 
 A side panel dragged by its grip and let go over the Queue, the Queue's button or a node of the map stayed where it was: those take whatever is dropped on them, keep it if it is a song and lose it if not, and they run before the grips do. The grips now remember the panel carried in the frame before, so it moves wherever it is let go. Escape still ends the drag with nothing moved. A test drags the Library onto the Queue with a pointer.
 
+### One kind of pane, 21 December 2026 (round 108)
+
+On a branch, waiting for the user's answer on whether this is what was meant by panes that are "identical and polymorphic".
+
+- **The page in the middle moves.** It has a grip like the panels', shown while any is open. The middle has no place of its own: it takes the room the panels leave, so dragging it past a panel puts that panel on the other edge, beside the page, and the order on screen stays (`page_landing`). Nothing new is saved.
+- **The middle can show the Library**, as rows, cards or the map (`Page::Library`), and the Library's pane then holds the page that was in the middle, or is not drawn when that page belongs to the middle, like Home. The Library is in one place at a time. Click its grip and choose Swap with the middle page; the button at the top right of the Library puts it back. What is opened in it opens in the pane beside it.
+- An older version reading a session with the Library in the middle opens Home.
+- To do before it is installed: the button's name in the languages.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

@@ -2248,7 +2248,7 @@ impl App {
     /// unless both may.
     pub fn sidebar_map_shown(&self) -> bool {
         self.settings.sidebar_map
-            && self.library_pane_page().is_none()
+            && (self.library_in_middle() || self.library_pane_page().is_none())
             && (self.settings.home.both_maps || !self.home_map_shown())
     }
 
@@ -2256,6 +2256,18 @@ impl App {
     /// while that one is.
     pub fn page(&self) -> &Page {
         &self.history[self.history_index]
+    }
+
+    /// The Library stands in the middle. Its own pane then holds a page, or
+    /// is not drawn: the Library is in one place at a time.
+    pub(crate) fn library_in_middle(&self) -> bool {
+        *self.middle_page() == Page::Library
+    }
+
+    /// The Library's pane is drawn beside the middle.
+    pub(crate) fn library_pane_shown(&self) -> bool {
+        self.settings.sidebar_visible
+            && (!self.library_in_middle() || self.library_pane_page().is_some())
     }
 
     /// The page in the middle of the window.
@@ -2356,15 +2368,15 @@ impl App {
         Some(result)
     }
 
-    /// With Home's map in the middle and a page in the Library's pane, the
-    /// map is what the listener finds things with, as the Library is when it
-    /// stands there: what it opens, among the actions since `before`, opens
-    /// in the pane, and the map stays.
-    pub(crate) fn open_beside_the_map(&mut self, before: usize) {
-        if !self.home_map_shown()
-            || !self.settings.sidebar_visible
-            || self.library_pane_page().is_none()
-        {
+    /// With the Library in the middle, or Home's map there and a page in the
+    /// Library's pane, the middle is what the listener finds things with, as
+    /// the Library is when it stands in its pane: what it opens, among the
+    /// actions since `before`, opens in the pane, and the middle stays.
+    pub(crate) fn open_beside_the_middle(&mut self, before: usize) {
+        let map = self.home_map_shown()
+            && self.settings.sidebar_visible
+            && self.library_pane_page().is_some();
+        if !map && !self.library_in_middle() {
             return;
         }
         for action in self.actions.iter_mut().skip(before) {
@@ -3405,7 +3417,7 @@ impl App {
     pub fn side_panel_open(&self, panel: crate::settings::SidePanel) -> bool {
         use crate::settings::SidePanel;
         match panel {
-            SidePanel::Library => self.settings.sidebar_visible,
+            SidePanel::Library => self.library_pane_shown(),
             SidePanel::Queue => self.show_queue_panel,
             SidePanel::Lyrics => self.show_lyrics_panel,
             SidePanel::Friends => self.show_friends_panel,
@@ -4812,7 +4824,7 @@ impl App {
                     self.refresh_queue(true);
                 }
             }
-            Page::Settings | Page::Game => {}
+            Page::Library | Page::Settings | Page::Game => {}
         }
     }
 
@@ -8790,7 +8802,7 @@ impl App {
                 }
             }
             Page::Settings => self.refresh_autostart(),
-            Page::Game => {}
+            Page::Library | Page::Game => {}
         }
     }
 
@@ -16368,8 +16380,22 @@ impl App {
             }
             Action::LeaveLibraryPage => self.leave_library_page(),
             Action::SwapLibraryPage => {
-                if let Some(page) = self.library_pane_page().cloned() {
-                    let middle = self.middle_page().clone();
+                let middle = self.middle_page().clone();
+                let held = self.library_pane_page().cloned();
+                if middle == Page::Library {
+                    // The Library goes back to its pane.
+                    self.leave_library_page();
+                    match held {
+                        Some(page) => self.open(page),
+                        None if self.can_go_back() => self.apply(Action::Back, ctx),
+                        None => self.open(Page::Home),
+                    }
+                } else if held.is_none() {
+                    self.open(Page::Library);
+                    if middle.fits_library_pane() {
+                        self.open_in_library_pane(middle);
+                    }
+                } else if let Some(page) = held {
                     self.open(page);
                     if middle.fits_library_pane() {
                         self.open_in_library_pane(middle);
@@ -20546,7 +20572,7 @@ fn unix_now() -> u64 {
 
 /// This fork's own version, after Spotifast's: the round of changes it
 /// ships. A test holds it to the newest round in NOTES.md.
-pub const FORK_VERSION: &str = "mod 107";
+pub const FORK_VERSION: &str = "mod 108";
 
 #[cfg(test)]
 #[test]
@@ -30431,6 +30457,78 @@ mod tests {
             "the order seen stays: the Library, then the Queue"
         );
         assert!((rect("sidebar").right() - rect("queue-panel").left()).abs() < 0.5);
+        app.backend.shutdown();
+    }
+
+    /// The Library and the middle page change places and back. It stands in
+    /// one place at a time, and what is opened in it opens beside it.
+    #[test]
+    fn the_library_and_the_middle_page_change_places() {
+        use crate::settings::SidePanel;
+        let ctx = egui::Context::default();
+        let mut app = test_app("library-in-the-middle");
+        app.attach(&ctx);
+        crate::demo::populate(&mut app);
+        app.settings.sidebar_visible = true;
+        app.settings.home.playlist_map = false;
+        let playlist = |id: &str| Page::Playlist(id.into());
+        let draw = |app: &mut App| {
+            for _ in 0..3 {
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(1200.0, 700.0),
+                        )),
+                        ..Default::default()
+                    },
+                    |ui| app.frame_ui(ui),
+                );
+                output.textures_delta.clear();
+            }
+        };
+        app.open(playlist("one"));
+        draw(&mut app);
+
+        app.apply(Action::SwapLibraryPage, &ctx);
+        assert_eq!(app.page(), &Page::Library);
+        assert_eq!(app.library_pane_page(), Some(&playlist("one")));
+        assert!(app.side_panel_open(SidePanel::Library));
+        for map in [false, true] {
+            app.settings.sidebar_map = map;
+            assert_eq!(app.sidebar_map_shown(), map, "the middle shows it");
+            draw(&mut app);
+        }
+        app.settings.sidebar_map = false;
+
+        let before = app.actions.len();
+        app.actions.push(Action::Open(playlist("two")));
+        app.actions.push(Action::Open(Page::Settings));
+        app.open_beside_the_middle(before);
+        assert!(matches!(
+            &app.actions[before..],
+            [Action::OpenInLibraryPane(_), Action::Open(Page::Settings)]
+        ));
+        app.actions.truncate(before);
+        app.apply(Action::OpenInLibraryPane(playlist("two")), &ctx);
+        assert_eq!(app.page(), &Page::Library);
+        assert_eq!(app.library_pane_page(), Some(&playlist("two")));
+
+        app.apply(Action::SwapLibraryPage, &ctx);
+        assert_eq!(app.page(), &playlist("two"));
+        assert_eq!(app.library_pane_page(), None, "the Library is back");
+        assert!(app.side_panel_open(SidePanel::Library));
+
+        // Home stays with the middle, so the pane has nothing to hold.
+        app.open(Page::Home);
+        app.apply(Action::SwapLibraryPage, &ctx);
+        assert_eq!(app.page(), &Page::Library);
+        assert!(!app.side_panel_open(SidePanel::Library), "not twice");
+        draw(&mut app);
+        app.apply(Action::SwapLibraryPage, &ctx);
+        assert_eq!(app.page(), &Page::Home, "back where it was");
+        assert!(app.side_panel_open(SidePanel::Library));
+        assert_eq!(Page::decode(&Page::Library.encode()), Some(Page::Library));
         app.backend.shutdown();
     }
 

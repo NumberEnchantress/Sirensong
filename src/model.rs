@@ -109,6 +109,8 @@ fn episode_retained_bytes(episode: &Episode) -> usize {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Page {
     Home,
+    /// The Library as its own pane shows it, in the middle instead.
+    Library,
     TopSongs,
     /// The songs in the local files folders and the songs added here.
     LocalFiles,
@@ -137,6 +139,7 @@ impl Page {
     pub fn encode(&self) -> String {
         match self {
             Page::Home => "home".into(),
+            Page::Library => "library".into(),
             Page::TopSongs => "top-songs".into(),
             Page::LocalFiles => "local-files".into(),
             Page::NewReleases => "new-releases".into(),
@@ -160,6 +163,7 @@ impl Page {
     pub fn decode(text: &str) -> Option<Self> {
         Some(match text {
             "home" => Page::Home,
+            "library" => Page::Library,
             "top-songs" => Page::TopSongs,
             "local-files" => Page::LocalFiles,
             "new-releases" => Page::NewReleases,
@@ -192,7 +196,7 @@ impl Page {
     pub fn fits_library_pane(&self) -> bool {
         !matches!(
             self,
-            Page::Home | Page::Search | Page::Queue | Page::Settings | Page::Game
+            Page::Home | Page::Library | Page::Search | Page::Queue | Page::Settings | Page::Game
         )
     }
 

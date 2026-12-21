@@ -1746,6 +1746,21 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     }
 }
 
+/// The Library in the middle of the window, as rows, cards or the map.
+pub(super) fn in_the_middle(app: &mut App, ui: &mut egui::Ui) {
+    Frame::new()
+        .inner_margin(Margin {
+            left: 12,
+            right: 8,
+            top: 12,
+            bottom: 8,
+        })
+        .show(ui, |ui| {
+            ui.set_min_size(ui.available_size());
+            contents(app, ui, None);
+        });
+}
+
 /// The page the pane holds in place of the Library, under a row that goes
 /// back to the Library, back and forward among this pane's pages, and
 /// changes places with the page in the middle.
@@ -2627,7 +2642,22 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
         ui.add_space(2.0);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
-            if theme::icon_button(
+            if app.library_in_middle() {
+                // Translators: Button in the Library while it stands in the middle of the window: it goes back to the pane at the side.
+                let back = gettext(locale, "Put the Library back at the side");
+                if theme::icon_button(
+                    ui,
+                    Icon::ArrowLeftRight,
+                    HEADER_ICON,
+                    palette.secondary,
+                    palette.text,
+                    &back,
+                )
+                .clicked()
+                {
+                    app.actions.push(Action::SwapLibraryPage);
+                }
+            } else if theme::icon_button(
                 ui,
                 Icon::PanelLeft,
                 HEADER_ICON,

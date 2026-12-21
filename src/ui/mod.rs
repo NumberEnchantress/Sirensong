@@ -330,6 +330,23 @@ fn side_panel_grips(app: &mut App, ui: &mut egui::Ui) {
         response.widget_info(move || {
             egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label.clone())
         });
+        // A pane holding a page has a button for this in its header, which
+        // the Library's own has no room for.
+        if panel == Some(SidePanel::Library) && app.library_pane_page().is_none() {
+            let menu = child.interact(response.rect, id.with("menu"), egui::Sense::click());
+            egui::Popup::menu(&menu)
+                .frame(widgets::menu_frame(&palette))
+                .show(|ui| {
+                    if widgets::menu_item(
+                        ui,
+                        &palette,
+                        Some(theme::Icon::ArrowLeftRight),
+                        &gettext(app.locale, "Swap with the middle page"),
+                    ) {
+                        app.actions.push(Action::SwapLibraryPage);
+                    }
+                });
+        }
         if response.hovered() {
             ctx.set_cursor_icon(egui::CursorIcon::Grab);
         }
@@ -418,7 +435,7 @@ fn keep_room_for_panels(app: &App, ctx: &Context) {
     let panels = app.lyrics_fullscreen.is_none();
     let width = main_min_width(
         topbar::least_width(ctx),
-        if panels && app.settings.sidebar_visible {
+        if panels && app.library_pane_shown() {
             sidebar_min_width(app)
         } else {
             0.0
@@ -586,7 +603,7 @@ fn central(app: &mut App, ui: &mut egui::Ui) {
         .show(ui, |ui| {
             let before = app.actions.len();
             page_view(app, ui);
-            app.open_beside_the_map(before);
+            app.open_beside_the_middle(before);
         });
 }
 
@@ -609,7 +626,7 @@ pub(crate) fn page_view(app: &mut App, ui: &mut egui::Ui) {
     let page = app.page().clone();
     let overview = matches!(
         page,
-        Page::Home | Page::Search | Page::Settings | Page::Queue | Page::Game
+        Page::Home | Page::Library | Page::Search | Page::Settings | Page::Queue | Page::Game
     );
     // The wash belongs to the page's hero, so it scrolls away with
     // it. The page's offset is known once it has been laid out, so
@@ -645,6 +662,12 @@ pub(crate) fn page_view(app: &mut App, ui: &mut egui::Ui) {
         }
     }
     let page_key = page.encode();
+    // The Library scrolls its own rows, cards or map.
+    if page == Page::Library {
+        app.page_scroll = Some((page_key, 0.0));
+        sidebar::in_the_middle(app, ui);
+        return;
+    }
     // A playlist come back to opens where it was, as in Spotify,
     // even while its rows are read again and it is briefly shorter.
     let remembers = matches!(page, Page::Playlist(_) | Page::LikedSongs);
@@ -700,6 +723,8 @@ pub(crate) fn page_view(app: &mut App, ui: &mut egui::Ui) {
                     return;
                 }
                 match page {
+                    // Drawn before the scroll area.
+                    Page::Library => {}
                     Page::Home => home::show(app, ui),
                     Page::TopSongs => collection::top_songs(app, ui),
                     Page::LocalFiles => collection::local_files(app, ui),
