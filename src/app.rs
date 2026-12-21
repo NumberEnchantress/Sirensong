@@ -907,6 +907,9 @@ pub struct App {
     /// positioned itself at all for this track.
     pub lyrics_line_shown: Option<Option<usize>>,
     pub show_devices: bool,
+    /// This is a phone: signing in for playback is explained first, and never
+    /// offered ahead of the listener's other devices.
+    pub phone: bool,
     pub toasts: Vec<Toast>,
     pub actions: Vec<Action>,
     volume_before_mute: Option<u8>,
@@ -1788,6 +1791,7 @@ impl App {
             mini_beside_at: None,
             lyrics_line_shown: None,
             show_devices: false,
+            phone: cfg!(target_os = "android"),
             toasts: Vec::new(),
             actions: Vec::new(),
             volume_before_mute: None,
@@ -13247,10 +13251,14 @@ impl App {
                 self.queue_start_pending = None;
                 self.clear_play_pending();
                 self.queued_play = None;
-                self.toast(gettext(
-                    self.locale,
-                    "Choose a device, or enable playback on this computer",
-                ));
+                if self.phone {
+                    self.toast("Choose a device. One with Spotify open shows up here.");
+                } else {
+                    self.toast(gettext(
+                        self.locale,
+                        "Choose a device, or enable playback on this computer",
+                    ));
+                }
                 self.show_devices = true;
                 self.refresh_devices();
             }
@@ -17706,7 +17714,14 @@ impl App {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 }
             }
-            Action::EnablePlayback => {
+            Action::EnablePlayback if self.phone => {
+                self.show_devices = false;
+                self.dialog = Some(Dialog::PlaybackNotice);
+            }
+            Action::EnablePlayback | Action::ConfirmPlayback => {
+                if matches!(self.dialog, Some(Dialog::PlaybackNotice)) {
+                    self.dialog = None;
+                }
                 let free = self
                     .user
                     .as_ref()
@@ -42600,6 +42615,30 @@ mod tests {
         next.restore_home(cached_home());
         assert_eq!(next.home.made_for_you.get(), Some(&cards));
         assert_eq!(next.home.top_mixes.get(), Some(&mixes));
+    }
+
+    #[test]
+    fn a_phone_explains_the_playback_sign_in_before_it() {
+        let ctx = egui::Context::default();
+        let mut app = headless_app();
+        app.phone = true;
+        app.show_devices = true;
+        app.apply(Action::EnablePlayback, &ctx);
+        assert!(matches!(app.dialog, Some(Dialog::PlaybackNotice)));
+        assert!(!app.settings.playback_authorized, "nothing asked yet");
+        app.apply(Action::CloseDialog, &ctx);
+        assert!(app.dialog.is_none());
+        assert!(!app.settings.playback_authorized, "Not now asks nothing");
+
+        app.apply(Action::EnablePlayback, &ctx);
+        app.apply(Action::ConfirmPlayback, &ctx);
+        assert!(app.dialog.is_none());
+        assert!(app.settings.playback_authorized);
+
+        let mut desktop = headless_app();
+        desktop.apply(Action::EnablePlayback, &ctx);
+        assert!(desktop.dialog.is_none());
+        assert!(desktop.settings.playback_authorized);
     }
 
     #[test]

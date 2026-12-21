@@ -36,7 +36,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             80
         }))
         .show(ctx, |ui| {
-            ui.set_width(420.0);
+            ui.set_width(dialog_width(ui.ctx(), 420.0));
             match dialog {
                 // Drawn by cover_art above.
                 Dialog::CoverArt { .. } => {}
@@ -402,6 +402,36 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                         }
                     });
                 }
+                Dialog::PlaybackNotice => {
+                    theme::text(ui, "Play on this phone?", theme::bold(20.0), palette.text);
+                    ui.add_space(8.0);
+                    // In English only for now, as the rest of the phone's own words.
+                    for text in [
+                        "You don't need this to browse, or to play on your other devices.",
+                        "Playing here is a second Spotify sign-in, made through librespot, which is not an official player. It tells Spotify:",
+                        "\u{2022} Spotify's own app IDs, not your Client ID\n\u{2022} the official Android app's version, and a made-up Pixel phone\n\u{2022} also, openly, that it is librespot\n\u{2022} your Android version, this device's name, and what you play",
+                        "Nobody can promise how Spotify treats that. Nothing is sent unless you continue.",
+                    ] {
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(text)
+                                    .font(theme::regular(14.0))
+                                    .color(palette.secondary),
+                            )
+                            .wrap(),
+                        );
+                        ui.add_space(8.0);
+                    }
+                    ui.add_space(12.0);
+                    buttons(ui, |ui| {
+                        if theme::pill_button(ui, &palette, "Not now", true).clicked() {
+                            app.actions.push(Action::CloseDialog);
+                        }
+                        if theme::pill_button(ui, &palette, "Continue", false).clicked() {
+                            app.actions.push(Action::ConfirmPlayback);
+                        }
+                    });
+                }
                 Dialog::PremiumNeeded => {
                     theme::text(
                         ui,
@@ -444,7 +474,7 @@ fn search_log(app: &mut App, ui: &mut egui::Ui, open: Option<usize>, clearing: b
     use crate::vacuum::gate::name;
     let palette = app.palette;
     let locale = app.locale;
-    ui.set_width(520.0);
+    ui.set_width(dialog_width(ui.ctx(), 520.0));
     let path = app.dirs.search_log_file();
     let mut actions = Vec::new();
     // Translators: The title of the list of searches Sirensong kept, and the button on Home that opens it.
@@ -633,6 +663,12 @@ fn search_log(app: &mut App, ui: &mut egui::Ui, open: Option<usize>, clearing: b
         }
     });
     app.actions.extend(actions);
+}
+
+/// The width of a dialog's content: `wanted`, or what a narrower screen, such
+/// as a phone's, has left beside the frame and a little room around it.
+fn dialog_width(ctx: &egui::Context, wanted: f32) -> f32 {
+    wanted.min(ctx.content_rect().width() - 72.0).max(0.0)
 }
 
 fn buttons(ui: &mut egui::Ui, add_buttons: impl FnOnce(&mut egui::Ui)) {
@@ -1101,6 +1137,49 @@ mod tests {
             name: name.into(),
             ..Default::default()
         })
+    }
+
+    /// A dialog wider than a phone would lose its buttons off the side.
+    #[test]
+    fn a_dialog_fits_a_phone() {
+        for (width, content) in [(360.0, 288.0), (412.0, 340.0), (900.0, 420.0)] {
+            let ctx = egui::Context::default();
+            crate::theme::install(&ctx);
+            let root = std::env::temp_dir().join(format!(
+                "spotifast-phone-dialog-{width}-{}",
+                std::process::id()
+            ));
+            let mut app = crate::app::App::new(
+                &crate::backend::Waker::default(),
+                crate::paths::AppDirs {
+                    config: root.join("config"),
+                    state: root.join("state"),
+                    cache: root.join("cache"),
+                },
+                crate::settings::Settings::default(),
+                crate::app::AppOptions {
+                    media_controls: false,
+                    restore_sign_in: false,
+                    tray: false,
+                    autostart: false,
+                },
+            );
+            app.dialog = Some(crate::model::Dialog::PlaybackNotice);
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 800.0));
+            for _ in 0..3 {
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(screen),
+                        ..Default::default()
+                    },
+                    |ui| super::show(&mut app, ui.ctx()),
+                );
+                output.textures_delta.clear();
+            }
+            let rect = app.dialog_rect.unwrap();
+            assert!(screen.contains_rect(rect), "{rect:?} in {width}");
+            assert!((rect.width() - content - 50.0).abs() < 2.0, "{rect:?}");
+        }
     }
 
     #[test]

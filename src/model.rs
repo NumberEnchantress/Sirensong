@@ -1238,6 +1238,8 @@ pub enum Dialog {
     Shortcuts,
     /// The signed-in account is not Premium, so nothing will play.
     PremiumNeeded,
+    /// On a phone, what signing in for playback tells Spotify, before it.
+    PlaybackNotice,
     /// Introduce personal Spotify apps to eligible listeners once.
     PersonalAppIntro,
 }
@@ -1683,6 +1685,8 @@ pub enum Action {
     ApplyProxy,
     ProxyEdited,
     EnablePlayback,
+    /// Sign in for playback, after the notice about it where there is one.
+    ConfirmPlayback,
     ShowWindow,
     HideWindow,
     ClearArtCache,
