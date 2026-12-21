@@ -70,6 +70,11 @@ mod android {
         // One window, the main one: no mini player in its place or beside it.
         settings.winamp_window = false;
         settings.mini_player_beside = false;
+        // The Connect device id is made from the name, so a phone called what
+        // the computer is called would claim to be the same device.
+        if settings.device_name == Settings::default().device_name {
+            settings.device_name = "Sirensong phone".to_owned();
+        }
         log::info!(
             "Sirensong {} with settings at {}",
             env!("CARGO_PKG_VERSION"),
