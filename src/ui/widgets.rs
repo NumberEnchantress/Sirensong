@@ -1636,6 +1636,23 @@ pub fn context_menu_items(
     menu_items_for(ui, app, uri, name, owned_playlist, true);
 }
 
+/// The menu item that shows `page` in the Library's pane, beside the page in
+/// the middle; none where it is there already.
+pub(crate) fn open_in_library_pane_item(ui: &mut Ui, app: &mut App, page: &Page) {
+    if page.fits_library_pane()
+        && app.library_pane_page() != Some(page)
+        && menu_item(
+            ui,
+            &app.palette,
+            Some(Icon::PanelLeft),
+            // Translators: Menu item of a playlist, album, artist or podcast: shows it where the Library is, beside the page in the middle.
+            &gettext(app.locale, "Open in the Library pane"),
+        )
+    {
+        app.actions.push(Action::OpenInLibraryPane(page.clone()));
+    }
+}
+
 /// The menu of a playlist, album, artist or show. With `library_rows`, one
 /// in the Library also offers what its row there does: Move to folder and
 /// Pin; the Library's own rows add those themselves.
@@ -1749,6 +1766,9 @@ pub(crate) fn menu_items_for(
         && menu_item(ui, &palette, Some(Icon::Radio), &label)
     {
         app.actions.push(Action::Open(Page::Radio(uri.to_string())));
+    }
+    if let Some(page) = Page::from_uri(uri) {
+        open_in_library_pane_item(ui, app, &page);
     }
     if library_rows && super::sidebar::in_library(app, uri) {
         super::sidebar::library_row_items(app, ui, uri, uri);

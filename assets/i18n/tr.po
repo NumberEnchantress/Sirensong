@@ -6074,3 +6074,18 @@ msgstr "Neyi açarsanız açın, her klasör kitaplığın en üstünden dağıt
 #: src/ui/settings.rs
 msgid "Folders in the Library list and grid show the colour they have on the map."
 msgstr "Kitaplık listesi ve ızgarasındaki klasörler haritadaki renklerini gösterir."
+
+#. Translators: Button over a page shown in the Library's pane: shows the Library there again.
+#: src/ui/sidebar.rs
+msgid "Back to the Library"
+msgstr "Kitaplığa dön"
+
+#. Translators: Button over a page shown in the Library's pane: that page and the one in the middle of the window change places.
+#: src/ui/sidebar.rs
+msgid "Swap with the middle page"
+msgstr "Ortadaki sayfayla yer değiştir"
+
+#. Translators: Menu item of a playlist, album, artist or podcast: shows it where the Library is, beside the page in the middle.
+#: src/ui/widgets.rs
+msgid "Open in the Library pane"
+msgstr "Kitaplık panelinde aç"

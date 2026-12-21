@@ -6051,3 +6051,18 @@ msgstr "Varje mapp behåller en färg, fördelad från toppen av biblioteket, va
 #: src/ui/settings.rs
 msgid "Folders in the Library list and grid show the colour they have on the map."
 msgstr "Mappar i bibliotekets lista och rutnät visar färgen de har på kartan."
+
+#. Translators: Button over a page shown in the Library's pane: shows the Library there again.
+#: src/ui/sidebar.rs
+msgid "Back to the Library"
+msgstr "Tillbaka till biblioteket"
+
+#. Translators: Button over a page shown in the Library's pane: that page and the one in the middle of the window change places.
+#: src/ui/sidebar.rs
+msgid "Swap with the middle page"
+msgstr "Byt plats med sidan i mitten"
+
+#. Translators: Menu item of a playlist, album, artist or podcast: shows it where the Library is, beside the page in the middle.
+#: src/ui/widgets.rs
+msgid "Open in the Library pane"
+msgstr "Öppna i bibliotekspanelen"

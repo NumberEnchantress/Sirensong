@@ -456,6 +456,7 @@ main fields are:
 | `sidebar_grid` | `false` | Library entries as responsive cover cards instead of rows |
 | `sidebar_map` | `false` | The playlist map in the sidebar in place of the Library's rows or cards |
 | `sidebar_map_width` | `520` | The sidebar's width while it shows the map |
+| `sidebar_page_width` | `520` | The sidebar's width while it holds a page in place of the Library |
 | `keep_every_play` | `false` | Keep every play rather than the newest 500, moving older plays to the `plays` folder |
 | `vacuum` | see below | Vacuum's choices: `on`, `hide_artist_descriptions`, `hide_playlist_descriptions`, `show_theme_titles`, `replace_own_profile`, `replace_own_playlists`, `hide_pages`, `pictures` and `seed` |
 | `tracklist_compact` | `false` | One-line track rows without covers |
@@ -719,6 +720,18 @@ map in place of the Library's rows or cards, with the same choices above it
 but the layout, which the header's buttons choose. The sidebar is wider for it and keeps that width of its
 own (`"sidebar_map_width"`). Clicking a playlist, album, artist or podcast
 opens it beside the map, as a row would. It is kept as `"sidebar_map"`.
+
+The Library's pane can hold a page too, so two playlists stand side by side:
+right-click a playlist, album, artist, podcast or Liked Songs and choose
+**Open in the Library pane**. The page there has its own back and forward,
+its own place in the list and its own width (`"sidebar_page_width"`), and
+what you click in it opens there. **Swap with the middle page** makes the
+two change places, and **Back to the Library** shows the Library again.
+While Home shows the map in the middle, clicking a playlist on it opens the
+playlist in the pane and leaves the map where it is. The page is there again
+after a restart. Home, Search, the Queue page, Settings and the guessing
+game open in the middle only. Ctrl+A, Delete and the other list keys are for
+the page last clicked.
 
 Home's map and the Library's keep their own Tree or Circles: choosing one
 in the Library's header leaves Home's as it was. **Same map view on Home

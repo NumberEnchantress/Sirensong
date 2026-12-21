@@ -6124,3 +6124,18 @@ msgstr "Chaque dossier garde une couleur, répartie depuis le sommet de la Bibli
 #: src/ui/settings.rs
 msgid "Folders in the Library list and grid show the colour they have on the map."
 msgstr "Les dossiers de la liste et de la grille de la Bibliothèque affichent leur couleur sur la carte."
+
+#. Translators: Button over a page shown in the Library's pane: shows the Library there again.
+#: src/ui/sidebar.rs
+msgid "Back to the Library"
+msgstr "Retour à la Bibliothèque"
+
+#. Translators: Button over a page shown in the Library's pane: that page and the one in the middle of the window change places.
+#: src/ui/sidebar.rs
+msgid "Swap with the middle page"
+msgstr "Échanger avec la page centrale"
+
+#. Translators: Menu item of a playlist, album, artist or podcast: shows it where the Library is, beside the page in the middle.
+#: src/ui/widgets.rs
+msgid "Open in the Library pane"
+msgstr "Ouvrir dans le panneau de la Bibliothèque"

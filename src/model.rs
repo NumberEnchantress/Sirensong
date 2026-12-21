@@ -187,6 +187,15 @@ impl Page {
     }
 
     /// Opens whatever a Spotify URI points at.
+    /// Whether the Library's pane can hold this page. The others keep their
+    /// state for the window, or need its width.
+    pub fn fits_library_pane(&self) -> bool {
+        !matches!(
+            self,
+            Page::Home | Page::Search | Page::Queue | Page::Settings | Page::Game
+        )
+    }
+
     pub fn from_uri(uri: &str) -> Option<Self> {
         let mut parts = uri.split(':');
         let _ = parts.next()?;
@@ -1300,6 +1309,15 @@ pub enum Action {
     OpenLink(String),
     Back,
     Forward,
+    /// Opens a page in the Library's pane, in place of the Library.
+    OpenInLibraryPane(Page),
+    /// What the page in the Library's pane asked for: it opens and goes back
+    /// there, not in the middle.
+    InLibraryPane(Box<Action>),
+    /// Shows the Library in its pane again.
+    LeaveLibraryPage,
+    /// Changes places between the Library pane's page and the middle's.
+    SwapLibraryPage,
     PlayContext {
         uri: String,
         offset_uri: Option<String>,

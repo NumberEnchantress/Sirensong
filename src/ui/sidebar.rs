@@ -1673,14 +1673,20 @@ fn pinned_rows(entries: &[Entry], pins: &[String]) -> usize {
 
 /// The id the Library's panel is drawn under while it shows the map.
 pub(super) const MAP_PANEL: &str = "sidebar-map";
+/// The id it is drawn under while it holds a page in place of the Library.
+pub(crate) const PAGE_PANEL: &str = "sidebar-page";
 
 pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     let expanded_art = has_expanded_art(app);
     let map = app.sidebar_map_shown();
-    let floating_art = app.settings.sidebar_grid && !map && expanded_art;
-    // The map takes a panel of its own, wider, with a width of its own.
-    let (id, widest, chosen) = if map {
+    let page = app.library_pane_page().is_some();
+    let floating_art = app.settings.sidebar_grid && !map && !page && expanded_art;
+    // The map and a page take a panel of their own each, wider, with a width
+    // of its own.
+    let (id, widest, chosen) = if page {
+        (PAGE_PANEL, 1400.0, app.settings.sidebar_page_width)
+    } else if map {
         (MAP_PANEL, 1400.0, app.settings.sidebar_map_width)
     } else {
         (SidePanel::Library.id(), 600.0, app.settings.sidebar_width)
@@ -1689,7 +1695,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let fit = super::yielding_panel(
         ui.ctx(),
         id,
-        super::SIDEBAR_MIN_WIDTH..=widest,
+        super::sidebar_min_width(app)..=widest,
         chosen,
         ui.available_width() - super::PAGE_MIN_WIDTH - beside,
     );
@@ -1698,19 +1704,28 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         .default_size(chosen)
         .size_range(fit.range.clone())
         .show_separator_line(false)
-        .frame(Frame::new().fill(palette.panel).inner_margin(Margin {
-            // SIDEBAR_MARGIN_X counts these two.
-            left: 12,
-            right: 8,
-            top: 4,
-            bottom: if expanded_art { 0 } else { 8 },
-        }));
+        // A held page's wash fades into the colour pages stand on.
+        .frame(
+            Frame::new()
+                .fill(if page { palette.window } else { palette.panel })
+                .inner_margin(Margin {
+                    // SIDEBAR_MARGIN_X counts these two.
+                    left: 12,
+                    right: 8,
+                    top: 4,
+                    bottom: if expanded_art { 0 } else { 8 },
+                }),
+        );
     let response = panel.show(ui, |ui| {
         let art_rect = expanded_art.then(|| expanded_art_rect(ui));
         if let Some(rect) = art_rect.filter(|_| !floating_art) {
             reserve_expanded_art(ui, rect);
         }
-        contents(app, ui, art_rect.filter(|_| floating_art));
+        if page {
+            held_page(app, ui);
+        } else {
+            contents(app, ui, art_rect.filter(|_| floating_art));
+        }
         if let Some(rect) = art_rect {
             if floating_art {
                 paint_grid_art_mask(app, ui, rect);
@@ -1720,13 +1735,108 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     });
     let width = response.response.rect.width();
     if (width - chosen).abs() > 1.0 && super::panel_width_chosen(ui.ctx(), id, &fit) {
-        if map {
+        if page {
+            app.settings.sidebar_page_width = width;
+        } else if map {
             app.settings.sidebar_map_width = width;
         } else {
             app.settings.sidebar_width = width;
         }
         app.actions.push(Action::SettingsChanged);
     }
+}
+
+/// The page the pane holds in place of the Library, under a row that goes
+/// back to the Library, back and forward among this pane's pages, and
+/// changes places with the page in the middle.
+fn held_page(app: &mut App, ui: &mut egui::Ui) {
+    let palette = app.palette;
+    let locale = app.locale;
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        ui.add_space(6.0);
+        ui.spacing_mut().item_spacing.x = 2.0;
+        let button = |ui: &mut egui::Ui, icon, enabled: bool, label: &str| {
+            ui.add_enabled_ui(enabled, |ui| {
+                theme::icon_button(
+                    ui,
+                    icon,
+                    HEADER_ICON,
+                    if enabled {
+                        palette.secondary
+                    } else {
+                        palette.dim
+                    },
+                    palette.text,
+                    label,
+                )
+                .clicked()
+            })
+            .inner
+        };
+        if button(
+            ui,
+            Icon::Library,
+            true,
+            // Translators: Button over a page shown in the Library's pane: shows the Library there again.
+            &gettext(locale, "Back to the Library"),
+        ) {
+            app.actions.push(Action::LeaveLibraryPage);
+        }
+        let (back, forward) = app
+            .in_library_pane(|app| (app.can_go_back(), app.can_go_forward()))
+            .unwrap_or_default();
+        for (icon, enabled, label, action) in [
+            (
+                Icon::ChevronLeft,
+                back,
+                gettext(locale, "Back"),
+                Action::Back,
+            ),
+            (
+                Icon::ChevronRight,
+                forward,
+                gettext(locale, "Forward"),
+                Action::Forward,
+            ),
+        ] {
+            if button(ui, icon, enabled, &label) {
+                app.actions.push(Action::InLibraryPane(Box::new(action)));
+            }
+        }
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = 2.0;
+            if button(
+                ui,
+                Icon::PanelLeft,
+                true,
+                super::keys::platform_shortcut(
+                    &gettext(locale, "Hide sidebar (Ctrl+B)"),
+                    &gettext(locale, "Hide sidebar (Cmd+B)"),
+                ),
+            ) {
+                app.actions.push(Action::ToggleSidebar);
+            }
+            if button(
+                ui,
+                Icon::ArrowLeftRight,
+                true,
+                // Translators: Button over a page shown in the Library's pane: that page and the one in the middle of the window change places.
+                &gettext(locale, "Swap with the middle page"),
+            ) {
+                app.actions.push(Action::SwapLibraryPage);
+            }
+        });
+    });
+    ui.add_space(4.0);
+    // The page has margins of its own, so it takes the panel's whole width.
+    let mut rest = ui.available_rect_before_wrap();
+    rest.min.x -= 12.0;
+    rest.max.x += 8.0;
+    let mut child = ui.new_child(egui::UiBuilder::new().id_salt("held-page").max_rect(rest));
+    child.set_clip_rect(rest.intersect(ui.clip_rect()));
+    app.with_library_page(|app| super::page_view(app, &mut child));
+    ui.advance_cursor_after_rect(ui.available_rect_before_wrap());
 }
 
 fn expanded_art_rect(ui: &egui::Ui) -> Rect {
@@ -3739,6 +3849,7 @@ fn entry_menu(app: &mut App, response: &egui::Response, entry: &Entry, custom_or
                         offset_index: None,
                     });
                 }
+                super::widgets::open_in_library_pane_item(ui, app, &Page::LikedSongs);
                 move_to_folder_menu(app, ui, &Row::Playlist(entry.ordering_key().to_string()));
                 pin_menu(app, ui, entry.ordering_key());
             });

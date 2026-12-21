@@ -1416,6 +1416,10 @@ pub fn apply_flags(app: &mut App, page: Option<&str>, show: Option<&str>) {
                 app.library.playlists = Loadable::Loaded((0..whole).map(playlist).collect());
             }
             "sidebar-map" => app.settings.sidebar_map = true,
+            // A playlist in the Library's pane, beside the page.
+            "library-page" => app
+                .actions
+                .push(Action::OpenInLibraryPane(Page::Playlist("pl1".into()))),
             // The search log, with a few searches kept, open from Home's
             // button; `search-log-open` shows the first search's results.
             "search-log" | "search-log-open" => {
@@ -7497,6 +7501,150 @@ mod tests {
         let older: Settings = serde_json::from_str("{}").unwrap();
         assert_eq!(older.lyrics_scale, 1.0);
         app.backend.shutdown();
+    }
+
+    /// The Library's pane and the middle each show a playlist, or the same
+    /// one twice, at any width, with no two widgets sharing an id; the list
+    /// keys are for the one last clicked.
+    #[test]
+    fn two_playlists_stand_side_by_side() {
+        use egui::accesskit::{Action as Do, Role};
+        let (ctx, mut app) = accessible_app("library-pane-playlist");
+        app.settings.sidebar_visible = true;
+        app.show_queue_panel = false;
+        app.open(Page::Playlist("pl1".into()));
+        let one = Page::Playlist("pl1".into());
+        for held in ["pl1", "pl2"] {
+            app.actions
+                .push(Action::OpenInLibraryPane(Page::Playlist(held.into())));
+            for width in [760.0, 1080.0, 1600.0] {
+                for _ in 0..3 {
+                    let seen = vacuum_frame_sized(&ctx, &mut app, egui::vec2(width, 800.0));
+                    let clash = seen
+                        .iter()
+                        .find(|text| text.contains(" use of ") && text.contains(" ID "));
+                    assert_eq!(clash, None, "{held} at {width}");
+                }
+            }
+        }
+        for page in [
+            Page::LikedSongs,
+            Page::LocalFiles,
+            Page::Albums,
+            Page::TopSongs,
+            Page::NewReleases,
+            Page::Artist("art0".into()),
+        ] {
+            app.open(page.clone());
+            app.actions.push(Action::OpenInLibraryPane(page.clone()));
+            for _ in 0..3 {
+                let seen = vacuum_frame_sized(&ctx, &mut app, egui::vec2(1080.0, 800.0));
+                let clash = seen
+                    .iter()
+                    .find(|text| text.contains(" use of ") && text.contains(" ID "));
+                assert_eq!(clash, None, "{page:?}");
+            }
+        }
+        let two = Page::LikedSongs;
+        app.open(one.clone());
+        app.actions.push(Action::OpenInLibraryPane(two.clone()));
+        for _ in 0..3 {
+            accessible_frame(&ctx, &mut app, vec![]);
+        }
+        let pane = egui::containers::panel::PanelState::load(
+            &ctx,
+            egui::Id::new(crate::ui::sidebar::PAGE_PANEL),
+        )
+        .expect("the pane was drawn")
+        .outer_rect;
+        assert!(
+            pane.width() >= crate::ui::SIDEBAR_PAGE_MIN_WIDTH,
+            "{pane:?}"
+        );
+        let select_all = egui::Event::Key {
+            key: egui::Key::A,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::COMMAND,
+        };
+        // Beside the headings, where a click does nothing else.
+        for (x, picked, other) in [(pane.right() - 30.0, &two, &one), (1250.0, &one, &two)] {
+            let at = egui::pos2(x, pane.top() + 60.0);
+            for pressed in [true, false] {
+                accessible_frame(
+                    &ctx,
+                    &mut app,
+                    vec![
+                        egui::Event::PointerMoved(at),
+                        egui::Event::PointerButton {
+                            pos: at,
+                            button: egui::PointerButton::Primary,
+                            pressed,
+                            modifiers: egui::Modifiers::NONE,
+                        },
+                    ],
+                );
+            }
+            accessible_frame(&ctx, &mut app, vec![select_all.clone()]);
+            accessible_frame(&ctx, &mut app, vec![]);
+            assert!(app.picked_rows(picked).is_some(), "{picked:?}");
+            assert!(app.picked_rows(other).is_none(), "{other:?}");
+        }
+        assert_eq!(app.page(), &one);
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        let back = accessible_node(&tree, "Back to the Library", Role::Button);
+        accessible_frame(
+            &ctx,
+            &mut app,
+            vec![accessible_action(back, Do::Click, None)],
+        );
+        assert_eq!(app.library_pane_page(), None);
+        app.backend.shutdown();
+    }
+
+    /// Home's map in the middle opens what is clicked in the Library's pane
+    /// while that holds a page, and in its own place while it does not.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn the_map_in_the_middle_opens_in_the_library_pane() {
+        use egui::accesskit::{Action as Do, Role};
+        for held in [true, false] {
+            let (ctx, mut app) = accessible_app(&format!("map-beside-a-page-{held}"));
+            app.settings.sidebar_visible = held;
+            apply_flags(&mut app, None, Some("playlist-map"));
+            if held {
+                app.actions
+                    .push(Action::OpenInLibraryPane(Page::Playlist("pl2".into())));
+            }
+            let tree = settled_map(&ctx, &mut app, vec![]);
+            let node = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| {
+                    node.role() == Role::Button
+                        && node
+                            .label()
+                            .is_some_and(|label| label.starts_with("Late night focus"))
+                })
+                .expect("the playlist is on the map")
+                .0;
+            for _ in 0..3 {
+                accessible_frame(
+                    &ctx,
+                    &mut app,
+                    vec![accessible_action(node, Do::Click, None)],
+                );
+            }
+            let late = Page::Playlist("pl1".into());
+            if held {
+                assert_eq!(app.library_pane_page(), Some(&late));
+                assert_eq!(app.page(), &Page::Home, "the map stays");
+            } else {
+                assert_eq!(app.page(), &late);
+            }
+            app.backend.shutdown();
+        }
     }
 
     /// Look & feel shows Side panels side by side, on by default, and

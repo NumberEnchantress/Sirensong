@@ -488,6 +488,31 @@ pub(crate) struct PlaylistCopy {
     playlist_name: String,
 }
 
+/// A pane's page: its history and its place, for the pane not being drawn.
+#[derive(Default)]
+struct PageView {
+    history: Vec<Page>,
+    history_index: usize,
+    page_scroll: Option<(String, f32)>,
+    restore_scroll: Option<(String, f32)>,
+    list_end_y: Option<f32>,
+    list_end: Option<(f32, bool)>,
+    scroll_return: Option<(String, f32, u16)>,
+}
+
+impl PageView {
+    fn at(page: Page) -> Self {
+        Self {
+            history: vec![page],
+            ..Default::default()
+        }
+    }
+
+    fn page(&self) -> &Page {
+        &self.history[self.history_index]
+    }
+}
+
 pub struct App {
     pub dirs: AppDirs,
     pub(crate) storage_usage: crate::storage::Usage,
@@ -831,6 +856,14 @@ pub struct App {
 
     pub history: Vec<Page>,
     pub history_index: usize,
+    /// The page the Library's pane holds in place of the Library. While that
+    /// pane is drawn, or acts, this holds the middle's instead.
+    library_page: Option<PageView>,
+    /// `page` and what goes with it are the Library pane's now.
+    in_library_pane: bool,
+    /// The Library pane's page was the last one clicked, so a list's keys
+    /// are its own rather than the middle's.
+    pub(crate) library_pane_keys: bool,
 
     pub saved: HashMap<String, bool>,
     saved_pending: HashSet<String>,
@@ -1548,6 +1581,7 @@ impl App {
             .filter(|page| !(settings.only_what_i_ask_for && *page == Page::NewReleases))
             .unwrap_or(Page::Home);
 
+        let only_what_i_ask_for = settings.only_what_i_ask_for;
         let palette = settings.fixed_palette().unwrap_or_else(Palette::dark);
         let mut app = Self {
             custom_themes: theme::Catalog::default(),
@@ -1751,6 +1785,15 @@ impl App {
             track_used: HashMap::new(),
             history: vec![first_page],
             history_index: 0,
+            library_page: session
+                .library_page
+                .as_deref()
+                .and_then(Page::decode)
+                .filter(Page::fits_library_pane)
+                .filter(|page| !(only_what_i_ask_for && *page == Page::NewReleases))
+                .map(PageView::at),
+            in_library_pane: false,
+            library_pane_keys: false,
             saved: HashMap::new(),
             saved_pending: HashSet::new(),
             track_recordings: HashMap::new(),
@@ -1999,6 +2042,9 @@ impl App {
         self.winamp_level_reassert = 0;
         // egui's memory went with the last window, the scroll position with it.
         self.restore_scroll = self.page_scroll.clone();
+        if let Some(view) = &mut self.library_page {
+            view.restore_scroll = view.page_scroll.clone();
+        }
         // A new window starts titled "Spotifast"; name the playing song
         // again rather than trust what the replaced window was told.
         self.window_title.clear();
@@ -2195,17 +2241,162 @@ impl App {
 
     /// Home shows its map on screen now.
     pub fn home_map_shown(&self) -> bool {
-        self.settings.home.playlist_map && *self.page() == Page::Home
+        self.settings.home.playlist_map && *self.middle_page() == Page::Home
     }
 
     /// The Library shows its map: chosen, and not while Home shows one
     /// unless both may.
     pub fn sidebar_map_shown(&self) -> bool {
-        self.settings.sidebar_map && (self.settings.home.both_maps || !self.home_map_shown())
+        self.settings.sidebar_map
+            && self.library_pane_page().is_none()
+            && (self.settings.home.both_maps || !self.home_map_shown())
     }
 
+    /// The page being drawn or acted on: the middle's, or the Library pane's
+    /// while that one is.
     pub fn page(&self) -> &Page {
         &self.history[self.history_index]
+    }
+
+    /// The page in the middle of the window.
+    pub(crate) fn middle_page(&self) -> &Page {
+        match &self.library_page {
+            Some(view) if self.in_library_pane => view.page(),
+            _ => self.page(),
+        }
+    }
+
+    /// The page the Library's pane holds in place of the Library.
+    pub(crate) fn library_pane_page(&self) -> Option<&Page> {
+        if self.in_library_pane {
+            return Some(self.page());
+        }
+        self.library_page.as_ref().map(PageView::page)
+    }
+
+    /// Every page a pane holds, the middle's first.
+    fn open_pages(&self) -> Vec<Page> {
+        let mut pages = vec![self.middle_page().clone()];
+        pages.extend(self.library_pane_page().cloned());
+        pages
+    }
+
+    /// Whether the page being drawn is the Library pane's.
+    pub(crate) fn drawing_library_pane(&self) -> bool {
+        self.in_library_pane
+    }
+
+    fn library_pane_has_keys(&self) -> bool {
+        self.library_pane_keys
+            && self.settings.sidebar_visible
+            && self.library_pane_page().is_some()
+    }
+
+    /// Whether the list keys are for the page being drawn, of the two that
+    /// may be open.
+    pub(crate) fn page_has_keys(&self) -> bool {
+        self.in_library_pane == self.library_pane_has_keys()
+    }
+
+    /// The page the list keys are for.
+    pub(crate) fn keys_page(&self) -> &Page {
+        self.library_pane_page()
+            .filter(|_| self.library_pane_has_keys())
+            .unwrap_or_else(|| self.middle_page())
+    }
+
+    /// Runs `act` with `page`, its history and its place standing for the
+    /// Library pane's; nothing happens when that pane holds no page.
+    pub(crate) fn in_library_pane<R>(&mut self, act: impl FnOnce(&mut Self) -> R) -> Option<R> {
+        if self.in_library_pane {
+            return Some(act(self));
+        }
+        self.library_page.as_ref()?;
+        self.change_pane();
+        self.in_library_pane = true;
+        let result = act(self);
+        self.in_library_pane = false;
+        self.change_pane();
+        Some(result)
+    }
+
+    fn change_pane(&mut self) {
+        let Some(view) = &mut self.library_page else {
+            return;
+        };
+        std::mem::swap(&mut self.history, &mut view.history);
+        std::mem::swap(&mut self.history_index, &mut view.history_index);
+        std::mem::swap(&mut self.page_scroll, &mut view.page_scroll);
+        std::mem::swap(&mut self.restore_scroll, &mut view.restore_scroll);
+        std::mem::swap(&mut self.list_end_y, &mut view.list_end_y);
+        std::mem::swap(&mut self.list_end, &mut view.list_end);
+        std::mem::swap(&mut self.scroll_return, &mut view.scroll_return);
+    }
+
+    /// Draws or handles something of the Library pane's page. What it asks
+    /// to open, or to go back to, opens there, save a page only the middle
+    /// can show.
+    pub(crate) fn with_library_page<R>(&mut self, act: impl FnOnce(&mut Self) -> R) -> Option<R> {
+        let before = self.actions.len();
+        let result = self.in_library_pane(act)?;
+        for action in self.actions.iter_mut().skip(before) {
+            let here = match action {
+                Action::Open(page) => page.fits_library_pane(),
+                Action::OpenUri(_)
+                | Action::OpenSongRadio { .. }
+                | Action::Back
+                | Action::Forward => true,
+                _ => false,
+            };
+            if here {
+                let inner = std::mem::replace(action, Action::Back);
+                *action = Action::InLibraryPane(Box::new(inner));
+            }
+        }
+        Some(result)
+    }
+
+    /// With Home's map in the middle and a page in the Library's pane, the
+    /// map is what the listener finds things with, as the Library is when it
+    /// stands there: what it opens, among the actions since `before`, opens
+    /// in the pane, and the map stays.
+    pub(crate) fn open_beside_the_map(&mut self, before: usize) {
+        if !self.home_map_shown()
+            || !self.settings.sidebar_visible
+            || self.library_pane_page().is_none()
+        {
+            return;
+        }
+        for action in self.actions.iter_mut().skip(before) {
+            if let Action::Open(page) = action
+                && page.fits_library_pane()
+            {
+                *action = Action::OpenInLibraryPane(page.clone());
+            }
+        }
+    }
+
+    /// Opens `page` in the Library's pane, showing the pane if it is hidden.
+    fn open_in_library_pane(&mut self, page: Page) {
+        if !page.fits_library_pane() {
+            self.open(page);
+            return;
+        }
+        if self.library_pane_page().is_none() {
+            self.library_page = Some(PageView::at(page.clone()));
+        }
+        if !self.settings.sidebar_visible {
+            self.settings.sidebar_visible = true;
+            self.settings_dirty = true;
+        }
+        self.in_library_pane(|app| app.open(page));
+        self.session_dirty = true;
+    }
+
+    fn leave_library_page(&mut self) {
+        self.library_page = None;
+        self.library_pane_keys = false;
+        self.session_dirty = true;
     }
 
     pub fn is_connected(&self) -> bool {
@@ -4283,7 +4474,9 @@ impl App {
                 // account signing in again.
                 self.account_caches_due = true;
                 self.load_playlists();
-                self.ensure_loaded(self.page().clone());
+                for page in self.open_pages() {
+                    self.ensure_loaded(page);
+                }
                 self.poll_remote(true);
             }
             AuthStatus::WaitingForBrowser { url } => self.sign_in_url = Some(url.clone()),
@@ -4473,7 +4666,13 @@ impl App {
         if self.playlists_unsettled() {
             self.load_playlists();
         }
-        let page = self.page().clone();
+        for page in self.open_pages() {
+            self.read_again_if_incomplete(page);
+        }
+    }
+
+    /// Reads again what an open page could not read while offline.
+    fn read_again_if_incomplete(&mut self, page: Page) {
         match page {
             Page::Home => {
                 // A failed answer may have left cached shelves showing.
@@ -4717,7 +4916,10 @@ impl App {
 
     /// Drop table-row caches whose pages are gone, and cap what remains.
     pub fn retain_table_rows(&mut self, current: &Page) {
-        const MAX_TABLE_ROW_CACHES: usize = 2;
+        // The page shown and the one before it, and one more while the
+        // Library's pane holds a page too.
+        let open = self.open_pages();
+        let max = 1 + open.len();
         self.table_rows.retain(|page, _| {
             page == current
                 || match page {
@@ -4727,10 +4929,11 @@ impl App {
                     _ => false,
                 }
         });
-        if self.table_rows.len() <= MAX_TABLE_ROW_CACHES {
+        if self.table_rows.len() <= max {
             return;
         }
-        let mut keep = HashSet::from([current.clone()]);
+        let mut keep: HashSet<Page> = open.iter().cloned().collect();
+        keep.insert(current.clone());
         if let Some(page) = self.history.get(self.history_index) {
             keep.insert(page.clone());
         }
@@ -4740,11 +4943,11 @@ impl App {
             keep.insert(page.clone());
         }
         self.table_rows.retain(|page, _| keep.contains(page));
-        while self.table_rows.len() > MAX_TABLE_ROW_CACHES {
+        while self.table_rows.len() > max {
             let drop = self
                 .table_rows
                 .keys()
-                .find(|page| *page != current)
+                .find(|page| *page != current && !open.contains(page))
                 .cloned();
             match drop {
                 Some(page) => {
@@ -8365,7 +8568,7 @@ impl App {
         if !home.podcasts_answered && home.podcasts.is_empty() {
             home.podcasts = cached.podcasts;
         }
-        if matches!(self.page(), Page::TopSongs) {
+        if self.open_pages().contains(&Page::TopSongs) {
             let idx = self.home.top_period.index();
             self.home.top_songs = self.home.top_songs_by_period[idx].clone();
             self.home.top_songs_loading = self.home.top_songs_by_period_loading[idx];
@@ -8946,7 +9149,7 @@ impl App {
         self.home.top_songs_generation += 1;
         self.table_rows.remove(&Page::TopSongs);
 
-        if matches!(self.page(), Page::TopSongs)
+        if self.open_pages().contains(&Page::TopSongs)
             && self.network_reachable
             && !self.home.top_songs_by_period_complete[idx]
             && !self.home.top_songs_by_period_loading[idx]
@@ -10457,8 +10660,9 @@ impl App {
                         self.request_account_caches();
                     }
                     self.user = Some(user);
-                    let page = self.page().clone();
-                    self.ensure_loaded(page);
+                    for page in self.open_pages() {
+                        self.ensure_loaded(page);
+                    }
                     if let Some(now) = self.now_playing() {
                         self.request_contains(vec![now.uri]);
                     }
@@ -10914,7 +11118,7 @@ impl App {
                     self.home.new_releases_loading = false;
                     self.home_answered(changed);
                 }
-                if *self.page() == Page::NewReleases {
+                if self.open_pages().contains(&Page::NewReleases) {
                     self.load_new_release_page(false);
                 }
             }
@@ -11601,6 +11805,11 @@ impl App {
                     if !followed && matches!(self.page(), Page::Playlist(current) if *current == id)
                     {
                         self.open(Page::Home);
+                    }
+                    if !followed
+                        && matches!(self.library_pane_page(), Some(Page::Playlist(current)) if *current == id)
+                    {
+                        self.leave_library_page();
                     }
                 }
                 Err(error) => {
@@ -12686,7 +12895,7 @@ impl App {
         Some(track)
     }
 
-    /// Drops page caches that exceed the cap, keeping the open page, the
+    /// Drops page caches that exceed the cap, keeping the open pages, the
     /// playing context, and the most recently used pages. History does not
     /// protect a page from the cap. Track metadata is an LRU of 800.
     /// Table-row copies of dropped playlist and album pages go with them.
@@ -12714,23 +12923,25 @@ impl App {
         {
             protected_radios.insert(seed);
         }
-        match self.page() {
-            Page::Playlist(id) => {
-                protected_playlists.insert(id.clone());
+        for page in self.open_pages() {
+            match page {
+                Page::Playlist(id) => {
+                    protected_playlists.insert(id);
+                }
+                Page::Album(id) => {
+                    protected_albums.insert(id);
+                }
+                Page::Artist(id) => {
+                    protected_artists.insert(id);
+                }
+                Page::Show(id) => {
+                    protected_shows.insert(id);
+                }
+                Page::Radio(seed) => {
+                    protected_radios.insert(seed);
+                }
+                _ => {}
             }
-            Page::Album(id) => {
-                protected_albums.insert(id.clone());
-            }
-            Page::Artist(id) => {
-                protected_artists.insert(id.clone());
-            }
-            Page::Show(id) => {
-                protected_shows.insert(id.clone());
-            }
-            Page::Radio(seed) => {
-                protected_radios.insert(seed.clone());
-            }
-            _ => {}
         }
         if let Some(uri) = self.playing_context_uri()
             && let Some(kind) = util::uri_kind(&uri)
@@ -16151,6 +16362,24 @@ impl App {
         }
         match action {
             Action::Open(page) => self.open(page),
+            Action::OpenInLibraryPane(page) => self.open_in_library_pane(page),
+            Action::InLibraryPane(inner) => {
+                self.in_library_pane(|app| app.apply(*inner, ctx));
+            }
+            Action::LeaveLibraryPage => self.leave_library_page(),
+            Action::SwapLibraryPage => {
+                if let Some(page) = self.library_pane_page().cloned() {
+                    let middle = self.middle_page().clone();
+                    self.open(page);
+                    if middle.fits_library_pane() {
+                        self.open_in_library_pane(middle);
+                    } else {
+                        // Home and its like stay with the middle, so the
+                        // pane goes back to the Library.
+                        self.leave_library_page();
+                    }
+                }
+            }
             Action::OpenSongRadio { uri, track } => self.open_song_radio(&uri, &track),
             Action::PrepareTint(url) => {
                 if self.settings.accent_from_art {
@@ -17086,6 +17315,7 @@ impl App {
                 self.page_offsets.clear();
                 self.scroll_return = None;
                 self.history_index = 0;
+                self.leave_library_page();
             }
             Action::ToggleSidebar => {
                 self.settings.sidebar_visible = !self.settings.sidebar_visible;
@@ -19813,6 +20043,7 @@ impl App {
                 soloist_volume: self.backend.soloist_output_volume.remembered(),
                 device_history: self.device_history.clone(),
                 last_page: Some(self.page().encode()),
+                library_page: self.library_pane_page().map(Page::encode),
                 recent_contexts: self.recent_contexts.clone(),
                 last_context: self.resume_context.clone(),
                 last_track: self.resume_track.clone(),
@@ -20315,7 +20546,7 @@ fn unix_now() -> u64 {
 
 /// This fork's own version, after Spotifast's: the round of changes it
 /// ships. A test holds it to the newest round in NOTES.md.
-pub const FORK_VERSION: &str = "mod 104";
+pub const FORK_VERSION: &str = "mod 105";
 
 #[cfg(test)]
 #[test]
@@ -29847,6 +30078,90 @@ mod tests {
         assert_eq!(open_after(false), (false, true, false), "one at a time");
         std::fs::write(dirs.session_file(), r#"{"queue_open":true}"#).unwrap();
         assert_eq!(open_after(true), (true, false, false), "an older session");
+        let _ = std::fs::remove_dir_all(dirs.config.parent().unwrap());
+    }
+
+    /// The Library's pane holds a page with a history of its own; the middle
+    /// keeps its page and its history whatever happens there.
+    #[test]
+    fn the_library_pane_holds_a_page_of_its_own() {
+        let ctx = egui::Context::default();
+        let mut app = test_app("library-pane-page");
+        let playlist = |id: &str| Page::Playlist(id.into());
+        app.settings.sidebar_visible = false;
+        app.settings.sidebar_map = true;
+        app.open(playlist("middle"));
+        app.apply(Action::OpenInLibraryPane(playlist("one")), &ctx);
+        assert!(app.settings.sidebar_visible, "the pane is shown for it");
+        assert!(!app.sidebar_map_shown(), "it takes the map's place");
+        assert_eq!(app.page(), &playlist("middle"));
+        assert_eq!(app.library_pane_page(), Some(&playlist("one")));
+
+        // What the pane's page asks for opens there, but for Home, which
+        // only the middle shows.
+        app.with_library_page(|app| {
+            assert_eq!(app.page(), &playlist("one"));
+            assert_eq!(app.middle_page(), &playlist("middle"));
+            app.actions.push(Action::Open(Page::Album("two".into())));
+        });
+        app.apply_actions(&ctx);
+        assert_eq!(app.library_pane_page(), Some(&Page::Album("two".into())));
+        assert_eq!(app.page(), &playlist("middle"));
+        app.apply(Action::InLibraryPane(Box::new(Action::Back)), &ctx);
+        assert_eq!(app.library_pane_page(), Some(&playlist("one")));
+
+        app.apply(Action::SwapLibraryPage, &ctx);
+        assert_eq!(app.page(), &playlist("one"));
+        assert_eq!(app.library_pane_page(), Some(&playlist("middle")));
+
+        app.with_library_page(|app| app.actions.push(Action::Open(Page::Home)));
+        app.apply_actions(&ctx);
+        assert_eq!(app.page(), &Page::Home);
+        assert_eq!(app.library_pane_page(), Some(&playlist("middle")));
+        app.apply(Action::SwapLibraryPage, &ctx);
+        assert_eq!(app.page(), &playlist("middle"));
+        assert_eq!(app.library_pane_page(), None, "Home stays in the middle");
+
+        app.apply(Action::OpenInLibraryPane(playlist("one")), &ctx);
+        app.apply(Action::LeaveLibraryPage, &ctx);
+        assert_eq!(app.library_pane_page(), None);
+        app.apply(Action::OpenInLibraryPane(Page::Settings), &ctx);
+        assert_eq!(app.page(), &Page::Settings);
+        assert_eq!(app.library_pane_page(), None);
+
+        app.apply(Action::OpenInLibraryPane(playlist("one")), &ctx);
+        app.apply(Action::SignOutNow, &ctx);
+        assert_eq!(app.library_pane_page(), None, "it goes with the account");
+        app.backend.shutdown();
+    }
+
+    /// The page the Library's pane holds is there after a restart.
+    #[test]
+    fn the_library_pane_keeps_its_page_across_a_restart() {
+        let mut app = test_app("library-pane-kept");
+        app.open_in_library_pane(Page::Playlist("one".into()));
+        app.save_session();
+        app.flush_files();
+        let dirs = app.dirs.clone();
+        app.backend.shutdown();
+        let start = || {
+            let mut app = App::new(
+                &Waker::default(),
+                dirs.clone(),
+                Settings::default(),
+                AppOptions {
+                    media_controls: false,
+                    restore_sign_in: false,
+                    tray: false,
+                    autostart: false,
+                },
+            );
+            app.backend.shutdown();
+            app.library_pane_page().cloned()
+        };
+        assert_eq!(start(), Some(Page::Playlist("one".into())));
+        std::fs::write(dirs.session_file(), r#"{"library_page":"home"}"#).unwrap();
+        assert_eq!(start(), None, "only a page the pane can hold");
         let _ = std::fs::remove_dir_all(dirs.config.parent().unwrap());
     }
 

@@ -827,6 +827,8 @@ pub struct Settings {
     pub sidebar_width: f32,
     /// The sidebar's width while it shows the map, wider than the list's.
     pub sidebar_map_width: f32,
+    /// The sidebar's width while it holds a page in place of the Library.
+    pub sidebar_page_width: f32,
     /// Keep every play rather than the newest 500, moving older ones to
     /// files of their own.
     pub keep_every_play: bool,
@@ -1125,6 +1127,7 @@ impl Default for Settings {
             sidebar_map: false,
             sidebar_width: 320.0,
             sidebar_map_width: 520.0,
+            sidebar_page_width: 520.0,
             keep_every_play: false,
             vacuum: VacuumSettings::default(),
             lyrics_width: 360.0,
@@ -2632,6 +2635,9 @@ pub struct SessionState {
     /// Recent explicit output choices, scoped to the verified Spotify account.
     pub device_history: crate::device_history::DeviceHistory,
     pub last_page: Option<String>,
+    /// The page the Library's pane held in place of the Library.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub library_page: Option<String>,
     /// Context URIs most recently played, newest first.
     pub recent_contexts: Vec<String>,
     /// What was playing when the app closed, to resume from a cold start.
