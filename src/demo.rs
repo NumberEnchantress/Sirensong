@@ -3362,7 +3362,7 @@ mod tests {
                     crate::settings::ThemeChoice::Dark
                 };
                 app.actions.push(Action::SettingsChanged);
-                let scrolled = egui::Id::new(("page-scrolled", page.encode()));
+                let scrolled = egui::Id::new(("page-scrolled", page.encode(), false));
                 let mut time = 0.0;
                 let mut frame = |app: &mut App, events: Vec<egui::Event>| -> f32 {
                     time += 1.0 / 60.0;
@@ -3498,7 +3498,7 @@ mod tests {
         for page in [Page::LikedSongs, Page::Album("alb0".into())] {
             let (ctx, mut app) = accessible_app(&format!("page-navigation-{}", page.encode()));
             app.open(page.clone());
-            let scrolled = egui::Id::new(("page-scrolled", page.encode()));
+            let scrolled = egui::Id::new(("page-scrolled", page.encode(), false));
             let mut time = 0.0;
             let mut frame = |app: &mut App, events: Vec<egui::Event>| -> f32 {
                 time += 1.0 / 60.0;
@@ -18277,7 +18277,7 @@ mod tests {
             .insert(DiscographyFilter::All.groups().to_string(), list);
         let page = Page::Artist("art0".into());
         app.open(page.clone());
-        let scrolled_id = egui::Id::new(("page-scrolled", page.encode()));
+        let scrolled_id = egui::Id::new(("page-scrolled", page.encode(), false));
         let singles = DiscographyFilter::Singles.label(app.locale).into_owned();
         let screen = egui::vec2(width, 900.0);
         let mut time = 0.0;
