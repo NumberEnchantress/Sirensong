@@ -7,7 +7,7 @@ use crate::folders::{FolderEdit, Place, Row};
 use crate::i18n::{Locale, gettext};
 use crate::model::{Action, Dialog, DragEntry, DragTrack, Loadable, Page};
 use crate::player::RootlistEntry;
-use crate::settings::{LIKED_SONGS_KEY, LibraryShelf as Filter, LibrarySort};
+use crate::settings::{LIKED_SONGS_KEY, LibraryShelf as Filter, LibrarySort, SidePanel};
 use crate::theme::{self, Icon, Palette};
 
 const DEFAULT_ROW_HEIGHT: f32 = 60.0;
@@ -1671,6 +1671,9 @@ fn pinned_rows(entries: &[Entry], pins: &[String]) -> usize {
     count
 }
 
+/// The id the Library's panel is drawn under while it shows the map.
+pub(super) const MAP_PANEL: &str = "sidebar-map";
+
 pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     let expanded_art = has_expanded_art(app);
@@ -1678,15 +1681,11 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let floating_art = app.settings.sidebar_grid && !map && expanded_art;
     // The map takes a panel of its own, wider, with a width of its own.
     let (id, widest, chosen) = if map {
-        ("sidebar-map", 1400.0, app.settings.sidebar_map_width)
+        (MAP_PANEL, 1400.0, app.settings.sidebar_map_width)
     } else {
-        ("sidebar", 600.0, app.settings.sidebar_width)
+        (SidePanel::Library.id(), 600.0, app.settings.sidebar_width)
     };
-    let beside = if app.show_queue_panel || app.show_lyrics_panel || app.show_friends_panel {
-        theme::SIDE_PANEL_MIN_WIDTH
-    } else {
-        0.0
-    };
+    let beside = super::room_for_later_panels(app, SidePanel::Library);
     let fit = super::yielding_panel(
         ui.ctx(),
         id,
@@ -1694,7 +1693,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         chosen,
         ui.available_width() - super::PAGE_MIN_WIDTH - beside,
     );
-    let panel = egui::Panel::left(id)
+    let panel = super::side_panel_at(app, SidePanel::Library)
         .resizable(true)
         .default_size(chosen)
         .size_range(fit.range.clone())

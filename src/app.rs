@@ -1484,6 +1484,13 @@ impl App {
             applied_proxy
         };
         let session = SessionState::load(&dirs.session_file());
+        // Every panel left open opens again; where only one may show, the
+        // first of them.
+        let stacked = settings.stack_side_panels;
+        let queue_open = session.queue_open.unwrap_or(false);
+        let lyrics_open = session.lyrics_open.unwrap_or(false) && (stacked || !queue_open);
+        let friends_open = session.friends_open.unwrap_or(false)
+            && (stacked || !(queue_open || lyrics_open));
         backend
             .soloist_output_volume
             .set(session.soloist_output_volume.unwrap_or(100));
@@ -1758,9 +1765,9 @@ impl App {
             cover_request: 0,
             cover_uploads: HashMap::new(),
             uploaded_covers: Default::default(),
-            show_queue_panel: session.queue_open.unwrap_or(false),
-            show_lyrics_panel: false,
-            show_friends_panel: false,
+            show_queue_panel: queue_open,
+            show_lyrics_panel: lyrics_open,
+            show_friends_panel: friends_open,
             friends: Loadable::NotLoaded,
             friends_in_flight: false,
             friends_fetched_at: None,
@@ -3203,6 +3210,7 @@ impl App {
     pub fn side_panel_open(&self, panel: crate::settings::SidePanel) -> bool {
         use crate::settings::SidePanel;
         match panel {
+            SidePanel::Library => self.settings.sidebar_visible,
             SidePanel::Queue => self.show_queue_panel,
             SidePanel::Lyrics => self.show_lyrics_panel,
             SidePanel::Friends => self.show_friends_panel,
@@ -3216,6 +3224,26 @@ impl App {
             .into_iter()
             .filter(|place| self.side_panel_open(place.panel))
             .collect()
+    }
+
+    /// `index` counts the open panels at `edge` besides `panel`; this is the
+    /// same place counted with the closed ones there too, so a closed panel
+    /// never shifts where a dragged one lands.
+    fn place_among_all(
+        &self,
+        panel: crate::settings::SidePanel,
+        edge: crate::settings::PanelEdge,
+        index: usize,
+    ) -> usize {
+        let there = |place: &crate::settings::PanelPlace| place.edge == edge && place.panel != panel;
+        let next = self.open_side_panels().into_iter().filter(there).nth(index);
+        next.and_then(|next| {
+            crate::settings::side_panel_places(&self.settings.side_panels)
+                .iter()
+                .filter(|place| there(place))
+                .position(|place| place.panel == next.panel)
+        })
+        .unwrap_or(usize::MAX)
     }
 
     /// The playing art's colours, the accent first, for the visualizer.
@@ -17154,6 +17182,7 @@ impl App {
                 self.lyrics = Loadable::NotLoaded;
             }
             Action::PlaceSidePanel { panel, edge, index } => {
+                let index = self.place_among_all(panel, edge, index);
                 self.settings.side_panels = crate::settings::place_side_panel(
                     &self.settings.side_panels,
                     panel,
@@ -19809,6 +19838,8 @@ impl App {
                 window_pos: self.window_geometry.position,
                 window_maximized: self.window_geometry.maximized,
                 queue_open: Some(self.show_queue_panel),
+                lyrics_open: Some(self.show_lyrics_panel),
+                friends_open: Some(self.show_friends_panel),
                 queue_tab: Some(self.queue_tab.encode().to_string()),
                 winamp_pos: self.winamp.geometry.position,
                 milkdrop_pos: self.milkdrop_pos,
@@ -20268,7 +20299,7 @@ fn unix_now() -> u64 {
 
 /// This fork's own version, after Spotifast's: the round of changes it
 /// ships. A test holds it to the newest round in NOTES.md.
-pub const FORK_VERSION: &str = "mod 103";
+pub const FORK_VERSION: &str = "mod 104";
 
 #[cfg(test)]
 #[test]
@@ -29736,7 +29767,7 @@ mod tests {
         app.apply(Action::ToggleLyricsPanel, &ctx);
         app.apply(Action::ToggleFriendsPanel, &ctx);
         assert!(app.show_queue_panel && app.show_lyrics_panel && app.show_friends_panel);
-        assert_eq!(app.open_side_panels().len(), 3);
+        assert_eq!(app.open_side_panels().len(), 4, "and the Library");
         app.apply(
             Action::PlaceSidePanel {
                 panel: crate::settings::SidePanel::Queue,
@@ -29755,11 +29786,156 @@ mod tests {
                 .iter()
                 .filter(|edge| **edge == crate::settings::PanelEdge::Left)
                 .count(),
-            1,
-            "the Queue moved left, and both others stay"
+            2,
+            "the Queue moved left beside the Library, and both others stay"
         );
         app.apply(Action::ToggleLyricsPanel, &ctx);
         assert!(app.show_queue_panel && !app.show_lyrics_panel && app.show_friends_panel);
+        app.backend.shutdown();
+    }
+
+    /// The panels open when the app closes are open when it starts again,
+    /// and a session from before they were kept opens as it did.
+    #[test]
+    fn side_panels_open_again_after_a_restart() {
+        let mut app = test_app("side-panels-kept");
+        app.show_lyrics_panel = true;
+        app.show_friends_panel = true;
+        app.save_session();
+        app.flush_files();
+        let dirs = app.dirs.clone();
+        app.backend.shutdown();
+        let open_after = |stack_side_panels: bool| {
+            let app = App::new(
+                &Waker::default(),
+                dirs.clone(),
+                Settings {
+                    stack_side_panels,
+                    ..Settings::default()
+                },
+                AppOptions {
+                    media_controls: false,
+                    restore_sign_in: false,
+                    tray: false,
+                    autostart: false,
+                },
+            );
+            app.backend.shutdown();
+            (
+                app.show_queue_panel,
+                app.show_lyrics_panel,
+                app.show_friends_panel,
+            )
+        };
+        assert_eq!(open_after(true), (false, true, true));
+        assert_eq!(open_after(false), (false, true, false), "one at a time");
+        std::fs::write(dirs.session_file(), r#"{"queue_open":true}"#).unwrap();
+        assert_eq!(open_after(true), (true, false, false), "an older session");
+        let _ = std::fs::remove_dir_all(dirs.config.parent().unwrap());
+    }
+
+    /// A closed panel at the edge does not shift where a dragged one lands.
+    #[test]
+    fn a_dragged_panel_lands_among_the_open_ones() {
+        use crate::settings::{PanelEdge, SidePanel};
+        let ctx = egui::Context::default();
+        let mut app = test_app("side-panel-anchor");
+        app.settings.sidebar_visible = true;
+        app.show_queue_panel = false;
+        app.show_lyrics_panel = true;
+        app.show_friends_panel = true;
+        let right = |app: &App| -> Vec<SidePanel> {
+            app.open_side_panels()
+                .into_iter()
+                .filter(|place| place.edge == PanelEdge::Right)
+                .map(|place| place.panel)
+                .collect()
+        };
+        let place = |app: &mut App, panel, index| {
+            app.apply(
+                Action::PlaceSidePanel {
+                    panel,
+                    edge: PanelEdge::Right,
+                    index,
+                },
+                &ctx,
+            );
+        };
+        // The Queue, closed, stands outside Lyrics.
+        place(&mut app, SidePanel::Library, 1);
+        assert_eq!(
+            right(&app),
+            [SidePanel::Lyrics, SidePanel::Library, SidePanel::Friends]
+        );
+        place(&mut app, SidePanel::Library, 2);
+        assert_eq!(
+            right(&app),
+            [SidePanel::Lyrics, SidePanel::Friends, SidePanel::Library]
+        );
+        place(&mut app, SidePanel::Library, 0);
+        assert_eq!(
+            right(&app),
+            [SidePanel::Library, SidePanel::Lyrics, SidePanel::Friends]
+        );
+        app.backend.shutdown();
+    }
+
+    /// The Library stands where it was moved, as rows and as the map, and
+    /// the page keeps its room beside it and the Queue.
+    #[test]
+    fn the_library_stands_at_the_edge_it_was_moved_to() {
+        use crate::settings::{PanelEdge, SidePanel};
+        let ctx = egui::Context::default();
+        let mut app = test_app("library-moved");
+        app.attach(&ctx);
+        crate::demo::populate(&mut app);
+        app.settings.sidebar_visible = true;
+        app.settings.home.both_maps = true;
+        app.show_queue_panel = true;
+        let draw = |app: &mut App| {
+            for _ in 0..3 {
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(1000.0, 700.0),
+                        )),
+                        ..Default::default()
+                    },
+                    |ui| app.frame_ui(ui),
+                );
+                output.textures_delta.clear();
+            }
+        };
+        let rect = |id: &str| {
+            egui::PanelState::load(&ctx, egui::Id::new(id))
+                .unwrap()
+                .outer_rect
+        };
+        draw(&mut app);
+        assert_eq!(rect("sidebar").left(), 0.0);
+        for (index, map) in [(0, false), (1, false), (1, true)] {
+            app.settings.sidebar_map = map;
+            app.actions.push(Action::PlaceSidePanel {
+                panel: SidePanel::Library,
+                edge: PanelEdge::Right,
+                index,
+            });
+            draw(&mut app);
+            let library = rect(if map { "sidebar-map" } else { "sidebar" });
+            let queue = rect("queue-panel");
+            let (outer, inner) = if index == 0 {
+                (library, queue)
+            } else {
+                (queue, library)
+            };
+            assert_eq!(outer.right(), 1000.0, "{index} {map}");
+            assert!((inner.right() - outer.left()).abs() < 0.5, "{index} {map}");
+            assert!(
+                inner.left() >= crate::ui::PAGE_MIN_WIDTH - 0.5,
+                "the page keeps its room: {index} {map} {inner:?}"
+            );
+        }
         app.backend.shutdown();
     }
 

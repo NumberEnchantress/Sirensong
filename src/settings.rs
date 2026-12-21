@@ -267,17 +267,20 @@ impl Default for MenuItems {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SidePanel {
+    Library,
     Queue,
     Lyrics,
     Friends,
 }
 
 impl SidePanel {
-    pub const ALL: [Self; 3] = [Self::Queue, Self::Lyrics, Self::Friends];
+    pub const ALL: [Self; 4] = [Self::Library, Self::Queue, Self::Lyrics, Self::Friends];
 
-    /// The id its egui panel is drawn under.
+    /// The id its egui panel is drawn under. The Library showing the map
+    /// has a panel of its own, `sidebar-map`.
     pub fn id(self) -> &'static str {
         match self {
+            Self::Library => "sidebar",
             Self::Queue => "queue-panel",
             Self::Lyrics => "lyrics-panel",
             Self::Friends => "friends-panel",
@@ -304,8 +307,8 @@ pub struct PanelPlace {
 }
 
 /// Every side panel once, in the order kept, the first nearest its edge of
-/// the window; one missing, from an older file, stands at the right after
-/// the rest.
+/// the window. One missing, from an older file, stands at the right after
+/// the rest; the Library stands at the left edge, where it always was.
 pub fn side_panel_places(kept: &[PanelPlace]) -> Vec<PanelPlace> {
     let mut places: Vec<PanelPlace> = Vec::with_capacity(SidePanel::ALL.len());
     for place in kept {
@@ -314,11 +317,15 @@ pub fn side_panel_places(kept: &[PanelPlace]) -> Vec<PanelPlace> {
         }
     }
     for panel in SidePanel::ALL {
-        if !places.iter().any(|held| held.panel == panel) {
-            places.push(PanelPlace {
-                panel,
-                edge: PanelEdge::Right,
-            });
+        if places.iter().any(|held| held.panel == panel) {
+            continue;
+        }
+        if panel == SidePanel::Library {
+            let edge = PanelEdge::Left;
+            places.insert(0, PanelPlace { panel, edge });
+        } else {
+            let edge = PanelEdge::Right;
+            places.push(PanelPlace { panel, edge });
         }
     }
     places
@@ -2673,6 +2680,10 @@ pub struct SessionState {
     pub window_maximized: bool,
     /// Whether the queue panel was open.
     pub queue_open: Option<bool>,
+    /// Whether the lyrics panel was open.
+    pub lyrics_open: Option<bool>,
+    /// Whether the listening activity panel was open.
+    pub friends_open: Option<bool>,
     /// Which tab the queue panel showed: `queue` or `recents`.
     pub queue_tab: Option<String>,
     /// Last outer position of the Winamp window.
@@ -2882,22 +2893,39 @@ mod side_panel_tests {
     }
 
     /// Every panel stands somewhere once; an older file's missing ones
-    /// stand at the right, and side by side is on by default.
+    /// stand at the right, the Library at the left edge, and side by side
+    /// is on by default.
     #[test]
     fn every_side_panel_has_one_place() {
         use PanelEdge::{Left, Right};
-        use SidePanel::{Friends, Lyrics, Queue};
+        use SidePanel::{Friends, Library, Lyrics, Queue};
         assert_eq!(
             side_panel_places(&[]),
-            [at(Queue, Right), at(Lyrics, Right), at(Friends, Right)]
+            [
+                at(Library, Left),
+                at(Queue, Right),
+                at(Lyrics, Right),
+                at(Friends, Right)
+            ]
         );
         assert_eq!(
             side_panel_places(&[at(Lyrics, Left), at(Lyrics, Right)]),
-            [at(Lyrics, Left), at(Queue, Right), at(Friends, Right)]
+            [
+                at(Library, Left),
+                at(Lyrics, Left),
+                at(Queue, Right),
+                at(Friends, Right)
+            ],
+            "the Library stays outside a panel already moved left"
+        );
+        assert_eq!(
+            side_panel_places(&[at(Queue, Right), at(Library, Right)])[..2],
+            [at(Queue, Right), at(Library, Right)],
+            "a Library moved right stays there"
         );
         let older: Settings = serde_json::from_str("{}").unwrap();
         assert!(older.stack_side_panels);
-        assert_eq!(side_panel_places(&older.side_panels).len(), 3);
+        assert_eq!(side_panel_places(&older.side_panels).len(), 4);
     }
 
     /// A panel moved goes to its edge before the panel counted, or after
@@ -2905,23 +2933,25 @@ mod side_panel_tests {
     #[test]
     fn a_side_panel_moves_to_its_edge_and_place() {
         use PanelEdge::{Left, Right};
-        use SidePanel::{Friends, Lyrics, Queue};
+        use SidePanel::{Friends, Library, Lyrics, Queue};
+        let along = |places: &[PanelPlace], edge: PanelEdge| -> Vec<SidePanel> {
+            places
+                .iter()
+                .filter(|place| place.edge == edge)
+                .map(|place| place.panel)
+                .collect()
+        };
         let places = side_panel_places(&[]);
         let moved = place_side_panel(&places, Lyrics, Left, 0);
-        assert_eq!(
-            moved,
-            [at(Queue, Right), at(Friends, Right), at(Lyrics, Left)]
-        );
+        assert_eq!(along(&moved, Left), [Lyrics, Library]);
+        assert_eq!(along(&moved, Right), [Queue, Friends]);
         let moved = place_side_panel(&moved, Friends, Right, 0);
-        assert_eq!(
-            moved,
-            [at(Friends, Right), at(Queue, Right), at(Lyrics, Left)]
-        );
+        assert_eq!(along(&moved, Right), [Friends, Queue]);
         let moved = place_side_panel(&moved, Queue, Left, 5);
-        assert_eq!(
-            moved,
-            [at(Friends, Right), at(Lyrics, Left), at(Queue, Left)]
-        );
+        assert_eq!(along(&moved, Left), [Lyrics, Library, Queue]);
+        let moved = place_side_panel(&moved, Library, Right, 1);
+        assert_eq!(along(&moved, Left), [Lyrics, Queue]);
+        assert_eq!(along(&moved, Right), [Friends, Library]);
         let kept: Settings = serde_json::from_str(
             &serde_json::to_string(&Settings {
                 side_panels: moved.clone(),

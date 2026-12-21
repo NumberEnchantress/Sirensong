@@ -419,7 +419,7 @@ main fields are:
 | `lyrics_from_lrclib` | `true` | **Lyrics from LRCLIB**: when Spotify has no lyrics for a song, its artist, title, album and length are sent to LRCLIB, a third-party lyrics service, only while lyrics are open, in the panel or full screen, or while the guessing game plays or the guessing game times a song by its first lyric. Off, LRCLIB is never asked, and lyrics kept from it are not shown |
 | `stack_side_panels` | `true` | **Side panels side by side**: the Queue, Lyrics and Listening activity panels can stay open together |
 | `queue_flipped` | `false` | **Queue the other way up**: off, play runs down the queue panel (the next song just above the playing one in Queue, what played below it in Recent, both at once in Both); on, it runs up |
-| `side_panels` | Queue, Lyrics, Listening activity, all `right` | Each side panel's `panel` (`queue`, `lyrics`, `friends`) and `edge` (`left` or `right`), in order from the window's edge, set by dragging a panel's grip |
+| `side_panels` | Library `left`; Queue, Lyrics, Listening activity `right` | Each side panel's `panel` (`library`, `queue`, `lyrics`, `friends`) and `edge` (`left` or `right`), in order from the window's edge, set by dragging a panel's grip |
 | `menu_items` | all `true` | Which optional items menus show: `pin`, `radio` and `open_in_spotify` |
 | `start_in_folder` | `false` | **Start in a folder**: the Library opens inside `start_folder` when Sirensong starts |
 | `start_folder` | none | The id of the folder the Library opens in at launch; a folder gone since leaves it at the top |

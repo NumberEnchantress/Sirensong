@@ -5280,7 +5280,7 @@ msgstr ""
 msgid "The Queue, Lyrics and Listening activity can stay open together. Drag a panel's grip to move it to the other side of the window or beside another. Off, opening one closes the others."
 msgstr ""
 
-#. Translators: The handle at the top of the Queue, Lyrics or Listening activity panel, dragged to move the panel to the other side of the window or beside another panel.
+#. Translators: The handle at the top of the Library, Queue, Lyrics or Listening activity panel, dragged to move the panel to the other side of the window or beside another panel.
 #: src/ui/mod.rs
 msgid "Move panel"
 msgstr ""

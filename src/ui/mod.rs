@@ -106,14 +106,12 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         lyrics::fullscreen(app, ui);
     } else {
         topbar::panel(app, ui);
-        if app.settings.sidebar_visible {
-            sidebar::show(app, ui);
-        }
         app.lyrics_selected &= app.show_lyrics_panel;
         // Each edge's panels in their order, the first nearest the window's
         // edge; stacked, several stand side by side.
         for place in app.open_side_panels() {
             match place.panel {
+                SidePanel::Library => sidebar::show(app, ui),
                 SidePanel::Queue => queue::side_panel(app, ui),
                 SidePanel::Lyrics => lyrics::side_panel(app, ui),
                 SidePanel::Friends => friends::side_panel(app, ui),
@@ -151,6 +149,29 @@ fn main_min_width(bar: f32, sidebar: bool, side_panels: usize) -> f32 {
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct MovingPanel(SidePanel);
 
+/// The id `panel` is drawn under now.
+fn side_panel_id(app: &App, panel: SidePanel) -> &'static str {
+    if panel == SidePanel::Library && app.sidebar_map_shown() {
+        sidebar::MAP_PANEL
+    } else {
+        panel.id()
+    }
+}
+
+/// The least room the open panels drawn after `panel` need, so one nearer
+/// the window's edge leaves them, and the page, their widths.
+pub(crate) fn room_for_later_panels(app: &App, panel: SidePanel) -> f32 {
+    app.open_side_panels()
+        .into_iter()
+        .skip_while(|place| place.panel != panel)
+        .skip(1)
+        .map(|place| match place.panel {
+            SidePanel::Library => SIDEBAR_MIN_WIDTH,
+            _ => theme::SIDE_PANEL_MIN_WIDTH,
+        })
+        .sum()
+}
+
 /// The egui panel for `panel`, at the edge of the window it stands at.
 pub(crate) fn side_panel_at(app: &App, panel: SidePanel) -> egui::Panel {
     let edge = side_panel_places(&app.settings.side_panels)
@@ -158,8 +179,8 @@ pub(crate) fn side_panel_at(app: &App, panel: SidePanel) -> egui::Panel {
         .find(|place| place.panel == panel)
         .map_or(PanelEdge::Right, |place| place.edge);
     match edge {
-        PanelEdge::Left => egui::Panel::left(panel.id()),
-        PanelEdge::Right => egui::Panel::right(panel.id()),
+        PanelEdge::Left => egui::Panel::left(side_panel_id(app, panel)),
+        PanelEdge::Right => egui::Panel::right(side_panel_id(app, panel)),
     }
 }
 
@@ -211,12 +232,13 @@ fn side_panel_grips(app: &mut App, ui: &mut egui::Ui) {
         .open_side_panels()
         .into_iter()
         .filter_map(|place| {
-            let rect = egui::PanelState::load(&ctx, Id::new(place.panel.id()))?.outer_rect;
+            let id = Id::new(side_panel_id(app, place.panel));
+            let rect = egui::PanelState::load(&ctx, id)?.outer_rect;
             Some((place, rect))
         })
         .collect();
     let palette = app.palette;
-    // Translators: The handle at the top of the Queue, Lyrics or Listening activity panel, dragged to move the panel to the other side of the window or beside another panel.
+    // Translators: The handle at the top of the Library, Queue, Lyrics or Listening activity panel, dragged to move the panel to the other side of the window or beside another panel.
     let label = gettext(app.locale, "Move panel");
     for (place, rect) in &open {
         let grip = Rect::from_min_size(
@@ -316,7 +338,10 @@ fn keep_room_for_panels(app: &App, ctx: &Context) {
         topbar::least_width(ctx),
         panels && app.settings.sidebar_visible,
         if panels {
-            app.open_side_panels().len()
+            app.open_side_panels()
+                .iter()
+                .filter(|place| place.panel != SidePanel::Library)
+                .count()
         } else {
             0
         },
