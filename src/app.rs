@@ -30349,6 +30349,91 @@ mod tests {
         app.backend.shutdown();
     }
 
+    /// The page's grip, dragged past the Queue, puts the page on the
+    /// Queue's other side; dragged back past both, it stands left of them.
+    #[test]
+    fn the_page_is_dragged_past_the_panels() {
+        use crate::settings::{PanelEdge, SidePanel};
+        let ctx = egui::Context::default();
+        let mut app = test_app("page-moved");
+        app.attach(&ctx);
+        crate::demo::populate(&mut app);
+        app.settings.sidebar_visible = true;
+        app.show_queue_panel = true;
+        let frame = |app: &mut App, events: Vec<egui::Event>| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1000.0, 700.0),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ui| app.frame_ui(ui),
+            );
+            output.textures_delta.clear();
+        };
+        let rect = |id: &str| {
+            egui::PanelState::load(&ctx, egui::Id::new(id))
+                .unwrap()
+                .outer_rect
+        };
+        let drag = |app: &mut App, from: egui::Pos2, x: f32| {
+            let to = egui::pos2(x, 300.0);
+            let button = |pos, pressed| egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            frame(app, vec![egui::Event::PointerMoved(from)]);
+            frame(app, vec![button(from, true)]);
+            for step in 1..=4 {
+                let at = from + (to - from) * (step as f32 / 4.0);
+                frame(app, vec![egui::Event::PointerMoved(at)]);
+            }
+            frame(app, vec![button(to, false)]);
+            for _ in 0..3 {
+                frame(app, Vec::new());
+            }
+        };
+        let edges = |app: &App| -> Vec<(SidePanel, PanelEdge)> {
+            app.open_side_panels()
+                .into_iter()
+                .map(|place| (place.panel, place.edge))
+                .collect()
+        };
+        for _ in 0..3 {
+            frame(&mut app, Vec::new());
+        }
+        let library = rect("sidebar");
+        let grip = egui::vec2(24.0, 6.0);
+        let at = egui::pos2(library.right(), library.top()) + grip;
+        drag(&mut app, at, 990.0);
+        assert_eq!(
+            edges(&app),
+            [
+                (SidePanel::Library, PanelEdge::Left),
+                (SidePanel::Queue, PanelEdge::Left)
+            ]
+        );
+        let queue = rect("queue-panel");
+        assert!((queue.left() - rect("sidebar").right()).abs() < 0.5);
+        let at = egui::pos2(queue.right(), queue.top()) + grip;
+        drag(&mut app, at, 5.0);
+        assert_eq!(
+            edges(&app),
+            [
+                (SidePanel::Queue, PanelEdge::Right),
+                (SidePanel::Library, PanelEdge::Right)
+            ],
+            "the order seen stays: the Library, then the Queue"
+        );
+        assert!((rect("sidebar").right() - rect("queue-panel").left()).abs() < 0.5);
+        app.backend.shutdown();
+    }
+
     /// The Listening activity button sits in the player bar beside Lyrics,
     /// and gives way in a narrow window before it crowds Repeat.
     #[cfg(feature = "demo")]

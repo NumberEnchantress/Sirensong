@@ -144,9 +144,10 @@ fn main_min_width(bar: f32, sidebar: f32, side_panels: usize) -> f32 {
         .max(crate::window::MAIN_MIN_SIZE[0])
 }
 
-/// A side panel being dragged by its grip.
+/// A pane being dragged by its grip: a side panel, or, with none, the page
+/// in the middle.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct MovingPanel(SidePanel);
+struct MovingPanel(Option<SidePanel>);
 
 /// The id `panel` is drawn under now.
 fn side_panel_id(app: &App, panel: SidePanel) -> &'static str {
@@ -230,9 +231,49 @@ fn panel_landing(
     (edge, index, line)
 }
 
-/// A grip at the top of each open side panel. Drag it to the other half of
-/// the window to move the panel to that edge, or along its own edge to
-/// change the order; while it moves, a line marks where it would stand.
+/// Where the page in the middle would land with the pointer at `x`: the
+/// open panels it passes, the nearest first, the edge they then stand at,
+/// and the line where the page would begin. The page has no place of its
+/// own: it takes the room the panels leave, so moving it past a panel is
+/// moving that panel to the other edge.
+fn page_landing(
+    x: f32,
+    page: Rect,
+    open: &[(PanelPlace, Rect)],
+) -> (Vec<SidePanel>, PanelEdge, f32) {
+    let right = x > page.center().x;
+    let (from, to) = if right {
+        (PanelEdge::Right, PanelEdge::Left)
+    } else {
+        (PanelEdge::Left, PanelEdge::Right)
+    };
+    // Each edge's panels come from the window's edge inwards.
+    let passed: Vec<&(PanelPlace, Rect)> = open
+        .iter()
+        .rev()
+        .filter(|(place, _)| place.edge == from)
+        .take_while(|(_, rect)| {
+            if right {
+                x > rect.center().x
+            } else {
+                x < rect.center().x
+            }
+        })
+        .collect();
+    let line = match passed.last() {
+        Some((_, rect)) if right => rect.right(),
+        Some((_, rect)) => rect.left(),
+        None => page.left(),
+    };
+    let passed = passed.iter().map(|(place, _)| place.panel).collect();
+    (passed, to, line)
+}
+
+/// A grip at the top of each open side panel, and of the page they stand
+/// beside. Drag a panel's to the other half of the window to move it to
+/// that edge, or along its own edge to change the order; drag the page's
+/// past a panel to put the page on that panel's other side. While one
+/// moves, a line marks where it would stand.
 fn side_panel_grips(app: &mut App, ui: &mut egui::Ui) {
     use crate::i18n::gettext;
     let ctx = ui.ctx().clone();
@@ -250,19 +291,26 @@ fn side_panel_grips(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     // Translators: The handle at the top of the Library, Queue, Lyrics or Listening activity panel, dragged to move the panel to the other side of the window or beside another panel.
     let label = gettext(app.locale, "Move panel");
-    for (place, rect) in &open {
+    let mut grips: Vec<(Option<SidePanel>, Rect)> = open
+        .iter()
+        .map(|(place, rect)| (Some(place.panel), *rect))
+        .collect();
+    if !open.is_empty() {
+        grips.push((None, page));
+    }
+    for (panel, rect) in grips {
         let grip = Rect::from_min_size(
             egui::pos2(rect.left() + 12.0, rect.top() + 1.0),
             vec2(GRIP_SIZE.x, GRIP_SIZE.y),
         );
-        let id = Id::new(("side-panel-grip", place.panel.id()));
+        let id = Id::new(("side-panel-grip", panel.map_or("page", SidePanel::id)));
         let mut child = ui.new_child(
             egui::UiBuilder::new()
                 .max_rect(grip)
                 .layer_id(egui::LayerId::new(egui::Order::Foreground, id)),
         );
         let response = child
-            .dnd_drag_source(id, MovingPanel(place.panel), |ui| {
+            .dnd_drag_source(id, MovingPanel(panel), |ui| {
                 let (rect, response) = ui.allocate_exact_size(GRIP_SIZE, egui::Sense::hover());
                 let colour = if response.hovered() {
                     palette.text
@@ -303,12 +351,19 @@ fn side_panel_grips(app: &mut App, ui: &mut egui::Ui) {
     let Some(pointer) = ctx.pointer_latest_pos() else {
         return;
     };
-    let others: Vec<(PanelPlace, Rect)> = open
-        .iter()
-        .filter(|(place, _)| place.panel != moving.0)
-        .copied()
-        .collect();
-    let (edge, index, line) = panel_landing(pointer.x, window, page, &others);
+    let (moved, edge, index, line) = if let Some(panel) = moving.0 {
+        let others: Vec<(PanelPlace, Rect)> = open
+            .iter()
+            .filter(|(place, _)| place.panel != panel)
+            .copied()
+            .collect();
+        let (edge, index, line) = panel_landing(pointer.x, window, page, &others);
+        (vec![panel], edge, index, line)
+    } else {
+        let (passed, edge, line) = page_landing(pointer.x, page, &open);
+        let index = open.iter().filter(|(place, _)| place.edge == edge).count();
+        (passed, edge, index, line)
+    };
     ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
     ctx.layer_painter(egui::LayerId::new(
         egui::Order::Foreground,
@@ -323,11 +378,15 @@ fn side_panel_grips(app: &mut App, ui: &mut egui::Ui) {
     );
     if let_go {
         egui::DragAndDrop::clear_payload(&ctx);
-        app.actions.push(Action::PlaceSidePanel {
-            panel: moving.0,
-            edge,
-            index,
-        });
+        // Several only when the page passed them: each stands next to the
+        // page, after the one before it.
+        for (after, panel) in moved.into_iter().enumerate() {
+            app.actions.push(Action::PlaceSidePanel {
+                panel,
+                edge,
+                index: index + after,
+            });
+        }
     }
 }
 
@@ -1472,6 +1531,45 @@ mod side_panel_landing_tests {
             panel_landing(100.0, window, page, &others),
             (PanelEdge::Left, 0, 300.0),
             "the left half, beside the page, with none there"
+        );
+    }
+
+    /// The page dragged over the panels passes those whose middles the
+    /// pointer is beyond, the nearest first.
+    #[test]
+    fn a_dragged_page_passes_the_panels_the_pointer_is_beyond() {
+        let span =
+            |from: f32, to: f32| Rect::from_min_max(egui::pos2(from, 0.0), egui::pos2(to, 800.0));
+        let at = |panel, edge| PanelPlace { panel, edge };
+        let page = span(300.0, 700.0);
+        let open = [
+            (at(SidePanel::Library, PanelEdge::Left), span(0.0, 300.0)),
+            (at(SidePanel::Queue, PanelEdge::Right), span(950.0, 1200.0)),
+            (at(SidePanel::Friends, PanelEdge::Right), span(700.0, 950.0)),
+        ];
+        for x in [200.0, 310.0, 600.0, 800.0] {
+            assert_eq!(
+                page_landing(x, page, &open).0,
+                [],
+                "{x}: no panel's middle passed"
+            );
+            assert_eq!(page_landing(x, page, &open).2, 300.0);
+        }
+        assert_eq!(
+            page_landing(100.0, page, &open),
+            (vec![SidePanel::Library], PanelEdge::Right, 0.0)
+        );
+        assert_eq!(
+            page_landing(900.0, page, &open),
+            (vec![SidePanel::Friends], PanelEdge::Left, 950.0)
+        );
+        assert_eq!(
+            page_landing(1150.0, page, &open),
+            (
+                vec![SidePanel::Friends, SidePanel::Queue],
+                PanelEdge::Left,
+                1200.0
+            )
         );
     }
 }
