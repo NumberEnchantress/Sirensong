@@ -42443,26 +42443,38 @@ mod tests {
 
     #[test]
     fn a_phone_explains_the_playback_sign_in_before_it() {
+        // The app's backend is a real one, so the sign-in itself must not
+        // start here. A free account stops just before it, with a message.
+        let free_app = || {
+            let mut app = headless_app();
+            app.user = Some(crate::api::models::User {
+                id: "someone".into(),
+                product: Some("free".into()),
+                ..Default::default()
+            });
+            app
+        };
         let ctx = egui::Context::default();
-        let mut app = headless_app();
+        let mut app = free_app();
         app.phone = true;
         app.show_devices = true;
         app.apply(Action::EnablePlayback, &ctx);
         assert!(matches!(app.dialog, Some(Dialog::PlaybackNotice)));
-        assert!(!app.settings.playback_authorized, "nothing asked yet");
+        assert!(!app.show_devices);
+        assert!(app.toasts.is_empty(), "the sign-in waits for an answer");
         app.apply(Action::CloseDialog, &ctx);
         assert!(app.dialog.is_none());
-        assert!(!app.settings.playback_authorized, "Not now asks nothing");
+        assert!(app.toasts.is_empty(), "Not now asks nothing");
 
         app.apply(Action::EnablePlayback, &ctx);
         app.apply(Action::ConfirmPlayback, &ctx);
         assert!(app.dialog.is_none());
-        assert!(app.settings.playback_authorized);
+        assert_eq!(app.toasts.len(), 1, "Continue goes on to the sign-in");
 
-        let mut desktop = headless_app();
+        let mut desktop = free_app();
         desktop.apply(Action::EnablePlayback, &ctx);
         assert!(desktop.dialog.is_none());
-        assert!(desktop.settings.playback_authorized);
+        assert_eq!(desktop.toasts.len(), 1, "no note on a computer");
     }
 
     #[test]

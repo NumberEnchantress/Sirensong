@@ -12,6 +12,10 @@ use std::io;
 /// Opens a URL or a path in whatever the desktop uses for it.
 #[cfg(not(any(windows, target_os = "android")))]
 pub fn open(target: impl AsRef<OsStr>) -> io::Result<()> {
+    // A test never opens anything on the desktop.
+    if cfg!(test) {
+        return Ok(());
+    }
     open::that(target.as_ref())
 }
 
@@ -27,6 +31,10 @@ pub fn open(target: impl AsRef<OsStr>) -> io::Result<()> {
         text.encode_wide().chain(std::iter::once(0)).collect()
     }
 
+    // A test never opens anything on the desktop.
+    if cfg!(test) {
+        return Ok(());
+    }
     // Shell extensions may require COM. Keep an existing apartment mode if
     // the worker thread was already initialized.
     unsafe { CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32) };
