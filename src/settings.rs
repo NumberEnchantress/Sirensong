@@ -1341,7 +1341,11 @@ impl Settings {
                 settings.proxy_password_legacy = !settings.proxy_password.is_empty();
                 settings
             }
-            Err(_) => Self::default(),
+            // With no file there is no name of Spotifast's to leave.
+            Err(_) => Self {
+                device_name_checked: true,
+                ..Self::default()
+            },
         }
     }
 
@@ -1720,7 +1724,8 @@ mod tests {
         }
         let typed = load("{\"device_name\":\"Desk Spotifast\",\"device_name_checked\":true}");
         assert_eq!(typed.device_name, "Desk Spotifast");
-        let _ = std::fs::remove_file(&path);
+        std::fs::remove_file(&path).unwrap();
+        assert!(Settings::load(&path).device_name_checked, "a fresh start");
     }
 
     #[test]
