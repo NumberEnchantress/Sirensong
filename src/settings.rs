@@ -136,6 +136,11 @@ pub struct HomeSettings {
     /// With folders in colour, each folder's band is filled in behind it,
     /// out to the edge; off, only the tree itself takes the colours.
     pub map_folder_backgrounds: bool,
+    /// Those bands end just past what the folder holds, not at the edge.
+    pub map_folder_fit: bool,
+    /// The branch of what lies in no folder has a box behind it, white on
+    /// a dark theme and black on a light one.
+    pub map_loose_box: bool,
     /// In the tree, what lies loose beside folders takes a branch of its
     /// own, with no name or node, rather than gathering round its folder.
     pub map_loose_branch: bool,
@@ -172,6 +177,8 @@ impl Default for HomeSettings {
             map_bigger_near_centre: true,
             map_folder_bands: true,
             map_folder_backgrounds: true,
+            map_folder_fit: false,
+            map_loose_box: false,
             map_loose_branch: true,
             map_loose_near: false,
             map_leaves: MapLeaves::default(),

@@ -1353,6 +1353,10 @@ pub fn apply_flags(app: &mut App, page: Option<&str>, show: Option<&str>) {
             "library-by-you" => app.settings.library_by_you = true,
             // Home as the map of the playlists.
             "playlist-map" => app.settings.home.playlist_map = true,
+            // The map's folder colours ending with their folders, and the
+            // box behind what is in no folder.
+            "map-fit" => app.settings.home.map_folder_fit = true,
+            "map-loose-box" => app.settings.home.map_loose_box = true,
             // A large library, for the map: hundreds of playlists in nested
             // folders, many of them followed, with every kind listed and By
             // You on.
@@ -11859,6 +11863,123 @@ mod tests {
         app.settings.home.map_leaves = crate::settings::MapLeaves::Clump;
         let tree = settled_map(&ctx, &mut app, vec![]);
         assert_eq!(sorts(&tree), 1, "only above the list");
+        app.backend.shutdown();
+    }
+
+    /// The meshes one frame fills in a plain colour, as `painted_fills`
+    /// counts them.
+    #[cfg(feature = "demo")]
+    fn filled_meshes(ctx: &egui::Context, app: &mut App) -> Vec<egui::Mesh> {
+        fn gather(shape: &egui::Shape, fills: &mut Vec<egui::Mesh>) {
+            match shape {
+                egui::Shape::Mesh(mesh)
+                    if mesh.texture_id == egui::TextureId::default()
+                        && mesh.vertices.len() >= 6
+                        && mesh
+                            .vertices
+                            .iter()
+                            .all(|vertex| vertex.uv == egui::epaint::WHITE_UV) =>
+                {
+                    fills.push(egui::Mesh::clone(mesh));
+                }
+                egui::Shape::Vec(shapes) => {
+                    for shape in shapes {
+                        gather(shape, fills);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 800.0),
+                )),
+                ..Default::default()
+            },
+            |ui| app.frame_ui(ui),
+        );
+        output.textures_delta.clear();
+        let mut fills = Vec::new();
+        for clipped in &output.shapes {
+            gather(&clipped.shape, &mut fills);
+        }
+        fills
+    }
+
+    /// Folders' colours can end with their folders: every node a colour
+    /// lay behind still has it behind it, out to its far edge, and none
+    /// runs to the edge of the map. What is in no folder has a colour
+    /// behind it only with the box on, which ends or runs on as they do.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn folder_colours_can_end_with_their_folders() {
+        let (ctx, mut app) = accessible_app("map-fit");
+        apply_flags(&mut app, None, Some("playlist-map,big-library"));
+        app.settings.home.map_layout = crate::settings::MapLayout::Tree;
+        assert!(!app.settings.home.map_folder_fit && !app.settings.home.map_loose_box);
+        let inside = |mesh: &egui::Mesh, at: egui::Pos2| {
+            mesh.indices.chunks(3).any(|corners| {
+                let [a, b, c] = [0, 1, 2].map(|corner| mesh.vertices[corners[corner] as usize].pos);
+                let side = |from: egui::Pos2, to: egui::Pos2| {
+                    (to.x - from.x) * (at.y - from.y) - (to.y - from.y) * (at.x - from.x)
+                };
+                let sides = [side(a, b), side(b, c), side(c, a)];
+                sides.iter().all(|side| *side >= 0.0) || sides.iter().all(|side| *side <= 0.0)
+            })
+        };
+        // The names of the nodes with a colour behind their far edge, and
+        // how far out the colours run.
+        let look = |ctx: &egui::Context, app: &mut App, fit: bool, boxed: bool| {
+            app.settings.home.map_folder_fit = fit;
+            app.settings.home.map_loose_box = boxed;
+            let tree = settled_map(ctx, app, vec![]);
+            let nodes = map_nodes(&tree);
+            let hub = nodes
+                .iter()
+                .find(|(name, _)| name == "Library" || name.starts_with("Library, "))
+                .expect("the root")
+                .1
+                .center();
+            let meshes = filled_meshes(ctx, app);
+            let covered: std::collections::BTreeSet<String> = nodes
+                .iter()
+                .filter(|(_, rect)| {
+                    let out = (rect.center() - hub).normalized();
+                    let far = rect.center() + out * rect.width() / 2.0;
+                    out.is_finite() && meshes.iter().any(|mesh| inside(mesh, far))
+                })
+                .map(|(name, _)| name.clone())
+                .collect();
+            let reach = meshes
+                .iter()
+                .flat_map(|mesh| &mesh.vertices)
+                .map(|vertex| vertex.pos.distance(hub))
+                .fold(0.0, f32::max);
+            (covered, reach, meshes.len())
+        };
+        let (edge, edge_reach, edge_count) = look(&ctx, &mut app, false, false);
+        let (fit, fit_reach, fit_count) = look(&ctx, &mut app, true, false);
+        assert!(edge.len() > 100, "{} nodes on a colour", edge.len());
+        assert_eq!(fit, edge, "the same nodes on a colour");
+        assert_eq!(fit_count, edge_count);
+        assert!(fit_reach < edge_reach - 50.0, "{fit_reach} of {edge_reach}");
+
+        let (boxed, boxed_reach, boxed_count) = look(&ctx, &mut app, true, true);
+        assert_eq!(boxed_count, fit_count + 1, "one box");
+        assert!(
+            boxed.len() >= fit.len() + 40,
+            "{} from {}",
+            boxed.len(),
+            fit.len()
+        );
+        assert!(boxed_reach < edge_reach - 50.0);
+        let (run_on, _, _) = look(&ctx, &mut app, false, true);
+        assert_eq!(run_on, boxed, "the same nodes on the box");
+        app.settings.home.map_loose_branch = false;
+        let (_, _, without) = look(&ctx, &mut app, true, true);
+        assert_eq!(without, fit_count, "no branch, no box");
         app.backend.shutdown();
     }
 

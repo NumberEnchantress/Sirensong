@@ -1155,6 +1155,10 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let absolute_colours = gettext(locale, "Colours from the top of the Library");
     // Translators: A setting: on the playlist map, each coloured folder's part of the map is filled in behind it, not only its branches.
     let folder_backgrounds = gettext(locale, "Folder colours behind the map");
+    // Translators: A setting: on the playlist map, each folder's colour stops just past what is in the folder instead of running to the edge.
+    let folder_fit = gettext(locale, "Folder colours end with the folder");
+    // Translators: A setting: on the playlist map's tree, a white or black box is drawn behind the playlists outside any folder.
+    let loose_box = gettext(locale, "A box behind what is in no folder");
     // Translators: A setting: on the playlist map's tree, playlists outside any folder get a branch of their own.
     let loose_branch = gettext(locale, "A branch for what is in no folder");
     // Translators: A setting: on the playlist map's tree, the branch for playlists outside any folder is shorter, nearer the centre.
@@ -2072,6 +2076,20 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             gettext(
                 locale,
                 "In Tree: in a line from the centre out, in the order the Library is sorted by, a long one filling the folder's slice; in rows across the slice, fewer and wider; or packed close together.",
+            ),
+        ),
+        RowText::new(
+            folder_fit.clone(),
+            gettext(
+                locale,
+                "In Tree, each folder's colour stops just past the last thing in it, with its subfolders and names inside. Off, it runs out to the edge.",
+            ),
+        ),
+        RowText::new(
+            loose_box.clone(),
+            gettext(
+                locale,
+                "White on a dark theme and black on a light one, behind the branch of what is in no folder. It stops or runs out to the edge as the folders' colours do.",
             ),
         ),
     ];
@@ -2993,12 +3011,14 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     changed = true;
                 }
             });
-            for (row, value) in [
-                (12, &mut app.settings.home.map_folder_backgrounds),
-                (13, &mut app.settings.home.map_loose_branch),
-                (14, &mut app.settings.home.map_loose_near),
+            let home = &mut app.settings.home;
+            for (row, label, value) in [
+                (12, &folder_backgrounds, &mut home.map_folder_backgrounds),
+                (16, &folder_fit, &mut home.map_folder_fit),
+                (13, &loose_branch, &mut home.map_loose_branch),
+                (14, &loose_near, &mut home.map_loose_near),
+                (17, &loose_box, &mut home.map_loose_box),
             ] {
-                let label = [&folder_backgrounds, &loose_branch, &loose_near][row - 12];
                 filtered_row(ui, &palette, &needle, &home_map, &home_rows[row], |ui| {
                     if widgets::switch(ui, &palette, label, value).changed() {
                         changed = true;

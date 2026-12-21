@@ -432,17 +432,55 @@ fn swatch(palette: &theme::Palette, colour: Color32, presence: f32) -> Color32 {
     palette.panel.lerp_to_gamma(colour, strength * presence)
 }
 
+/// What fills the box behind what lies in no folder: enough of `colour`
+/// to stand apart from the map, and little enough to read names on.
+fn box_fill(palette: &theme::Palette, colour: Color32, presence: f32) -> Color32 {
+    palette.panel.lerp_to_gamma(colour, 0.22 * presence)
+}
+
 /// The edges of a ring round `hub` from `inner` out, across the angles
 /// `from` to `to`: up its sides and along its inner edge, where it meets
-/// what lies round it.
-fn band_edges(hub: Pos2, inner: f32, outer: f32, from: f32, to: f32) -> Vec<Pos2> {
-    let steps = ((to - from).abs() * inner / 6.0).ceil().clamp(1.0, 128.0) as u32;
+/// what lies round it, and, `closed`, along its outer edge back to where
+/// it began.
+fn band_edges(hub: Pos2, inner: f32, outer: f32, from: f32, to: f32, closed: bool) -> Vec<Pos2> {
+    let steps = |distance: f32| {
+        ((to - from).abs() * distance / 6.0)
+            .ceil()
+            .clamp(1.0, 128.0) as u32
+    };
     let at = |angle: f32, distance: f32| hub + vec2(angle.cos(), angle.sin()) * distance;
     let mut points = vec![at(from, outer)];
-    points.extend((0..=steps).map(|step| at(from + (to - from) * step as f32 / steps as f32, inner)));
+    let along = steps(inner);
+    points
+        .extend((0..=along).map(|step| at(from + (to - from) * step as f32 / along as f32, inner)));
     points.push(at(to, outer));
+    if closed {
+        let along = steps(outer);
+        points.extend(
+            (1..=along).map(|step| at(to + (from - to) * step as f32 / along as f32, outer)),
+        );
+    }
     points
 }
+
+/// Where a node's name goes, from the node's place on screen: outward,
+/// away from its branch, or below it.
+fn name_place(centre: Pos2, radius: f32, outward: Option<Vec2>) -> (Pos2, egui::Align2) {
+    match outward {
+        Some(outward) if outward.x >= 0.0 => {
+            (centre + outward * (radius + 5.0), egui::Align2::LEFT_CENTER)
+        }
+        Some(outward) => (
+            centre + outward * (radius + 5.0),
+            egui::Align2::RIGHT_CENTER,
+        ),
+        None => (centre + vec2(0.0, radius + 4.0), egui::Align2::CENTER_TOP),
+    }
+}
+
+/// How much further a folder's band reaches than the bands inside it,
+/// and than the last thing in it, where bands end with what they hold.
+const BAND_ROOM: f32 = 7.0;
 
 /// The row where the map's colours start: the open folder's, unless they
 /// start from the top of the Library.
@@ -1588,14 +1626,19 @@ fn focus_of(app: &App, side: bool) -> u64 {
     hasher.finish()
 }
 
-/// The pan and zoom that show everything in focus in `size`, or with
-/// `whole` everything there is, with room for names, with the map turned
+/// The room left round what the view shows, for names; and for the bands
+/// beyond them, where folders' colours end with their folders.
+const VIEW_ROOM: f32 = 56.0;
+const VIEW_ROOM_FITTED: f32 = 130.0;
+
+/// The pan and zoom that show everything in focus in `size` less its
+/// `margin`, or with `whole` everything there is, with the map turned
 /// by `turn`. In circles the Library around it all is framed by what is in
 /// focus inside it, not by its whole circle.
 fn fit(
     nodes: &[Node],
     places: &[Place],
-    size: Vec2,
+    (size, margin): (Vec2, f32),
     circles: bool,
     whole: bool,
     turn: f32,
@@ -1618,10 +1661,10 @@ fn fit(
         return if whole || nodes.is_empty() {
             (Vec2::ZERO, 1.0)
         } else {
-            fit(nodes, places, size, circles, true, turn)
+            fit(nodes, places, (size, margin), circles, true, turn)
         };
     }
-    let room = (size - Vec2::splat(56.0)).max(Vec2::splat(40.0));
+    let room = (size - Vec2::splat(margin)).max(Vec2::splat(40.0));
     // Circles keep their contents small, so a small folder takes more zoom.
     let most = if circles { 8.0 } else { 4.0 };
     let zoom = (room.x / bounds.width())
@@ -2153,10 +2196,17 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
     let ease = 1.0 - (-dt * 11.0).exp();
     let mut moving = false;
     if state.camera.auto {
+        let home = &app.settings.home;
+        let banded = home.map_folder_bands && (home.map_folder_backgrounds || home.map_loose_box);
+        let margin = if tree && banded && home.map_folder_fit {
+            VIEW_ROOM_FITTED
+        } else {
+            VIEW_ROOM
+        };
         let (pan, zoom) = fit(
             &nodes,
             &base,
-            rect.size(),
+            (rect.size(), margin),
             circles,
             state.whole,
             state.camera.turn,
@@ -2442,8 +2492,122 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
     .map(|corner| (*corner - hub).length())
     .fold(0.0, f32::max)
         + 8.0;
+    // Where each node ends, from the root out, with its name and all it
+    // holds: where a band ends that ends with its folder. A name counts
+    // more and more as its node nears the size it shows at, so a band does
+    // not jump as the map is zoomed.
+    let fitted = app.settings.home.map_folder_fit;
+    let boxed = app.settings.home.map_loose_box;
+    let mut ends = vec![0.0f32; nodes.len()];
+    if tree && bands && fitted {
+        for (index, node) in nodes.iter().enumerate().rev() {
+            let Some(drawn) = state.drawn.get(&node.key) else {
+                continue;
+            };
+            let centre = screen(drawn.at);
+            let radius = drawn.radius * zoom;
+            let own = (centre - hub).length() + radius + 4.0;
+            let named = if node.matched || node.holds() {
+                1.0
+            } else if node.focus {
+                ((radius - 6.0) / 3.0).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let mut end = own;
+            if named > 0.0 {
+                let from = drawn
+                    .parent
+                    .as_ref()
+                    .and_then(|key| state.drawn.get(key))
+                    .map_or(root_at, |parent| parent.at);
+                let outward = (spin * (drawn.at - from)).normalized();
+                let (at, align) = name_place(
+                    centre,
+                    radius,
+                    (!node.holds() && outward.is_finite()).then_some(outward),
+                );
+                let name = child.painter().layout_no_wrap(
+                    node.name.chars().take(24).collect(),
+                    theme::regular(11.5),
+                    palette.secondary,
+                );
+                let place = align.anchor_size(at, name.size());
+                let far = [
+                    place.left_top(),
+                    place.right_top(),
+                    place.left_bottom(),
+                    place.right_bottom(),
+                ]
+                .iter()
+                .map(|corner| (*corner - hub).length())
+                .fold(own, f32::max);
+                end = own + (far - own) * named;
+            }
+            for held in &node.children {
+                end = end.max(ends.get(*held).copied().unwrap_or(0.0) + BAND_ROOM);
+            }
+            ends[index] = end;
+        }
+    }
+    // The box behind the branch of what lies in no folder.
+    if tree && bands && boxed {
+        for (parent, _, spoke) in &state.spokes {
+            let Some(parent) = nodes.get(*parent) else {
+                continue;
+            };
+            let own = screen(spoke.at + root_at) - hub;
+            let towards = own.y.atan2(own.x);
+            let (mut least, mut most) = (0.0f32, 0.0f32);
+            let mut inner = own.length();
+            let mut outer = own.length();
+            let (mut shown, mut focus, mut colour) = (0.0f32, false, None);
+            for held in &parent.children {
+                let Some(inside) = nodes.get(*held) else {
+                    continue;
+                };
+                if inside.tint != Tint::Loose || inside.away || !inside.children.is_empty() {
+                    continue;
+                }
+                let Some(drawn) = state.drawn.get(&inside.key) else {
+                    continue;
+                };
+                let at = screen(drawn.at) - hub;
+                let distance = at.length();
+                let reach = drawn.radius * zoom + 4.0;
+                let turn = (at.y.atan2(at.x) - towards + PI).rem_euclid(TAU) - PI;
+                let spread = (reach / distance.max(1.0)).min(PI / 2.0);
+                least = least.min(turn - spread);
+                most = most.max(turn + spread);
+                inner = inner.min(distance - reach);
+                outer = outer.max(ends[*held] + BAND_ROOM);
+                shown = shown.max(drawn.shown);
+                focus |= inside.focus;
+                colour = tint_colour(inside.tint, &palette);
+            }
+            let Some(colour) = colour else {
+                continue;
+            };
+            let inner = (inner - BAND_ROOM).max(0.0);
+            let outer = if fitted { outer } else { edge.max(outer) };
+            let (from, to) = (towards + least, towards + most);
+            let presence = if focus { 1.0 } else { 0.35 };
+            child.painter().add(band_shape(
+                hub,
+                inner,
+                outer,
+                from,
+                to,
+                box_fill(&palette, colour, presence).gamma_multiply(shown),
+            ));
+            child.painter().add(egui::Shape::line(
+                band_edges(hub, inner, outer, from, to, fitted),
+                Stroke::new(2.0, colour.gamma_multiply(0.85 * presence * shown)),
+            ));
+        }
+    }
     if tree && bands && app.settings.home.map_folder_backgrounds {
-        for node in &nodes {
+        for (index, node) in nodes.iter().enumerate() {
             let (Kind::Folder(_) | Kind::Group(_), Some(colour), Some(drawn), false) = (
                 &node.kind,
                 colour_of(node),
@@ -2476,7 +2640,11 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
                 most = most.max(turn + spread);
                 inner = inner.min(distance - reach);
             }
-            let outer = edge.max(own.length() + reach);
+            let outer = if fitted {
+                ends[index]
+            } else {
+                edge.max(own.length() + reach)
+            };
             let presence = if node.focus { 1.0 } else { 0.35 };
             let band = Band {
                 folder: match &node.kind {
@@ -2498,7 +2666,7 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
                 swatch(&palette, colour, presence).gamma_multiply(drawn.shown),
             ));
             child.painter().add(egui::Shape::line(
-                band_edges(hub, band.inner, band.outer, band.from, band.to),
+                band_edges(hub, band.inner, band.outer, band.from, band.to, fitted),
                 Stroke::new(2.0, palette.panel.gamma_multiply(drawn.shown)),
             ));
             folder_bands.push(band);
@@ -2828,16 +2996,11 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
                 // Outward on screen, so a name reads away from its branch
                 // whichever way the map is turned.
                 let outward = (spin * (drawn.at - from)).normalized();
-                let (at, align) = if !tree || node.holds() || !outward.is_finite() {
-                    (centre + vec2(0.0, radius + 4.0), egui::Align2::CENTER_TOP)
-                } else if outward.x >= 0.0 {
-                    (centre + outward * (radius + 5.0), egui::Align2::LEFT_CENTER)
-                } else {
-                    (
-                        centre + outward * (radius + 5.0),
-                        egui::Align2::RIGHT_CENTER,
-                    )
-                };
+                let (at, align) = name_place(
+                    centre,
+                    radius,
+                    (tree && !node.holds() && outward.is_finite()).then_some(outward),
+                );
                 let rank = if node.holds() { 0 } else { 1 };
                 names.push((
                     rank,
@@ -2846,7 +3009,11 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
                     align,
                     node.name.chars().take(24).collect(),
                     presence,
-                    colour.filter(|_| node.holds()),
+                    colour.filter(|_| node.holds()).or_else(|| {
+                        // On the box behind it, in the theme's strongest.
+                        (tree && bands && boxed && node.focus && node.tint == Tint::Loose)
+                            .then_some(palette.text)
+                    }),
                 ));
             }
         }

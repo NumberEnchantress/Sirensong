@@ -767,14 +767,19 @@ keeps its colour wherever you open. **Folder colours in the Library** (on,
 grid with its colour on the map.
 **Folder colours behind the map** (on, `"map_folder_backgrounds"`) fills
 each coloured folder's slice of the tree in its colour; off, only its
-branches and name take the colour.
+branches and name take the colour. **Folder colours end with the folder**
+(off, `"map_folder_fit"`) stops each folder's colour just past the last
+thing in it, with its subfolders and names inside, rather than at the edge
+of the map; a click past it then opens nothing.
 
 In Tree, **A branch for what is in no folder** (on,
 `"map_loose_branch"`) gives what lies beside folders but in none of them a
 branch of its own, with no name or node, rather than gathering it round
 the folder that holds it; **Shorter branch for what is in no folder**
 (off, `"map_loose_near"`) ends that branch halfway out to the folders
-beside it. **Playlists in a folder on the map** (`"map_leaves"`) lays out
+beside it. **A box behind what is in no folder** (off, `"map_loose_box"`)
+draws one behind that branch, white on a dark theme and black on a light
+one, ending or running on as the folders' colours do. **Playlists in a folder on the map** (`"map_leaves"`) lays out
 what a folder holds: **Line** (the default, `"line"`) from the centre out
 in the order the Library is sorted by, more than eight in rows; **Grid**
 (`"grid"`) always in rows, fewer and wider. The rows are arcs across the

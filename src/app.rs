@@ -20546,7 +20546,7 @@ fn unix_now() -> u64 {
 
 /// This fork's own version, after Spotifast's: the round of changes it
 /// ships. A test holds it to the newest round in NOTES.md.
-pub const FORK_VERSION: &str = "mod 105";
+pub const FORK_VERSION: &str = "mod 106";
 
 #[cfg(test)]
 #[test]

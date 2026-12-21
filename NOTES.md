@@ -1356,6 +1356,11 @@ The Library is a side panel like the Queue, Lyrics and Listening activity: it ha
 
 The Library's pane can hold a page in place of the Library, as the middle can hold the map: a playlist, album, artist, podcast, radio, Liked Songs, or any other list, opened from its right-click menu. `App` keeps one page's state in its own fields, as before (its history, its scroll, its list's end); the other pane's is a `PageView`, and the two change places while the Library's pane is drawn or acts, so every page draws there unchanged. What a page there asks to open is wrapped in `InLibraryPane` and opens there. Pages that keep their state for the window (Home, Search, Queue, Settings, the game) stay in the middle. Home's map in the middle opens what is clicked in the pane while that holds a page, as the Library's rows open in the middle. The page is kept with the session. Ids that name a page or its filter carry the pane, so the same playlist can be in both.
 
+### Folder colours that end, and a box for the rest, 21 December 2026 (round 106)
+
+- **Requested by the user:** "Option to not have colored boex extend outward forever and instead have them just contain all the nodes within". Folder colours end with the folder (`map_folder_fit`, off) ends each band in the tree past the furthest thing its folder holds, its name counted, each folder a little further out than those inside it, and closes its outline. Where a name counts follows the node's size on screen, so a band does not jump while the map is zoomed.
+- **Requested by the user:** a white or black box, by theme, round what is in no folder. Only the outlines and the branch were in that colour before; nothing was ever filled. A box behind what is in no folder (`map_loose_box`, off) draws it behind that branch, lightly filled with a strong edge, and names on it take the theme's text colour. It ends where the folders' colours do.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the
