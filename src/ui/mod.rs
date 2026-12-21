@@ -286,7 +286,18 @@ fn side_panel_grips(app: &mut App, ui: &mut egui::Ui) {
             ctx.set_cursor_icon(egui::CursorIcon::Grab);
         }
     }
-    let Some(moving) = egui::DragAndDrop::payload::<MovingPanel>(&ctx) else {
+    // The Queue, its button and the map's nodes take whatever is let go over
+    // them and drop what is not a song, all before this runs. So the panel
+    // carried in the frame before counts in the one it is let go in.
+    let carried_id = Id::new("side-panel-carried");
+    let carried = egui::DragAndDrop::payload::<MovingPanel>(&ctx).map(|moving| *moving);
+    let before = ctx.data_mut(|data| {
+        let before = data.get_temp::<Option<MovingPanel>>(carried_id);
+        data.insert_temp(carried_id, carried);
+        before.flatten()
+    });
+    let let_go = ctx.input(|input| input.pointer.any_released());
+    let Some(moving) = carried.or(before.filter(|_| let_go)) else {
         return;
     };
     let Some(pointer) = ctx.pointer_latest_pos() else {
@@ -310,7 +321,7 @@ fn side_panel_grips(app: &mut App, ui: &mut egui::Ui) {
         ],
         Stroke::new(3.0, palette.accent),
     );
-    if ctx.input(|input| input.pointer.any_released()) {
+    if let_go {
         egui::DragAndDrop::clear_payload(&ctx);
         app.actions.push(Action::PlaceSidePanel {
             panel: moving.0,

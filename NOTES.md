@@ -1361,6 +1361,10 @@ The Library's pane can hold a page in place of the Library, as the middle can ho
 - **Requested by the user:** "Option to not have colored boex extend outward forever and instead have them just contain all the nodes within". Folder colours end with the folder (`map_folder_fit`, off) ends each band in the tree past the furthest thing its folder holds, its name counted, each folder a little further out than those inside it, and closes its outline. Where a name counts follows the node's size on screen, so a band does not jump while the map is zoomed.
 - **Requested by the user:** a white or black box, by theme, round what is in no folder. Only the outlines and the branch were in that colour before; nothing was ever filled. A box behind what is in no folder (`map_loose_box`, off) draws it behind that branch, lightly filled with a strong edge, and names on it take the theme's text colour. It ends where the folders' colours do.
 
+### Panels move wherever they are let go, 21 December 2026 (round 107)
+
+A side panel dragged by its grip and let go over the Queue, the Queue's button or a node of the map stayed where it was: those take whatever is dropped on them, keep it if it is a song and lose it if not, and they run before the grips do. The grips now remember the panel carried in the frame before, so it moves wherever it is let go. Escape still ends the drag with nothing moved. A test drags the Library onto the Queue with a pointer.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

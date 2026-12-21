@@ -20546,7 +20546,7 @@ fn unix_now() -> u64 {
 
 /// This fork's own version, after Spotifast's: the round of changes it
 /// ships. A test holds it to the newest round in NOTES.md.
-pub const FORK_VERSION: &str = "mod 106";
+pub const FORK_VERSION: &str = "mod 107";
 
 #[cfg(test)]
 #[test]
@@ -30267,6 +30267,85 @@ mod tests {
                 "the page keeps its room: {index} {map} {inner:?}"
             );
         }
+        app.backend.shutdown();
+    }
+
+    /// A panel let go over the Queue, whose rows take dropped songs, moves
+    /// all the same; one whose drag Escape ended does not.
+    #[test]
+    fn a_panel_dropped_on_the_queue_still_moves() {
+        use crate::settings::{PanelEdge, SidePanel};
+        let ctx = egui::Context::default();
+        let mut app = test_app("panel-on-queue");
+        app.attach(&ctx);
+        crate::demo::populate(&mut app);
+        app.settings.sidebar_visible = true;
+        app.show_queue_panel = true;
+        let frame = |app: &mut App, events: Vec<egui::Event>| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1000.0, 700.0),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ui| app.frame_ui(ui),
+            );
+            output.textures_delta.clear();
+        };
+        let rect = |id: &str| {
+            egui::PanelState::load(&ctx, egui::Id::new(id))
+                .unwrap()
+                .outer_rect
+        };
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let drag = |app: &mut App, from: egui::Pos2, to: egui::Pos2, escape: bool| {
+            frame(app, vec![egui::Event::PointerMoved(from)]);
+            frame(app, vec![button(from, true)]);
+            for step in 1..=4 {
+                let at = from + (to - from) * (step as f32 / 4.0);
+                frame(app, vec![egui::Event::PointerMoved(at)]);
+            }
+            if escape {
+                frame(
+                    app,
+                    vec![egui::Event::Key {
+                        key: egui::Key::Escape,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers: egui::Modifiers::NONE,
+                    }],
+                );
+            }
+            frame(app, vec![button(to, false)]);
+            for _ in 0..3 {
+                frame(app, Vec::new());
+            }
+        };
+        let library = |app: &App| {
+            app.open_side_panels()
+                .into_iter()
+                .find(|place| place.panel == SidePanel::Library)
+                .unwrap()
+                .edge
+        };
+        for _ in 0..3 {
+            frame(&mut app, Vec::new());
+        }
+        let grip = rect("sidebar").left_top() + egui::vec2(24.0, 6.0);
+        let queue = rect("queue-panel").center();
+        drag(&mut app, grip, queue, true);
+        assert_eq!(library(&app), PanelEdge::Left, "Escape ended the drag");
+        drag(&mut app, grip, queue, false);
+        assert_eq!(library(&app), PanelEdge::Right);
         app.backend.shutdown();
     }
 
