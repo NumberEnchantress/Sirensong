@@ -1350,7 +1350,7 @@ Round 100 made only the Grid follow the slice. Line, which is what the map comes
 
 ### Every pane moves, and stays as it was left, 21 December 2026 (round 104)
 
-The Library is a side panel like the Queue, Lyrics and Listening activity: it has the same grip at its top, and is dragged to the other side of the window or beside another panel, as rows, cards or the map. Its place is kept with theirs in `side_panels`; a file from before stands it at the left edge, where it was. The page itself stays in the middle and takes what room is left. Which panels are open is kept with the session, for all of them rather than the Queue alone; the Library's own was already a setting. Two repairs came with it: a closed panel no longer shifts where a dragged one lands, and a panel nearer the window's edge leaves the ones inside it their least width.
+The Library is a side panel like the Queue, Lyrics and Listening activity: it has the same grip at its top, and is dragged to the other side of the window or beside another panel, as rows, cards or the map. Its place is kept with theirs in `side_panels`; a file from before stands it at the left edge, where it was. The page itself stays in the middle and takes what room is left. Which panels are open is kept with the session, for all of them rather than the Queue alone; the Library's own was already a setting. Two repairs came with it: a closed panel no longer shifts where a dragged one lands, and a panel nearer the window's edge leaves the ones inside it their least width. The sign-in screen's setup steps go under the sign-in in a window too narrow for both, and four messages that still named Spotifast name Sirensong.
 
 ### Still open
 

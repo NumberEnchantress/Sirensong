@@ -457,7 +457,7 @@ async fn bad_now(root: &std::path::Path, build: &install::Build) -> Result<bool>
         );
     } else {
         log::warn!(
-            "Soloist {} crashed soon after starting ({crashes} of {limit} in a row before Spotifast stops using it)",
+            "Soloist {} crashed soon after starting ({crashes} of {limit} in a row before Sirensong stops using it)",
             build.label()
         );
     }
@@ -883,7 +883,7 @@ fn note_limit(exit: &std::process::ExitStatus) {
         log::warn!(
             "Soloist was killed with {signal}. If nothing else stopped it, a realtime audio \
              thread ran {} ms without sleeping and the kernel's RLIMIT_RTTIME ended it, \
-             rather than let it hold a CPU; Spotifast starts Soloist again",
+             rather than let it hold a CPU; Sirensong starts Soloist again",
             priority::RT_TIME_LIMIT_US / 1000
         );
     }
