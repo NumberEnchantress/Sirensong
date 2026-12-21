@@ -20266,9 +20266,25 @@ fn unix_now() -> u64 {
         .map_or(0, |since| since.as_secs())
 }
 
-/// This fork's own version, after Spotifast's: one more each round of
-/// changes it ships.
-pub const FORK_VERSION: &str = "mod 88";
+/// This fork's own version, after Spotifast's: the round of changes it
+/// ships. A test holds it to the newest round in NOTES.md.
+pub const FORK_VERSION: &str = "mod 102";
+
+#[cfg(test)]
+#[test]
+fn the_forks_version_is_the_newest_round_in_the_notes() {
+    let newest = include_str!("../NOTES.md")
+        .lines()
+        .filter(|line| line.starts_with("### "))
+        .filter_map(|line| line.trim_end().strip_suffix(')')?.rsplit_once("(round "))
+        .filter_map(|(_, round)| round.parse::<u32>().ok())
+        .max();
+    assert_eq!(
+        Some(FORK_VERSION.to_string()),
+        newest.map(|round| format!("mod {round}")),
+        "set FORK_VERSION to the round, and give the round its section in NOTES.md"
+    );
+}
 
 /// What `vacuum_built` holds while Vacuum is off.
 const VACUUM_OFF: u64 = 0;

@@ -695,6 +695,9 @@ pub struct Settings {
     pub soloist_enabled: bool,
     /// The Spotify Connect name other devices see.
     pub device_name: String,
+    /// Whether `device_name` has been looked at for Spotifast's name, which
+    /// is done once: a name typed since stays as typed.
+    pub device_name_checked: bool,
     /// 96, 160, or 320 kbps.
     pub bitrate: u16,
     pub normalisation: bool,
@@ -1070,6 +1073,7 @@ impl Default for Settings {
         Self {
             soloist_enabled: false,
             device_name: "Sirensong".to_string(),
+            device_name_checked: false,
             bitrate: 320,
             normalisation: false,
             autoplay: true,
@@ -1333,10 +1337,24 @@ impl Settings {
                 });
                 settings.migrate_proxy(text);
                 settings.forget_unusable_screen_rate();
+                settings.leave_spotifasts_device_name();
                 settings.proxy_password_legacy = !settings.proxy_password.is_empty();
                 settings
             }
             Err(_) => Self::default(),
+        }
+    }
+
+    /// Once, a device name that is or ends in Spotifast's becomes
+    /// Sirensong's: "Desk Spotifast" reads "Desk Sirensong".
+    fn leave_spotifasts_device_name(&mut self) {
+        if std::mem::replace(&mut self.device_name_checked, true) {
+            return;
+        }
+        if let Some(own) = self.device_name.trim_end().strip_suffix("Spotifast")
+            && (own.is_empty() || own.ends_with(' '))
+        {
+            self.device_name = format!("{own}Sirensong");
         }
     }
 
@@ -1678,6 +1696,32 @@ impl ManualProxy {
 #[cfg(test)]
 mod tests {
     use super::Settings;
+
+    /// Spotifast's name goes from the device name on the first load only.
+    #[test]
+    fn a_device_name_leaves_spotifast_once() {
+        let path = std::env::temp_dir().join(format!(
+            "sirensong-device-name-test-{}.json",
+            std::process::id()
+        ));
+        let load = |text: &str| {
+            std::fs::write(&path, text).unwrap();
+            Settings::load(&path)
+        };
+        for (saved, shown) in [
+            ("Desk Spotifast", "Desk Sirensong"),
+            ("Spotifast", "Sirensong"),
+            ("Desk", "Desk"),
+            ("NotSpotifast", "NotSpotifast"),
+        ] {
+            let settings = load(&format!("{{\"device_name\":\"{saved}\"}}"));
+            assert_eq!(settings.device_name, shown);
+            assert!(settings.device_name_checked);
+        }
+        let typed = load("{\"device_name\":\"Desk Spotifast\",\"device_name_checked\":true}");
+        assert_eq!(typed.device_name, "Desk Spotifast");
+        let _ = std::fs::remove_file(&path);
+    }
 
     #[test]
     fn new_profiles_follow_the_system_and_saved_choices_are_preserved() {

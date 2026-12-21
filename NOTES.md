@@ -1338,6 +1338,12 @@ Open for the user:
 - Recent now shows the playing song too, as the queue does. When it is also the newest play it can show twice.
 - Turned over, Recent loads older plays at its top. Scrolled up near it, more load by themselves, as at the bottom before.
 
+### Names, 21 December 2026 (round 102)
+
+The version beside Spotifast's had said mod 88 since that round. It is now the round's number, and a test fails unless it matches the newest round in these notes, so each round needs its section here and its number in `FORK_VERSION`.
+
+A Spotify Connect name kept from Spotifast, such as Desk Spotifast, becomes Desk Sirensong the first time the settings load. Before, only the plain name Spotifast changed, and only when the folders were brought over. It happens once: a name typed after that stays as typed. The Connect device id comes from the name, so Spotify sees the renamed device as a new one.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

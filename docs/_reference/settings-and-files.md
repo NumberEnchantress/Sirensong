@@ -397,6 +397,7 @@ main fields are:
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `device_name` | `Sirensong` | Name on Spotify Connect |
+| `device_name_checked` | `false` | Whether a name kept from Spotifast has been changed to Sirensong's; done once, at the first start |
 | `bitrate` | `320` | 96, 160, or 320 kbps |
 | `normalisation` | `false` | Volume normalisation |
 | `autoplay` | `true` | Keep playing similar music at the end |
