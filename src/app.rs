@@ -21361,10 +21361,12 @@ mod tests {
         let playing = app.now_playing().unwrap().uri.clone();
         draw(&ctx, &mut app, 0, vec![]);
         let tree = draw(&ctx, &mut app, 1, vec![]);
+        // The lowest, which is still drawn once the playlist has scrolled:
+        // the nodes come in no order of their own.
         let (id, node) = tree
             .nodes
             .iter()
-            .find(|(_, node)| {
+            .filter(|(_, node)| {
                 node.role() == Role::Button
                     && node
                         .label()
@@ -21376,6 +21378,10 @@ mod tests {
                             && rect.y0 > 60.0
                             && rect.y1 < 700.0
                     })
+            })
+            .max_by(|(_, a), (_, b)| {
+                let top = |node: &egui::accesskit::Node| node.bounds().unwrap().y0;
+                top(a).total_cmp(&top(b))
             })
             .expect("a visible playlist row");
         let id = *id;
