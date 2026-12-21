@@ -11,6 +11,8 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Process;
+import android.system.ErrnoException;
+import android.system.Os;
 import android.text.InputType;
 import android.util.Log;
 import android.view.KeyEvent;
@@ -50,6 +52,14 @@ public class MainActivity extends NativeActivity {
     private static final String TAG = "sirensong";
 
     static {
+        // The library looks for fonts for the scripts Inter lacks (Korean,
+        // Japanese, Arabic) under "fonts" in each of these directories, and
+        // Android keeps its own in /system/fonts.
+        try {
+            Os.setenv("XDG_DATA_DIRS", "/system", true);
+        } catch (ErrnoException e) {
+            Log.w(TAG, "no system fonts: " + e.getMessage());
+        }
         // NativeActivity opens the library itself, but without registering
         // it for Java's native methods; loading it here does. It is the same
         // library, opened once.
