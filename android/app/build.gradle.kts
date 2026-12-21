@@ -14,8 +14,8 @@ android {
         // Android 14 or newer.
         minSdk = 34
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.17.1"
+        versionCode = 103
+        versionName = "0.17.3-mod103"
     }
 
     buildTypes {
