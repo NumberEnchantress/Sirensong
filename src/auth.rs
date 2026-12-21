@@ -71,6 +71,15 @@ const LOGIN_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 /// not the redirect, and must not hold the listener while the user waits.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 const REQUEST_LINE_LIMIT: u64 = 8 * 1024;
+/// How long the exchange waits for a network. On a phone the browser is in
+/// front when the code comes, and Android can refuse an app in the background
+/// the network until the listener goes back to it.
+const EXCHANGE_PATIENCE: Duration = if cfg!(target_os = "android") {
+    Duration::from_secs(5 * 60)
+} else {
+    Duration::ZERO
+};
+const EXCHANGE_RETRY: Duration = Duration::from_secs(1);
 /// Refresh this long before the access token expires.
 const REFRESH_MARGIN: Duration = Duration::from_secs(90);
 
@@ -302,18 +311,41 @@ pub async fn exchange_code(
     code: &str,
     verifier: &str,
 ) -> Result<TokenResponse> {
-    token_request(
-        http,
-        &[
-            ("client_id", grant.client_id.as_str()),
-            ("grant_type", "authorization_code"),
-            ("code", code),
-            ("redirect_uri", grant.redirect_uri().as_str()),
-            ("code_verifier", verifier),
-        ],
-    )
+    let redirect_uri = grant.redirect_uri();
+    let form = [
+        ("client_id", grant.client_id.as_str()),
+        ("grant_type", "authorization_code"),
+        ("code", code),
+        ("redirect_uri", redirect_uri.as_str()),
+        ("code_verifier", verifier),
+    ];
+    while_unsent(EXCHANGE_PATIENCE, EXCHANGE_RETRY, || {
+        token_request(http, &form)
+    })
     .await
     .map_err(|error| anyhow!("{error}"))
+}
+
+/// Repeats `request` while no connection could be made, for at most
+/// `patience`. A request that reached Spotify is never repeated: the code in
+/// it works once.
+async fn while_unsent<T, F>(
+    patience: Duration,
+    every: Duration,
+    mut request: impl FnMut() -> F,
+) -> std::result::Result<T, TokenEndpointError>
+where
+    F: Future<Output = std::result::Result<T, TokenEndpointError>>,
+{
+    let started = tokio::time::Instant::now();
+    loop {
+        match request().await {
+            Err(TokenEndpointError::Unsent(_)) if started.elapsed() < patience => {
+                tokio::time::sleep(every).await;
+            }
+            result => return result,
+        }
+    }
 }
 
 pub async fn refresh(
@@ -340,6 +372,9 @@ pub enum TokenEndpointError {
     /// The endpoint could not answer; the grant may still be valid.
     #[error("token request failed: {0}")]
     Unreachable(String),
+    /// No connection could be made, so nothing was sent.
+    #[error("token request failed: {0}")]
+    Unsent(String),
 }
 
 async fn token_request(
@@ -351,7 +386,13 @@ async fn token_request(
         .form(form)
         .send()
         .await
-        .map_err(|error| TokenEndpointError::Unreachable(error.to_string()))?;
+        .map_err(|error| {
+            if error.is_connect() {
+                TokenEndpointError::Unsent(error.to_string())
+            } else {
+                TokenEndpointError::Unreachable(error.to_string())
+            }
+        })?;
     let status = response.status();
     let text = response.text().await.unwrap_or_default();
     decode_token_response(status, &text)
@@ -513,6 +554,38 @@ fn failure_page(reason: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_exchange_waits_for_a_network_and_sends_the_code_once() {
+        let run = |patience: u64, answers: Vec<Result<u8, TokenEndpointError>>| {
+            let asked = std::cell::Cell::new(0);
+            let mut answers = answers.into_iter();
+            let result = tokio::runtime::Builder::new_current_thread()
+                .enable_time()
+                .build()
+                .unwrap()
+                .block_on(while_unsent(
+                    Duration::from_millis(patience),
+                    Duration::from_millis(1),
+                    || {
+                        asked.set(asked.get() + 1);
+                        std::future::ready(answers.next().unwrap())
+                    },
+                ));
+            (result, asked.get())
+        };
+        let unsent = || Err(TokenEndpointError::Unsent("offline".into()));
+        let lost = || Err(TokenEndpointError::Unreachable("cut off".into()));
+
+        let (result, asked) = run(60_000, vec![unsent(), unsent(), Ok(7)]);
+        assert_eq!((result.unwrap(), asked), (7, 3));
+        let (result, asked) = run(60_000, vec![lost(), Ok(7)]);
+        assert!(matches!(result, Err(TokenEndpointError::Unreachable(_))));
+        assert_eq!(asked, 1, "Spotify may have had the code already");
+        let (result, asked) = run(0, vec![unsent(), Ok(7)]);
+        assert!(matches!(result, Err(TokenEndpointError::Unsent(_))));
+        assert_eq!(asked, 1);
+    }
+
     #[test]
     fn token_errors_never_include_authorization_response_contents() {
         for (status, body) in [
