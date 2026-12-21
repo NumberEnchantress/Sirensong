@@ -204,7 +204,10 @@ impl WebTokens {
                         api_source: self.source,
                     });
                 }
-                Err(crate::auth::TokenEndpointError::Unreachable(detail)) => {
+                Err(
+                    crate::auth::TokenEndpointError::Unreachable(detail)
+                    | crate::auth::TokenEndpointError::Unsent(detail),
+                ) => {
                     if force || guard.expired() {
                         return Err(ApiError::Network(detail));
                     }
