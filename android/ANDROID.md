@@ -63,6 +63,28 @@ Gradle writes one debug-signed APK per ABI to
 emulator and `app-arm64-v8a-debug.apk` for a phone. Gradle does not run
 cargo, so build the library again after a Rust change.
 
+### A release for a phone
+
+```
+cargo ndk -t arm64-v8a -P 34 -o android/app/src/main/jniLibs build --release --locked -p sirensong-android
+cd android
+gradle assembleRelease
+```
+
+The APK is `android/app/build/outputs/apk/release/app-arm64-v8a-release.apk`.
+Before sharing one:
+
+- Keep only `libsirensong_android.so` in `jniLibs`. cargo-ndk also copies the
+  keyring store's own library, which the app already has built in.
+- Pass `--remap-path-prefix` (in `CARGO_ENCODED_RUSTFLAGS`) and, for the C
+  code, `-ffile-prefix-map`, for the home folder, the Cargo folder and the
+  checkout. Panic messages otherwise carry the building machine's paths.
+  Then search the library for them.
+- Raise `versionCode` with each release; it follows the round in
+  `FORK_VERSION`. Android refuses a lower one.
+- It is signed with the building machine's debug key until there is a release
+  key. Every update has to carry the same key, so keep that file.
+
 ## Install and run
 
 ```
