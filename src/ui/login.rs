@@ -18,6 +18,16 @@ pub const DASHBOARD_URL: &str = "https://developer.spotify.com/dashboard";
 const COLUMN: f32 = 368.0;
 /// The space between the sign-in column and the setup steps.
 const GUTTER: f32 = 40.0;
+/// The narrowest a column gets beside the other.
+const NARROWEST: f32 = 240.0;
+/// The card's inner margins, left and right together.
+const CARD_MARGINS: f32 = 72.0;
+
+/// Whether the setup steps go under the sign-in column: where two columns
+/// side by side would be wider than the window, as on a phone.
+fn steps_below(width: f32) -> bool {
+    width < NARROWEST * 2.0 + GUTTER + CARD_MARGINS + 8.0
+}
 
 /// Whether the sign-in screen shows the steps for setting up an app: for a
 /// listener who had none that looked right when the screen came up, and
@@ -71,13 +81,19 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, connecting: bool) {
             let steps = !waiting && show_steps(app, &ctx);
             // Two columns share what the window has beside the card's
             // margins, down to the smallest main window.
-            let column = if steps {
-                ((rect.width() - 120.0 - GUTTER) / 2.0).clamp(240.0, COLUMN)
+            // Narrower than that, there is one, the steps below.
+            let beside = steps && !steps_below(rect.width());
+            let column = if beside {
+                ((rect.width() - 120.0 - GUTTER) / 2.0).clamp(NARROWEST, COLUMN)
             } else {
-                COLUMN
+                COLUMN.min(rect.width() - CARD_MARGINS - 8.0).max(0.0)
             };
-            let inner = if steps { column * 2.0 + GUTTER } else { COLUMN };
-            let card_width = inner + 72.0;
+            let inner = if beside {
+                column * 2.0 + GUTTER
+            } else {
+                column
+            };
+            let card_width = inner + CARD_MARGINS;
             let proxy_id = egui::Id::new("login-proxy-open");
             let proxy_open = !soloist
                 && ui
@@ -121,13 +137,13 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, connecting: bool) {
                         .auto_shrink([false, true])
                         .show(ui, |ui| {
                             ui.set_width(inner);
-                            if steps {
+                            if beside {
                                 ui.horizontal_top(|ui| {
                                     ui.spacing_mut().item_spacing.x = 0.0;
                                     ui.allocate_ui_with_layout(
                                         Vec2::new(column, 0.0),
                                         Layout::top_down(Align::Center),
-                                        |ui| sign_in_column(app, ui, connecting, Some(column)),
+                                        |ui| sign_in_column(app, ui, connecting, column, true),
                                     );
                                     ui.add_space(GUTTER);
                                     ui.allocate_ui_with_layout(
@@ -137,7 +153,15 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, connecting: bool) {
                                     );
                                 });
                             } else {
-                                sign_in_column(app, ui, connecting, None);
+                                sign_in_column(app, ui, connecting, column, steps);
+                                if steps {
+                                    ui.add_space(GUTTER / 2.0);
+                                    ui.allocate_ui_with_layout(
+                                        Vec2::new(column, 0.0),
+                                        Layout::top_down(Align::Min),
+                                        |ui| setup_steps(app, ui, column),
+                                    );
+                                }
                             }
                         });
                     let measured = scroll.content_size.y;
@@ -192,14 +216,13 @@ fn wrapped(ui: &mut egui::Ui, text: impl Into<String>, font: egui::FontId, color
     ui.add(egui::Label::new(egui::RichText::new(text.into()).font(font).color(color)).wrap());
 }
 
-/// The logo, the Client ID and the button: everything that signs in. Beside
-/// the steps, `beside` is the column's width.
-fn sign_in_column(app: &mut App, ui: &mut egui::Ui, connecting: bool, beside: Option<f32>) {
+/// The logo, the Client ID and the button: everything that signs in, `width`
+/// wide. With the steps beside or below it, `steps` is set.
+fn sign_in_column(app: &mut App, ui: &mut egui::Ui, connecting: bool, width: f32, steps: bool) {
     let palette = app.palette;
     let locale = app.locale;
     let ctx = ui.ctx().clone();
-    let steps = beside.is_some();
-    ui.set_width(beside.unwrap_or(COLUMN));
+    ui.set_width(width);
     ui.spacing_mut().item_spacing.y = 8.0;
     // Beside the steps the card has more to hold in the same height, so
     // the heading is smaller.
@@ -667,6 +690,70 @@ fn big_button_painted(ui: &mut egui::Ui, app: &App, label: &str, readable: bool)
 mod tests {
     use super::*;
     use crate::{app::AppOptions, backend::Waker, paths::AppDirs, settings::Settings};
+
+    /// On a phone the setup steps go under the sign-in, and all of the card
+    /// is within the window; two columns stay where they fit.
+    #[test]
+    fn the_sign_in_card_fits_a_phone() {
+        for (width, stacked) in [(360.0, true), (412.0, true), (760.0, false)] {
+            let ctx = egui::Context::default();
+            ctx.enable_accesskit();
+            theme::install(&ctx);
+            let root = std::env::temp_dir().join(format!(
+                "spotifast-phone-login-{width}-{}",
+                std::process::id()
+            ));
+            let mut app = App::new(
+                &Waker::default(),
+                AppDirs {
+                    config: root.join("config"),
+                    state: root.join("state"),
+                    cache: root.join("cache"),
+                },
+                Settings::default(),
+                AppOptions {
+                    media_controls: false,
+                    restore_sign_in: false,
+                    tray: false,
+                    autostart: false,
+                },
+            );
+            app.auth = AuthStatus::SignedOut;
+            let screen = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 1600.0));
+            let mut tree = None;
+            for _ in 0..4 {
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(screen),
+                        ..Default::default()
+                    },
+                    |ui| show(&mut app, ui, false),
+                );
+                output.textures_delta.clear();
+                tree = output.platform_output.accesskit_update;
+            }
+            let tree = tree.unwrap();
+            let bounds = |label: &str| {
+                tree.nodes
+                    .iter()
+                    .find(|(_, node)| node.label() == Some(label) || node.value() == Some(label))
+                    .unwrap_or_else(|| panic!("missing {label} at {width}"))
+                    .1
+                    .bounds()
+                    .unwrap()
+            };
+            let sign_in = bounds("Sign in with Spotify");
+            let link = bounds("developer.spotify.com/dashboard");
+            for (what, rect) in [("the button", sign_in), ("the steps", link)] {
+                assert!(
+                    rect.x0 >= 0.0 && rect.x1 <= f64::from(width),
+                    "{what} is cut off at {width}: {rect:?}"
+                );
+            }
+            assert_eq!(link.y0 >= sign_in.y1, stacked, "the steps at {width}");
+            assert_eq!(link.x0 >= sign_in.x1, !stacked, "the steps at {width}");
+        }
+    }
 
     #[test]
     fn expanded_proxy_settings_remain_reachable_in_a_short_window() {
