@@ -6001,8 +6001,8 @@ msgid "Request counter"
 msgstr "İstek sayacı"
 
 #: src/ui/settings.rs
-msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many were sent in the latest quarter hour in which Spotify refused one; until then the counter shows a plain count."
-msgstr "Sirensong'un bu çeyrek saatte Spotify'a kaç istek gönderdiğini üst çubukta gösterir. Spotify sınırını söylemez; bu yüzden %100, Spotify'ın bir isteği en son reddettiği çeyrek saatte gönderilen istek sayısıdır. O zamana kadar sayaç düz bir sayı gösterir."
+msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many had been sent in a quarter hour when Spotify last refused one; until then the counter shows a plain count."
+msgstr "Sirensong'un bu çeyrek saatte Spotify'a kaç istek gönderdiğini üst çubukta gösterir. Spotify sınırını söylemez; bu yüzden %100, Spotify'ın bir isteği en son reddettiği anda o çeyrek saatte gönderilmiş olan istek sayısıdır. O zamana kadar sayaç düz bir sayı gösterir."
 
 #. Translators: Request counter: shown as a percentage.
 #: src/ui/settings.rs
@@ -6030,9 +6030,51 @@ msgstr[1] "{count} istek"
 
 #: src/ui/topbar.rs
 #, rust-format
-msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many were sent in the latest quarter hour in which Spotify refused one."
-msgstr "Bu çeyrek saatte Spotify'a gönderilen: {sent}. %100, {limit}; yani Spotify'ın bir isteği en son reddettiği çeyrek saatte gönderilen sayı."
+msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many had been sent in a quarter hour when Spotify last refused one."
+msgstr "Bu çeyrek saatte Spotify'a gönderilen: {sent}. %100, {limit}; yani Spotify'ın bir isteği en son reddettiği anda o çeyrek saatte gönderilmiş olan sayı."
 
 #: src/ui/topbar.rs
 msgid "Sent to Spotify this quarter hour. Spotify hasn't refused a request on record yet, so there is no 100% to count toward."
 msgstr "Bu çeyrek saatte Spotify'a gönderilenler. Spotify'ın reddettiği bir istek henüz kayıtlı değil, bu yüzden bir %100 yok."
+
+#. Translators: Add to playlist menu: heads the playlists that already hold the song, listed first.
+#: src/ui/widgets.rs
+msgid "Already in"
+msgstr "Zaten ekli"
+
+#. Translators: A setting: the seek bar under the player's buttons is drawn as the song's waveform, like SoundCloud's.
+#: src/ui/settings.rs
+msgid "Waveform seek bar"
+msgstr "Dalga formlu ilerleme çubuğu"
+
+#. Translators: Explains the setting Waveform seek bar.
+#: src/ui/settings.rs
+msgid "Draw the seek bar as the song's waveform: tall where it is loud, warm where it is bass, cool where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
+msgstr "İlerleme çubuğunu şarkının dalga formu olarak gösterir: sesin yüksek olduğu yerde uzun, basın baskın olduğu yerde sıcak, parlak olduğu yerde soğuk renkte. Burada ilk kez çalınan şarkıda çalarken dolar, sonra tamamı görünür. Yalnızca bu bilgisayarda saklanır."
+
+#. Translators: A setting: on the playlist map, folders are drawn as coloured parts of the map, each with its own share of the rainbow, instead of plain nodes.
+#: src/ui/settings.rs
+msgid "Folders in colour on the map"
+msgstr "Haritada klasörler renkli"
+
+#. Translators: A setting: the playlist map's folder colours start from the top of the Library instead of from the open folder.
+#: src/ui/settings.rs
+msgid "Colours from the top of the Library"
+msgstr "Renkler kitaplığın en üstünden"
+
+#. Translators: A setting: folders in the Library list are marked in the same colours as on the playlist map.
+#: src/ui/settings.rs
+msgid "Folder colours in the Library"
+msgstr "Kitaplıkta klasör renkleri"
+
+#: src/ui/settings.rs
+msgid "In Tree and Circles, each folder is a coloured band with its name, and a click on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one."
+msgstr "Ağaç ve Daireler görünümünde her klasör adıyla birlikte renkli bir şerittir; şeride tıklamak onu açar. Açık klasördeki klasörler gökkuşağını aralarında paylaşır ve her biri kendi payını içindeki klasörlerle yeniden paylaşır; hiçbir klasörde olmayanlar koyu temada beyaz, açık temada siyahtır."
+
+#: src/ui/settings.rs
+msgid "Every folder keeps one colour, shared out from the top of the Library, wherever you open. Off, the colours start again from the open folder."
+msgstr "Neyi açarsanız açın, her klasör kitaplığın en üstünden dağıtılan tek bir rengi korur. Kapalıyken renkler açık klasörden yeniden başlar."
+
+#: src/ui/settings.rs
+msgid "Folders in the Library list and grid show the colour they have on the map."
+msgstr "Kitaplık listesi ve ızgarasındaki klasörler haritadaki renklerini gösterir."

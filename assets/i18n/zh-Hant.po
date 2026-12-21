@@ -5848,8 +5848,8 @@ msgid "Request counter"
 msgstr "請求計數器"
 
 #: src/ui/settings.rs
-msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many were sent in the latest quarter hour in which Spotify refused one; until then the counter shows a plain count."
-msgstr "在頂列顯示 Sirensong 在這一刻鐘內向 Spotify 傳送了多少請求。Spotify 不公布其上限，因此 100% 是 Spotify 最近一次拒絕請求的那一刻鐘內傳送的數量；在此之前，計數器只顯示數量。"
+msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many had been sent in a quarter hour when Spotify last refused one; until then the counter shows a plain count."
+msgstr "在頂列顯示 Sirensong 在這一刻鐘內向 Spotify 傳送了多少請求。Spotify 不公布其上限，因此 100% 是 Spotify 最近一次拒絕請求時，那一刻鐘內已傳送的數量；在此之前，計數器只顯示數量。"
 
 #. Translators: Request counter: shown as a percentage.
 #: src/ui/settings.rs
@@ -5876,9 +5876,51 @@ msgstr[0] "{count} 個請求"
 
 #: src/ui/topbar.rs
 #, rust-format
-msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many were sent in the latest quarter hour in which Spotify refused one."
-msgstr "這一刻鐘內傳送給 Spotify 的數量：{sent}。100% 為 {limit}，即 Spotify 最近一次拒絕請求的那一刻鐘內傳送的數量。"
+msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many had been sent in a quarter hour when Spotify last refused one."
+msgstr "這一刻鐘內傳送給 Spotify 的數量：{sent}。100% 為 {limit}，即 Spotify 最近一次拒絕請求時，那一刻鐘內已傳送的數量。"
 
 #: src/ui/topbar.rs
 msgid "Sent to Spotify this quarter hour. Spotify hasn't refused a request on record yet, so there is no 100% to count toward."
 msgstr "這一刻鐘內傳送給 Spotify 的數量。尚無 Spotify 拒絕請求的紀錄，因此沒有 100% 的基準。"
+
+#. Translators: Add to playlist menu: heads the playlists that already hold the song, listed first.
+#: src/ui/widgets.rs
+msgid "Already in"
+msgstr "已在"
+
+#. Translators: A setting: the seek bar under the player's buttons is drawn as the song's waveform, like SoundCloud's.
+#: src/ui/settings.rs
+msgid "Waveform seek bar"
+msgstr "波形進度列"
+
+#. Translators: Explains the setting Waveform seek bar.
+#: src/ui/settings.rs
+msgid "Draw the seek bar as the song's waveform: tall where it is loud, warm where it is bass, cool where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
+msgstr "將進度列顯示為歌曲的波形：響亮處較高，低音為主處呈暖色，明亮處呈冷色。首次在這裡播放時會隨播放逐漸填滿，之後會完整顯示。僅儲存在這台電腦上。"
+
+#. Translators: A setting: on the playlist map, folders are drawn as coloured parts of the map, each with its own share of the rainbow, instead of plain nodes.
+#: src/ui/settings.rs
+msgid "Folders in colour on the map"
+msgstr "在地圖上以顏色顯示資料夾"
+
+#. Translators: A setting: the playlist map's folder colours start from the top of the Library instead of from the open folder.
+#: src/ui/settings.rs
+msgid "Colours from the top of the Library"
+msgstr "從音樂庫頂層分配顏色"
+
+#. Translators: A setting: folders in the Library list are marked in the same colours as on the playlist map.
+#: src/ui/settings.rs
+msgid "Folder colours in the Library"
+msgstr "在音樂庫中顯示資料夾顏色"
+
+#: src/ui/settings.rs
+msgid "In Tree and Circles, each folder is a coloured band with its name, and a click on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one."
+msgstr "在樹狀和圓圈視圖中，每個資料夾是一條帶名稱的彩色色帶，點擊色帶即可開啟。開啟的資料夾中的各資料夾平分彩虹，每個資料夾再把自己的部分分給其中的資料夾；不在任何資料夾中的項目在深色主題下為白色，在淺色主題下為黑色。"
+
+#: src/ui/settings.rs
+msgid "Every folder keeps one colour, shared out from the top of the Library, wherever you open. Off, the colours start again from the open folder."
+msgstr "無論開啟哪裡，每個資料夾都保持從音樂庫頂層分配的同一種顏色。關閉時，顏色從開啟的資料夾重新分配。"
+
+#: src/ui/settings.rs
+msgid "Folders in the Library list and grid show the colour they have on the map."
+msgstr "音樂庫清單和格狀檢視中的資料夾顯示與地圖上相同的顏色。"

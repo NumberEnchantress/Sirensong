@@ -202,11 +202,42 @@ fn zoom_lyrics(app: &mut App, ui: &egui::Ui) {
     if !ui.rect_contains_pointer(ui.max_rect()) {
         return;
     }
-    let factor = ui.input(|input| input.zoom_delta());
+    let factor = ui.input(|input| lyrics_zoom_factor(&input.events));
     if (factor - 1.0).abs() > f32::EPSILON {
         app.actions
             .push(Action::SetLyricsScale(app.settings.lyrics_scale * factor));
     }
+}
+
+/// How much one notch of the wheel, with Ctrl, sizes the lyrics: a tenth.
+const WHEEL_ZOOM_STEP: f32 = 0.1;
+
+/// This frame's zoom over the lyrics, read from the wheel's own events:
+/// egui's zoom turns one notch into several times the size. A notch is a
+/// tenth larger or smaller; a touchpad's fine scrolling counts the same
+/// per notch's worth of points; a pinch keeps its own factor. One frame
+/// never sizes by more than a quarter.
+fn lyrics_zoom_factor(events: &[egui::Event]) -> f32 {
+    let mut factor = 1.0_f32;
+    for event in events {
+        match event {
+            egui::Event::MouseWheel {
+                unit,
+                delta,
+                modifiers,
+                ..
+            } if modifiers.ctrl || modifiers.command => {
+                let notches = match unit {
+                    egui::MouseWheelUnit::Point => delta.y / 50.0,
+                    egui::MouseWheelUnit::Line | egui::MouseWheelUnit::Page => delta.y.signum(),
+                };
+                factor *= (1.0 + WHEEL_ZOOM_STEP).powf(notches);
+            }
+            egui::Event::Zoom(pinch) => factor *= pinch,
+            _ => {}
+        }
+    }
+    factor.clamp(0.8, 1.25)
 }
 
 /// A press in the panel, or the keyboard's focus in it, selects the lyrics: an
@@ -1217,7 +1248,26 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
 
 #[cfg(test)]
 mod tests {
-    use super::{fullscreen_content_width, preferred_backdrop_art};
+    use super::{fullscreen_content_width, lyrics_zoom_factor, preferred_backdrop_art};
+
+    #[test]
+    fn one_wheel_notch_sizes_the_lyrics_by_a_tenth() {
+        let wheel = |unit, y: f32| egui::Event::MouseWheel {
+            unit,
+            delta: egui::vec2(0.0, y),
+            modifiers: egui::Modifiers::CTRL,
+            phase: egui::TouchPhase::Move,
+        };
+        let factor = |events: Vec<egui::Event>| lyrics_zoom_factor(&events);
+        // Windows reports three lines a notch.
+        let up = factor(vec![wheel(egui::MouseWheelUnit::Line, 3.0)]);
+        assert!((up - 1.1).abs() < 1e-4, "{up}");
+        let down = factor(vec![wheel(egui::MouseWheelUnit::Line, -3.0)]);
+        assert!((down - 1.0 / 1.1).abs() < 1e-4, "{down}");
+        let fine = factor(vec![wheel(egui::MouseWheelUnit::Point, 10.0)]);
+        assert!(fine > 1.0 && fine < 1.03, "small touchpad steps stay small");
+        assert_eq!(factor(vec![]), 1.0);
+    }
 
     /// A line growing into the sung line is laid out at one of two sizes all
     /// the way, and scaled to the rest, so the font atlas is asked for two

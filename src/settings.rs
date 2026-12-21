@@ -130,6 +130,24 @@ pub struct HomeSettings {
     /// In Tree and Circles, nodes grow the nearer the centre they sit, so
     /// the map fills its room rather than leaving it mostly empty.
     pub map_bigger_near_centre: bool,
+    /// In Tree and Circles, folders are coloured parts of the map, each
+    /// with its own share of the rainbow, rather than plain nodes.
+    pub map_folder_bands: bool,
+    /// With folders in colour, each folder's band is filled in behind it,
+    /// out to the edge; off, only the tree itself takes the colours.
+    pub map_folder_backgrounds: bool,
+    /// In the tree, what lies loose beside folders takes a branch of its
+    /// own, with no name or node, rather than gathering round its folder.
+    pub map_loose_branch: bool,
+    /// That branch is shorter, nearer the root than the folders beside it.
+    pub map_loose_near: bool,
+    /// How the tree lays out what a folder holds.
+    pub map_leaves: MapLeaves,
+    /// The map's colours start from the top of the Library rather than
+    /// from the open folder.
+    pub map_absolute_colours: bool,
+    /// The Library's folders are marked in the map's colours.
+    pub sidebar_folder_colours: bool,
 }
 
 impl Default for HomeSettings {
@@ -152,6 +170,13 @@ impl Default for HomeSettings {
             map_alt_hold: false,
             map_relation: RelationMode::Absolute,
             map_bigger_near_centre: true,
+            map_folder_bands: true,
+            map_folder_backgrounds: true,
+            map_loose_branch: true,
+            map_loose_near: false,
+            map_leaves: MapLeaves::default(),
+            map_absolute_colours: false,
+            sidebar_folder_colours: true,
         }
     }
 }
@@ -362,6 +387,20 @@ pub enum RelationMode {
 /// What the Home map does with what lies outside its focus, the open
 /// folder or what the Library's filters list: zooms in past it, or leaves
 /// it out.
+/// How the tree lays out the playlists a folder holds.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MapLeaves {
+    /// In a line from the centre out, in the Library's order; one too long
+    /// for a line in rows that fill the folder's slice.
+    #[default]
+    Line,
+    /// In rows across the folder's slice, with room for their names.
+    Grid,
+    /// Packed close round where the folder's branch ends.
+    Clump,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum MapFocus {
@@ -657,6 +696,9 @@ pub struct Settings {
     pub soloist_enabled: bool,
     /// The Spotify Connect name other devices see.
     pub device_name: String,
+    /// Whether `device_name` has been looked at for Spotifast's name, which
+    /// is done once: a name typed since stays as typed.
+    pub device_name_checked: bool,
     /// 96, 160, or 320 kbps.
     pub bitrate: u16,
     pub normalisation: bool,
@@ -717,6 +759,9 @@ pub struct Settings {
     pub player_bar_vis: PlayerBarVis,
     /// Allow clicks on the player bar background to cycle visualizer modes.
     pub player_bar_vis_click: bool,
+    /// The seek bar drawn as the playing song's waveform, coloured by its
+    /// low and high sound, as heard here and kept on this computer.
+    pub waveform_seek: bool,
     /// How many frames a second the player bar's visualizer and the mini
     /// player's analyser draw; 0 is uncapped. MilkDrop has its own.
     pub visualizer_fps: u32,
@@ -783,6 +828,11 @@ pub struct Settings {
     pub vacuum: VacuumSettings,
     pub lyrics_width: f32,
     pub queue_width: f32,
+    /// The queue panel the other way up: the playing song on top of Queue
+    /// with what comes next below it, under Recent's history, and in Both
+    /// what played above it and what comes next below. Off, play runs down
+    /// the panel: what comes next above the song, what played below.
+    pub queue_flipped: bool,
     /// Use compact single-line rows without cover art in track lists.
     pub tracklist_compact: bool,
     /// Linux: middle-click a list to autoscroll it. Off by default, because
@@ -1024,6 +1074,7 @@ impl Default for Settings {
         Self {
             soloist_enabled: false,
             device_name: "Sirensong".to_string(),
+            device_name_checked: false,
             bitrate: 320,
             normalisation: false,
             autoplay: true,
@@ -1045,6 +1096,7 @@ impl Default for Settings {
             accent_from_art: true,
             player_bar_vis: PlayerBarVis::Off,
             player_bar_vis_click: true,
+            waveform_seek: false,
             visualizer_fps: crate::milkdrop::DEFAULT_FPS,
             full_rate_unfocused: true,
             ask_before_heavy_reads: true,
@@ -1070,6 +1122,7 @@ impl Default for Settings {
             vacuum: VacuumSettings::default(),
             lyrics_width: 360.0,
             queue_width: 360.0,
+            queue_flipped: false,
             tracklist_compact: false,
             middle_click_autoscroll: false,
             search_history: Vec::new(),
@@ -1285,10 +1338,28 @@ impl Settings {
                 });
                 settings.migrate_proxy(text);
                 settings.forget_unusable_screen_rate();
+                settings.leave_spotifasts_device_name();
                 settings.proxy_password_legacy = !settings.proxy_password.is_empty();
                 settings
             }
-            Err(_) => Self::default(),
+            // With no file there is no name of Spotifast's to leave.
+            Err(_) => Self {
+                device_name_checked: true,
+                ..Self::default()
+            },
+        }
+    }
+
+    /// Once, a device name that is or ends in Spotifast's becomes
+    /// Sirensong's: "Desk Spotifast" reads "Desk Sirensong".
+    fn leave_spotifasts_device_name(&mut self) {
+        if std::mem::replace(&mut self.device_name_checked, true) {
+            return;
+        }
+        if let Some(own) = self.device_name.trim_end().strip_suffix("Spotifast")
+            && (own.is_empty() || own.ends_with(' '))
+        {
+            self.device_name = format!("{own}Sirensong");
         }
     }
 
@@ -1630,6 +1701,33 @@ impl ManualProxy {
 #[cfg(test)]
 mod tests {
     use super::Settings;
+
+    /// Spotifast's name goes from the device name on the first load only.
+    #[test]
+    fn a_device_name_leaves_spotifast_once() {
+        let path = std::env::temp_dir().join(format!(
+            "sirensong-device-name-test-{}.json",
+            std::process::id()
+        ));
+        let load = |text: &str| {
+            std::fs::write(&path, text).unwrap();
+            Settings::load(&path)
+        };
+        for (saved, shown) in [
+            ("Desk Spotifast", "Desk Sirensong"),
+            ("Spotifast", "Sirensong"),
+            ("Desk", "Desk"),
+            ("NotSpotifast", "NotSpotifast"),
+        ] {
+            let settings = load(&format!("{{\"device_name\":\"{saved}\"}}"));
+            assert_eq!(settings.device_name, shown);
+            assert!(settings.device_name_checked);
+        }
+        let typed = load("{\"device_name\":\"Desk Spotifast\",\"device_name_checked\":true}");
+        assert_eq!(typed.device_name, "Desk Spotifast");
+        std::fs::remove_file(&path).unwrap();
+        assert!(Settings::load(&path).device_name_checked, "a fresh start");
+    }
 
     #[test]
     fn new_profiles_follow_the_system_and_saved_choices_are_preserved() {
@@ -2146,6 +2244,19 @@ mod tests {
             let restored: Settings = serde_json::from_value(json).unwrap();
             assert_eq!(restored.tray_icon, choice);
         }
+    }
+
+    #[test]
+    fn the_waveform_seek_bar_is_opt_in_and_round_trips() {
+        let settings: Settings = serde_json::from_str("{}").unwrap();
+        assert!(!settings.waveform_seek);
+        let on = Settings {
+            waveform_seek: true,
+            ..Settings::default()
+        };
+        let json = serde_json::to_string(&on).unwrap();
+        let restored: Settings = serde_json::from_str(&json).unwrap();
+        assert!(restored.waveform_seek);
     }
 
     #[test]

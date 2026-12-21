@@ -35,6 +35,7 @@ Sirensong follows each platform's conventions. On Linux:
 | Audio cache | `~/.cache/sirensong/audio/` | Always |
 | Artwork cache | `~/.cache/sirensong/art/` | Always |
 | Lyrics cache | `~/.cache/sirensong/lyrics/` | Always |
+| Seek bar waveforms, with **Waveform seek bar** on | `~/.cache/sirensong/waveforms/` | Always, a song is drawn again as it plays |
 | Skin previews | `~/.cache/sirensong/skin-previews/` | Always, they are drawn again |
 | Account-scoped playlist page cache | `~/.cache/sirensong/playlists/<account-id>/` | Always |
 | Account-scoped playlist list | `~/.cache/sirensong/library/` | Always |
@@ -85,8 +86,8 @@ until closed, and ongoing playback can populate the cache again.
 Clearing caches never signs you out. Sign-out from Settings covers the shared
 and personal Web API grants and the independent playback credential. It also
 removes the cached library of every account: playlist pages, the playlist
-list, Home shelves and Liked Songs metadata. The audio, artwork and lyrics
-caches stay, since they belong to no account.
+list, Home shelves and Liked Songs metadata. The audio, artwork, lyrics and
+waveform caches stay, since they belong to no account.
 
 The following credential storage is available since 0.8.0.
 
@@ -396,6 +397,7 @@ main fields are:
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `device_name` | `Sirensong` | Name on Spotify Connect |
+| `device_name_checked` | `false` | Whether a name kept from Spotifast has been changed to Sirensong's; done once, at the first start |
 | `bitrate` | `320` | 96, 160, or 320 kbps |
 | `normalisation` | `false` | Volume normalisation |
 | `autoplay` | `true` | Keep playing similar music at the end |
@@ -416,6 +418,7 @@ main fields are:
 | `lyrics_scale` | `1.0` | The lyrics' words as a share of their usual size, from 0.6 to 2.5; Ctrl and the wheel over the lyrics change it |
 | `lyrics_from_lrclib` | `true` | **Lyrics from LRCLIB**: when Spotify has no lyrics for a song, its artist, title, album and length are sent to LRCLIB, a third-party lyrics service, only while lyrics are open, in the panel or full screen, or while the guessing game plays or the guessing game times a song by its first lyric. Off, LRCLIB is never asked, and lyrics kept from it are not shown |
 | `stack_side_panels` | `true` | **Side panels side by side**: the Queue, Lyrics and Listening activity panels can stay open together |
+| `queue_flipped` | `false` | **Queue the other way up**: off, play runs down the queue panel (the next song just above the playing one in Queue, what played below it in Recent, both at once in Both); on, it runs up |
 | `side_panels` | Queue, Lyrics, Listening activity, all `right` | Each side panel's `panel` (`queue`, `lyrics`, `friends`) and `edge` (`left` or `right`), in order from the window's edge, set by dragging a panel's grip |
 | `menu_items` | all `true` | Which optional items menus show: `pin`, `radio` and `open_in_spotify` |
 | `start_in_folder` | `false` | **Start in a folder**: the Library opens inside `start_folder` when Sirensong starts |
@@ -463,7 +466,7 @@ main fields are:
 | `custom_titlebar` | `false` | Windows and Linux: draw Sirensong's own title bar and window buttons instead of the desktop's |
 | `only_what_i_ask_for` | `false` | Show only what you look for, click or open: hides Made for you, Your top mixes, New releases, Recommended for you and an artist's Fans also like, asks Spotify for none of them, and turns Autoplay off |
 | `show_version` | `false` | With `custom_titlebar`, show Spotifast's version and this fork's in the top bar, beside the update button, since the borderless window has no title |
-| `request_counter` | `"off"` | `"percent"` or `"bar"`: show in the top bar how many requests were sent to Spotify this quarter hour, as a share of how many were sent in the latest quarter hour in which Spotify refused one (read from `request-counts.jsonl`); a plain count until a refusal is on record. It gives way with the versions when the bar is narrow |
+| `request_counter` | `"off"` | `"percent"` or `"bar"`: show in the top bar how many requests were sent to Spotify this quarter hour, as a share of how many had been sent in a quarter hour when Spotify last refused one (read from `request-counts.jsonl`, where each refusal records it as `sent`); a plain count until a refusal is on record. It gives way with the versions when the bar is narrow |
 | `skin` | `Spotifast Wide` | File or folder name in the skins folder, or `Spotifast Tall` or `Spotifast Wide`; blank uses the built-in Winamp skin |
 | `random_skin` | `false` | Since 0.11.0: pick a different skin (built-in or installed) each time the mini player opens; `skin` holds the one picked |
 | `skin_scale` | by display | Screen pixels per skin pixel, 1 to 4 |
@@ -732,6 +735,42 @@ and the Library's too while it has none of its own), `"sidebar_map_layout"`
 `"map_turn_reversed"` and `"map_alt_hold"` (all `false`), and
 `"map_relation"`, `"absolute"` or `"relative"`, for Relations. `"map_bigger_near_centre"` (`true`) grows nodes nearer the centre in Tree and Circles. A map
 layout of `"graph"` is Relations.
+
+**Folders in colour on the map** (on by default, `"map_folder_bands"`)
+draws each folder in Tree as a solid band of colour from just inside it
+out to the edge of the map, across what it holds, with the bands of the
+folders inside it lying over it like the outer rings of a colour wheel,
+and in Circles fills its circle with its colour; a click on the band, or
+the name, opens the folder. The folders in the open folder share the whole
+colour wheel in its starkest colours, with one more share for what lies
+loose there, and each folder shares its own part again among the folders
+inside it, each level a little deeper in tone and every other folder
+beside another a shade darker, so each stands apart. What lies loose in the open folder is ringed in white on a dark theme
+and black on a light one; anything else is ringed in its folder's colour.
+**Colours from the top of the Library** (off, `"map_absolute_colours"`)
+shares the colours out from the top of the Library instead, so a folder
+keeps its colour wherever you open. **Folder colours in the Library** (on,
+`"sidebar_folder_colours"`) marks each folder in the Library's list and
+grid with its colour on the map.
+**Folder colours behind the map** (on, `"map_folder_backgrounds"`) fills
+each coloured folder's slice of the tree in its colour; off, only its
+branches and name take the colour.
+
+In Tree, **A branch for what is in no folder** (on,
+`"map_loose_branch"`) gives what lies beside folders but in none of them a
+branch of its own, with no name or node, rather than gathering it round
+the folder that holds it; **Shorter branch for what is in no folder**
+(off, `"map_loose_near"`) ends that branch halfway out to the folders
+beside it. **Playlists in a folder on the map** (`"map_leaves"`) lays out
+what a folder holds: **Line** (the default, `"line"`) from the centre out
+in the order the Library is sorted by, more than eight in rows; **Grid**
+(`"grid"`) always in rows, fewer and wider. The rows are arcs across the
+folder's whole slice, from one edge to the other, each further row holding
+more as the slice widens, with room for their names.
+**Packed** (`"clump"`) close together, as before. While Tree lays them out
+in a line or grid, the Library's sort is also chosen in the bar above the
+map. What the Library's filters leave out, with **Filters: Zoom in**, now
+waits further out on the way out, as what is outside an open folder does.
 
 **Time listened**, beside the layouts, makes each node's area grow with
 the time you listened to what it plays: the songs played from that

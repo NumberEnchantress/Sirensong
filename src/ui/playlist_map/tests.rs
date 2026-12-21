@@ -26,6 +26,7 @@ fn big_library() -> Vec<Node> {
             entry: None,
             listened: None,
             matched: false,
+            tint: Tint::Plain,
             radius: if holds {
                 12.0
             } else {
@@ -332,5 +333,384 @@ fn playlists_step_down_ring_by_ring_whatever_their_folder() {
                 "{a} and {b} overlap"
             );
         }
+    }
+}
+
+/// Each folder where the colours start takes an even share of the
+/// rainbow, with one share more for what lies loose there; each folder
+/// shares its own part again among the folders in it, and what lies loose
+/// in it takes its colour. From a folder, only what it holds is coloured.
+#[test]
+fn folders_share_the_rainbow_and_share_their_own_part_again() {
+    // A, holding the folder a1 (holding x) and y; B; z, loose; a kind's
+    // branch the Library does not list, holding w; and one it does,
+    // holding the folder C and v.
+    let rows = [
+        (0, Role::Folder),
+        (1, Role::Folder),
+        (2, Role::Item),
+        (1, Role::Item),
+        (0, Role::Folder),
+        (0, Role::Item),
+        (0, Role::Aside),
+        (1, Role::Item),
+        (0, Role::Branch),
+        (1, Role::Folder),
+        (1, Role::Item),
+    ];
+    let hue = |tint: Tint| match tint {
+        Tint::Band { hue, .. } => hue,
+        other => panic!("{other:?}"),
+    };
+    let from_top = tints(&rows, None);
+    let share = RAINBOW / 3.0;
+    assert!((hue(from_top[0]) - share / 2.0).abs() < 1e-5, "A, first");
+    assert!((hue(from_top[4]) - share * 1.5).abs() < 1e-5, "B, second");
+    assert_eq!(from_top[5], Tint::Loose, "z, loose");
+    let a1 = hue(from_top[1]);
+    assert!(a1 > 0.0 && a1 < share / 2.0, "a1 within A's share: {a1}");
+    assert_eq!(from_top[2], from_top[1], "x takes a1's colour");
+    assert_eq!(from_top[3], from_top[0], "y takes A's colour");
+    assert_eq!(from_top[6], Tint::Plain, "no share");
+    assert_eq!(from_top[7], Tint::Plain, "nor what it holds");
+    assert_eq!(from_top[8], Tint::Plain, "a listed branch takes no share");
+    assert!(
+        (hue(from_top[9]) - RAINBOW / 4.0).abs() < 1e-5,
+        "what it holds shares the rainbow afresh"
+    );
+    assert_eq!(from_top[10], Tint::Loose);
+
+    let from_a = tints(&rows, Some(0));
+    for outside in [0, 4, 5, 6, 7, 8, 9, 10] {
+        assert_eq!(from_a[outside], Tint::Plain);
+    }
+    assert!(
+        (hue(from_a[1]) - RAINBOW / 4.0).abs() < 1e-5,
+        "a1 and the loose y share the whole rainbow"
+    );
+    assert_eq!(from_a[3], Tint::Loose);
+}
+
+/// The first folders are in the starkest colours there are; those inside
+/// them are their own swatches, within their folder's part of the wheel,
+/// each beside the next a shade apart.
+#[test]
+fn the_first_folders_are_stark_and_those_inside_stand_apart() {
+    // A, holding a1, a2 and a3; B.
+    let rows = [
+        (0, Role::Folder),
+        (1, Role::Folder),
+        (1, Role::Folder),
+        (1, Role::Folder),
+        (0, Role::Folder),
+    ];
+    let tinted = tints(&rows, None);
+    for palette in [theme::Palette::dark(), theme::Palette::light()] {
+        let hsva = |at: usize| {
+            egui::ecolor::Hsva::from(tint_colour(tinted[at], &palette).expect("coloured"))
+        };
+        for first in [0, 4] {
+            assert!(hsva(first).s > 0.99, "{:?}", hsva(first));
+            assert!(hsva(first).v > 0.84, "{:?}", hsva(first));
+        }
+        assert!((hsva(0).h - hsva(4).h).abs() > 0.45, "as far apart as can be");
+        for (inside, next) in [(1, 2), (2, 3)] {
+            assert!(hsva(inside).h < 0.5, "within A's half");
+            assert!(hsva(inside).h < hsva(next).h);
+            assert!((hsva(inside).v - hsva(next).v).abs() > 0.1, "a shade apart");
+        }
+    }
+    let swatch_of = |at: usize| {
+        let palette = theme::Palette::dark();
+        swatch(&palette, tint_colour(tinted[at], &palette).expect("coloured"), 1.0)
+    };
+    assert_eq!(swatch_of(0).a(), 255, "solid, so nothing mixes");
+    assert_ne!(swatch_of(1), swatch_of(2));
+}
+
+/// A click falls in a folder's band between its rings and across its
+/// angles, where those cross the left, too.
+#[test]
+fn a_band_holds_what_lies_across_its_angles_and_between_its_rings() {
+    let band = Band {
+        folder: "f".into(),
+        hub: Pos2::ZERO,
+        inner: 10.0,
+        outer: 20.0,
+        from: -0.5,
+        to: 0.5,
+    };
+    assert!(band.contains(Pos2::new(15.0, 0.0)));
+    assert!(!band.contains(Pos2::new(5.0, 0.0)), "inside its inner ring");
+    assert!(!band.contains(Pos2::new(25.0, 0.0)), "beyond its outer ring");
+    assert!(!band.contains(Pos2::new(0.0, 15.0)), "another angle");
+    let left = Band {
+        from: PI - 0.5,
+        to: PI + 0.5,
+        ..band
+    };
+    assert!(left.contains(Pos2::new(-15.0, 2.0)));
+    assert!(left.contains(Pos2::new(-15.0, -2.0)));
+    let whole = Band {
+        from: 0.0,
+        to: TAU,
+        inner: 0.0,
+        ..left
+    };
+    assert!(whole.contains(Pos2::new(3.0, -4.0)));
+}
+
+/// Nothing overlaps another in `places`, for the nodes that are drawn.
+fn overlapping(nodes: &[Node], places: &[Place]) -> Option<(usize, usize)> {
+    for a in 0..nodes.len() {
+        for b in a + 1..nodes.len() {
+            let apart = (places[a].at - places[b].at).length();
+            if apart + 0.5 < places[a].radius + places[b].radius {
+                return Some((a, b));
+            }
+        }
+    }
+    None
+}
+
+/// What lies loose beside folders takes a branch of its own: its spoke
+/// leaves the folder that holds it, and what it holds gathers out along
+/// that spoke rather than round the folder, overlapping nothing; nearer,
+/// the spoke ends short of the folders beside it.
+#[test]
+fn what_lies_loose_takes_a_branch_of_its_own() {
+    use crate::settings::MapLeaves;
+    let nodes = big_library();
+    let loose: Vec<usize> = nodes[0]
+        .children
+        .iter()
+        .copied()
+        .filter(|child| nodes[*child].children.is_empty())
+        .collect();
+    let folders: Vec<usize> = nodes[0]
+        .children
+        .iter()
+        .copied()
+        .filter(|child| !nodes[*child].children.is_empty())
+        .collect();
+    for leaves in [MapLeaves::Line, MapLeaves::Grid, MapLeaves::Clump] {
+        for near in [false, true] {
+            let how = Arrange { leaves, loose: true, near };
+            let (places, spokes) = arrange(&nodes, 2.0, how);
+            assert_eq!(places.len(), nodes.len());
+            assert_eq!(overlapping(&nodes, &places), None, "{how:?}");
+            // One spoke from the root, and one from each folder holding
+            // both playlists and folders.
+            assert_eq!(spokes.len(), 1 + 3, "{how:?}");
+            let (parent, first, hub) = spokes
+                .iter()
+                .copied()
+                .find(|(parent, _, _)| *parent == 0)
+                .expect("the root's spoke");
+            assert_eq!((parent, first), (0, loose[0]));
+            let out = hub.at.normalized();
+            for leaf in &loose {
+                // Rows are arcs across the slice, out past the hub.
+                let along = if leaves == MapLeaves::Clump {
+                    places[*leaf].at.dot(out)
+                } else {
+                    places[*leaf].at.length()
+                };
+                assert!(along >= hub.at.length() - 1.0, "{how:?}: {along} inside the hub");
+            }
+            let folder_at = places[folders[0]].at.length();
+            if near {
+                assert!(hub.at.length() < folder_at - 1.0, "{how:?}");
+            } else {
+                assert!((hub.at.length() - folder_at).abs() < 1.0, "{how:?}");
+            }
+        }
+    }
+    // Without its own branch, nothing changes from before.
+    assert_eq!(arrange(&nodes, 2.0, Arrange::default()).1.len(), 0);
+}
+
+/// In a line, what a folder holds runs from the centre out in the
+/// Library's order: one after the other in a short one, row by row in a
+/// long one.
+#[test]
+fn a_folders_playlists_line_up_from_the_centre_in_order() {
+    let nodes = big_library();
+    let how = Arrange {
+        leaves: crate::settings::MapLeaves::Line,
+        loose: true,
+        near: false,
+    };
+    let (places, _) = arrange(&nodes, 2.0, how);
+    for folder in nodes[0].children.iter().filter(|kid| !nodes[**kid].children.is_empty()) {
+        let leaves: Vec<usize> = nodes[*folder]
+            .children
+            .iter()
+            .copied()
+            .filter(|kid| nodes[*kid].children.is_empty())
+            .collect();
+        for pair in leaves.windows(2) {
+            let (a, b) = (places[pair[0]].at.length(), places[pair[1]].at.length());
+            assert!(a < b + 0.5, "{} before {}: {a} > {b}", pair[0], pair[1]);
+        }
+    }
+}
+
+/// A root holding folders of these many playlists each.
+fn folders_of(sizes: &[usize]) -> Vec<Node> {
+    let model = big_library();
+    let copy = |from: usize, parent: Option<usize>, key: usize| Node {
+        key: format!("n{key}"),
+        parent,
+        children: Vec::new(),
+        depth: parent.map_or(0, |parent| if parent == 0 { 1 } else { 2 }),
+        ..model[from].clone()
+    };
+    let mut nodes = vec![copy(0, None, 0)];
+    for size in sizes {
+        let folder = nodes.len();
+        nodes.push(copy(1, Some(0), folder));
+        nodes[0].children.push(folder);
+        for song in 0..*size {
+            let leaf = nodes.len();
+            nodes.push(copy(2 + song % 30, Some(folder), leaf));
+            nodes[folder].children.push(leaf);
+        }
+    }
+    nodes
+}
+
+/// As the map comes, and with Line saved from before, a long folder fills
+/// its slice from edge to edge all the way out, more in each row than in
+/// the one inside it, rather than running out in a block with the slice
+/// empty beside it; a short one is a single line.
+#[test]
+fn a_long_folder_fills_its_slice_by_default() {
+    let saved: crate::settings::Settings =
+        serde_json::from_str("{\"home\":{\"map_leaves\":\"line\"}}").expect("settings");
+    for home in [crate::settings::Settings::default().home, saved.home] {
+        let how = Arrange {
+            leaves: home.map_leaves,
+            loose: home.map_loose_branch,
+            near: home.map_loose_near,
+        };
+        for sizes in [&[100, 200][..], &[100, 6, 200, 30, 12, 60, 3]] {
+            let nodes = folders_of(sizes);
+            let (places, _) = arrange(&nodes, 2.0, how);
+            assert_eq!(overlapping(&nodes, &places), None, "{sizes:?}");
+            // The width each folder keeps to its narrowest row; the slices
+            // share out the whole circle, so these must come near it.
+            let mut kept = 0.0;
+            for folder in nodes[0].children.iter().copied() {
+                let held = &nodes[folder].children;
+                let towards = places[folder].at.angle();
+                let mut rows: Vec<(f32, Vec<f32>)> = Vec::new();
+                for leaf in held {
+                    let at = places[*leaf].at;
+                    let turn = (at.angle() - towards + PI).rem_euclid(TAU) - PI;
+                    match rows.last_mut() {
+                        Some((out, turns)) if (*out - at.length()).abs() < 0.5 => turns.push(turn),
+                        _ => rows.push((at.length(), vec![turn])),
+                    }
+                }
+                if held.len() <= LINE_HOLDS {
+                    assert_eq!(rows.len(), held.len(), "one line");
+                    continue;
+                }
+                let widths: Vec<f32> = rows
+                    .iter()
+                    .filter(|(_, turns)| turns.len() > 1)
+                    .map(|(_, turns)| {
+                        let n = turns.len() as f32;
+                        (turns[turns.len() - 1] - turns[0]) * n / (n - 1.0)
+                    })
+                    .collect();
+                kept += widths.iter().copied().fold(f32::INFINITY, f32::min);
+                if held.len() >= 100 {
+                    let (first, last) = (rows[0].1.len(), rows[rows.len() - 2].1.len());
+                    assert!(last > first, "{first} in the first row, {last} further out");
+                }
+            }
+            assert!(kept > TAU * 0.8, "{sizes:?}: {:.2} of the circle filled", kept / TAU);
+        }
+    }
+}
+
+/// In a grid, a folder's playlists lie in arcs across its whole slice:
+/// each row reaches the same two edges, its playlists evenly spread, and
+/// the rows hold more as the slice widens outward, overlapping nothing.
+#[test]
+fn a_folders_grid_follows_its_slice_out_from_the_centre() {
+    let nodes = big_library();
+    for loose in [true, false] {
+        let how = Arrange {
+            leaves: crate::settings::MapLeaves::Grid,
+            loose,
+            near: false,
+        };
+        let (places, _) = arrange(&nodes, 2.0, how);
+        assert_eq!(overlapping(&nodes, &places), None, "loose {loose}");
+        let mut checked = 0;
+        for folder in (1..nodes.len()).filter(|index| !nodes[*index].children.is_empty()) {
+            let leaves: Vec<usize> = nodes[folder]
+                .children
+                .iter()
+                .copied()
+                .filter(|kid| nodes[*kid].children.is_empty())
+                .collect();
+            if leaves.len() < 8 {
+                continue;
+            }
+            // Rows by distance from the centre, nearest first.
+            let mut rows: Vec<(f32, Vec<f32>)> = Vec::new();
+            for leaf in &leaves {
+                let at = places[*leaf].at;
+                let angle = at.y.atan2(at.x);
+                match rows.iter_mut().find(|(r, _)| (r - at.length()).abs() < 0.5) {
+                    Some((_, angles)) => angles.push(angle),
+                    None => rows.push((at.length(), vec![angle])),
+                }
+            }
+            rows.sort_by(|a, b| a.0.total_cmp(&b.0));
+            assert!(rows.len() >= 2, "folder {folder}: {} rows", rows.len());
+            let mut edges = Vec::new();
+            for (row, (_, angles)) in rows.iter_mut().enumerate() {
+                // Unwrapped about the row's first angle.
+                let first = angles[0];
+                for angle in angles.iter_mut() {
+                    *angle = first + (*angle - first + PI).rem_euclid(TAU) - PI;
+                }
+                angles.sort_by(f32::total_cmp);
+                let n = angles.len() as f32;
+                let step = if angles.len() > 1 {
+                    (angles[angles.len() - 1] - angles[0]) / (n - 1.0)
+                } else {
+                    0.0
+                };
+                for pair in angles.windows(2) {
+                    assert!(
+                        (pair[1] - pair[0] - step).abs() < 1e-3,
+                        "folder {folder} row {row}: evenly spread"
+                    );
+                }
+                if angles.len() > 1 {
+                    edges.push((angles[0] - step / 2.0, angles[angles.len() - 1] + step / 2.0));
+                }
+            }
+            for pair in edges.windows(2) {
+                let close = |a: f32, b: f32| (a - b + PI).rem_euclid(TAU) - PI;
+                assert!(
+                    close(pair[0].0, pair[1].0).abs() < 1e-3
+                        && close(pair[0].1, pair[1].1).abs() < 1e-3,
+                    "folder {folder}: every row reaches the slice's edges"
+                );
+            }
+            let counts: Vec<usize> = rows.iter().map(|(_, angles)| angles.len()).collect();
+            for pair in counts[..counts.len() - 1].windows(2) {
+                assert!(pair[0] <= pair[1], "folder {folder}: rows grow outward {counts:?}");
+            }
+            checked += 1;
+        }
+        assert!(checked > 0, "some folder holds enough for rows");
     }
 }

@@ -5980,8 +5980,8 @@ msgid "Request counter"
 msgstr "リクエストカウンター"
 
 #: src/ui/settings.rs
-msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many were sent in the latest quarter hour in which Spotify refused one; until then the counter shows a plain count."
-msgstr "この15分間に Sirensong が Spotify に送ったリクエストの数をトップバーに表示します。Spotify は上限を公表していないため、Spotify が最後にリクエストを拒否した15分間に送った数を100%とします。それまではカウンターは単純な件数を表示します。"
+msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many had been sent in a quarter hour when Spotify last refused one; until then the counter shows a plain count."
+msgstr "この15分間に Sirensong が Spotify に送ったリクエストの数をトップバーに表示します。Spotify は上限を公表していないため、Spotify が最後にリクエストを拒否した時点で、その15分間に送っていた数を100%とします。それまではカウンターは単純な件数を表示します。"
 
 #. Translators: Request counter: shown as a percentage.
 #: src/ui/settings.rs
@@ -6008,9 +6008,51 @@ msgstr[0] "{count}件のリクエスト"
 
 #: src/ui/topbar.rs
 #, rust-format
-msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many were sent in the latest quarter hour in which Spotify refused one."
-msgstr "この15分間に Spotify に送った数: {sent}。100%は {limit} で、Spotify が最後にリクエストを拒否した15分間に送った数です。"
+msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many had been sent in a quarter hour when Spotify last refused one."
+msgstr "この15分間に Spotify に送った数: {sent}。100%は {limit} で、Spotify が最後にリクエストを拒否した時点で、その15分間に送っていた数です。"
 
 #: src/ui/topbar.rs
 msgid "Sent to Spotify this quarter hour. Spotify hasn't refused a request on record yet, so there is no 100% to count toward."
 msgstr "この15分間に Spotify に送った数です。Spotify がリクエストを拒否した記録がまだないため、100%の基準はありません。"
+
+#. Translators: Add to playlist menu: heads the playlists that already hold the song, listed first.
+#: src/ui/widgets.rs
+msgid "Already in"
+msgstr "追加済み"
+
+#. Translators: A setting: the seek bar under the player's buttons is drawn as the song's waveform, like SoundCloud's.
+#: src/ui/settings.rs
+msgid "Waveform seek bar"
+msgstr "波形シークバー"
+
+#. Translators: Explains the setting Waveform seek bar.
+#: src/ui/settings.rs
+msgid "Draw the seek bar as the song's waveform: tall where it is loud, warm where it is bass, cool where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
+msgstr "シークバーを曲の波形で表示します。音が大きいところは高く、低音が強いところは暖色、高音が強いところは寒色になります。ここで初めて再生する曲は再生に合わせて描かれ、次からは最初から全体が表示されます。このコンピューターにのみ保存されます。"
+
+#. Translators: A setting: on the playlist map, folders are drawn as coloured parts of the map, each with its own share of the rainbow, instead of plain nodes.
+#: src/ui/settings.rs
+msgid "Folders in colour on the map"
+msgstr "マップのフォルダーを色分け"
+
+#. Translators: A setting: the playlist map's folder colours start from the top of the Library instead of from the open folder.
+#: src/ui/settings.rs
+msgid "Colours from the top of the Library"
+msgstr "ライブラリの最上位から色分け"
+
+#. Translators: A setting: folders in the Library list are marked in the same colours as on the playlist map.
+#: src/ui/settings.rs
+msgid "Folder colours in the Library"
+msgstr "ライブラリでフォルダーの色を表示"
+
+#: src/ui/settings.rs
+msgid "In Tree and Circles, each folder is a coloured band with its name, and a click on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one."
+msgstr "ツリーとサークルでは、各フォルダーが名前付きの色の帯になり、帯をクリックすると開きます。開いているフォルダー内のフォルダーが虹色を分け合い、それぞれが自分の範囲を中のフォルダーでさらに分け合います。どのフォルダーにも入っていないものは、ダークテーマでは白、ライトテーマでは黒になります。"
+
+#: src/ui/settings.rs
+msgid "Every folder keeps one colour, shared out from the top of the Library, wherever you open. Off, the colours start again from the open folder."
+msgstr "どこを開いても、各フォルダーはライブラリの最上位から割り当てられた同じ色を保ちます。オフにすると、開いているフォルダーから色を割り当て直します。"
+
+#: src/ui/settings.rs
+msgid "Folders in the Library list and grid show the colour they have on the map."
+msgstr "ライブラリのリストとグリッドのフォルダーに、マップと同じ色を表示します。"

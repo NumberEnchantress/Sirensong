@@ -55,6 +55,8 @@ const SPEC_SCALE: f32 = 0.5;
 /// child process, when one is running.
 pub struct AudioTap {
     samples: Mutex<VecDeque<f32>>,
+    /// The seek bar's waveform of the playing song, while it is shown.
+    pub wave: crate::waveform::Recorder,
     /// The ring the MilkDrop child reads, attached while its window is open.
     #[cfg(feature = "milkdrop")]
     shm: Mutex<Option<std::sync::Arc<crate::milkdrop::shm::Ring>>>,
@@ -74,6 +76,7 @@ impl Default for AudioTap {
     fn default() -> Self {
         Self {
             samples: Mutex::new(VecDeque::with_capacity(KEPT)),
+            wave: crate::waveform::Recorder::default(),
             #[cfg(feature = "milkdrop")]
             shm: Mutex::new(None),
             #[cfg(feature = "milkdrop")]
@@ -270,9 +273,11 @@ impl Sink for Tapped {
             self.limiter = crate::limiter::Limiter::new(f64::from(SAMPLE_RATE));
             self.tap.clear();
         }
+        for mark in self.control.take_wave_marks() {
+            self.tap.wave.mark(mark);
+        }
         let packet = match packet {
             AudioPacket::Samples(mut samples) => {
-                self.eq.process(&mut samples);
                 // Post-EQ, pre-volume, pre-normalisation: the equalizer
                 // shapes what the bars show; the volume knob and the
                 // loudness housekeeping never move them.
@@ -285,6 +290,10 @@ impl Sink for Tapped {
                 } else {
                     1.0
                 };
+                // The waveform hears the song before the equalizer, so a
+                // song looks the same whatever the sliders say.
+                self.tap.wave.record(&samples, restore);
+                self.eq.process(&mut samples);
                 self.tap.push(&samples, restore);
                 let attenuation = self.volume.attenuation_factor();
                 if self.applies_volume {

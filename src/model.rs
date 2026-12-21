@@ -207,6 +207,9 @@ pub enum QueueTab {
     #[default]
     Queue,
     Recents,
+    /// Both at once: the playing song in the middle, what comes next on
+    /// one side and what played on the other.
+    Both,
 }
 
 impl QueueTab {
@@ -214,6 +217,7 @@ impl QueueTab {
         match self {
             Self::Queue => "queue",
             Self::Recents => "recents",
+            Self::Both => "both",
         }
     }
 
@@ -221,6 +225,7 @@ impl QueueTab {
         match text {
             "queue" => Some(Self::Queue),
             "recents" => Some(Self::Recents),
+            "both" => Some(Self::Both),
             // Backward compatibility with the old tab name.
             "recently_played" => Some(Self::Recents),
             _ => None,
@@ -903,6 +908,17 @@ pub struct PlaylistPage {
     /// When to read the metadata again while Spotify still reports the
     /// pre-write snapshot.
     pub snapshot_recheck_at: Option<Instant>,
+}
+
+/// The songs a playlist's copy on disk holds, for the playlists a song is
+/// already in: true only at `snapshot` and `total`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PlaylistHolds {
+    pub snapshot: String,
+    pub total: u32,
+    /// The copy has every song, so a song missing from it is not there.
+    pub whole: bool,
+    pub songs: std::collections::HashSet<String>,
 }
 
 /// A contiguous playlist prefix on disk, valid for exactly one snapshot.

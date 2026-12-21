@@ -269,6 +269,11 @@ impl AppDirs {
         self.cache.join("lyrics")
     }
 
+    /// The seek bar's waveforms, a small file a song.
+    pub fn waveform_cache_dir(&self) -> PathBuf {
+        self.cache.join("waveforms")
+    }
+
     /// Song details and likes kept by Keep on this computer, a file an account.
     pub fn kept_dir(&self) -> PathBuf {
         self.cache.join("kept")

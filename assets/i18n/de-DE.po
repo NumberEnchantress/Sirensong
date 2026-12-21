@@ -6037,8 +6037,8 @@ msgid "Request counter"
 msgstr "Anfragezähler"
 
 #: src/ui/settings.rs
-msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many were sent in the latest quarter hour in which Spotify refused one; until then the counter shows a plain count."
-msgstr "Zeigt in der oberen Leiste, wie viele Anfragen Sirensong in dieser Viertelstunde an Spotify gesendet hat. Spotify nennt sein Limit nicht, daher sind 100 % so viele, wie in der letzten Viertelstunde gesendet wurden, in der Spotify eine Anfrage abgelehnt hat; bis dahin zeigt der Zähler eine einfache Anzahl."
+msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many had been sent in a quarter hour when Spotify last refused one; until then the counter shows a plain count."
+msgstr "Zeigt in der oberen Leiste, wie viele Anfragen Sirensong in dieser Viertelstunde an Spotify gesendet hat. Spotify nennt sein Limit nicht, daher sind 100 % so viele, wie in einer Viertelstunde gesendet worden waren, als Spotify zuletzt eine Anfrage abgelehnt hat; bis dahin zeigt der Zähler eine einfache Anzahl."
 
 #. Translators: Request counter: shown as a percentage.
 #: src/ui/settings.rs
@@ -6066,9 +6066,51 @@ msgstr[1] "{count} Anfragen"
 
 #: src/ui/topbar.rs
 #, rust-format
-msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many were sent in the latest quarter hour in which Spotify refused one."
-msgstr "In dieser Viertelstunde an Spotify gesendet: {sent}. 100 % sind {limit}, so viele wurden in der letzten Viertelstunde gesendet, in der Spotify eine Anfrage abgelehnt hat."
+msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many had been sent in a quarter hour when Spotify last refused one."
+msgstr "In dieser Viertelstunde an Spotify gesendet: {sent}. 100 % sind {limit}, so viele waren in einer Viertelstunde gesendet worden, als Spotify zuletzt eine Anfrage abgelehnt hat."
 
 #: src/ui/topbar.rs
 msgid "Sent to Spotify this quarter hour. Spotify hasn't refused a request on record yet, so there is no 100% to count toward."
 msgstr "In dieser Viertelstunde an Spotify gesendet. Es ist noch keine von Spotify abgelehnte Anfrage vermerkt, daher gibt es keine 100 %."
+
+#. Translators: Add to playlist menu: heads the playlists that already hold the song, listed first.
+#: src/ui/widgets.rs
+msgid "Already in"
+msgstr "Bereits in"
+
+#. Translators: A setting: the seek bar under the player's buttons is drawn as the song's waveform, like SoundCloud's.
+#: src/ui/settings.rs
+msgid "Waveform seek bar"
+msgstr "Wellenform-Fortschrittsleiste"
+
+#. Translators: Explains the setting Waveform seek bar.
+#: src/ui/settings.rs
+msgid "Draw the seek bar as the song's waveform: tall where it is loud, warm where it is bass, cool where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
+msgstr "Zeigt die Fortschrittsleiste als Wellenform des Songs: hoch, wo er laut ist, warm bei Bass, kühl bei hellen Klängen. Beim ersten Hören hier füllt sie sich beim Abspielen, danach erscheint sie ganz. Wird nur auf diesem Computer gespeichert."
+
+#. Translators: A setting: on the playlist map, folders are drawn as coloured parts of the map, each with its own share of the rainbow, instead of plain nodes.
+#: src/ui/settings.rs
+msgid "Folders in colour on the map"
+msgstr "Ordner farbig auf der Karte"
+
+#. Translators: A setting: the playlist map's folder colours start from the top of the Library instead of from the open folder.
+#: src/ui/settings.rs
+msgid "Colours from the top of the Library"
+msgstr "Farben ab der obersten Ebene der Bibliothek"
+
+#. Translators: A setting: folders in the Library list are marked in the same colours as on the playlist map.
+#: src/ui/settings.rs
+msgid "Folder colours in the Library"
+msgstr "Ordnerfarben in der Bibliothek"
+
+#: src/ui/settings.rs
+msgid "In Tree and Circles, each folder is a coloured band with its name, and a click on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one."
+msgstr "In Baum und Kreisen ist jeder Ordner ein farbiges Band mit seinem Namen; ein Klick auf das Band öffnet ihn. Die Ordner im geöffneten Ordner teilen sich den Regenbogen, und jeder teilt seinen Teil wieder unter den Ordnern darin auf; was lose daliegt, ist bei dunklem Design weiß und bei hellem schwarz."
+
+#: src/ui/settings.rs
+msgid "Every folder keeps one colour, shared out from the top of the Library, wherever you open. Off, the colours start again from the open folder."
+msgstr "Jeder Ordner behält eine Farbe, verteilt ab der obersten Ebene der Bibliothek, egal was du öffnest. Aus: Die Farben beginnen beim geöffneten Ordner neu."
+
+#: src/ui/settings.rs
+msgid "Folders in the Library list and grid show the colour they have on the map."
+msgstr "Ordner in Liste und Raster der Bibliothek zeigen ihre Farbe von der Karte."

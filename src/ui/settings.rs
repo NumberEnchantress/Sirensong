@@ -1115,6 +1115,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let request_counter = gettext(locale, "Request counter");
     // Translators: A setting: the Queue, Lyrics and Listening activity panels may stay open side by side instead of one closing the others.
     let stack_panels = gettext(locale, "Side panels side by side");
+    // Translators: A setting: turn the queue panel the other way up, the playing song on top of the queue.
+    let queue_flipped = gettext(locale, "Queue the other way up");
     // Translators: A setting: ask LRCLIB, a lyrics service not run by Spotify, for lyrics Spotify does not have. LRCLIB is a name.
     let lyrics_from_lrclib = gettext(locale, "Lyrics from LRCLIB");
     // Translators: A setting: whether menus offer Pin to top and Unpin.
@@ -1147,7 +1149,23 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let alt_hold = gettext(locale, "Hold Alt to turn about the pointer");
     // Translators: A setting: on the playlist map, nodes nearer the centre are drawn larger.
     let bigger_centre = gettext(locale, "Bigger nodes near the centre");
+    // Translators: A setting: on the playlist map, folders are drawn as coloured parts of the map, each with its own share of the rainbow, instead of plain nodes.
+    let folder_bands = gettext(locale, "Folders in colour on the map");
+    // Translators: A setting: the playlist map's folder colours start from the top of the Library instead of from the open folder.
+    let absolute_colours = gettext(locale, "Colours from the top of the Library");
+    // Translators: A setting: on the playlist map, each coloured folder's part of the map is filled in behind it, not only its branches.
+    let folder_backgrounds = gettext(locale, "Folder colours behind the map");
+    // Translators: A setting: on the playlist map's tree, playlists outside any folder get a branch of their own.
+    let loose_branch = gettext(locale, "A branch for what is in no folder");
+    // Translators: A setting: on the playlist map's tree, the branch for playlists outside any folder is shorter, nearer the centre.
+    let loose_near = gettext(locale, "Shorter branch for what is in no folder");
+    // Translators: A setting: how the playlist map's tree lays out the playlists in a folder.
+    let map_leaves = gettext(locale, "Playlists in a folder on the map");
+    // Translators: A setting: folders in the Library list are marked in the same colours as on the playlist map.
+    let sidebar_colours = gettext(locale, "Folder colours in the Library");
     let player_bar_vis_click = gettext(locale, "Click player bar to change visualizer");
+    // Translators: A setting: the seek bar under the player's buttons is drawn as the song's waveform, like SoundCloud's.
+    let waveform_seek = gettext(locale, "Waveform seek bar");
     // Translators: A setting: the visualizers keep their full frame rate while another window has focus.
     let full_rate_unfocused = gettext(locale, "Full frame rate when unfocused");
     // Follow system's own light and dark palettes. Omarchy's palette already
@@ -1369,7 +1387,14 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             request_counter.clone(),
             gettext(
                 locale,
-                "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many were sent in the latest quarter hour in which Spotify refused one; until then the counter shows a plain count.",
+                "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many had been sent in a quarter hour when Spotify last refused one; until then the counter shows a plain count.",
+            ),
+        ),
+        RowText::new(
+            queue_flipped.clone(),
+            gettext(
+                locale,
+                "Play runs up the queue panel instead of down: the playing song on top of Queue with what comes next below it, under Recent's history, and in Both what played above it and what comes next below. Off, the next song sits just above the playing one and what played lies below it.",
             ),
         ),
     ];
@@ -2008,6 +2033,55 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 "In Tree and Circles, playlists and folders grow the nearer the centre they sit, so the map fills its room. Off, they keep the size their songs give them.",
             ),
         ),
+        RowText::new(
+            folder_bands.clone(),
+            gettext(
+                locale,
+                "In Tree and Circles, each folder is a coloured band with its name, and a click on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one.",
+            ),
+        ),
+        RowText::new(
+            absolute_colours.clone(),
+            gettext(
+                locale,
+                "Every folder keeps one colour, shared out from the top of the Library, wherever you open. Off, the colours start again from the open folder.",
+            ),
+        ),
+        RowText::new(
+            sidebar_colours.clone(),
+            gettext(
+                locale,
+                "Folders in the Library list and grid show the colour they have on the map.",
+            ),
+        ),
+        RowText::new(
+            folder_backgrounds.clone(),
+            gettext(
+                locale,
+                "With folders in colour, each folder's slice of the tree is filled in its colour out to the edge. Off, only its branches and name take the colour.",
+            ),
+        ),
+        RowText::new(
+            loose_branch.clone(),
+            gettext(
+                locale,
+                "In Tree, what lies beside folders but in none of them takes a branch of its own, with no name, rather than gathering round the folder that holds it.",
+            ),
+        ),
+        RowText::new(
+            loose_near.clone(),
+            gettext(
+                locale,
+                "That branch ends halfway out to the folders beside it, nearer the centre.",
+            ),
+        ),
+        RowText::new(
+            map_leaves.clone(),
+            gettext(
+                locale,
+                "In Tree: in a line from the centre out, in the order the Library is sorted by, a long one filling the folder's slice; in rows across the slice, fewer and wider; or packed close together.",
+            ),
+        ),
     ];
     let funnel_rows = [take(&mut suggestion_rows, 0)];
     let mut search_rows = [
@@ -2041,6 +2115,14 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 locale,
                 // Translators: Explains the setting Full frame rate when unfocused.
                 "Draw the visualizers at their full rate while another window has focus. Off halves it. They still stop while the window is hidden, the computer is locked or the display is off.",
+            ),
+        ),
+        RowText::new(
+            waveform_seek.clone(),
+            gettext(
+                locale,
+                // Translators: Explains the setting Waveform seek bar.
+                "Draw the seek bar as the song's waveform: tall where it is loud, warm where it is bass, cool where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only.",
             ),
         ),
     ];
@@ -2895,6 +2977,104 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     changed = true;
                 }
             });
+            filtered_row(ui, &palette, &needle, &home_map, &home_rows[9], |ui| {
+                if widgets::switch(
+                    ui,
+                    &palette,
+                    &folder_bands,
+                    &mut app.settings.home.map_folder_bands,
+                )
+                .changed()
+                {
+                    changed = true;
+                }
+            });
+            filtered_row(ui, &palette, &needle, &home_map, &home_rows[10], |ui| {
+                if widgets::switch(
+                    ui,
+                    &palette,
+                    &absolute_colours,
+                    &mut app.settings.home.map_absolute_colours,
+                )
+                .changed()
+                {
+                    changed = true;
+                }
+            });
+            for (row, value) in [
+                (12, &mut app.settings.home.map_folder_backgrounds),
+                (13, &mut app.settings.home.map_loose_branch),
+                (14, &mut app.settings.home.map_loose_near),
+            ] {
+                let label = [&folder_backgrounds, &loose_branch, &loose_near][row - 12];
+                filtered_row(ui, &palette, &needle, &home_map, &home_rows[row], |ui| {
+                    if widgets::switch(ui, &palette, label, value).changed() {
+                        changed = true;
+                    }
+                });
+            }
+            {
+                use crate::settings::MapLeaves;
+                // Translators: How the playlist map lays out a folder's playlists: in a line from the centre out.
+                let line = gettext(locale, "Line");
+                // Translators: How the playlist map lays out a folder's playlists: in rows with room for their names.
+                let grid = gettext(locale, "Grid");
+                // Translators: How the playlist map lays out a folder's playlists: packed close together.
+                let clump = gettext(locale, "Packed");
+                let choices = [
+                    (MapLeaves::Line, line),
+                    (MapLeaves::Grid, grid),
+                    (MapLeaves::Clump, clump),
+                ];
+                let choices_width = choices
+                    .iter()
+                    .map(|(_, label)| theme::soft_button_width(ui, label))
+                    .sum::<f32>()
+                    + 6.0 * (choices.len() - 1) as f32;
+                filtered_row_sized(
+                    ui,
+                    &palette,
+                    &needle,
+                    &home_map,
+                    &home_rows[15],
+                    choices_width,
+                    |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 6.0;
+                            // Laid right to left, so the last choice goes first.
+                            for (mode, label) in choices.iter().rev() {
+                                let selected = app.settings.home.map_leaves == *mode;
+                                let response =
+                                    theme::soft_button(ui, &palette, None, label, selected);
+                                response.widget_info(|| {
+                                    egui::WidgetInfo::selected(
+                                        egui::WidgetType::RadioButton,
+                                        true,
+                                        selected,
+                                        &**label,
+                                    )
+                                });
+                                if response.clicked() && !selected {
+                                    app.settings.home.map_leaves = *mode;
+                                    changed = true;
+                                }
+                            }
+                        });
+                    },
+                );
+            }
+            filtered_row(ui, &palette, &needle, &home_map, &home_rows[11], |ui| {
+                if widgets::switch(
+                    ui,
+                    &palette,
+                    &sidebar_colours,
+                    &mut app.settings.home.sidebar_folder_colours,
+                )
+                .changed()
+                {
+                    changed = true;
+                }
+            });
         });
     }
 
@@ -3287,6 +3467,25 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 &palette,
                 &needle,
                 &appearance,
+                &appearance_rows[28],
+                |ui| {
+                    if widgets::switch(
+                        ui,
+                        &palette,
+                        &queue_flipped,
+                        &mut app.settings.queue_flipped,
+                    )
+                    .changed()
+                    {
+                        changed = true;
+                    }
+                },
+            );
+            filtered_row(
+                ui,
+                &palette,
+                &needle,
+                &appearance,
                 &appearance_rows[26],
                 |ui| {
                     let mut on = app.settings.lyrics_from_lrclib;
@@ -3492,6 +3691,25 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                         &palette,
                         &player_bar_vis_click,
                         &mut app.settings.player_bar_vis_click,
+                    )
+                    .changed()
+                    {
+                        changed = true;
+                    }
+                },
+            );
+            filtered_row(
+                ui,
+                &palette,
+                &needle,
+                &visualizers_title,
+                &visualizer_rows[4],
+                |ui| {
+                    if widgets::switch(
+                        ui,
+                        &palette,
+                        &waveform_seek,
+                        &mut app.settings.waveform_seek,
                     )
                     .changed()
                     {

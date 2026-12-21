@@ -6036,8 +6036,8 @@ msgid "Request counter"
 msgstr "Счётчик запросов"
 
 #: src/ui/settings.rs
-msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many were sent in the latest quarter hour in which Spotify refused one; until then the counter shows a plain count."
-msgstr "Показывает на верхней панели, сколько запросов Sirensong отправил в Spotify за эту четверть часа. Spotify не называет свой лимит, поэтому 100 % — это сколько было отправлено за последнюю четверть часа, в которую Spotify отклонил запрос; до тех пор счётчик показывает просто число."
+msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many had been sent in a quarter hour when Spotify last refused one; until then the counter shows a plain count."
+msgstr "Показывает на верхней панели, сколько запросов Sirensong отправил в Spotify за эту четверть часа. Spotify не называет свой лимит, поэтому 100 % — это сколько было отправлено за четверть часа к тому моменту, когда Spotify в последний раз отклонил запрос; до тех пор счётчик показывает просто число."
 
 #. Translators: Request counter: shown as a percentage.
 #: src/ui/settings.rs
@@ -6066,9 +6066,51 @@ msgstr[2] "{count} запросов"
 
 #: src/ui/topbar.rs
 #, rust-format
-msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many were sent in the latest quarter hour in which Spotify refused one."
-msgstr "Отправлено в Spotify за эту четверть часа: {sent}. 100 % — это {limit}: столько было отправлено за последнюю четверть часа, в которую Spotify отклонил запрос."
+msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many had been sent in a quarter hour when Spotify last refused one."
+msgstr "Отправлено в Spotify за эту четверть часа: {sent}. 100 % — это {limit}: столько было отправлено за четверть часа к тому моменту, когда Spotify в последний раз отклонил запрос."
 
 #: src/ui/topbar.rs
 msgid "Sent to Spotify this quarter hour. Spotify hasn't refused a request on record yet, so there is no 100% to count toward."
 msgstr "Отправлено в Spotify за эту четверть часа. Отклонённых Spotify запросов пока не записано, поэтому 100 % нет."
+
+#. Translators: Add to playlist menu: heads the playlists that already hold the song, listed first.
+#: src/ui/widgets.rs
+msgid "Already in"
+msgstr "Уже добавлено в"
+
+#. Translators: A setting: the seek bar under the player's buttons is drawn as the song's waveform, like SoundCloud's.
+#: src/ui/settings.rs
+msgid "Waveform seek bar"
+msgstr "Шкала перемотки в виде волны"
+
+#. Translators: Explains the setting Waveform seek bar.
+#: src/ui/settings.rs
+msgid "Draw the seek bar as the song's waveform: tall where it is loud, warm where it is bass, cool where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
+msgstr "Показывает шкалу перемотки как волновую форму трека: высокую там, где громко, тёплую там, где преобладает бас, холодную там, где звук яркий. При первом прослушивании здесь она заполняется по ходу воспроизведения, а потом видна целиком. Хранится только на этом компьютере."
+
+#. Translators: A setting: on the playlist map, folders are drawn as coloured parts of the map, each with its own share of the rainbow, instead of plain nodes.
+#: src/ui/settings.rs
+msgid "Folders in colour on the map"
+msgstr "Цветные папки на карте"
+
+#. Translators: A setting: the playlist map's folder colours start from the top of the Library instead of from the open folder.
+#: src/ui/settings.rs
+msgid "Colours from the top of the Library"
+msgstr "Цвета от верхнего уровня медиатеки"
+
+#. Translators: A setting: folders in the Library list are marked in the same colours as on the playlist map.
+#: src/ui/settings.rs
+msgid "Folder colours in the Library"
+msgstr "Цвета папок в медиатеке"
+
+#: src/ui/settings.rs
+msgid "In Tree and Circles, each folder is a coloured band with its name, and a click on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one."
+msgstr "В видах «Дерево» и «Круги» каждая папка — цветная полоса со своим названием; щелчок по полосе открывает её. Папки в открытой папке делят между собой радугу, а каждая снова делит свою часть между вложенными папками; то, что лежит отдельно, белое в тёмной теме и чёрное в светлой."
+
+#: src/ui/settings.rs
+msgid "Every folder keeps one colour, shared out from the top of the Library, wherever you open. Off, the colours start again from the open folder."
+msgstr "Каждая папка сохраняет один цвет, распределённый от верхнего уровня медиатеки, что бы вы ни открыли. Если выключено, цвета распределяются заново от открытой папки."
+
+#: src/ui/settings.rs
+msgid "Folders in the Library list and grid show the colour they have on the map."
+msgstr "Папки в списке и сетке медиатеки показывают тот же цвет, что и на карте."

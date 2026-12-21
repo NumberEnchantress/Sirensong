@@ -1394,6 +1394,29 @@ pub fn apply_flags(app: &mut App, page: Option<&str>, show: Option<&str>) {
                 app.rootlist = rootlist;
                 app.library.playlists = Loadable::Loaded(playlists);
             }
+            // Folders of 100 and 200 playlists among shorter ones.
+            "long-folders" => {
+                use crate::player::RootlistEntry;
+                app.settings.home.playlist_map = true;
+                app.settings.library_kinds = Vec::new();
+                app.settings.library_by_you = true;
+                let sizes = [100, 12, 200, 6, 35, 20, 60];
+                let whole = sizes.iter().sum::<usize>() + 25;
+                let mut next = (0..whole)
+                    .map(|index| RootlistEntry::Playlist(format!("spotify:playlist:pl{index}")));
+                let mut rootlist = Vec::new();
+                for (folder, size) in sizes.into_iter().enumerate() {
+                    rootlist.push(RootlistEntry::FolderStart {
+                        id: format!("long{folder}"),
+                        name: format!("Folder of {size}"),
+                    });
+                    rootlist.extend(next.by_ref().take(size));
+                    rootlist.push(RootlistEntry::FolderEnd);
+                }
+                rootlist.extend(next);
+                app.rootlist = rootlist;
+                app.library.playlists = Loadable::Loaded((0..whole).map(playlist).collect());
+            }
             "sidebar-map" => app.settings.sidebar_map = true,
             // The search log, with a few searches kept, open from Home's
             // button; `search-log-open` shows the first search's results.
@@ -3652,6 +3675,46 @@ mod tests {
             );
             app.backend.shutdown();
         }
+    }
+
+    #[test]
+    fn the_waveform_seek_bar_takes_the_thin_bars_place_once_a_song_is_heard() {
+        use crate::waveform::Mark;
+        use egui::accesskit::Role;
+        let (ctx, mut app) = accessible_app("waveform-seek-bar");
+        let thin = accessible_frame(&ctx, &mut app, vec![]);
+        let seek = |tree: &egui::accesskit::TreeUpdate| {
+            let id = accessible_node(tree, "Playback position (%)", Role::Slider);
+            let (_, node) = tree.nodes.iter().find(|(node, _)| *node == id).unwrap();
+            let bounds = node.bounds().unwrap();
+            bounds.y1 - bounds.y0
+        };
+        let thin_height = seek(&thin);
+
+        app.settings.waveform_seek = true;
+        let now = app.now_playing().expect("the demo plays a song");
+        let recorder = &app.winamp.tap.wave;
+        recorder.set_on(true);
+        recorder.mark(Mark::Track {
+            uri: now.uri.clone(),
+            duration_ms: now.duration_ms,
+        });
+        recorder.mark(Mark::At { position_ms: 0 });
+        recorder.record(&vec![0.5; 44_100 * 2], 1.0);
+        accessible_frame(&ctx, &mut app, vec![]);
+        let wave = accessible_frame(&ctx, &mut app, vec![]);
+
+        assert!(
+            app.seek_wave(&now.uri)
+                .is_some_and(|wave| wave.bins.iter().any(|bin| bin.heard()))
+        );
+        assert!(seek(&wave) > thin_height, "the waveform stands taller");
+
+        app.settings.waveform_seek = false;
+        accessible_frame(&ctx, &mut app, vec![]);
+        let off = accessible_frame(&ctx, &mut app, vec![]);
+        assert_eq!(seek(&off), thin_height);
+        app.backend.shutdown();
     }
 
     #[test]
@@ -8542,11 +8605,60 @@ mod tests {
     }
 
     #[test]
+    fn add_to_playlist_lists_the_playlists_already_holding_the_song_first() {
+        use egui::accesskit::{Action, Role};
+        let (ctx, mut app) = accessible_app("playlist-submenu-already-in");
+        app.backend.set_offline(true);
+        // The open playlist, Late night focus, holds the first song.
+        let songs = vec![PlayableItem::Track(track(0))];
+        let draw = |app: &mut App, events| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(900.0, 900.0),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ui| crate::ui::widgets::picked_menu(ui, app, &songs, &[], None),
+            );
+            output.textures_delta.clear();
+            output.platform_output.accesskit_update.unwrap()
+        };
+        let tree = draw(&mut app, vec![]);
+        let add = accessible_node(&tree, "Add to playlist", Role::Button);
+        draw(&mut app, vec![accessible_action(add, Action::Click, None)]);
+        draw(&mut app, vec![]);
+        let tree = draw(&mut app, vec![]);
+        let top = |label: &str| {
+            tree.nodes
+                .iter()
+                .find(|(_, node)| node.label() == Some(label) || node.value() == Some(label))
+                .and_then(|(_, node)| node.bounds())
+                .unwrap_or_else(|| panic!("missing {label:?}"))
+                .y0
+        };
+        assert!(top("Already in") < top("Late night focus"));
+        for other in ["Sunday morning", "Berlin nights"] {
+            assert!(
+                top("Late night focus") < top(other),
+                "the playlist holding the song leads {other}"
+            );
+        }
+        app.backend.shutdown();
+    }
+
+    #[test]
     fn playlist_submenu_stays_open_for_a_click_in_its_filter_and_grows_back_when_cleared() {
         use egui::accesskit::{Action, Role};
         let (ctx, mut app) = accessible_app("playlist-submenu-click");
         app.backend.set_offline(true);
-        let songs = vec![PlayableItem::Track(track(0))];
+        // A song no playlist holds, so the menu keeps the size it opened at.
+        let songs = vec![PlayableItem::Track(Track {
+            uri: "spotify:track:held-nowhere".into(),
+            ..track(0)
+        })];
         let draw = |app: &mut App, events| {
             let mut output = ctx.run_ui(
                 egui::RawInput {
@@ -11040,6 +11152,9 @@ mod tests {
         {
             let (ctx, mut app) = accessible_app(&format!("map-turn-{index}"));
             apply_flags(&mut app, None, Some("playlist-map,folders"));
+            // Only what the filters list, so the two playlists and the
+            // centre stay in view however the map turns.
+            app.settings.home.map_filters = crate::settings::MapFocus::Only;
             app.settings.home.map_turn_at_pointer = at_pointer;
             app.settings.home.map_turn_reversed = reversed;
             app.settings.home.map_alt_hold = hold;
@@ -11292,11 +11407,12 @@ mod tests {
     /// folder inside it.
     #[test]
     fn bigger_nodes_fill_a_large_tree_and_step_down_from_the_root() {
-        use crate::settings::MapLayout;
-        let measure = |on: bool| {
-            let (ctx, mut app) = accessible_app(&format!("map-cover-{on}"));
+        use crate::settings::{MapLayout, MapLeaves};
+        let measure = |on: bool, leaves: MapLeaves| {
+            let (ctx, mut app) = accessible_app(&format!("map-cover-{on}-{leaves:?}"));
             apply_flags(&mut app, None, Some("big-library"));
             app.settings.home.map_layout = MapLayout::Tree;
+            app.settings.home.map_leaves = leaves;
             app.settings.home.map_bigger_near_centre = on;
             let tree = settled_map(&ctx, &mut app, vec![]);
             let nodes = map_nodes(&tree);
@@ -11316,10 +11432,14 @@ mod tests {
             app.backend.shutdown();
             (area / extent.area(), sizes)
         };
-        let (off, _) = measure(false);
-        let (on, (root, folder, inner)) = measure(true);
-        assert!(on > off * 2.0, "covers {off:.3} off, {on:.3} on");
-        assert!(root > folder && folder > inner, "{root} > {folder} > {inner}");
+        // Packed nodes cover twice as much; laid out in lines, which
+        // spread further, still clearly more.
+        for (leaves, more) in [(MapLeaves::Clump, 2.0), (MapLeaves::Line, 1.6)] {
+            let (off, _) = measure(false, leaves);
+            let (on, (root, folder, inner)) = measure(true, leaves);
+            assert!(on > off * more, "{leaves:?}: covers {off:.3} off, {on:.3} on");
+            assert!(root > folder && folder > inner, "{leaves:?}: {root} > {folder} > {inner}");
+        }
     }
 
     /// A notch of the wheel turns the map over a few frames, not at once,
@@ -11415,6 +11535,214 @@ mod tests {
             assert_eq!(app.library_folder, None);
             app.backend.shutdown();
         }
+    }
+
+    /// Folders in colour, on by default, gives each folder its colour, which
+    /// the Library's folders show too; a click on a folder's band in the
+    /// tree opens it, as a click on its name does. Colours from the top of
+    /// the Library are off by default.
+    #[test]
+    fn a_folders_band_has_its_colour_and_opens_it() {
+        let older: crate::settings::Settings = serde_json::from_str("{}").unwrap();
+        assert!(older.home.map_folder_bands, "on by default");
+        assert!(older.home.sidebar_folder_colours, "on by default");
+        assert!(!older.home.map_absolute_colours, "off by default");
+        let (ctx, mut app) = accessible_app("map-bands");
+        apply_flags(&mut app, None, Some("playlist-map,folders"));
+        app.settings.home.map_layout = crate::settings::MapLayout::Tree;
+        assert!(crate::ui::playlist_map::folder_colours(&app).contains_key("f1"));
+        // Between the folder and what it holds, on its band, off anything
+        // drawn on it.
+        let bare_point = |tree: &egui::accesskit::TreeUpdate| {
+            let folder = map_node(tree, "Focus").expect("the folder on the map");
+            let inside = map_node(tree, "Late night focus").expect("what it holds");
+            let nodes = map_nodes(tree);
+            let along = inside.center() - folder.center();
+            let across = egui::vec2(-along.y, along.x).normalized();
+            (1..10)
+                .flat_map(|step| {
+                    [0.0, 6.0, -6.0, 12.0, -12.0].map(|off| {
+                        folder.center() + along * (step as f32 / 10.0) + across * off
+                    })
+                })
+                .find(|at| nodes.iter().all(|(_, rect)| !rect.contains(*at)))
+                .expect("a bare point of the band")
+        };
+        app.settings.home.map_folder_bands = false;
+        let tree = settled_map(&ctx, &mut app, vec![]);
+        let on_band = bare_point(&tree);
+        settled_map(
+            &ctx,
+            &mut app,
+            pointer_click(on_band, egui::PointerButton::Primary),
+        );
+        assert_eq!(app.library_folder, None, "without colours, no bands");
+
+        app.settings.home.map_folder_bands = true;
+        let tree = settled_map(&ctx, &mut app, vec![]);
+        assert_eq!(bare_point(&tree), on_band, "the colours move nothing");
+        settled_map(
+            &ctx,
+            &mut app,
+            pointer_click(on_band, egui::PointerButton::Primary),
+        );
+        assert_eq!(app.library_folder.as_deref(), Some("f1"));
+        app.backend.shutdown();
+    }
+
+    /// The circles one frame paints, as centre and radius, read from what
+    /// it hands to be drawn.
+    fn painted_circles(ctx: &egui::Context, app: &mut App) -> Vec<(egui::Pos2, f32)> {
+        fn gather(shape: &egui::Shape, circles: &mut Vec<(egui::Pos2, f32)>) {
+            match shape {
+                egui::Shape::Circle(circle) => circles.push((circle.center, circle.radius)),
+                egui::Shape::Vec(shapes) => {
+                    for shape in shapes {
+                        gather(shape, circles);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 800.0),
+                )),
+                ..Default::default()
+            },
+            |ui| app.frame_ui(ui),
+        );
+        output.textures_delta.clear();
+        let mut circles = Vec::new();
+        for clipped in &output.shapes {
+            gather(&clipped.shape, &mut circles);
+        }
+        circles
+    }
+
+    /// The filled shapes one frame paints in a plain colour, with no
+    /// picture or letters on them: the folders' bands behind the map.
+    fn painted_fills(ctx: &egui::Context, app: &mut App) -> usize {
+        fn gather(shape: &egui::Shape, fills: &mut usize) {
+            match shape {
+                egui::Shape::Mesh(mesh) => {
+                    if mesh.texture_id == egui::TextureId::default()
+                        && mesh.vertices.len() >= 6
+                        && mesh.vertices.iter().all(|vertex| vertex.uv == egui::epaint::WHITE_UV)
+                    {
+                        *fills += 1;
+                    }
+                }
+                egui::Shape::Vec(shapes) => {
+                    for shape in shapes {
+                        gather(shape, fills);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 800.0),
+                )),
+                ..Default::default()
+            },
+            |ui| app.frame_ui(ui),
+        );
+        output.textures_delta.clear();
+        let mut fills = 0;
+        for clipped in &output.shapes {
+            gather(&clipped.shape, &mut fills);
+        }
+        fills
+    }
+
+    /// Folder colours behind the map are their own choice: off, the tree
+    /// keeps its colours and no folder's slice is filled in. The tree lays
+    /// what folders hold out in the Library's order, so its sort is chosen
+    /// above the map too, and not when they are packed.
+    #[test]
+    fn the_maps_backgrounds_and_sort_are_choices_of_their_own() {
+        use egui::accesskit::Role;
+        let (ctx, mut app) = accessible_app("map-backgrounds-sort");
+        apply_flags(&mut app, None, Some("playlist-map,big-library"));
+        app.settings.home.map_layout = crate::settings::MapLayout::Tree;
+        assert!(app.settings.home.map_folder_backgrounds && app.settings.home.map_loose_branch);
+        assert_eq!(app.settings.home.map_leaves, crate::settings::MapLeaves::Line);
+        let tree = settled_map(&ctx, &mut app, vec![]);
+        let sorts = |tree: &egui::accesskit::TreeUpdate| {
+            tree.nodes
+                .iter()
+                .filter(|(_, node)| {
+                    node.label() == Some("Recently played") && node.role() == Role::Button
+                })
+                .count()
+        };
+        assert_eq!(sorts(&tree), 2, "above the list and above the map");
+        let with = painted_fills(&ctx, &mut app);
+        assert!(with >= 10, "{with} bands");
+        app.settings.home.map_folder_backgrounds = false;
+        settled_map(&ctx, &mut app, vec![]);
+        let without = painted_fills(&ctx, &mut app);
+        assert!(without + 10 <= with, "{without} fills left of {with}");
+        assert!(!painted_circles(&ctx, &mut app).is_empty());
+
+        app.settings.home.map_leaves = crate::settings::MapLeaves::Clump;
+        let tree = settled_map(&ctx, &mut app, vec![]);
+        assert_eq!(sorts(&tree), 1, "only above the list");
+        app.backend.shutdown();
+    }
+
+    /// With folders in colour, a folder in the tree is its band and its
+    /// name: nothing is painted where it sits, deep down or near the root,
+    /// as a node was before, and is again with the colours off. In circles
+    /// its circle is drawn round what it holds, never as a node of its own.
+    #[test]
+    fn folders_in_colour_are_drawn_as_no_node() {
+        let (ctx, mut app) = accessible_app("map-no-folder-nodes");
+        apply_flags(&mut app, None, Some("playlist-map,big-library"));
+        app.settings.home.map_layout = crate::settings::MapLayout::Tree;
+        let painted_on_folders = |ctx: &egui::Context, app: &mut App| {
+            let tree = settled_map(ctx, app, vec![]);
+            let folders: Vec<egui::Rect> = map_nodes(&tree)
+                .into_iter()
+                .filter(|(name, _)| name.starts_with("Folder ") || name.starts_with("Inside "))
+                .map(|(_, rect)| rect)
+                .collect();
+            assert!(folders.len() >= 10, "{} folders on the map", folders.len());
+            let circles = painted_circles(ctx, app);
+            folders
+                .iter()
+                .filter(|folder| {
+                    circles
+                        .iter()
+                        .any(|(centre, _)| centre.distance(folder.center()) < 1.5)
+                })
+                .count()
+        };
+        assert_eq!(painted_on_folders(&ctx, &mut app), 0, "no folder drawn as a node");
+        app.settings.home.map_folder_bands = false;
+        assert!(painted_on_folders(&ctx, &mut app) > 0, "nodes again without the colours");
+
+        app.backend.shutdown();
+
+        let (ctx, mut app) = accessible_app("map-no-folder-nodes-circles");
+        apply_flags(&mut app, None, Some("playlist-map,folders"));
+        app.settings.home.map_layout = crate::settings::MapLayout::Circles;
+        let tree = settled_map(&ctx, &mut app, vec![]);
+        let folder = map_node(&tree, "Focus").expect("the folder");
+        let inside = map_node(&tree, "Late night focus").expect("what it holds");
+        let reach = folder.center().distance(inside.center());
+        for (centre, radius) in painted_circles(&ctx, &mut app) {
+            if centre.distance(folder.center()) < 1.5 {
+                assert!(radius > reach, "a circle round what it holds: {radius} <= {reach}");
+            }
+        }
+        app.backend.shutdown();
     }
 
     /// Only what I ask for, ticked in Settings, takes away what Spotify
@@ -15134,6 +15462,8 @@ mod tests {
     fn dragging_a_queued_row_within_the_queue_reorders_it() {
         let (ctx, mut app) = accessible_app("queue-reorder");
         app.show_queue_panel = true;
+        // The next song on top, under the playing one, as this was written for.
+        app.settings.queue_flipped = true;
         let uris = seed_queued_songs(&mut app);
         for _ in 0..3 {
             frame_events(&ctx, &mut app, vec![]);
@@ -15500,6 +15830,8 @@ mod tests {
         use egui::accesskit::Role;
         let (ctx, mut app) = accessible_app("queue-drag-scroll");
         app.show_queue_panel = true;
+        // The next song on top, under the playing one, as this was written for.
+        app.settings.queue_flipped = true;
         seed_queued_songs(&mut app);
         let songs: Vec<Track> = (3..40)
             .map(|index| {
@@ -15732,12 +16064,79 @@ mod tests {
         app.backend.shutdown();
     }
 
+    /// The queue panel runs the way play does: in Queue the next song sits
+    /// just above the playing one, in Recent the newest play just below
+    /// it, and Both holds the queue above it and what played below; the
+    /// setting turns all three the other way up.
+    #[test]
+    fn the_queue_panel_runs_the_way_play_does() {
+        use crate::model::QueueTab;
+        let (ctx, mut app) = accessible_app("queue-flow");
+        app.show_queue_panel = true;
+        seed_queued_songs(&mut app);
+        app.recents_view = crate::history::merged(&[], &app.recents.items).into();
+        assert!(app.recents_view.len() > 1, "the demo has recent plays");
+        let newest = app.recents_view[0].track.name.clone();
+        let older = app.recents_view[1].track.name.clone();
+        let playing = app
+            .queue
+            .get()
+            .and_then(|queue| queue.currently_playing.clone())
+            .unwrap()
+            .name()
+            .to_string();
+        assert!(playing != newest && playing != older);
+        for flipped in [false, true] {
+            for tab in [QueueTab::Queue, QueueTab::Recents, QueueTab::Both] {
+                app.queue_tab = tab;
+                app.settings.queue_flipped = flipped;
+                for _ in 0..4 {
+                    frame_events(&ctx, &mut app, vec![]);
+                }
+                let tree = accessible_frame(&ctx, &mut app, vec![]);
+                // Only the panel's own rows, on the right of the window.
+                let left = ctx.content_rect().right() - app.settings.queue_width - 40.0;
+                let y = |role: egui::accesskit::Role, prefix: &str| {
+                    tree.nodes
+                        .iter()
+                        .filter(|(_, node)| node.role() == role)
+                        .filter(|(_, node)| node.label().is_some_and(|text| text.starts_with(prefix)))
+                        .filter_map(|(_, node)| node.bounds())
+                        .find(|bounds| bounds.x0 as f32 >= left)
+                        .map(|bounds| bounds.y0 as f32)
+                        .unwrap_or_else(|| panic!("{tab:?} flipped {flipped}: no {prefix}"))
+                };
+                let row = |name: &str| y(egui::accesskit::Role::Button, &format!("Play {name},"));
+                let now = row(&playing);
+                let order: Vec<f32> = match (tab, flipped) {
+                    (QueueTab::Queue, false) => vec![row("Queued 2"), row("Queued 0"), now],
+                    (QueueTab::Queue, true) => vec![now, row("Queued 0"), row("Queued 2")],
+                    (QueueTab::Recents, false) => vec![now, row(&newest), row(&older)],
+                    (QueueTab::Recents, true) => vec![row(&older), row(&newest), now],
+                    (QueueTab::Both, false) => vec![row("Queued 0"), now, row(&newest)],
+                    (QueueTab::Both, true) => vec![row(&newest), now, row("Queued 0")],
+                };
+                assert!(
+                    order.windows(2).all(|pair| pair[0] < pair[1]),
+                    "{tab:?} flipped {flipped}: {order:?}"
+                );
+                // Both opens with the playing song in the middle.
+                if tab == QueueTab::Both {
+                    assert!((now - 400.0).abs() < 120.0, "flipped {flipped}: {now}");
+                }
+            }
+        }
+        app.backend.shutdown();
+    }
+
     /// Dropping a song from elsewhere at a specific row in "Playing next"
     /// inserts it there instead of always appending at the end.
     #[test]
     fn dropping_a_new_song_at_a_queue_position_inserts_it_there() {
-        let (ctx, mut app) = accessible_app("queue-insert-position");
+        for flipped in [true, false] {
+        let (ctx, mut app) = accessible_app(&format!("queue-insert-position-{flipped}"));
         app.show_queue_panel = true;
+        app.settings.queue_flipped = flipped;
         let uris = seed_queued_songs(&mut app);
         for _ in 0..3 {
             frame_events(&ctx, &mut app, vec![]);
@@ -15761,7 +16160,7 @@ mod tests {
                 egui::pos2(bounds.x1 as f32, bounds.y1 as f32),
             )
         };
-        // Drop on top of "Queued 1": inserts before it.
+        // Drop on top of "Queued 1".
         let target_row = row_rect("Queued 1");
         let end = egui::pos2(target_row.left() + 130.0, target_row.top() + 1.0);
 
@@ -15800,16 +16199,16 @@ mod tests {
             }],
         );
 
-        assert_eq!(
-            app.manual_queue,
-            vec![
-                uris[0].clone(),
-                dropped_uri,
-                uris[1].clone(),
-                uris[2].clone(),
-            ],
-        );
+        // Above it reads before it in play when play runs up the panel,
+        // after it when the next song sits just above the playing one.
+        let expected = if flipped {
+            vec![uris[0].clone(), dropped_uri, uris[1].clone(), uris[2].clone()]
+        } else {
+            vec![uris[0].clone(), uris[1].clone(), dropped_uri, uris[2].clone()]
+        };
+        assert_eq!(app.manual_queue, expected, "flipped {flipped}");
         app.backend.shutdown();
+        }
     }
 
     /// Without local playback active, neither the Web API nor librespot can

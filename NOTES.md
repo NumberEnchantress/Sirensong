@@ -1236,6 +1236,118 @@ record its own decisions and three rounds of adversarial grading.
   end of the top bar beside the versions and gives way with them. It only
   shows: nothing is sent, held or read differently.
 
+### Review fixes, 13 December 2026 (round 94)
+
+Read-only reviews of rounds 91 to 93 found these; each has a test.
+
+- **Request counter:** a refused request is counted together with its
+  refusal, so a quarter hour ending between the two no longer makes the 100%
+  one. A refusal line now says how many had been sent by then (`sent`), and
+  that is the 100% at start too, as it is live; older lines count their whole
+  stretch, and a line that gives nothing is looked past. The first request
+  after a quiet quarter hour is counted in the new one, not shown as 0.
+- **Keep, clear and sign out:** the store is closed when cleared on the way
+  out and stays closed until the account changes, so answers that land before
+  the sign-out finishes don't write the file again.
+- **Keep, one file at a time:** reading, writing, clearing and tidying any
+  store file hold one lock, so flipping the level or account quickly can't
+  run two threads in one file (a read cutting a half-written record, two
+  tidies sharing a temporary file).
+- **Keep, answers wake the app:** while the store loads or has answers to
+  hand on, the logic runs again within 30 ms instead of waiting for input.
+- **Keep, clock ahead:** a Refresh stored while the clock ran ahead counts
+  from now when read, so what is kept after it isn't stale for days.
+- **Keep, a page's Refresh:** letting a page header go is a record in the
+  file (older versions skip it), so it holds while the file loads and after
+  a restart. A like answered from the store inside the replay no longer
+  ends the replay early.
+- As designed, not changed: under Everything nothing kept is dropped for
+  age. Signing out while the library-conflict dialog is open closes it, as
+  before.
+
+### Already in, and the waveform seek bar, 15 December 2026 (round 95)
+
+- **Requested by the user:** in Add to playlist, the playlists that already
+  hold the song listed first, as Spotify does. They lead the list under
+  "Already in", with a line before the rest, in the right-click menus and
+  the heart's checklist alike. Only what Sirensong already knows is used:
+  songs added here this run, an open playlist page, the relation map's
+  songs while its count matches, and the copies on disk, read when the menu
+  opens and trusted only for the account, snapshot and song count the
+  library lists now. A copy that is only a first part can say a song is
+  there but never that it is not. Nothing is asked of Spotify, so a
+  playlist never opened here stays in the main list.
+- **Requested by the user:** a seek bar like SoundCloud's, drawn as the
+  song's waveform. Settings > Appearance > Visualizers > Waveform seek bar,
+  off by default. Spotify gives no song's sound ahead of playing it, so the
+  waveform is recorded while the song plays here (before the equalizer),
+  ten bars a second, each with its loudness and its low, middle and high
+  sound. It is kept in `cache/waveforms`, one small file per song named by a
+  hash of its address, joined with what was kept before, so a song shows
+  whole once it has played through, and a part skipped fills in later.
+  Bars are coloured from red where bass leads to blue where it is bright;
+  what has played is full, what is to come faint, what was never heard a
+  thin line. Pointer, keys and screen readers seek as on the thin bar.
+  Off, nothing is listened to and nothing new is kept. Songs playing on
+  another device show only what was kept from playing them here.
+- The waveforms belong to no account, so they stay after sign-out, as the
+  audio, artwork and lyrics caches do. Clear saved leaves them, since they
+  are made here, not read from Spotify. Those unused for the Storage
+  setting's time go with the unused artwork and lyrics. They say no more
+  about what was played than the audio cache already does.
+- Not in this round: local files could be read ahead and drawn whole before
+  they play.
+- Seen while testing, not changed: a submenu too tall for the window can
+  move to the menu's other side when a filter shrinks it; the "Already in"
+  line makes the playlist submenu a little taller.
+
+### Changes shown everywhere at once, 16 December 2026 (round 96)
+
+A rename showed on the playlist page only after Spotify answered and the header was read again, and in the sidebar only after the whole library list was read again. Now a change to a playlist's name, description or public flag is written into the library list and the page as soon as it is saved, so the sidebar, the map, Add to playlist, Home, the queue's "playing from" line and the edit dialog all show it at once. It is kept over reads that lag behind Spotify for ten minutes after Spotify takes it, and nothing is read again on success. With "show pending sync" on (the default) the playlist carries the clock in the sidebar and the "Saving to Spotify" line on its page until Spotify answers; a refusal stays marked with its reason, with Retry and Dismiss, and Dismiss puts the old details back. With it off, a refusal puts them back at once.
+
+Following a playlist adds it to the library list at once, marked until Spotify answers; unfollowing takes it out at once. Removing a saved album, podcast, episode or followed artist takes it out of its list at once; a refusal reads that list again. Saving one still shows after its list is read again, and a new playlist still waits for Spotify, which gives it its id.
+
+### Folder colours on the map, 16 December 2026 (round 97)
+
+Folders on the map are coloured now, in place of their nodes. In the tree, each folder is a tinted band from the root out past everything it holds, with its name in its colour and a small dot where its node was; in circles, its circle takes the tint. The colours start from the open folder: each folder in it, and one more share for what lies loose there, takes an even part of the rainbow, and each folder's part is shared out again among the folders inside it, so a folder and what it holds stay in the same family of colours. What lies loose where the colours start is drawn in white on a dark theme and black on a light one; what lies loose deeper down takes its folder's colour, as a ring. The kinds' own branches (Playlists, Albums and the rest) take no share. Clicking a band, or a folder's name, opens the folder; clicking a band of the open folder goes up one; a double-click still shows everything. "Colours from the top of the Library" (off by default) keeps the colours fixed from the Library's root, whatever is open, and "Folder colours in the Library" (on by default) puts the same colours on folder rows and cards in the sidebar. "Folders in colour on the map" turns the whole thing off.
+
+Ctrl and the mouse wheel over the lyrics moved the size several steps for one notch (12 to 48 points); now each notch is a tenth, and a pinch follows the fingers.
+
+### Starker folder colours, 16 December 2026 (round 98)
+
+Each folder's band in the tree reached only from just inside it to just past what it held, so a folder deep down was a small box round its playlists, and the bands were see-through, so those inside others mixed with them; folder names had a coloured outline too. Now each band is solid and runs from just inside its folder out to the edge of the map, the bands of folders inside it lying over it, with a thin gap of the map's own colour between them, like the rings of a colour wheel; the names have no outline. The first folders share the whole colour wheel at full strength; each level down is a little deeper in tone, and every other folder beside another a shade darker, so neighbours stand apart even where their colours are near. A folder in the tree had also kept a dot where its branches meet, large near the root, which read as the node it was meant to replace; now nothing is drawn there, not on hover either, only a ring while something is dropped on it. A test reads the circles each frame paints and fails if one sits on a folder with the colours on.
+
+### Folder contents in order, 16 December 2026 (round 99)
+
+What a folder held was packed round the end of its branch, and with the folder's own node gone a folder holding both playlists and folders left a hole where it had been. Now the tree lays what a folder holds out in a line from the centre outward, in the Library's sort order, with a long line folded into lines side by side; rows across the slice (Grid) and the old packing (Packed) are the other two choices. What lies loose beside folders gets a branch of its own, with no name or node, optionally shorter. The coloured backgrounds behind folders are now a switch of their own, on by default. The sort shows in the map's bar while the tree uses it. Laid out like this, the loose playlists reached far enough that the view fitted to them took in what the Library's filters leave out. So what the filters leave out now waits on the way out, as what lies outside an open folder already did, and the turning test now lists only what the filters keep.
+
+Still open: whether the line of loose playlists should start nearer the centre or run beside the folders; whether folder contents should keep the larger size that loose playlists get near the centre; and how the Grid should look against her library.
+
+### A grid that follows the slice, 16 December 2026 (round 100)
+
+The Grid laid a folder's playlists in a square block facing out along its branch, so in a wide slice the block floated in the middle of it, apart from the slice's edges and from the blocks beside it. Now each row is an arc across the folder's whole slice at its own distance from the centre. Each row holds as many as its arc has room for, with a name's width each, so the rows hold more as the slice widens outward. The playlists are shared among the rows by that room, so every row is as full as the others and reaches both edges. Before the slices are shared out, the folder still asks only for a square block's first row, so the grid takes no more of the circle than before, and no more rows.
+
+### The queue panel follows play, 16 December 2026 (round 101)
+
+The queue panel has a third choice, Both, beside Queue and Recent: the playing song in the middle, what comes next above it and what played below it. Each choice now runs the way play does. In Queue the playing song sits at the bottom with what comes next above it, the next song just above the playing one and the furthest at the top; the panel opens scrolled to the bottom and stays there as songs come and go. In Recent the playing song sits on top with what played below it, newest first. In Both, the queue reads the same way as in Queue and the history the same way as in Recent, with the playing song between them, and the panel opens with it in the middle. A new setting under Appearance, Queue the other way up, turns all three over: Queue reads downward from the playing song, Recent upward to it, and Both has what played above and what comes next below. Dropping a song into Playing next lands it where the line shows either way up. The Queue page in the main view is unchanged.
+
+Open for the user:
+
+- Both centres the playing song when it opens, when the song changes and when it is turned over; in between it scrolls freely and does not pull back. It could instead keep the song in the middle while scrolling, or come back to it after a pause.
+- The Queue page in the main view still reads downward. It could follow the same setting.
+- Recent now shows the playing song too, as the queue does. When it is also the newest play it can show twice.
+- Turned over, Recent loads older plays at its top. Scrolled up near it, more load by themselves, as at the bottom before.
+
+### Names, 21 December 2026 (round 102)
+
+The version beside Spotifast's had said mod 88 since that round. It is now the round's number, and a test fails unless it matches the newest round in these notes, so each round needs its section here and its number in `FORK_VERSION`.
+
+A Spotify Connect name kept from Spotifast, such as Desk Spotifast, becomes Desk Sirensong the first time the settings load. Before, only the plain name Spotifast changed, and only when the folders were brought over. It happens once: a name typed after that stays as typed. The Connect device id comes from the name, so Spotify sees the renamed device as a new one.
+
+### Long folders fill their slices, 21 December 2026 (round 103)
+
+Round 100 made only the Grid follow the slice. Line, which is what the map comes with, still folded a long folder into parallel lines, so it ran outward as a straight-sided block with the slice empty on both sides. Now a folder of more than eight playlists goes in rows across its whole slice in Line too: arcs from edge to edge, each further out holding more, in the Library's order from the centre out. Line asks for a narrower slice than Grid, so its folders reach further out in more, shorter rows; eight or fewer stay in one line. It is the Line setting itself that changed, so a saved choice of Line gets it as well. A test lays out folders of 100 and 200 with the settings as they come and as saved with Line, and fails if the rows leave the slices' width empty; `--demo-show playlist-map,long-folders` shows such a library.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

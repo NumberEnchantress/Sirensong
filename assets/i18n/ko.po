@@ -5930,8 +5930,8 @@ msgid "Request counter"
 msgstr "요청 카운터"
 
 #: src/ui/settings.rs
-msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many were sent in the latest quarter hour in which Spotify refused one; until then the counter shows a plain count."
-msgstr "이번 15분 동안 Sirensong이 Spotify에 보낸 요청 수를 상단 바에 표시합니다. Spotify는 한도를 알려 주지 않으므로, Spotify가 마지막으로 요청을 거부한 15분 동안 보낸 수를 100%로 삼습니다. 그 전까지는 단순한 개수를 표시합니다."
+msgid "Show in the top bar how many requests Sirensong has sent Spotify this quarter hour. Spotify doesn't say its limit, so 100% is how many had been sent in a quarter hour when Spotify last refused one; until then the counter shows a plain count."
+msgstr "이번 15분 동안 Sirensong이 Spotify에 보낸 요청 수를 상단 바에 표시합니다. Spotify는 한도를 알려 주지 않으므로, Spotify가 마지막으로 요청을 거부했을 때 그 15분 동안 보낸 수를 100%로 삼습니다. 그 전까지는 단순한 개수를 표시합니다."
 
 #. Translators: Request counter: shown as a percentage.
 #: src/ui/settings.rs
@@ -5958,9 +5958,51 @@ msgstr[0] "요청 {count}개"
 
 #: src/ui/topbar.rs
 #, rust-format
-msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many were sent in the latest quarter hour in which Spotify refused one."
-msgstr "이번 15분 동안 Spotify에 보낸 수: {sent}. 100%는 {limit}이며, Spotify가 마지막으로 요청을 거부한 15분 동안 보낸 수입니다."
+msgid "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many had been sent in a quarter hour when Spotify last refused one."
+msgstr "이번 15분 동안 Spotify에 보낸 수: {sent}. 100%는 {limit}이며, Spotify가 마지막으로 요청을 거부했을 때 그 15분 동안 보낸 수입니다."
 
 #: src/ui/topbar.rs
 msgid "Sent to Spotify this quarter hour. Spotify hasn't refused a request on record yet, so there is no 100% to count toward."
 msgstr "이번 15분 동안 Spotify에 보낸 수입니다. Spotify가 요청을 거부한 기록이 아직 없어 100% 기준이 없습니다."
+
+#. Translators: Add to playlist menu: heads the playlists that already hold the song, listed first.
+#: src/ui/widgets.rs
+msgid "Already in"
+msgstr "이미 추가됨"
+
+#. Translators: A setting: the seek bar under the player's buttons is drawn as the song's waveform, like SoundCloud's.
+#: src/ui/settings.rs
+msgid "Waveform seek bar"
+msgstr "파형 탐색 바"
+
+#. Translators: Explains the setting Waveform seek bar.
+#: src/ui/settings.rs
+msgid "Draw the seek bar as the song's waveform: tall where it is loud, warm where it is bass, cool where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
+msgstr "탐색 바를 곡의 파형으로 표시합니다. 소리가 큰 곳은 높게, 저음이 강한 곳은 따뜻한 색, 고음이 강한 곳은 차가운 색으로 나타납니다. 여기서 처음 재생하는 곡은 재생되는 동안 채워지고, 그다음부터는 전체가 표시됩니다. 이 컴퓨터에만 저장됩니다."
+
+#. Translators: A setting: on the playlist map, folders are drawn as coloured parts of the map, each with its own share of the rainbow, instead of plain nodes.
+#: src/ui/settings.rs
+msgid "Folders in colour on the map"
+msgstr "지도에서 폴더를 색으로 표시"
+
+#. Translators: A setting: the playlist map's folder colours start from the top of the Library instead of from the open folder.
+#: src/ui/settings.rs
+msgid "Colours from the top of the Library"
+msgstr "라이브러리 최상위부터 색 지정"
+
+#. Translators: A setting: folders in the Library list are marked in the same colours as on the playlist map.
+#: src/ui/settings.rs
+msgid "Folder colours in the Library"
+msgstr "라이브러리에 폴더 색 표시"
+
+#: src/ui/settings.rs
+msgid "In Tree and Circles, each folder is a coloured band with its name, and a click on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one."
+msgstr "트리와 원에서 각 폴더는 이름이 있는 색 띠가 되고, 띠를 클릭하면 열립니다. 열린 폴더 안의 폴더들이 무지개를 나눠 갖고, 각 폴더는 자기 몫을 그 안의 폴더들과 다시 나눕니다. 어느 폴더에도 없는 항목은 어두운 테마에서 흰색, 밝은 테마에서 검은색입니다."
+
+#: src/ui/settings.rs
+msgid "Every folder keeps one colour, shared out from the top of the Library, wherever you open. Off, the colours start again from the open folder."
+msgstr "어디를 열어도 각 폴더는 라이브러리 최상위부터 나눈 한 가지 색을 유지합니다. 끄면 열린 폴더부터 색을 다시 나눕니다."
+
+#: src/ui/settings.rs
+msgid "Folders in the Library list and grid show the colour they have on the map."
+msgstr "라이브러리 목록과 그리드의 폴더에 지도에서와 같은 색을 표시합니다."

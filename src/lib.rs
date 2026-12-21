@@ -76,6 +76,7 @@ pub mod updates;
 pub mod util;
 pub mod vacuum;
 pub mod vis;
+pub mod waveform;
 pub mod winamp;
 pub mod window;
 pub mod zeroconf;

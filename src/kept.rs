@@ -12,6 +12,7 @@
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 
 use serde::{Deserialize, Serialize};
@@ -83,14 +84,30 @@ enum Record {
         at: i64,
         show: Box<Show>,
     },
+    /// A page header let go, as a page refreshed by hand is asked again.
+    #[serde(rename = "f")]
+    Forget { page: PageKind, id: String },
 }
 
 /// A page header the store keeps, by kind.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PageKind {
+    #[serde(rename = "al")]
     Album,
+    #[serde(rename = "ar")]
     Artist,
+    #[serde(rename = "sh")]
     Show,
+}
+
+/// Held while any store file is read or written, so two threads for one
+/// account (a level or account flipped quickly) never meet in its file.
+static FILES: Mutex<()> = Mutex::new(());
+
+fn files() -> std::sync::MutexGuard<'static, ()> {
+    FILES
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 fn encode(record: &Record) -> Vec<u8> {
@@ -143,6 +160,13 @@ impl Data {
             }
             Record::Show { id, at, show } => {
                 self.shows.insert(id, (*show, at));
+            }
+            Record::Forget { page, id } => {
+                match page {
+                    PageKind::Album => self.albums.remove(&id).is_some(),
+                    PageKind::Artist => self.artists.remove(&id).is_some(),
+                    PageKind::Show => self.shows.remove(&id).is_some(),
+                };
             }
         }
     }
@@ -352,9 +376,15 @@ fn append(path: &Path, bytes: &[u8]) -> std::io::Result<u64> {
 }
 
 /// Reads the file, drops what expired and compacts when most of it is
-/// superseded.
+/// superseded. A Refresh stored while the clock ran ahead counts from now,
+/// so what is kept from here on isn't stale until the clock catches up.
 fn load(path: &Path, level: KeepLevel, now: i64) -> Data {
     let mut data = read(path);
+    if let Some(at) = data.refreshed_at
+        && at > now
+    {
+        data.refreshed_at = Some(now);
+    }
     let expired = data.expire(level, now);
     let crowded = data.records > 2 * data.live() + 256;
     if (expired || crowded)
@@ -374,6 +404,10 @@ enum Job {
 #[derive(Default)]
 pub struct Kept {
     open: Option<Open>,
+    /// An account whose store was cleared on the way out: it stays closed
+    /// until another account, or none, is signed in, so answers that land
+    /// before the sign-out finishes don't write it again.
+    shut: Option<String>,
 }
 
 struct Open {
@@ -390,7 +424,10 @@ impl Kept {
     /// Opens the account's store when the level keeps and closes it when not;
     /// takes in what finished loading. Cheap enough for every frame.
     pub fn sync(&mut self, dir: &Path, account: Option<&str>, level: KeepLevel) {
-        let want = account.filter(|_| level != KeepLevel::Standard);
+        if self.shut.as_deref() != account {
+            self.shut = None;
+        }
+        let want = account.filter(|_| level != KeepLevel::Standard && self.shut.is_none());
         if self.open.as_ref().map(|open| open.account.as_str()) != want {
             self.open = want.map(|account| Open::start(dir, account, level));
         }
@@ -569,13 +606,19 @@ impl Kept {
 
     /// A page refreshed by hand is asked again: its kept header is let go
     /// here, and the answer is kept in its place.
+    /// Written to the file too, so it holds after a restart even if the
+    /// answer never comes, and kept on top of the file while it loads.
     pub fn forget(&mut self, kind: PageKind, id: &str) {
-        if let Some(data) = self.open.as_mut().and_then(|open| open.data.as_mut()) {
-            match kind {
-                PageKind::Album => data.albums.remove(id).is_some(),
-                PageKind::Artist => data.artists.remove(id).is_some(),
-                PageKind::Show => data.shows.remove(id).is_some(),
-            };
+        let kept = self.data().is_none_or(|data| match kind {
+            PageKind::Album => data.albums.contains_key(id),
+            PageKind::Artist => data.artists.contains_key(id),
+            PageKind::Show => data.shows.contains_key(id),
+        });
+        if kept {
+            self.put(Record::Forget {
+                page: kind,
+                id: id.to_owned(),
+            });
         }
     }
 
@@ -593,6 +636,15 @@ impl Kept {
         }
     }
 
+    /// Deletes the account's store as it signs out, and keeps it closed
+    /// until the account changes.
+    pub fn clear_and_close(&mut self) {
+        self.clear();
+        // Its writer deletes the file and ends: dropping the store closes
+        // the queue behind the Clear.
+        self.shut = self.open.take().map(|open| open.account);
+    }
+
     /// Deletes every account's store, the open one too.
     pub fn clear_all(&mut self, dir: &Path) {
         self.clear();
@@ -600,6 +652,7 @@ impl Kept {
         let Ok(entries) = std::fs::read_dir(dir) else {
             return;
         };
+        let _files = files();
         for path in entries.flatten().map(|entry| entry.path()) {
             if Some(&path) != open.as_ref()
                 && path.is_file()
@@ -649,9 +702,13 @@ impl Open {
         let spawned = std::thread::Builder::new()
             .name("kept-songs".into())
             .spawn(move || {
-                let data = load(&thread_path, level, now());
+                let data = {
+                    let _files = files();
+                    load(&thread_path, level, now())
+                };
                 let _ = loaded_tx.send(data);
                 for job in job_rx {
+                    let _files = files();
                     let done = match job {
                         Job::Append(bytes) => append(&thread_path, &bytes).map(|_| ()),
                         Job::Clear => std::fs::remove_file(&thread_path).or_else(|error| {
@@ -1097,6 +1154,114 @@ mod tests {
         assert!(!kept.is_open());
         kept.sync(&dir, None, KeepLevel::More);
         assert!(!kept.is_open());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    fn wait_until(mut done: impl FnMut() -> bool) {
+        for _ in 0..1000 {
+            if done() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        panic!("never happened");
+    }
+
+    /// A page refreshed by hand while the file is still being read stays let
+    /// go once it is read, and after a restart.
+    #[test]
+    fn a_page_let_go_while_loading_stays_let_go() {
+        let dir = temp("forget");
+        let path = file(&dir, "me");
+        let album = Album {
+            id: "al".into(),
+            name: "An album".into(),
+            ..Album::default()
+        };
+        write(
+            &path,
+            &[Record::Album {
+                id: "al".into(),
+                at: 10,
+                album: Box::new(album),
+            }],
+        );
+        let mut kept = Kept::default();
+        kept.sync(&dir, Some("me"), KeepLevel::Everything);
+        kept.forget(PageKind::Album, "al");
+        wait_until(|| {
+            kept.sync(&dir, Some("me"), KeepLevel::Everything);
+            kept.pages().is_some()
+        });
+        assert_eq!(kept.album("al", KeepLevel::Everything, 20), None);
+        assert_eq!(kept.pages(), Some(0));
+        drop(kept);
+        wait_until(|| {
+            let _files = files();
+            !read(&path).albums.contains_key("al")
+        });
+        let again = opened(&dir, KeepLevel::Everything);
+        assert_eq!(again.album("al", KeepLevel::Everything, 20), None);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Clear and sign out deletes the file and keeps the store shut while
+    /// the sign-out finishes, so nothing writes the file again; another
+    /// sign-in opens it.
+    #[test]
+    fn clearing_on_sign_out_keeps_the_store_shut_until_the_account_changes() {
+        let dir = temp("shut");
+        let mut kept = opened(&dir, KeepLevel::Everything);
+        kept.put_saved("a", true, 1);
+        let path = kept.path().unwrap().to_owned();
+        kept.clear_and_close();
+        assert!(!kept.is_open());
+        kept.sync(&dir, Some("me"), KeepLevel::Everything);
+        assert!(!kept.is_open(), "still signed in as the sign-out finishes");
+        kept.put_saved("b", true, 2);
+        wait_until(|| !path.exists());
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        assert!(!path.exists(), "nothing wrote it again");
+        kept.sync(&dir, None, KeepLevel::Everything);
+        kept.sync(&dir, Some("me"), KeepLevel::Everything);
+        assert!(kept.is_open(), "signed in again");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A Refresh stored while the clock was ahead counts from now once read.
+    #[test]
+    fn a_refresh_from_a_clock_that_ran_ahead_counts_from_now() {
+        let dir = temp("ahead");
+        let path = dir.join("a.log");
+        write(&path, &[Record::Refresh { at: 1000 }]);
+        let data = load(&path, KeepLevel::Everything, 500);
+        assert_eq!(data.refreshed_at, Some(500));
+        assert!(!data.stale(501), "kept from now on is fresh");
+        let data = load(&path, KeepLevel::Everything, 2000);
+        assert_eq!(data.refreshed_at, Some(1000), "a past one stays");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Flipping the level back and forth starts a reader and a writer for
+    /// the same file at once; the file stays whole.
+    #[test]
+    fn stores_opened_one_after_another_never_damage_the_file() {
+        let dir = temp("flip");
+        let path = file(&dir, "me");
+        let mut kept = Kept::default();
+        for n in 0..40 {
+            kept.sync(&dir, Some("me"), KeepLevel::Everything);
+            kept.put_saved(&format!("u{n}"), true, n);
+            kept.sync(&dir, Some("me"), KeepLevel::Standard);
+        }
+        // Read under the same lock, as a reader racing a writer would cut.
+        wait_until(|| {
+            let _files = files();
+            read(&path).saved.len() == 40
+        });
+        let _files = files();
+        let bytes = std::fs::read(&path).unwrap();
+        assert_eq!(read(&path).bytes, bytes.len() as u64, "nothing cut off");
         let _ = std::fs::remove_dir_all(dir);
     }
 }

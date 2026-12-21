@@ -9,7 +9,7 @@ use crate::player::RepeatMode;
 use crate::theme::{self, Icon};
 use crate::util;
 
-use super::widgets::{PlaylistChecks, SliderEvent, thin_slider};
+use super::widgets::{PlaylistChecks, SliderEvent, thin_slider, wave_slider};
 
 /// How much of the playing art's tint the bar's fill carries.
 const TINT_STRENGTH: f32 = 0.12;
@@ -1043,15 +1043,43 @@ fn transport(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, region:
     } else {
         0.0
     };
-    match thin_slider(
-        &mut slider_ui,
-        &palette,
-        egui::Id::new("seek-slider"),
-        &gettext(app.locale, "Playback position (%)"),
-        fraction,
-        slider_width,
-        None,
-    ) {
+    let label = gettext(app.locale, "Playback position (%)");
+    let wave = now.and_then(|now| app.seek_wave(&now.uri));
+    let event = match wave {
+        // The waveform stands a little taller than the thin bar, into the
+        // room under the progress row.
+        Some(wave) => {
+            let wave_rect = Rect::from_center_size(
+                pos2(region.center().x, row_cy + 3.0),
+                vec2(slider_width, 26.0),
+            );
+            let mut wave_ui = ui.new_child(
+                UiBuilder::new()
+                    .max_rect(wave_rect)
+                    .layout(Layout::left_to_right(Align::Center)),
+            );
+            wave_slider(
+                &mut wave_ui,
+                &palette,
+                egui::Id::new("seek-slider"),
+                &label,
+                fraction,
+                slider_width,
+                26.0,
+                &wave,
+            )
+        }
+        None => thin_slider(
+            &mut slider_ui,
+            &palette,
+            egui::Id::new("seek-slider"),
+            &label,
+            fraction,
+            slider_width,
+            None,
+        ),
+    };
+    match event {
         SliderEvent::Dragging(value) => app.seek_preview = Some(value),
         SliderEvent::Committed(value) => {
             app.seek_preview = None;

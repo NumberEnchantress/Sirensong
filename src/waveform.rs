@@ -1,0 +1,503 @@
+//! The seek bar's waveform: how loud each tenth of a second of a song is,
+//! and how its sound divides between low, middle and high, heard while the
+//! song plays here and kept on disk, so a song heard before shows whole.
+//!
+//! Spotify gives the player no song ahead of time (it comes encrypted, with
+//! a key asked for at each play), so the waveform is what this player has
+//! heard: a first play draws it in as it goes, a seek leaves a gap that a
+//! later play fills, and nothing is asked of Spotify for it.
+
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Mutex, PoisonError};
+
+use librespot_playback::{NUM_CHANNELS, SAMPLE_RATE};
+
+/// The span of one bin.
+pub const BIN_MS: u32 = 100;
+const BIN_FRAMES: u64 = SAMPLE_RATE as u64 * BIN_MS as u64 / 1000;
+/// Two hours: a longer item keeps no waveform.
+pub const MAX_BINS: usize = 72_000;
+/// Where low ends and high begins, in hertz.
+const LOW_HZ: f32 = 250.0;
+const HIGH_HZ: f32 = 2_500.0;
+/// The file's first bytes, with its version.
+const MAGIC: &[u8; 4] = b"SWF1";
+
+/// A tenth of a second. A `peak` of zero is a bin not yet heard; heard
+/// silence keeps a peak of one. Each band is the square root of its RMS
+/// level, so a quiet band still shows in the colour.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Bin {
+    pub peak: u8,
+    pub low: u8,
+    pub mid: u8,
+    pub high: u8,
+}
+
+impl Bin {
+    pub fn heard(self) -> bool {
+        self.peak > 0
+    }
+}
+
+/// One song's bins.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Wave {
+    pub uri: String,
+    pub duration_ms: u32,
+    pub bins: Vec<Bin>,
+}
+
+impl Wave {
+    pub fn new(uri: &str, duration_ms: u32) -> Option<Self> {
+        let count = duration_ms.div_ceil(BIN_MS) as usize;
+        (count > 0 && count <= MAX_BINS).then(|| Self {
+            uri: uri.to_string(),
+            duration_ms,
+            bins: vec![Bin::default(); count],
+        })
+    }
+
+    pub fn heard(&self) -> usize {
+        self.bins.iter().filter(|bin| bin.heard()).count()
+    }
+
+    /// Takes `other`'s bins where this one has not heard its own. Waves of
+    /// another song or length are left out: a song whose length changed is
+    /// heard again.
+    pub fn fill_from(&mut self, other: &Wave) -> bool {
+        if other.uri != self.uri || other.bins.len() != self.bins.len() {
+            return false;
+        }
+        let mut changed = false;
+        for (mine, theirs) in self.bins.iter_mut().zip(&other.bins) {
+            if !mine.heard() && theirs.heard() {
+                *mine = *theirs;
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    /// The file's bytes: the magic, the length in milliseconds, then four
+    /// bytes a bin.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut bytes = Vec::with_capacity(8 + self.bins.len() * 4);
+        bytes.extend_from_slice(MAGIC);
+        bytes.extend_from_slice(&self.duration_ms.to_le_bytes());
+        for bin in &self.bins {
+            bytes.extend_from_slice(&[bin.peak, bin.low, bin.mid, bin.high]);
+        }
+        bytes
+    }
+
+    /// A wave read back, or None for a file of another version or length.
+    pub fn from_bytes(uri: &str, bytes: &[u8]) -> Option<Self> {
+        let (head, rest) = bytes.split_at_checked(8)?;
+        if &head[..4] != MAGIC {
+            return None;
+        }
+        let duration_ms = u32::from_le_bytes(head[4..8].try_into().ok()?);
+        let mut wave = Self::new(uri, duration_ms)?;
+        if rest.len() != wave.bins.len() * 4 {
+            return None;
+        }
+        for (bin, &[peak, low, mid, high]) in wave.bins.iter_mut().zip(rest.as_chunks::<4>().0) {
+            *bin = Bin {
+                peak,
+                low,
+                mid,
+                high,
+            };
+        }
+        Some(wave)
+    }
+}
+
+/// What the player said, for the recorder to follow before its next sound.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Mark {
+    /// A song started, from its beginning.
+    Track { uri: String, duration_ms: u32 },
+    /// The song plays on from here.
+    At { position_ms: u32 },
+    /// Nothing plays.
+    Stopped,
+}
+
+/// The current bin as it is heard.
+#[derive(Default)]
+struct Gather {
+    bin: Option<usize>,
+    peak: f32,
+    low: f32,
+    mid: f32,
+    high: f32,
+    frames: u32,
+}
+
+#[derive(Default)]
+struct State {
+    wave: Option<Wave>,
+    /// Frames from the start of the song to the next one heard.
+    frame: u64,
+    gather: Gather,
+    /// The filters' memories: the low band, and everything below high.
+    below_low: f32,
+    below_high: f32,
+    /// Songs left behind with something heard, for the app to keep.
+    finished: Vec<Wave>,
+}
+
+/// Records the playing song's waveform from the player's sound. The player
+/// thread calls [`Self::record`]; the app reads [`Self::current`] and takes
+/// [`Self::take_finished`] to keep.
+#[derive(Default)]
+pub struct Recorder {
+    on: AtomicBool,
+    state: Mutex<State>,
+    /// Bumped whenever the playing song's waveform changes, so the bar
+    /// copies it only then.
+    version: AtomicU64,
+}
+
+impl std::fmt::Debug for Recorder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Recorder")
+    }
+}
+
+/// The share of a one-pole filter's step at `hz`.
+fn step(hz: f32) -> f32 {
+    1.0 - (-2.0 * std::f32::consts::PI * hz / SAMPLE_RATE as f32).exp()
+}
+
+fn level(value: f32) -> u8 {
+    (value.clamp(0.0, 1.0) * 255.0).round() as u8
+}
+
+impl Recorder {
+    fn state(&self) -> std::sync::MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Records only while the setting is on: off, the player's sound is not
+    /// looked at and nothing is kept.
+    pub fn set_on(&self, on: bool) {
+        if !self.on.swap(on, Ordering::Relaxed) || on {
+            return;
+        }
+        let mut state = self.state();
+        state.wave = None;
+        state.gather = Gather::default();
+        state.finished.clear();
+        self.version.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn is_on(&self) -> bool {
+        self.on.load(Ordering::Relaxed)
+    }
+
+    pub fn version(&self) -> u64 {
+        self.version.load(Ordering::Relaxed)
+    }
+
+    /// Follows the player: a new song, a seek, a stop.
+    pub fn mark(&self, mark: Mark) {
+        if !self.is_on() {
+            return;
+        }
+        let mut state = self.state();
+        Self::close_bin(&mut state);
+        match mark {
+            Mark::Track { uri, duration_ms } => {
+                Self::finish(&mut state);
+                state.wave = Wave::new(&uri, duration_ms);
+                state.frame = 0;
+                state.below_low = 0.0;
+                state.below_high = 0.0;
+            }
+            Mark::At { position_ms } => {
+                state.frame = u64::from(position_ms) * u64::from(SAMPLE_RATE) / 1000;
+            }
+            Mark::Stopped => Self::finish(&mut state),
+        }
+        self.version.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Hears interleaved stereo sound, scaled by `gain`.
+    pub fn record(&self, interleaved: &[f64], gain: f32) {
+        if !self.is_on() {
+            return;
+        }
+        let mut state = self.state();
+        if state.wave.is_none() {
+            return;
+        }
+        let channels = NUM_CHANNELS as usize;
+        let (low_step, high_step) = (step(LOW_HZ), step(HIGH_HZ));
+        let mut closed = false;
+        for frame in interleaved.chunks_exact(channels) {
+            let sum: f64 = frame.iter().sum();
+            let sample = (sum / channels as f64) as f32 * gain;
+            state.below_low += low_step * (sample - state.below_low);
+            state.below_high += high_step * (sample - state.below_high);
+            let low = state.below_low;
+            let mid = state.below_high - state.below_low;
+            let high = sample - state.below_high;
+            let bin = (state.frame / BIN_FRAMES) as usize;
+            if state.gather.bin != Some(bin) {
+                closed |= Self::close_bin(&mut state);
+                state.gather.bin = Some(bin);
+            }
+            let gather = &mut state.gather;
+            gather.peak = gather.peak.max(sample.abs());
+            gather.low += low * low;
+            gather.mid += mid * mid;
+            gather.high += high * high;
+            gather.frames += 1;
+            state.frame += 1;
+        }
+        if closed {
+            self.version.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    /// Writes the bin being heard into the wave: a bin heard only in part,
+    /// as around a seek, keeps the louder of what it had and what was heard.
+    fn close_bin(state: &mut State) -> bool {
+        let gather = std::mem::take(&mut state.gather);
+        let (Some(index), Some(wave)) = (gather.bin, state.wave.as_mut()) else {
+            return false;
+        };
+        if gather.frames == 0 {
+            return false;
+        }
+        let Some(bin) = wave.bins.get_mut(index) else {
+            return false;
+        };
+        let frames = gather.frames as f32;
+        let heard = Bin {
+            peak: level(gather.peak).max(1),
+            low: level((gather.low / frames).sqrt().sqrt()),
+            mid: level((gather.mid / frames).sqrt().sqrt()),
+            high: level((gather.high / frames).sqrt().sqrt()),
+        };
+        *bin = if bin.heard() {
+            Bin {
+                peak: bin.peak.max(heard.peak),
+                low: bin.low.max(heard.low),
+                mid: bin.mid.max(heard.mid),
+                high: bin.high.max(heard.high),
+            }
+        } else {
+            heard
+        };
+        true
+    }
+
+    fn finish(state: &mut State) {
+        if let Some(wave) = state.wave.take()
+            && wave.heard() > 0
+        {
+            state.finished.push(wave);
+        }
+    }
+
+    /// A copy of the playing song's waveform, when it is `uri`.
+    pub fn current(&self, uri: &str) -> Option<Wave> {
+        let state = self.state();
+        state.wave.as_ref().filter(|wave| wave.uri == uri).cloned()
+    }
+
+    /// Fills the playing song's unheard bins from its copy on disk.
+    pub fn fill_from(&self, kept: &Wave) {
+        let mut state = self.state();
+        if let Some(wave) = state.wave.as_mut()
+            && wave.fill_from(kept)
+        {
+            self.version.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    /// The songs left behind since last asked, to keep on disk.
+    pub fn take_finished(&self) -> Vec<Wave> {
+        std::mem::take(&mut self.state().finished)
+    }
+
+    /// The playing song's waveform as heard so far, to keep on disk now,
+    /// as when the app closes.
+    pub fn playing(&self) -> Option<Wave> {
+        self.state()
+            .wave
+            .as_ref()
+            .filter(|wave| wave.heard() > 0)
+            .cloned()
+    }
+}
+
+/// The waveform's file for `uri` in `dir`.
+pub fn file(dir: &std::path::Path, uri: &str) -> std::path::PathBuf {
+    use sha1::Digest;
+    let key = sha1::Sha1::digest(uri.as_bytes());
+    let name: String = key.iter().map(|byte| format!("{byte:02x}")).collect();
+    dir.join(format!("{name}.wave"))
+}
+
+/// The waveform kept for `uri`, if any.
+pub fn read(dir: &std::path::Path, uri: &str) -> Option<Wave> {
+    let path = file(dir, uri);
+    let bytes = std::fs::read(&path).ok()?;
+    crate::keep::used(&path);
+    Wave::from_bytes(uri, &bytes)
+}
+
+/// Keeps `wave`, joined with what was kept before, written whole or not at
+/// all.
+pub fn store(dir: &std::path::Path, wave: &Wave) -> std::io::Result<()> {
+    let mut wave = wave.clone();
+    if let Some(kept) = read(dir, &wave.uri) {
+        wave.fill_from(&kept);
+    }
+    std::fs::create_dir_all(dir)?;
+    let path = file(dir, &wave.uri);
+    let partial = path.with_extension("wave.part");
+    std::fs::write(&partial, wave.to_bytes())?;
+    std::fs::rename(&partial, &path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tone(hz: f32, frames: usize, amplitude: f32) -> Vec<f64> {
+        (0..frames)
+            .flat_map(|index| {
+                let value = (2.0 * std::f32::consts::PI * hz * index as f32 / SAMPLE_RATE as f32)
+                    .sin()
+                    * amplitude;
+                [f64::from(value); 2]
+            })
+            .collect()
+    }
+
+    fn recorder() -> Recorder {
+        let recorder = Recorder::default();
+        recorder.set_on(true);
+        recorder.mark(Mark::Track {
+            uri: "spotify:track:a".into(),
+            duration_ms: 1_000,
+        });
+        recorder
+    }
+
+    #[test]
+    fn a_song_is_ten_bins_a_second_and_unheard_until_played() {
+        let recorder = recorder();
+        let wave = recorder.current("spotify:track:a").unwrap();
+        assert_eq!(wave.bins.len(), 10);
+        assert_eq!(wave.heard(), 0);
+    }
+
+    #[test]
+    fn what_plays_fills_its_bins_and_a_seek_moves_on() {
+        let recorder = recorder();
+        recorder.record(&tone(440.0, BIN_FRAMES as usize * 2, 0.5), 1.0);
+        recorder.mark(Mark::At { position_ms: 700 });
+        recorder.record(&tone(440.0, BIN_FRAMES as usize, 0.5), 1.0);
+        recorder.mark(Mark::At { position_ms: 0 });
+        let wave = recorder.current("spotify:track:a").unwrap();
+        let heard: Vec<bool> = wave.bins.iter().map(|bin| bin.heard()).collect();
+        assert_eq!(
+            heard,
+            [
+                true, true, false, false, false, false, false, true, false, false
+            ]
+        );
+        assert!(
+            (127..=128).contains(&wave.bins[0].peak),
+            "{:?}",
+            wave.bins[0]
+        );
+    }
+
+    #[test]
+    fn low_and_high_sounds_land_in_their_bands() {
+        let recorder = recorder();
+        recorder.record(&tone(60.0, BIN_FRAMES as usize, 0.5), 1.0);
+        recorder.record(&tone(8_000.0, BIN_FRAMES as usize, 0.5), 1.0);
+        recorder.mark(Mark::Stopped);
+        let wave = recorder.take_finished().pop().unwrap();
+        let (bass, treble) = (wave.bins[0], wave.bins[1]);
+        assert!(bass.low > bass.high * 2, "{bass:?}");
+        assert!(treble.high > treble.low * 2, "{treble:?}");
+    }
+
+    #[test]
+    fn off_hears_nothing_and_keeps_nothing() {
+        let recorder = recorder();
+        recorder.set_on(false);
+        recorder.mark(Mark::Track {
+            uri: "spotify:track:b".into(),
+            duration_ms: 1_000,
+        });
+        recorder.record(&tone(440.0, BIN_FRAMES as usize, 0.5), 1.0);
+        assert!(recorder.current("spotify:track:b").is_none());
+        assert!(recorder.take_finished().is_empty());
+    }
+
+    #[test]
+    fn a_song_left_behind_is_handed_over_to_keep() {
+        let recorder = recorder();
+        recorder.record(&tone(440.0, BIN_FRAMES as usize, 0.5), 1.0);
+        recorder.mark(Mark::Track {
+            uri: "spotify:track:b".into(),
+            duration_ms: 500,
+        });
+        let finished = recorder.take_finished();
+        assert_eq!(finished.len(), 1);
+        assert_eq!(finished[0].uri, "spotify:track:a");
+        assert!(recorder.take_finished().is_empty());
+    }
+
+    #[test]
+    fn a_kept_wave_reads_back_and_fills_only_gaps() {
+        let mut kept = Wave::new("spotify:track:a", 300).unwrap();
+        kept.bins[0] = Bin {
+            peak: 9,
+            low: 1,
+            mid: 2,
+            high: 3,
+        };
+        kept.bins[1] = Bin {
+            peak: 7,
+            ..Bin::default()
+        };
+        let read = Wave::from_bytes("spotify:track:a", &kept.to_bytes()).unwrap();
+        assert_eq!(read, kept);
+        let mut playing = Wave::new("spotify:track:a", 300).unwrap();
+        playing.bins[1] = Bin {
+            peak: 50,
+            ..Bin::default()
+        };
+        assert!(playing.fill_from(&read));
+        assert_eq!(playing.bins[0].peak, 9);
+        assert_eq!(playing.bins[1].peak, 50);
+        assert!(!playing.fill_from(&Wave::new("spotify:track:a", 900).unwrap()));
+        assert!(Wave::from_bytes("spotify:track:a", b"SWF1\x2c\x01\0\0").is_none());
+    }
+
+    #[test]
+    fn storing_joins_what_was_kept() {
+        let dir = std::env::temp_dir().join(format!("sirensong-wave-{}", std::process::id()));
+        let mut first = Wave::new("spotify:track:a", 200).unwrap();
+        first.bins[0].peak = 5;
+        store(&dir, &first).unwrap();
+        let mut second = Wave::new("spotify:track:a", 200).unwrap();
+        second.bins[1].peak = 6;
+        store(&dir, &second).unwrap();
+        let kept = read(&dir, "spotify:track:a").unwrap();
+        assert_eq!((kept.bins[0].peak, kept.bins[1].peak), (5, 6));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

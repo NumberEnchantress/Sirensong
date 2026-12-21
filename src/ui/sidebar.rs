@@ -1322,6 +1322,19 @@ fn sort_button(app: &App, ui: &mut egui::Ui, selected: LibrarySort, icons: bool)
 }
 
 /// Offer only the sort modes supported by this shelf and queue the selected change.
+/// The Library's sort, the same choice as above its list, for the map's
+/// own bar: the tree lays folders out in its order.
+pub(super) fn sort_choice(app: &mut App, ui: &mut egui::Ui, icons: bool) {
+    let shelves = listed_shelves(app, Shown::of(&app.settings.library_kinds));
+    if shelves.len() > 1 {
+        let sort = mixed_sort(app, &shelves);
+        mixed_sort_menu(app, ui, &shelves, sort, icons);
+    } else {
+        let sort = selected_sort(app, shelves[0]);
+        sort_menu(app, ui, shelves[0], sort, icons);
+    }
+}
+
 fn sort_menu(app: &mut App, ui: &mut egui::Ui, shelf: Filter, selected: LibrarySort, icons: bool) {
     let locale = app.locale;
     let labels = [
@@ -2858,6 +2871,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
             } else {
                 DEFAULT_ROW_HEIGHT
             };
+            let colours = folder_colours(app, ui, &entries);
             // Calculate drop positions from fixed row height because rows shift
             // before drawing.
             let list_top = ui.cursor().top();
@@ -3034,13 +3048,28 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                                 16.0,
                             )
                             .paint_at(ui, chevron_rect);
-                        Icon::Library.image(palette.secondary, 20.0).paint_at(
-                            ui,
-                            Rect::from_center_size(
-                                pos2(left + 30.0, rect.center().y),
-                                Vec2::splat(20.0),
-                            ),
-                        );
+                        let colour = colours.get(folder_id).copied();
+                        // In the map's colours: a bar at the row's edge, and
+                        // the folder's icon.
+                        if let Some(colour) = colour {
+                            ui.painter().rect_filled(
+                                Rect::from_center_size(
+                                    pos2(rect.left() + 2.0, rect.center().y),
+                                    vec2(3.0, rect.height() * 0.6),
+                                ),
+                                CornerRadius::same(2),
+                                colour,
+                            );
+                        }
+                        Icon::Library
+                            .image(colour.unwrap_or(palette.secondary), 20.0)
+                            .paint_at(
+                                ui,
+                                Rect::from_center_size(
+                                    pos2(left + 30.0, rect.center().y),
+                                    Vec2::splat(20.0),
+                                ),
+                            );
                         let text_left = left + 46.0;
                         let text_right = rect.right() - LIBRARY_ITEM_PADDING;
                         let painter = ui.painter().with_clip_rect(Rect::from_min_max(
@@ -3374,6 +3403,41 @@ fn grid_rows(count: usize, columns: usize, group_starts: &[usize]) -> Vec<(usize
 /// `filter` is the one kind listed, whose cards can be moved; `None` for
 /// several kinds, whose shared order keeps them where they are.
 #[allow(clippy::too_many_arguments)]
+/// The colours of the folders among `entries`, as the map colours them,
+/// while the Library marks them so: worked out again twice a second at
+/// most, as the Library and its open folder change.
+fn folder_colours(
+    app: &App,
+    ui: &egui::Ui,
+    entries: &[Entry],
+) -> std::sync::Arc<std::collections::HashMap<String, egui::Color32>> {
+    if !app.settings.home.sidebar_folder_colours || entries.iter().all(|entry| entry.folder.is_none())
+    {
+        return std::sync::Arc::default();
+    }
+    let id = egui::Id::new("sidebar-folder-colours");
+    let key = {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        app.library_folder.hash(&mut hasher);
+        app.settings.home.map_absolute_colours.hash(&mut hasher);
+        app.palette.dark.hash(&mut hasher);
+        entries.len().hash(&mut hasher);
+        hasher.finish()
+    };
+    let now = ui.input(|input| input.time);
+    if let Some((when, held, colours)) =
+        ui.data(|data| data.get_temp::<(f64, u64, std::sync::Arc<std::collections::HashMap<String, egui::Color32>>)>(id))
+        && held == key
+        && now - when < 0.5
+    {
+        return colours;
+    }
+    let colours = std::sync::Arc::new(super::playlist_map::folder_colours(app));
+    ui.data_mut(|data| data.insert_temp(id, (now, key, colours.clone())));
+    colours
+}
+
 fn library_grid(
     app: &mut App,
     ui: &mut egui::Ui,
@@ -3387,6 +3451,7 @@ fn library_grid(
     if entries.is_empty() {
         return;
     }
+    let colours = folder_colours(app, ui, entries);
     let palette = app.palette;
     let pins = shown_pins(app);
     let playing_context = app.playing_context_uri();
@@ -3474,14 +3539,18 @@ fn library_grid(
                             liked_cover(ui, cover_rect, 6.0);
                         } else if entry.page == Page::LocalFiles {
                             local_files_cover(ui, &palette, cover_rect, 6.0);
-                        } else if entry.folder.is_some() {
+                        } else if let Some((folder_id, _, _)) = &entry.folder {
+                            let colour = colours.get(folder_id).copied();
                             ui.painter().rect_filled(
                                 cover_rect,
                                 CornerRadius::same(6),
-                                palette.surface,
+                                colour.map_or(palette.surface, |colour| colour.gamma_multiply(0.2)),
                             );
                             Icon::Library
-                                .image(palette.secondary, layout.card_width * 0.3)
+                                .image(
+                                    colour.unwrap_or(palette.secondary),
+                                    layout.card_width * 0.3,
+                                )
                                 .paint_at(
                                     ui,
                                     Rect::from_center_size(

@@ -100,6 +100,8 @@ fn existing_preferences_and_custom_connect_names_survive_a_save() {
     for name in ["Spotifast", "Living room", "Carmine's laptop"] {
         let saved = Settings {
             device_name: name.into(),
+            // As every start sets it: a name typed since then stays.
+            device_name_checked: true,
             theme: ThemeChoice::Light,
             volume: 37,
             pinned_contexts: vec![
