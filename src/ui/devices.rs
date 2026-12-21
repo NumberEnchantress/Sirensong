@@ -123,15 +123,23 @@ fn enable_playback_row(app: &mut App, ui: &mut egui::Ui) {
     }
     let icon_rect =
         Rect::from_center_size(pos2(rect.left() + 24.0, rect.center().y), Vec2::splat(22.0));
-    Icon::Laptop
-        .image(palette.text, 22.0)
-        .paint_at(ui, icon_rect);
+    let icon = if app.phone {
+        Icon::Smartphone
+    } else {
+        Icon::Laptop
+    };
+    icon.image(palette.text, 22.0).paint_at(ui, icon_rect);
     let painter = ui.painter().with_clip_rect(rect);
     painter.text(
         pos2(rect.left() + 48.0, rect.center().y - 9.0),
         egui::Align2::LEFT_CENTER,
-        // Translators: {name} is the name this computer uses in Spotify Connect.
-        gettext(app.locale, "{name} (this computer)").replace("{name}", &app.settings.device_name),
+        if app.phone {
+            format!("{} (this phone)", app.settings.device_name)
+        } else {
+            // Translators: {name} is the name this computer uses in Spotify Connect.
+            gettext(app.locale, "{name} (this computer)")
+                .replace("{name}", &app.settings.device_name)
+        },
         theme::medium(14.0),
         palette.text,
     );
@@ -507,10 +515,12 @@ pub fn popup(app: &mut App, ctx: &egui::Context) {
                         .max_height(max_height),
                     egui::Vec2b::new(false, true),
                     |ui| {
-                        if !app.local_ready && soloist_id.is_none() {
+                        let offer = !app.local_ready && soloist_id.is_none();
+                        // On a phone the other devices come first.
+                        if offer && !app.phone {
                             enable_playback_row(app, ui);
                         }
-                        if rows.is_empty() && app.local_ready {
+                        if rows.is_empty() && (app.local_ready || app.phone) {
                             ui.add_space(8.0);
                             theme::subtle(
                                 ui,
@@ -613,6 +623,9 @@ pub fn popup(app: &mut App, ctx: &egui::Context) {
                                     app.actions.push(Action::Transfer(id.clone()));
                                 }
                             });
+                        }
+                        if offer && app.phone {
+                            enable_playback_row(app, ui);
                         }
                     },
                 );
