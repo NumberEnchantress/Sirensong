@@ -391,7 +391,8 @@ pub enum RelationMode {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum MapLeaves {
-    /// In a line from the centre out, in the Library's order.
+    /// In a line from the centre out, in the Library's order; one too long
+    /// for a line in rows that fill the folder's slice.
     #[default]
     Line,
     /// In rows across the folder's slice, with room for their names.

@@ -2071,7 +2071,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             map_leaves.clone(),
             gettext(
                 locale,
-                "In Tree: in a line from the centre out, in the order the Library is sorted by; in rows across the folder's slice, with room for their names; or packed close together.",
+                "In Tree: in a line from the centre out, in the order the Library is sorted by, a long one filling the folder's slice; in rows across the slice, fewer and wider; or packed close together.",
             ),
         ),
     ];

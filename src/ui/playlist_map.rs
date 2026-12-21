@@ -755,6 +755,28 @@ pub(crate) struct Arrange {
     pub(crate) near: bool,
 }
 
+/// How many playlists the tree's Line lays in one line before a folder's
+/// go in rows across its slice instead.
+const LINE_HOLDS: usize = 8;
+
+impl Arrange {
+    /// How many of a folder's `held` playlists the row nearest the centre
+    /// has at least, where they lie in rows across the folder's slice: all
+    /// of a grid, a square block's worth, and a line too long for one, a
+    /// third of that, so its slice is narrow and long.
+    fn first_row(self, held: usize) -> Option<usize> {
+        use crate::settings::MapLeaves;
+        match self.leaves {
+            MapLeaves::Grid => Some(((held as f32).sqrt().ceil() as usize).max(1)),
+            MapLeaves::Line if held > LINE_HOLDS => {
+                let rows = ((3.0 * held as f32).sqrt().ceil() as usize).max(LINE_HOLDS);
+                Some(held.div_ceil(rows))
+            }
+            MapLeaves::Line | MapLeaves::Clump => None,
+        }
+    }
+}
+
 impl Default for Arrange {
     fn default() -> Self {
         Self {
@@ -875,30 +897,11 @@ pub(crate) fn arrange(given: &[Node], outside: f32, how: Arrange) -> (Vec<Place>
             inner[index] = own;
             outer[index] = own;
             bulk[index] = [(own, 0.0), (0.0, 0.0)];
-        } else if how.leaves == crate::settings::MapLeaves::Line {
-            // In a line out from the branch, in the Library's order, with
-            // room under each for its name; a long one in lines side by
-            // side, each read from the centre out before the next.
-            let per = ((3.0 * leaves.len() as f32).sqrt().ceil() as usize).max(8);
-            let lines = leaves.len().div_ceil(per);
-            let along = widest * 2.6;
-            let across = widest * 3.2;
-            for (at, leaf) in leaves.iter().enumerate() {
-                let (line, step) = (at / per, at % per);
-                offset[*leaf] = vec2(
-                    own + along * (step as f32 + 0.5),
-                    (line as f32 - (lines as f32 - 1.0) / 2.0) * across,
-                );
-            }
-            inner[index] = own;
-            outer[index] = own + along * per.min(leaves.len()) as f32;
-            let half = (across * (lines as f32 - 1.0) / 2.0 + widest).max(widest);
-            bulk[index] = [(own, 0.0), (half, own + along / 2.0)];
-        } else if how.leaves == crate::settings::MapLeaves::Grid {
+        } else if let Some(columns) = how.first_row(leaves.len()) {
             // In rows across the slice, each wide enough for a name: here
-            // only as much as the slice must hold, a square block's first
-            // row; once the slices are shared out the rows follow them.
-            let columns = (leaves.len() as f32).sqrt().ceil().max(1.0) as usize;
+            // only as much as the slice must hold, a block as wide as its
+            // first row; once the slices are shared out the rows follow
+            // them.
             let across = widest * 3.6;
             let along = widest * 2.8;
             for (at, leaf) in leaves.iter().enumerate() {
@@ -913,6 +916,16 @@ pub(crate) fn arrange(given: &[Node], outside: f32, how: Arrange) -> (Vec<Place>
             inner[index] = own;
             outer[index] = own + along * rows as f32;
             bulk[index] = [(own, 0.0), (across * columns as f32 / 2.0, own + along / 2.0)];
+        } else if how.leaves == crate::settings::MapLeaves::Line {
+            // In a line out from the branch, in the Library's order, with
+            // room under each for its name.
+            let along = widest * 2.6;
+            for (at, leaf) in leaves.iter().enumerate() {
+                offset[*leaf] = vec2(own + along * (at as f32 + 0.5), 0.0);
+            }
+            inner[index] = own;
+            outer[index] = own + along * leaves.len() as f32;
+            bulk[index] = [(own, 0.0), (widest, own + along / 2.0)];
         } else if index != 0 && branches(index).is_empty() {
             let (centres, enclosing) = pack(&sizes(&leaves));
             let lift = own + enclosing;
@@ -1155,12 +1168,12 @@ pub(crate) fn arrange(given: &[Node], outside: f32, how: Arrange) -> (Vec<Place>
             }
         };
     }
-    // In a grid, the rows are arcs across the folder's whole slice, out
-    // from the branch, each holding as many as its arc has room for, so
+    // Rows, in a grid or a long line, are arcs across the folder's whole
+    // slice, out from the branch, each holding as many as its arc has room for, so
     // the rows grow as the slice widens; what the folder holds is shared
     // among them by that room, so every row is as full as the others and
     // reaches from one edge of the slice to the other.
-    if how.leaves == crate::settings::MapLeaves::Grid {
+    if how.leaves != crate::settings::MapLeaves::Clump {
         for index in (0..count).filter(|index| branch(*index)) {
             let mut leaves: Vec<usize> = nodes[index]
                 .children
@@ -1168,7 +1181,7 @@ pub(crate) fn arrange(given: &[Node], outside: f32, how: Arrange) -> (Vec<Place>
                 .copied()
                 .filter(|child| !branch(*child))
                 .collect();
-            if leaves.is_empty() {
+            if leaves.is_empty() || how.first_row(leaves.len()).is_none() {
                 continue;
             }
             leaves.sort_by_key(|leaf| !nodes[*leaf].focus);

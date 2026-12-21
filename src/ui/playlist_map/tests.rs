@@ -510,11 +510,11 @@ fn what_lies_loose_takes_a_branch_of_its_own() {
             assert_eq!((parent, first), (0, loose[0]));
             let out = hub.at.normalized();
             for leaf in &loose {
-                // A grid's rows are arcs across the slice, out past the hub.
-                let along = if leaves == MapLeaves::Grid {
-                    places[*leaf].at.length()
-                } else {
+                // Rows are arcs across the slice, out past the hub.
+                let along = if leaves == MapLeaves::Clump {
                     places[*leaf].at.dot(out)
+                } else {
+                    places[*leaf].at.length()
                 };
                 assert!(along >= hub.at.length() - 1.0, "{how:?}: {along} inside the hub");
             }
@@ -531,8 +531,8 @@ fn what_lies_loose_takes_a_branch_of_its_own() {
 }
 
 /// In a line, what a folder holds runs from the centre out in the
-/// Library's order, and a long line folds into lines side by side, each
-/// read from the centre out before the next.
+/// Library's order: one after the other in a short one, row by row in a
+/// long one.
 #[test]
 fn a_folders_playlists_line_up_from_the_centre_in_order() {
     let nodes = big_library();
@@ -549,10 +549,89 @@ fn a_folders_playlists_line_up_from_the_centre_in_order() {
             .copied()
             .filter(|kid| nodes[*kid].children.is_empty())
             .collect();
-        let per = ((3.0 * leaves.len() as f32).sqrt().ceil() as usize).max(8);
-        for pair in leaves.chunks(per).flat_map(|line| line.windows(2)) {
+        for pair in leaves.windows(2) {
             let (a, b) = (places[pair[0]].at.length(), places[pair[1]].at.length());
-            assert!(a < b, "{} before {}: {a} >= {b}", pair[0], pair[1]);
+            assert!(a < b + 0.5, "{} before {}: {a} > {b}", pair[0], pair[1]);
+        }
+    }
+}
+
+/// A root holding folders of these many playlists each.
+fn folders_of(sizes: &[usize]) -> Vec<Node> {
+    let model = big_library();
+    let copy = |from: usize, parent: Option<usize>, key: usize| Node {
+        key: format!("n{key}"),
+        parent,
+        children: Vec::new(),
+        depth: parent.map_or(0, |parent| if parent == 0 { 1 } else { 2 }),
+        ..model[from].clone()
+    };
+    let mut nodes = vec![copy(0, None, 0)];
+    for size in sizes {
+        let folder = nodes.len();
+        nodes.push(copy(1, Some(0), folder));
+        nodes[0].children.push(folder);
+        for song in 0..*size {
+            let leaf = nodes.len();
+            nodes.push(copy(2 + song % 30, Some(folder), leaf));
+            nodes[folder].children.push(leaf);
+        }
+    }
+    nodes
+}
+
+/// As the map comes, and with Line saved from before, a long folder fills
+/// its slice from edge to edge all the way out, more in each row than in
+/// the one inside it, rather than running out in a block with the slice
+/// empty beside it; a short one is a single line.
+#[test]
+fn a_long_folder_fills_its_slice_by_default() {
+    let saved: crate::settings::Settings =
+        serde_json::from_str("{\"home\":{\"map_leaves\":\"line\"}}").expect("settings");
+    for home in [crate::settings::Settings::default().home, saved.home] {
+        let how = Arrange {
+            leaves: home.map_leaves,
+            loose: home.map_loose_branch,
+            near: home.map_loose_near,
+        };
+        for sizes in [&[100, 200][..], &[100, 6, 200, 30, 12, 60, 3]] {
+            let nodes = folders_of(sizes);
+            let (places, _) = arrange(&nodes, 2.0, how);
+            assert_eq!(overlapping(&nodes, &places), None, "{sizes:?}");
+            // The width each folder keeps to its narrowest row; the slices
+            // share out the whole circle, so these must come near it.
+            let mut kept = 0.0;
+            for folder in nodes[0].children.iter().copied() {
+                let held = &nodes[folder].children;
+                let towards = places[folder].at.angle();
+                let mut rows: Vec<(f32, Vec<f32>)> = Vec::new();
+                for leaf in held {
+                    let at = places[*leaf].at;
+                    let turn = (at.angle() - towards + PI).rem_euclid(TAU) - PI;
+                    match rows.last_mut() {
+                        Some((out, turns)) if (*out - at.length()).abs() < 0.5 => turns.push(turn),
+                        _ => rows.push((at.length(), vec![turn])),
+                    }
+                }
+                if held.len() <= LINE_HOLDS {
+                    assert_eq!(rows.len(), held.len(), "one line");
+                    continue;
+                }
+                let widths: Vec<f32> = rows
+                    .iter()
+                    .filter(|(_, turns)| turns.len() > 1)
+                    .map(|(_, turns)| {
+                        let n = turns.len() as f32;
+                        (turns[turns.len() - 1] - turns[0]) * n / (n - 1.0)
+                    })
+                    .collect();
+                kept += widths.iter().copied().fold(f32::INFINITY, f32::min);
+                if held.len() >= 100 {
+                    let (first, last) = (rows[0].1.len(), rows[rows.len() - 2].1.len());
+                    assert!(last > first, "{first} in the first row, {last} further out");
+                }
+            }
+            assert!(kept > TAU * 0.8, "{sizes:?}: {:.2} of the circle filled", kept / TAU);
         }
     }
 }

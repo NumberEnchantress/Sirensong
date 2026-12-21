@@ -1392,6 +1392,29 @@ pub fn apply_flags(app: &mut App, page: Option<&str>, show: Option<&str>) {
                 app.rootlist = rootlist;
                 app.library.playlists = Loadable::Loaded(playlists);
             }
+            // Folders of 100 and 200 playlists among shorter ones.
+            "long-folders" => {
+                use crate::player::RootlistEntry;
+                app.settings.home.playlist_map = true;
+                app.settings.library_kinds = Vec::new();
+                app.settings.library_by_you = true;
+                let sizes = [100, 12, 200, 6, 35, 20, 60];
+                let whole = sizes.iter().sum::<usize>() + 25;
+                let mut next = (0..whole)
+                    .map(|index| RootlistEntry::Playlist(format!("spotify:playlist:pl{index}")));
+                let mut rootlist = Vec::new();
+                for (folder, size) in sizes.into_iter().enumerate() {
+                    rootlist.push(RootlistEntry::FolderStart {
+                        id: format!("long{folder}"),
+                        name: format!("Folder of {size}"),
+                    });
+                    rootlist.extend(next.by_ref().take(size));
+                    rootlist.push(RootlistEntry::FolderEnd);
+                }
+                rootlist.extend(next);
+                app.rootlist = rootlist;
+                app.library.playlists = Loadable::Loaded((0..whole).map(playlist).collect());
+            }
             "sidebar-map" => app.settings.sidebar_map = true,
             // The search log, with a few searches kept, open from Home's
             // button; `search-log-open` shows the first search's results.

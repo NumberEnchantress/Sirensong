@@ -763,11 +763,10 @@ the folder that holds it; **Shorter branch for what is in no folder**
 (off, `"map_loose_near"`) ends that branch halfway out to the folders
 beside it. **Playlists in a folder on the map** (`"map_leaves"`) lays out
 what a folder holds: **Line** (the default, `"line"`) from the centre out
-in the order the Library is sorted by, a long one folded into lines side
-by side, each read from the centre out before the next; **Grid**
-(`"grid"`) in rows that are arcs across the folder's whole slice, from one
-edge to the other, each further row holding more as the slice widens, with
-room for their names;
+in the order the Library is sorted by, more than eight in rows; **Grid**
+(`"grid"`) always in rows, fewer and wider. The rows are arcs across the
+folder's whole slice, from one edge to the other, each further row holding
+more as the slice widens, with room for their names.
 **Packed** (`"clump"`) close together, as before. While Tree lays them out
 in a line or grid, the Library's sort is also chosen in the bar above the
 map. What the Library's filters leave out, with **Filters: Zoom in**, now

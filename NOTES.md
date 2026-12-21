@@ -1344,6 +1344,10 @@ The version beside Spotifast's had said mod 88 since that round. It is now the r
 
 A Spotify Connect name kept from Spotifast, such as Desk Spotifast, becomes Desk Sirensong the first time the settings load. Before, only the plain name Spotifast changed, and only when the folders were brought over. It happens once: a name typed after that stays as typed. The Connect device id comes from the name, so Spotify sees the renamed device as a new one.
 
+### Long folders fill their slices, 21 December 2026 (round 103)
+
+Round 100 made only the Grid follow the slice. Line, which is what the map comes with, still folded a long folder into parallel lines, so it ran outward as a straight-sided block with the slice empty on both sides. Now a folder of more than eight playlists goes in rows across its whole slice in Line too: arcs from edge to edge, each further out holding more, in the Library's order from the centre out. Line asks for a narrower slice than Grid, so its folders reach further out in more, shorter rows; eight or fewer stay in one line. It is the Line setting itself that changed, so a saved choice of Line gets it as well. A test lays out folders of 100 and 200 with the settings as they come and as saved with Line, and fails if the rows leave the slices' width empty; `--demo-show playlist-map,long-folders` shows such a library.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the
