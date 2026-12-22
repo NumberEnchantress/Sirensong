@@ -646,6 +646,10 @@ msgstr "播放次数"
 msgid "Sort by duration"
 msgstr "按时长排序"
 
+#: src/ui/widgets.rs:2610
+msgid "Select"
+msgstr "选择"
+
 #: src/ui/widgets.rs:2975 src/app.rs:15310 src/app.rs:15324
 msgid "Network connection error. Check your connection."
 msgstr "网络连接错误。请检查连接。"

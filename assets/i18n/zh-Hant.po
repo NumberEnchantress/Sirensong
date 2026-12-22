@@ -646,6 +646,10 @@ msgstr "播放次數"
 msgid "Sort by duration"
 msgstr "依長度排序"
 
+#: src/ui/widgets.rs:2610
+msgid "Select"
+msgstr "選取"
+
 #: src/ui/widgets.rs:2975 src/app.rs:15310 src/app.rs:15324
 msgid "Network connection error. Check your connection."
 msgstr "網路連線錯誤。請檢查連線。"

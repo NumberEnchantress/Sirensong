@@ -651,6 +651,10 @@ msgstr "ASCOLTI"
 msgid "Sort by duration"
 msgstr "Ordina per durata"
 
+#: src/ui/widgets.rs:2610
+msgid "Select"
+msgstr "Seleziona"
+
 #: src/ui/widgets.rs:2975 src/app.rs:15310 src/app.rs:15324
 msgid "Network connection error. Check your connection."
 msgstr "Errore di connessione di rete. Controlla la connessione."

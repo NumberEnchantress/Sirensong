@@ -1,0 +1,391 @@
+package io.github.numberenchantress.sirensong;
+
+import android.Manifest;
+import android.app.NativeActivity;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.graphics.Insets;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.Process;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.text.InputType;
+import android.util.Log;
+import android.view.KeyEvent;
+import android.view.SurfaceHolder;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.inputmethod.BaseInputConnection;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputConnection;
+import android.view.inputmethod.InputMethodManager;
+import android.window.OnBackInvokedDispatcher;
+
+/**
+ * NativeActivity runs the Rust library (android.app.lib_name in the
+ * manifest). This subclass fills four gaps:
+ *
+ * <ul>
+ *   <li>The soft keyboard's text. NativeActivity's own view gives the
+ *       keyboard no input connection, so composed words never reach the
+ *       app. A small view here offers one and passes what the keyboard does
+ *       to the library ({@link #nativeIme}); the library shows and hides the
+ *       keyboard for egui's text fields ({@link #showKeyboard}).
+ *   <li>The window's insets: the app draws edge to edge, and the library
+ *       keeps clear of the bars, the cutout and the keyboard
+ *       ({@link #nativeInsets}).
+ *   <li>Playback in the background: the library tells
+ *       {@link PlaybackService} what plays ({@link #updatePlayback}), and
+ *       runs the app itself while the window's surface is gone
+ *       ({@link #nativeWindow}), which eframe does not.
+ *   <li>The lifecycle: the process runs the library once, and gives it each
+ *       activity Android makes (lifecycle.rs). While music plays, the process
+ *       outlives the activity; with nothing playing it ends with it.
+ * </ul>
+ */
+public class MainActivity extends NativeActivity {
+    private static final String TAG = "sirensong";
+
+    static {
+        // The library looks for fonts for the scripts Inter lacks (Korean,
+        // Japanese, Arabic) under "fonts" in each of these directories, and
+        // Android keeps its own in /system/fonts.
+        try {
+            Os.setenv("XDG_DATA_DIRS", "/system", true);
+        } catch (ErrnoException e) {
+            Log.w(TAG, "no system fonts: " + e.getMessage());
+        }
+        // NativeActivity opens the library itself, but without registering
+        // it for Java's native methods; loading it here does. It is the same
+        // library, opened once.
+        System.loadLibrary("sirensong_android");
+    }
+
+    /** What the keyboard did; see bridge.rs. */
+    private static native void nativeIme(int kind, String text, int a, int b);
+
+    /** The window's insets in pixels; see bridge.rs. */
+    private static native void nativeInsets(int left, int top, int right, int bottom);
+
+    /** Back, while the library takes it; see bridge.rs. */
+    private static native void nativeBack();
+
+    /** Whether Back goes to the library rather than backgrounding the app. */
+    private static volatile boolean backInApp;
+
+    /**
+     * The window's surface is about to come back (true), or eframe has let
+     * it go (false); see background.rs.
+     */
+    private static native void nativeWindow(boolean shown);
+
+    private static final int ASK_TO_NOTIFY = 1;
+
+    /** The activity whose window the library draws in, if there is one. */
+    private static MainActivity current;
+
+    /** Whether this process has had an activity. */
+    private static boolean started;
+
+    /** Whether the running library can be given another activity. */
+    private static native boolean nativeReopens();
+
+    private boolean resumed;
+
+    /** Saves what the app remembers, before the process ends. */
+    private static native void nativeSave();
+
+    /** This process's activity was destroyed while music played on. */
+    static boolean gone;
+
+    private KeyboardView keyboardView;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        if (started && !nativeReopens()) {
+            // Not expected (lifecycle.rs): Android starts the activity in a
+            // fresh process.
+            endProcess(this);
+        }
+        boolean replaces = current != null;
+        started = true;
+        gone = false;
+        current = this;
+        PlaybackService.attach(this);
+        // Takes the window, if another activity still has it, from eframe.
+        super.onCreate(savedInstanceState);
+        if (replaces) {
+            nativeWindow(false);
+        }
+        // Back goes to the library while it has a use for it (bridge.rs);
+        // otherwise it leaves the app running in the background, as Android
+        // does for a root activity, instead of finishing the activity.
+        getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT, () -> {
+                    if (backInApp) {
+                        nativeBack();
+                    } else {
+                        moveTaskToBack(true);
+                    }
+                });
+
+        keyboardView = new KeyboardView(this);
+        addContentView(keyboardView, new ViewGroup.LayoutParams(1, 1));
+
+        getWindow().getDecorView().setOnApplyWindowInsetsListener((view, insets) -> {
+            Insets covered = insets.getInsets(WindowInsets.Type.systemBars()
+                    | WindowInsets.Type.displayCutout()
+                    | WindowInsets.Type.ime());
+            nativeInsets(covered.left, covered.top, covered.right, covered.bottom);
+            return view.onApplyWindowInsets(insets);
+        });
+    }
+
+    /** Shows the keyboard for the view holding its focus. */
+    private final Runnable revealKeyboard =
+            () -> getWindow().getInsetsController().show(WindowInsets.Type.ime());
+
+    /** Called by the library: whether Back goes to it; see bridge.rs. */
+    static void setBackInApp(boolean inApp) {
+        backInApp = inApp;
+    }
+
+    /**
+     * Called by the library: shows the keyboard for egui's focused text field,
+     * starting it over (a new field, or the cursor moved), or hides it.
+     */
+    static void showKeyboard(boolean show, boolean password) {
+        new Handler(Looper.getMainLooper()).post(() -> {
+            if (current != null) {
+                current.keyboard(show, password);
+            }
+        });
+    }
+
+    private void keyboard(boolean show, boolean password) {
+        InputMethodManager keyboard = getSystemService(InputMethodManager.class);
+        keyboardView.composing = "";
+        keyboardView.removeCallbacks(revealKeyboard);
+        if (show) {
+            keyboardView.password = password;
+            if (!keyboardView.hasFocus()) {
+                keyboardView.requestFocus();
+            }
+            keyboard.restartInput(keyboardView);
+            revealKeyboard.run();
+            // A tap in a field makes egui end the word in progress,
+            // which winit does by hiding the keyboard and showing it
+            // again for NativeActivity's own view. The hide applies to
+            // the whole window and finishes after this show; ask again
+            // once it has.
+            keyboardView.postDelayed(revealKeyboard, 300);
+        } else {
+            keyboard.hideSoftInputFromWindow(keyboardView.getWindowToken(), 0);
+        }
+    }
+
+    @Override
+    public void surfaceCreated(SurfaceHolder holder) {
+        // Before eframe makes its window on it: the background ticks stop.
+        if (this == current) {
+            nativeWindow(true);
+        }
+        super.surfaceCreated(holder);
+    }
+
+    @Override
+    public void surfaceDestroyed(SurfaceHolder holder) {
+        // NativeActivity returns once eframe has dropped its window.
+        super.surfaceDestroyed(holder);
+        if (this == current) {
+            nativeWindow(false);
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        resumed = true;
+    }
+
+    @Override
+    protected void onPause() {
+        resumed = false;
+        super.onPause();
+    }
+
+    /**
+     * Called by the library, on its own thread, whenever what this phone
+     * plays changes; see media.rs and {@link PlaybackService#update}.
+     */
+    static void updatePlayback(boolean active, boolean playing, String title, String artist,
+            String album, long durationMs, long positionMs, String artPath) {
+        PlaybackService.update(active, playing, title, artist, album, durationMs, positionMs,
+                artPath);
+    }
+
+    /**
+     * At the first song played here: asks once whether the app may post
+     * notifications, for the media notification. Media controls show on
+     * the lock screen without it, and the music plays either way.
+     */
+    static void askToNotify() {
+        if (current != null && current.resumed) {
+            current.askOnce();
+        }
+    }
+
+    private void askOnce() {
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED) {
+            return;
+        }
+        SharedPreferences asked = getSharedPreferences("asked", MODE_PRIVATE);
+        if (asked.getBoolean("notifications", false)) {
+            return;
+        }
+        asked.edit().putBoolean("notifications", true).apply();
+        requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, ASK_TO_NOTIFY);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        if (request == ASK_TO_NOTIFY) {
+            boolean granted = results.length > 0
+                    && results[0] == PackageManager.PERMISSION_GRANTED;
+            Log.i(TAG, granted ? "notifications allowed" : "notifications refused");
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (this != current) {
+            // A newer activity has taken over.
+            super.onDestroy();
+            return;
+        }
+        // Recreated for a change the manifest does not list: another
+        // activity follows at once.
+        boolean recreated = isChangingConfigurations() && nativeReopens();
+        if (!recreated && !PlaybackService.keepsProcess()) {
+            endProcess(this);
+        }
+        // Music plays: the process and the app go on without an activity.
+        // The library's onDestroy does not wait (lifecycle.rs).
+        Log.i(TAG, recreated ? "activity recreated" : "activity destroyed, the music plays on");
+        gone = !recreated;
+        super.onDestroy();
+        current = null;
+        nativeWindow(false);
+    }
+
+    /** Saves and ends the process, the service first so it is not restarted. */
+    static void endProcess(Context context) {
+        Log.i(TAG, "ending the process");
+        nativeSave();
+        context.stopService(new Intent(context, PlaybackService.class));
+        Process.killProcess(Process.myPid());
+    }
+
+    /**
+     * An invisible view that holds the keyboard's focus. The app keeps the
+     * text itself, so the connection only reports each edit and tells the
+     * keyboard nothing of the text around the cursor.
+     */
+    private static final class KeyboardView extends View {
+        boolean password;
+        /** The word the keyboard is composing, empty when none. */
+        String composing = "";
+
+        KeyboardView(Context context) {
+            super(context);
+            setFocusable(true);
+            setFocusableInTouchMode(true);
+        }
+
+        @Override
+        public boolean onCheckIsTextEditor() {
+            return true;
+        }
+
+        @Override
+        public InputConnection onCreateInputConnection(EditorInfo info) {
+            info.inputType = password
+                    ? InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD
+                    : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT;
+            // NO_PERSONALIZED_LEARNING: the keyboard shouldn't learn
+            // from what is typed here, such as searches.
+            info.imeOptions = EditorInfo.IME_ACTION_DONE
+                    | EditorInfo.IME_FLAG_NO_FULLSCREEN
+                    | EditorInfo.IME_FLAG_NO_EXTRACT_UI
+                    | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;
+            info.initialSelStart = 0;
+            info.initialSelEnd = 0;
+            return new Connection(this);
+        }
+
+        private final class Connection extends BaseInputConnection {
+            Connection(View view) {
+                super(view, false);
+            }
+
+            @Override
+            public boolean commitText(CharSequence text, int newCursorPosition) {
+                composing = "";
+                nativeIme(0, text.toString(), 0, 0);
+                return true;
+            }
+
+            @Override
+            public boolean setComposingText(CharSequence text, int newCursorPosition) {
+                composing = text.toString();
+                nativeIme(1, composing, 0, 0);
+                return true;
+            }
+
+            @Override
+            public boolean finishComposingText() {
+                if (!composing.isEmpty()) {
+                    nativeIme(0, composing, 0, 0);
+                    composing = "";
+                }
+                return true;
+            }
+
+            /** Composing an earlier word again needs its text, which only the app has. */
+            @Override
+            public boolean setComposingRegion(int start, int end) {
+                return false;
+            }
+
+            @Override
+            public boolean deleteSurroundingText(int before, int after) {
+                nativeIme(2, null, before, after);
+                return true;
+            }
+
+            @Override
+            public boolean sendKeyEvent(KeyEvent event) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                    nativeIme(3, null, event.getKeyCode(), event.getUnicodeChar());
+                } else if (event.getAction() == KeyEvent.ACTION_UP) {
+                    nativeIme(3, null, event.getKeyCode(), -1);
+                }
+                return true;
+            }
+
+            /** The keyboard's Done key is Enter. */
+            @Override
+            public boolean performEditorAction(int action) {
+                nativeIme(3, null, KeyEvent.KEYCODE_ENTER, 0);
+                nativeIme(3, null, KeyEvent.KEYCODE_ENTER, -1);
+                return true;
+            }
+        }
+    }
+}

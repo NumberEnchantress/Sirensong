@@ -1,0 +1,50 @@
+[package]
+name = "sirensong-android"
+version = "0.17.1"
+edition = "2024"
+rust-version = "1.98"
+license = "MIT"
+description = "Sirensong's Android shell: the native library the APK loads"
+publish = false
+
+[lib]
+# Android loads the app as a shared library (libsirensong_android.so) from
+# NativeActivity; see android/ANDROID.md.
+name = "sirensong_android"
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+# Everything is Android-only, so `cargo check --workspace` on a desktop
+# builds an empty library and pulls in nothing.
+[target.'cfg(target_os = "android")'.dependencies]
+# The desktop app's library: its settings, folders, backend and views.
+# Without MilkDrop (projectM, CMake) and the Soloist audio adapters.
+spotifast = { path = "..", default-features = false }
+# NativeActivity, so no Java code and no AndroidX games library. eframe's
+# `accesskit` feature is left off: accesskit_winit supports only
+# GameActivity on Android, and eframe refuses the pair at compile time.
+eframe = { version = "0.36.2", default-features = false, features = ["glow", "default_fonts", "android-native-activity"] }
+# For `AndroidApp`, the handle android_main receives. eframe already
+# compiles this version (the crmne fork, through [patch.crates-io]).
+winit = "0.30"
+log = "0.4"
+# Sends `log` records and panics to logcat; stdout and stderr go nowhere in
+# an Android app.
+android_logger = "0.15"
+# Calls between the Rust library and MainActivity.java (soft keyboard text,
+# window insets). The version android-native-keyring-store already compiles.
+jni = "0.21"
+# The process's Java VM and the activity, which android-activity records.
+ndk-context = "0.1"
+# The app's `Resident` side, which runs it without a window: here while the
+# activity is in the background and music plays (src/background.rs). The
+# same revision the desktop app builds.
+fastframe-shell = { git = "https://github.com/crmne/fastframe", tag = "v0.17.2" }
+# The demo build's test tone goes through the app's own audio sink
+# (src/tone.rs), which takes librespot's packets. Already in the tree.
+librespot-playback = { version = "0.8", default-features = false, optional = true }
+
+[features]
+# Starts signed in to the desktop app's invented demo data, in a folder of
+# its own, to try the views without an account. Never for a release.
+demo = ["spotifast/demo", "dep:librespot-playback"]

@@ -14,6 +14,8 @@ pub(super) const fn platform_shortcut<'a>(ctrl: &'a str, cmd: &'a str) -> &'a st
 
 pub(super) const SIDEBAR_SHORTCUT: &str = platform_shortcut("Ctrl+B", "Cmd+B");
 pub(super) const QUIT_SHORTCUT: &str = platform_shortcut("Ctrl+Q", "Cmd+Q");
+// A phone has no mini player.
+#[cfg(any(test, not(target_os = "android")))]
 pub(super) const WINAMP_SHORTCUT: &str = platform_shortcut("Ctrl+M", "Cmd+Shift+M");
 pub(super) const MILKDROP_SHORTCUT: &str = platform_shortcut("Ctrl+Shift+K", "Cmd+Shift+K");
 
@@ -390,22 +392,30 @@ pub fn shortcuts(locale: Locale) -> Vec<(Cow<'static, str>, Cow<'static, str>)> 
             keys(platform_shortcut("Ctrl+Shift+B", "Cmd+Shift+B")),
             gettext(locale, "Go to the playing album"),
         ),
+        // A phone has no mini player, and its build leaves MilkDrop out.
+        #[cfg(not(target_os = "android"))]
         (keys(WINAMP_SHORTCUT), gettext(locale, "Mini player")),
+        #[cfg(not(target_os = "android"))]
         (
             keys(MILKDROP_SHORTCUT),
             gettext(locale, "MilkDrop, under the mini player"),
         ),
+        #[cfg(not(target_os = "android"))]
         (
             // Translators: Keep the key name F. Translate "or" and "double-click".
             gettext(locale, "F  or  double-click"),
             gettext(locale, "MilkDrop: fill the screen"),
         ),
+        #[cfg(not(target_os = "android"))]
         (keys("→  /  N"), gettext(locale, "MilkDrop: next preset")),
+        #[cfg(not(target_os = "android"))]
         (
             keys("←  /  P"),
             gettext(locale, "MilkDrop: previous preset"),
         ),
+        #[cfg(not(target_os = "android"))]
         (keys("L"), gettext(locale, "MilkDrop: keep this preset")),
+        #[cfg(not(target_os = "android"))]
         (
             keys("Esc"),
             gettext(locale, "MilkDrop: leave full screen, or close"),

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-feature android:glEsVersion="0x00020000" android:required="true" />
+
+    <!-- Spotify, and the sign-in's redirect to a listener on 127.0.0.1. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- PlaybackService: music playing on in the background, and its media
+         notification. Asked for at the first song played (Android 13+). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- No backup: Auto Backup would copy files/ (settings, the sign-in
+         store, caches) to the user's cloud storage, and a device transfer
+         would carry them to another phone. -->
+    <!-- MainActivity is NativeActivity with the workarounds described in
+         MainActivity.java; it runs the Rust library named below. -->
+    <application
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:label="@string/app_name"
+        android:theme="@android:style/Theme.Material.NoActionBar">
+
+        <!-- configChanges: rotation and the like resize the window instead
+             of recreating the activity. winit allows one event loop per
+             process, so a recreated activity could not open a window. -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|layoutDirection|locale">
+            <meta-data
+                android:name="android.app.lib_name"
+                android:value="sirensong_android" />
+            <!-- android-activity's entry point, with an onDestroy that does
+                 not wait for the library (src/lifecycle.rs). -->
+            <meta-data
+                android:name="android.app.func_name"
+                android:value="sirensong_on_create" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Keeps the music playing with the app in the background or the
+             screen off, with the media notification (PlaybackService.java).
+             Not exported: only this app starts it. -->
+        <service
+            android:name=".PlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+    </application>
+</manifest>

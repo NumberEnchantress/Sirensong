@@ -1,0 +1,6 @@
+# Gradle and cargo-ndk outputs, and this machine's SDK location.
+/.gradle/
+/build/
+/app/build/
+/app/src/main/jniLibs/
+/local.properties

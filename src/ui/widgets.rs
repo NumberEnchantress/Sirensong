@@ -1856,6 +1856,9 @@ pub struct TrackRow<'a> {
     /// the menu can update a destination playlist before Spotify answers.
     /// Empty where a list does not offer picking.
     pub picked_songs: &'a [PlayableItem],
+    /// Whether this list offers picking. On a touch screen, with no Ctrl
+    /// to click with, the row's long-press menu then offers Select.
+    pub pickable: bool,
     /// The playlist position of each of `picked_songs`, when the list is a
     /// playlist that knows them; empty otherwise.
     pub picked_positions: &'a [u32],
@@ -2567,6 +2570,7 @@ fn track_row_contents(
                 .layout(Layout::centered_and_justified(egui::Direction::LeftToRight)),
         );
         if !hovered
+            && !touch_screen()
             && !egui::Popup::is_id_open(ui.ctx(), menu_id)
             && !child.memory(|memory| memory.has_focus(child.next_auto_id()))
         {
@@ -2598,13 +2602,23 @@ fn track_row_contents(
     // Row interactions.
     let mut pick = None;
     let accessible_click = response.clicked() && response.interact_pointer_pos().is_none();
-    if ui.is_enabled() && (response.double_clicked() || accessible_click) && !unavailable {
+    let touch = touch_screen();
+    let any_picked = row.picked || !row.picked_songs.is_empty();
+    let picking = selecting(touch, row.pickable, any_picked);
+    if ui.is_enabled() && picking && response.clicked() {
+        // Picking on a touch screen: a tap picks or unpicks the row, and
+        // unpicking the last one ends it.
+        pick = Some(RowPick::Toggle);
+    } else if ui.is_enabled()
+        && ((!touch && response.double_clicked()) || accessible_click)
+        && !unavailable
+    {
         app.actions.push(Action::PlayFromRow {
             context: row.context.clone(),
             uri: row.item.uri().to_string(),
             index: row.index as u32,
         });
-    } else if ui.is_enabled() && response.clicked() {
+    } else if ui.is_enabled() && response.clicked() && !(touch && response.double_clicked()) {
         // The cell that holds the play control: the number column when
         // there is one, the cover when there is not.
         let control = if cols.number > 0.0 {
@@ -2630,6 +2644,16 @@ fn track_row_contents(
                     index: row.index as u32,
                 });
             }
+        } else if !on_control && touch {
+            // On a touch screen one tap on the body plays the row, as a
+            // double-click does with a mouse.
+            if !unavailable {
+                app.actions.push(Action::PlayFromRow {
+                    context: row.context.clone(),
+                    uri: row.item.uri().to_string(),
+                    index: row.index as u32,
+                });
+            }
         } else if !on_control {
             // The body of the row, which plays nothing on a single click.
             response.request_focus();
@@ -2643,7 +2667,7 @@ fn track_row_contents(
             });
         }
     }
-    egui::Popup::context_menu(&response)
+    let select = egui::Popup::context_menu(&response)
         .frame(menu_frame(&palette))
         .show(|ui| {
             // Right-clicking one of several picked rows acts on all of
@@ -2665,6 +2689,7 @@ fn track_row_contents(
                     _ => None,
                 };
                 picked_menu(ui, app, row.picked_songs, row.picked_positions, editable);
+                false
             } else {
                 item_menu_at(
                     ui,
@@ -2674,8 +2699,22 @@ fn track_row_contents(
                     Some(row.index),
                     row.position,
                 );
+                // Starts picking on a touch screen; taps then pick more.
+                touch
+                    && row.pickable
+                    && !row.picked
+                    && menu_item(
+                        ui,
+                        &palette,
+                        Some(Icon::Check),
+                        &gettext(app.locale, "Select"),
+                    )
             }
-        });
+        })
+        .is_some_and(|menu| menu.inner);
+    if select {
+        pick = Some(RowPick::Toggle);
+    }
     crate::autoscroll::row(ui, &response);
     (response, pick)
 }
@@ -3270,7 +3309,7 @@ pub fn card(
         ui.painter()
             .galley(subtitle_pos, subtitle_galley, palette.secondary);
 
-        if playable && hovered {
+        if playable && (hovered || touch_screen()) {
             let button_rect = Rect::from_center_size(
                 pos2(image_rect.right() - 26.0, image_rect.bottom() - 26.0),
                 Vec2::splat(44.0),
@@ -3581,11 +3620,43 @@ pub fn wheel_notches(ui: &Ui, response: &egui::Response) -> i32 {
     notches as i32
 }
 
+/// Whether the app runs on a touch screen, where nothing hovers: controls
+/// that a pointer reveals stay shown, and one tap does what a double-click
+/// does with a mouse.
+pub fn touch_screen() -> bool {
+    cfg!(target_os = "android")
+}
+
+/// Whether a tap on a row picks or unpicks it rather than playing it: on a
+/// touch screen, in a list that offers picking, while any row is picked.
+fn selecting(touch: bool, pickable: bool, any_picked: bool) -> bool {
+    touch && pickable && any_picked
+}
+
+/// Whether `response` asks to play what it shows: a double-click with a
+/// mouse, a single tap on a touch screen. The second tap of a double tap
+/// does not play again.
+pub fn play_gesture(response: &egui::Response) -> bool {
+    play_gesture_for(
+        touch_screen(),
+        response.clicked(),
+        response.double_clicked(),
+    )
+}
+
+fn play_gesture_for(touch: bool, clicked: bool, double_clicked: bool) -> bool {
+    if touch {
+        clicked && !double_clicked
+    } else {
+        double_clicked
+    }
+}
+
 /// How a list row (track, library row or card) senses the pointer. Rows
 /// can be dragged onto playlists, but on a touch screen a finger drag must
 /// scroll the list instead, so Android rows sense clicks only.
 pub fn row_sense() -> Sense {
-    if cfg!(target_os = "android") {
+    if touch_screen() {
         Sense::click()
     } else {
         Sense::click_and_drag()
@@ -4729,6 +4800,29 @@ mod tests {
     }
 
     #[test]
+    fn a_tap_plays_on_a_touch_screen_and_a_double_click_with_a_mouse() {
+        // With a mouse one click picks the row and the double-click plays.
+        assert!(!play_gesture_for(false, true, false));
+        assert!(play_gesture_for(false, true, true));
+        // On a touch screen the first tap plays; the second tap of a
+        // double tap must not play it again.
+        assert!(play_gesture_for(true, true, false));
+        assert!(!play_gesture_for(true, true, true));
+        assert!(!play_gesture_for(true, false, false));
+    }
+
+    #[test]
+    fn a_tap_picks_rows_on_a_touch_screen_once_one_is_picked() {
+        // Nothing picked yet: a tap plays, and Select starts picking.
+        assert!(!selecting(true, true, false));
+        // Once a row is picked, taps pick and unpick.
+        assert!(selecting(true, true, true));
+        // A list without picking, and a mouse, keep their clicks.
+        assert!(!selecting(true, false, true));
+        assert!(!selecting(false, true, true));
+    }
+
+    #[test]
     fn editing_a_proxy_endpoint_clears_its_password_but_password_entry_is_preserved() {
         for label in ["Host", "Port", "Username", "Password"] {
             let ctx = egui::Context::default();
@@ -5495,6 +5589,7 @@ mod tests {
                 shift: 0.0,
                 picked: false,
                 picked_songs: &[],
+                pickable: false,
                 picked_positions: &[],
                 position: None,
                 sync: None,
@@ -5557,6 +5652,7 @@ mod tests {
                                     shift: 0.0,
                                     picked,
                                     picked_songs: &[],
+                                    pickable: false,
                                     picked_positions: &[],
                                     position: None,
                                     sync: None,

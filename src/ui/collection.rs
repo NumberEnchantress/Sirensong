@@ -1259,6 +1259,7 @@ fn table_contents(app: &mut App, ui: &mut egui::Ui, table: Table<'_>) {
                 shift,
                 picked: picked.contains(&row),
                 picked_songs: &picked_songs,
+                pickable: true,
                 picked_positions: &picked_positions,
                 position: playlist_position(&table, index),
                 sync: sync_playlist

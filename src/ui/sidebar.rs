@@ -89,6 +89,11 @@ fn cover_play_button(
     parent: &egui::Response,
     current_context: bool,
 ) -> bool {
+    // A touch screen has no hover to show this control, so a tap on the
+    // art opens the row like a tap anywhere else on it.
+    if super::widgets::touch_screen() {
+        return false;
+    }
     let Some(uri) = entry_play_uri(app, entry) else {
         return false;
     };
@@ -192,7 +197,7 @@ fn grid_play_button(
     button.widget_info(|| {
         egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label.clone())
     });
-    if parent.hovered() || playing_here || button.has_focus() {
+    if parent.hovered() || playing_here || button.has_focus() || super::widgets::touch_screen() {
         let fill = if button.hovered() {
             app.palette.accent_hover
         } else {

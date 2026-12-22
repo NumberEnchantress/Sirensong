@@ -1298,10 +1298,18 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         ),
         RowText::new(
             gettext(locale, "Frame rate"),
-            gettext(
-                locale,
-                "How often the player bar and mini player visualizers draw. Lower rates use fewer resources. MilkDrop has its own.",
-            ),
+            // A phone has neither the mini player nor MilkDrop.
+            if cfg!(target_os = "android") {
+                gettext(
+                    locale,
+                    "Lower rates use fewer resources. Uncapped draws as fast as possible.",
+                )
+            } else {
+                gettext(
+                    locale,
+                    "How often the player bar and mini player visualizers draw. Lower rates use fewer resources. MilkDrop has its own.",
+                )
+            },
         ),
         pair_row(fastframe_theme::Base::Light),
         pair_row(fastframe_theme::Base::Dark),
@@ -3698,7 +3706,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         });
     }
 
-    let milkdrop_shown = section_matches(&needle, "MilkDrop", &milkdrop_rows);
+    // A phone's build leaves MilkDrop out.
+    let milkdrop_shown =
+        !cfg!(target_os = "android") && section_matches(&needle, "MilkDrop", &milkdrop_rows);
     if shows(SettingsCategory::Look)
         && visualizers
         && (milkdrop_shown || section_matches(&needle, &visualizers_title, &visualizer_rows))

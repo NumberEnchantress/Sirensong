@@ -706,6 +706,9 @@ pub fn populate(app: &mut App) {
         episodes: Some(page((0..4).map(|index| episode(index, 1)).collect())),
     });
     app.settings.search_history = vec!["Khruangbin".into(), "ambient".into(), "Rework".into()];
+    // The demo asks nobody, so its friends are there from the start rather
+    // than loading for ever.
+    app.friends = Loadable::Loaded(demo_friends());
 
     // Playback: a remote speaker is playing the second playlist.
     app.queue = Loadable::Loaded(Queue {
@@ -886,9 +889,8 @@ fn sample_lyrics() -> crate::lyrics::Lyrics {
     }
 }
 
-/// Invented friends for `--demo-show friends`: one listening now, long
-/// titles in two scripts, and each kind of place a song plays from.
-#[cfg(feature = "demo")]
+/// Invented friends for the demo: one listening now, long titles in two
+/// scripts, and each kind of place a song plays from.
 fn demo_friends() -> Vec<crate::session_reads::FriendActivity> {
     let now = jiff::Timestamp::now().as_millisecond();
     let friend = |name: &str,
@@ -6512,6 +6514,7 @@ mod tests {
                                 shift: 0.0,
                                 picked: false,
                                 picked_songs: &[],
+                                pickable: false,
                                 picked_positions: &[],
                                 position: None,
                                 sync: None,
@@ -6621,6 +6624,7 @@ mod tests {
                                     shift: 0.0,
                                     picked: false,
                                     picked_songs: &[],
+                                    pickable: false,
                                     picked_positions: &[],
                                     position: None,
                                     sync: None,
@@ -6745,6 +6749,7 @@ mod tests {
                                 shift: 0.0,
                                 picked: false,
                                 picked_songs: &[],
+                                pickable: false,
                                 picked_positions: &[],
                                 position: None,
                                 sync: None,
@@ -9096,6 +9101,7 @@ mod tests {
                         shift: 0.0,
                         picked: false,
                         picked_songs: &[],
+                        pickable: false,
                         picked_positions: &[],
                         position: None,
                         sync: None,
@@ -10629,7 +10635,7 @@ mod tests {
                 pointer_click(details, egui::PointerButton::Primary),
             );
             search_frame(&ctx, &mut app, vec![]);
-            let output = ctx.run_ui(
+            let mut output = ctx.run_ui(
                 egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(
                         egui::Pos2::ZERO,
@@ -10639,6 +10645,7 @@ mod tests {
                 },
                 |ui| crate::ui::search::show(&mut app, ui),
             );
+            output.textures_delta.clear();
             let text = menu_text(&output);
             let tree = output.platform_output.accesskit_update.unwrap();
             // A menu item spans its menu, so its width is the menu's.
@@ -14904,13 +14911,14 @@ mod tests {
         for _ in 0..3 {
             view_frame_sized(&ctx, &mut app, vec![], App::frame_ui, size);
         }
-        let output = ctx.run_ui(
+        let mut output = ctx.run_ui(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                 ..Default::default()
             },
             |ui| app.frame_ui(ui),
         );
+        output.textures_delta.clear();
         let text = output
             .shapes
             .iter()
