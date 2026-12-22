@@ -6,12 +6,15 @@
 //! A swipe starts on the row of dots above the player bar, or sideways in
 //! a band just inside either edge of the screen. The middle of a pane keeps
 //! its own drags, and Android keeps the very edge for its Back gesture.
-//! Back goes to the page first, then to the system.
+//! Back goes to the page first, then to the system. On the Library pane
+//! with a page in it, Back first goes back through that page's history,
+//! then shows the Library again.
 //!
 //! The side panels' flags (`show_queue_panel` and the others) follow the
 //! pane on screen, through the same actions as their buttons, so the queue,
 //! the lyrics and the friends still load when their pane comes up. A button
 //! that opens a panel brings its pane, and a link to a page brings the page.
+//! A page opened in the Library's pane brings that pane.
 
 use egui::{Context, Id, Key, Modifiers, Pos2, Rect, Sense, Ui, UiBuilder, Vec2, pos2, vec2};
 
@@ -168,6 +171,10 @@ fn nearest_dot(center: f32, x: f32) -> usize {
 /// What Back does in the app, before it leaves the app.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum BackStep {
+    /// On the Library pane, go back a page in it.
+    LibraryPage,
+    /// On the Library pane at its first page, show the Library again.
+    LeaveLibraryPage,
     /// On the page with rows picked, unpick them.
     Unpick,
     /// Away from the page, go to it.
@@ -176,11 +183,20 @@ enum BackStep {
     Page,
 }
 
-/// The first of these that applies: a pane other than the page goes to the
-/// page, picked rows on the page are unpicked, then the page goes back
-/// through its history. With none, Back leaves the app.
-fn back_step(on_page: bool, picking: bool, history: bool) -> Option<BackStep> {
-    if on_page && picking {
+/// The first of these that applies: the Library pane holding a page goes
+/// back through that page's history and then shows the Library (`held` is
+/// whether that page has one before it, `None` when the pane on screen holds
+/// no page), a pane other than the page goes to the page, picked rows on the
+/// page are unpicked, then the page goes back through its history. With
+/// none, Back leaves the app.
+fn back_step(on_page: bool, picking: bool, history: bool, held: Option<bool>) -> Option<BackStep> {
+    if let (false, Some(held_history)) = (on_page, held) {
+        Some(if held_history {
+            BackStep::LibraryPage
+        } else {
+            BackStep::LeaveLibraryPage
+        })
+    } else if on_page && picking {
         Some(BackStep::Unpick)
     } else if !on_page {
         Some(BackStep::Pane)
@@ -207,6 +223,11 @@ struct State {
     history: bool,
     /// Whether the page had rows picked, as of that pass.
     picking: bool,
+    /// The page the Library's pane held last frame.
+    held_page: Option<Page>,
+    /// With the Library pane on screen holding a page, whether that page had
+    /// one before it, as of the pass this layout last drew in.
+    held: Option<bool>,
 }
 
 /// Lays out the panes in what `ui` has left between the top bar and the
@@ -226,6 +247,8 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui) {
             drawn: 0,
             history: false,
             picking: false,
+            held_page: app.library_pane_page().cloned(),
+            held: None,
         });
     let region = ui.available_rect_before_wrap();
     let (panes, dots_rect) = region.split_top_bottom_at_y(region.bottom() - DOTS_HEIGHT);
@@ -239,10 +262,30 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui) {
         state.page = app.page().clone();
         state.pager.go_to(HOME, width);
     }
+    if app.library_pane_page() != state.held_page.as_ref() {
+        state.held_page = app.library_pane_page().cloned();
+        if state.held_page.is_some() {
+            state.pager.go_to(index(Pane::Library), width);
+        }
+    }
     state.history = app.can_go_back();
     state.picking = app.picked_rows(app.page()).is_some();
+    state.held = if PANES[state.pager.pane()] == Pane::Library {
+        app.in_library_pane(|app| app.can_go_back())
+    } else {
+        None
+    };
     if ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::BrowserBack)) {
-        match back_step(state.pager.pane() == HOME, state.picking, state.history) {
+        match back_step(
+            state.pager.pane() == HOME,
+            state.picking,
+            state.history,
+            state.held,
+        ) {
+            Some(BackStep::LibraryPage) => app
+                .actions
+                .push(Action::InLibraryPane(Box::new(Action::Back))),
+            Some(BackStep::LeaveLibraryPage) => app.actions.push(Action::LeaveLibraryPage),
             Some(BackStep::Unpick) => app.clear_picked_rows(),
             Some(BackStep::Pane) => {
                 state.pager.back(width);
@@ -322,7 +365,13 @@ pub fn back_stays_in_app(ctx: &Context) -> bool {
     ctx.data(|data| data.get_temp::<State>(Id::new(STATE)))
         .is_some_and(|state| {
             state.drawn == ctx.cumulative_pass_nr()
-                && back_step(state.pager.pane() == HOME, state.picking, state.history).is_some()
+                && back_step(
+                    state.pager.pane() == HOME,
+                    state.picking,
+                    state.history,
+                    state.held,
+                )
+                .is_some()
         })
 }
 
@@ -439,21 +488,38 @@ mod tests {
     #[test]
     fn back_goes_to_the_page_then_through_its_history_then_out() {
         // Away from the page, history or not, Back goes to the page.
-        assert_eq!(back_step(false, false, true), Some(BackStep::Pane));
-        assert_eq!(back_step(false, false, false), Some(BackStep::Pane));
+        assert_eq!(back_step(false, false, true, None), Some(BackStep::Pane));
+        assert_eq!(back_step(false, false, false, None), Some(BackStep::Pane));
         // On the page it goes back a page while there is one.
-        assert_eq!(back_step(true, false, true), Some(BackStep::Page));
+        assert_eq!(back_step(true, false, true, None), Some(BackStep::Page));
         // On the first page it leaves the app.
-        assert_eq!(back_step(true, false, false), None);
+        assert_eq!(back_step(true, false, false, None), None);
     }
 
     #[test]
     fn back_unpicks_rows_on_the_page_before_going_back() {
-        assert_eq!(back_step(true, true, true), Some(BackStep::Unpick));
+        assert_eq!(back_step(true, true, true, None), Some(BackStep::Unpick));
         // Even on the first page, picked rows keep Back in the app.
-        assert_eq!(back_step(true, true, false), Some(BackStep::Unpick));
+        assert_eq!(back_step(true, true, false, None), Some(BackStep::Unpick));
         // Another pane goes to the page first, where the rows still show.
-        assert_eq!(back_step(false, true, true), Some(BackStep::Pane));
+        assert_eq!(back_step(false, true, true, None), Some(BackStep::Pane));
+    }
+
+    #[test]
+    fn back_in_the_library_pane_goes_through_its_page_then_shows_the_library() {
+        // A page there with one before it goes back in that pane.
+        assert_eq!(
+            back_step(false, false, false, Some(true)),
+            Some(BackStep::LibraryPage)
+        );
+        // At its first page it shows the Library again, even with the middle
+        // page's history or picked rows waiting.
+        assert_eq!(
+            back_step(false, true, true, Some(false)),
+            Some(BackStep::LeaveLibraryPage)
+        );
+        // With the Library showing there, Back goes to the page as before.
+        assert_eq!(back_step(false, false, true, None), Some(BackStep::Pane));
     }
 
     #[test]
@@ -551,6 +617,8 @@ mod tests {
             drawn: 0,
             history: false,
             picking: false,
+            held_page: None,
+            held: None,
         };
         let pressed = |x: f32, pressed: bool| egui::Event::PointerButton {
             pos: pos2(x, 300.0),
