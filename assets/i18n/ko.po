@@ -1041,6 +1041,18 @@ msgstr "재생 중인 항목이 없습니다. 먼저 재생할 항목을 선택�
 msgid "Choose a device, or enable playback on this computer"
 msgstr "기기를 선택하거나 이 컴퓨터에서 재생을 활성화하세요"
 
+#: src/app.rs
+msgid "Choose a device. One with Spotify open shows up here."
+msgstr ""
+
+#: src/ui/devices.rs
+msgid "This phone (not set up)"
+msgstr ""
+
+#: src/ui/devices.rs
+msgid "Open Spotify"
+msgstr ""
+
 #: src/app.rs:11050 src/app.rs:11055
 msgid "Pick something to play"
 msgstr "재생할 항목을 선택하세요"

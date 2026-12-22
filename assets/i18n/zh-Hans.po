@@ -1031,6 +1031,18 @@ msgstr "当前没有播放内容，请先选择要播放的内容"
 msgid "Choose a device, or enable playback on this computer"
 msgstr "请选择一个设备，或在这台电脑上启用播放"
 
+#: src/app.rs
+msgid "Choose a device. One with Spotify open shows up here."
+msgstr ""
+
+#: src/ui/devices.rs
+msgid "This phone (not set up)"
+msgstr ""
+
+#: src/ui/devices.rs
+msgid "Open Spotify"
+msgstr ""
+
 #: src/app.rs:11050 src/app.rs:11055
 msgid "Pick something to play"
 msgstr "选择要播放的内容"

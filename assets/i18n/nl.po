@@ -1052,6 +1052,18 @@ msgstr "Er wordt niets afgespeeld. Kies eerst iets"
 msgid "Choose a device, or enable playback on this computer"
 msgstr "Kies een apparaat of schakel afspelen op deze computer in"
 
+#: src/app.rs
+msgid "Choose a device. One with Spotify open shows up here."
+msgstr ""
+
+#: src/ui/devices.rs
+msgid "This phone (not set up)"
+msgstr ""
+
+#: src/ui/devices.rs
+msgid "Open Spotify"
+msgstr ""
+
 #: src/app.rs:11050 src/app.rs:11055
 msgid "Pick something to play"
 msgstr "Kies iets om af te spelen"
