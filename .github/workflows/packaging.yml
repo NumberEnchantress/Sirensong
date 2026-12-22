@@ -39,8 +39,12 @@ on:
 permissions:
   contents: read
 
+# Upstream Spotifast's Linux and Homebrew packages: none of these jobs run
+# from Sirensong's repository, which publishes its own releases
+# (release.yml). homebrew and installation wait on packaging.
 jobs:
   packaging:
+    if: github.repository == 'crmne/spotifast'
     permissions:
       contents: write
     uses: crmne/native-packages/.github/workflows/package.yml@25a4214d2f203357c84b069f39de7c17c0be6253 # v0.11.0
@@ -86,6 +90,7 @@ jobs:
   # carries no libraries of its own, so the runner supplies them as a
   # desktop would. Runners have no FUSE: it unpacks itself to run.
   appimage:
+    if: github.repository == 'crmne/spotifast'
     name: AppImage (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
@@ -179,7 +184,7 @@ jobs:
   # submits it and waits for every chroot's build.
   copr:
     name: Fedora COPR
-    if: inputs.version != ''
+    if: github.repository == 'crmne/spotifast' && inputs.version != ''
     runs-on: ubuntu-latest
     container: fedora:latest
     timeout-minutes: 300

@@ -161,7 +161,13 @@ jobs:
           body: |
             Sirensong ${{ github.ref_name }}. What changed is in NOTES.md.
 
-            Windows: the .msi installs Sirensong for your user and keeps it up to date; the .zip runs from any folder. `checksums.txt.sig` is the Ed25519 signature of `checksums.txt`, made with the key in `assets/update-public-key.hex`.
+            **Installing on Windows**
+
+            1. Download `sirensong-${{ github.ref_name }}-x86_64-pc-windows-msvc.msi` and open it. It installs Sirensong for your user only, with no administrator prompt, and Sirensong keeps itself up to date from then on. The `.zip` instead runs from any folder you unpack it to, and keeps its settings in that folder.
+            2. Sirensong's installer isn't code-signed yet, so Windows may show a blue box, **Windows protected your PC**, naming an unrecognized app and **Unknown publisher**. Choose **More info**, check the file is the one named above, then choose **Run anyway**. This happens once, for the downloaded file; updates install by themselves without it.
+            3. The installer's last page offers to open Sirensong; after that it is in the Start menu.
+
+            `checksums.txt` lists every download's SHA-256, and `checksums.txt.sig` is its Ed25519 signature, made with the key in `assets/update-public-key.hex`. Sirensong checks both before it installs an update.
           generate_release_notes: false
           # A tag with a suffix (v0.111.0-rc1) is a pre-release: it stays off
           # "latest", so the app's update check never offers it.
