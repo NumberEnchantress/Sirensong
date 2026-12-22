@@ -1061,15 +1061,15 @@ msgstr "Выбери устройство или включи воспроизв
 
 #: src/app.rs
 msgid "Choose a device. One with Spotify open shows up here."
-msgstr ""
+msgstr "Выберите устройство. Устройства с открытым Spotify появляются здесь."
 
 #: src/ui/devices.rs
 msgid "This phone (not set up)"
-msgstr ""
+msgstr "Этот телефон (не настроен)"
 
 #: src/ui/devices.rs
 msgid "Open Spotify"
-msgstr ""
+msgstr "Открыть Spotify"
 
 #: src/app.rs:11050 src/app.rs:11055
 msgid "Pick something to play"

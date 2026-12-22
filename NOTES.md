@@ -1393,6 +1393,13 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **An Update button under About.** Once an update is downloaded, Settings, About shows "Update to v111" beside the version, which installs it now. The update notice and dialog name Sirensong and the round ("Update Sirensong", "v110 → v111").
 - **A release workflow for Sirensong.** A `v0.<round>.<patch>` tag builds the Windows app, checks that the tag, `--version` and the round agree, and makes a zip that runs from any folder and a Windows Installer package. The package has its own identity, so it never upgrades or removes an installed Spotifast, and it leaves spotify: links to whatever opens them now (`Links=no`, a new switch in `spotifast.wxs`). The last job writes `checksums.txt` and signs it with the update key, kept as a secret of the `release` environment; `packaging/sign-checksums.sh` refuses the placeholder key and a key whose public half is not the one in the app, and checks the signature with the app's key alone. Spotifast's Linux, macOS, Flatpak, website and package publishing jobs no longer run on a tag. The phone app joins the release later.
 
+### A song tapped with no device plays on the one chosen next, and a tidier device list, 22 December 2026 (round 111)
+
+- **A song tapped with no device waits for one.** With nothing playing anywhere, tapping a song opened the device list and asked for a device, and once one was chosen the song had to be tapped again. The device chosen next now plays it, with its playlist or album, and playback moves there (`play_awaiting_device`). The song is forgotten when the list closes, by Escape too, when the list is opened or closed by hand, when another song is tapped, and after two minutes, so it never starts later by surprise.
+- **The device list reads itself again on coming back.** Back in Sirensong with the device list open, it is read again at once and five seconds later, so a player opened meanwhile, such as Spotify opened from the list, joins it without a refresh.
+- **Doubtful devices go last.** A restricted device, and a second device with the same name as another (often an old player still listed), go after the rest, in their own order. The device playing now is never moved.
+- **On the phone**, the row for a phone not set up to play reads "This phone (not set up)", and the device list has an **Open Spotify** button for when Spotify's own app is asleep and missing from the list. The message asking for a device is translated now, like the rest.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

@@ -39,7 +39,7 @@ use std::sync::Mutex;
 /// [`crate::app::FORK_VERSION`]. `--version` prints it, which the updater
 /// checks in a download before installing it. Cargo's version stays
 /// Spotifast's, which the user agent carries.
-pub const VERSION: &str = "0.110.0";
+pub const VERSION: &str = "0.111.0";
 
 /// Where Sirensong's source and releases are.
 pub const REPOSITORY: &str = "https://github.com/NumberEnchantress/sirensong";
@@ -184,7 +184,7 @@ pub fn offer(release: &str, automatic: bool, newest_run: Option<&str>) -> Offer 
 
 /// At a start, before anything opens: hands the update an earlier run
 /// downloaded to the helper when it installs on its own. `true` when the
-/// helper took it and this process must quit now; it relaunches Spotifast
+/// helper took it and this process must quit now; it relaunches Sirensong
 /// with `arguments` once the new version is in place.
 pub fn install_kept(automatic: bool, newest_run: Option<&str>, arguments: Vec<String>) -> bool {
     let updater = Updater::new(CONFIG, NoNetwork);
@@ -212,8 +212,8 @@ pub fn install_kept(automatic: bool, newest_run: Option<&str>, arguments: Vec<St
 }
 
 /// fastframe-update names the app it was made for, `Spotifast/<version>`,
-/// in its requests. Sirensong makes none ([`OFFERS_UPDATES`]); should one
-/// ever be made, it goes out under the shared client's own name.
+/// in its requests. Sirensong's update checks and downloads (once
+/// [`OFFERS_UPDATES`]) go out under the shared client's own name instead.
 struct AsSirensong<T>(T);
 
 impl<T: fastframe_update::Transport> fastframe_update::Transport for AsSirensong<T> {

@@ -1051,15 +1051,15 @@ msgstr "Välj en enhet eller aktivera uppspelning på den här datorn"
 
 #: src/app.rs
 msgid "Choose a device. One with Spotify open shows up here."
-msgstr ""
+msgstr "Välj en enhet. Enheter där Spotify är öppet visas här."
 
 #: src/ui/devices.rs
 msgid "This phone (not set up)"
-msgstr ""
+msgstr "Den här telefonen (inte konfigurerad)"
 
 #: src/ui/devices.rs
 msgid "Open Spotify"
-msgstr ""
+msgstr "Öppna Spotify"
 
 #: src/app.rs:11050 src/app.rs:11055
 msgid "Pick something to play"

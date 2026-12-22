@@ -1060,15 +1060,15 @@ msgstr "Wybierz urządzenie lub włącz odtwarzanie na tym komputerze"
 
 #: src/app.rs
 msgid "Choose a device. One with Spotify open shows up here."
-msgstr ""
+msgstr "Wybierz urządzenie. Urządzenia z otwartym Spotify pojawiają się tutaj."
 
 #: src/ui/devices.rs
 msgid "This phone (not set up)"
-msgstr ""
+msgstr "Ten telefon (nieskonfigurowany)"
 
 #: src/ui/devices.rs
 msgid "Open Spotify"
-msgstr ""
+msgstr "Otwórz Spotify"
 
 #: src/app.rs:11050 src/app.rs:11055
 msgid "Pick something to play"

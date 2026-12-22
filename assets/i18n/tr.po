@@ -1052,15 +1052,15 @@ msgstr "Bir cihaz seçin veya bu bilgisayarda çalmayı etkinleştirin"
 
 #: src/app.rs
 msgid "Choose a device. One with Spotify open shows up here."
-msgstr ""
+msgstr "Bir cihaz seçin. Spotify'ın açık olduğu cihazlar burada görünür."
 
 #: src/ui/devices.rs
 msgid "This phone (not set up)"
-msgstr ""
+msgstr "Bu telefon (kurulmadı)"
 
 #: src/ui/devices.rs
 msgid "Open Spotify"
-msgstr ""
+msgstr "Spotify'ı aç"
 
 #: src/app.rs:11050 src/app.rs:11055
 msgid "Pick something to play"

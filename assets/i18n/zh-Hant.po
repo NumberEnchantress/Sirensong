@@ -1034,15 +1034,15 @@ msgstr "請選擇裝置，或在這台電腦上啟用播放"
 
 #: src/app.rs
 msgid "Choose a device. One with Spotify open shows up here."
-msgstr ""
+msgstr "選擇一個裝置。開啟了 Spotify 的裝置會顯示在這裡。"
 
 #: src/ui/devices.rs
 msgid "This phone (not set up)"
-msgstr ""
+msgstr "這支手機（未設定）"
 
 #: src/ui/devices.rs
 msgid "Open Spotify"
-msgstr ""
+msgstr "開啟 Spotify"
 
 #: src/app.rs:11050 src/app.rs:11055
 msgid "Pick something to play"
