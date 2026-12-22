@@ -54,6 +54,9 @@ impl OutputRow {
 }
 
 /// Active output first, then account-scoped frequency, recency and stable ties.
+/// Rows unlikely to play go after the rest, in the same order: a restricted
+/// device, and a second row with another row's name, which is often an
+/// old player still listed (a Sirensong and a Soloist both on the computer).
 fn rank_outputs(
     rows: &mut [OutputRow],
     history: &crate::device_history::DeviceHistory,
@@ -68,6 +71,17 @@ fn rank_outputs(
             row.widget_key(),
         )
     });
+    let mut names = std::collections::HashSet::new();
+    let doubtful: std::collections::HashSet<String> = rows
+        .iter()
+        .filter(|row| {
+            let second = !names.insert(row.name().to_lowercase());
+            let restricted = matches!(row, OutputRow::Device(device) if device.is_restricted);
+            row.identity().is_none_or(|id| Some(id) != active) && (second || restricted)
+        })
+        .map(OutputRow::widget_key)
+        .collect();
+    rows.sort_by_key(|row| doubtful.contains(&row.widget_key()));
 }
 
 fn receiver_is_listed(receiver: &crate::zeroconf::Receiver, devices: &[Device]) -> bool {
@@ -134,7 +148,7 @@ fn enable_playback_row(app: &mut App, ui: &mut egui::Ui) {
         pos2(rect.left() + 48.0, rect.center().y - 9.0),
         egui::Align2::LEFT_CENTER,
         if app.phone {
-            format!("{} (this phone)", app.settings.device_name)
+            gettext(app.locale, "This phone (not set up)").to_string()
         } else {
             // Translators: {name} is the name this computer uses in Spotify Connect.
             gettext(app.locale, "{name} (this computer)")
@@ -629,6 +643,23 @@ pub fn popup(app: &mut App, ctx: &egui::Context) {
                         }
                     },
                 );
+                if app.phone {
+                    // Spotify's own app, asleep, is missing from the list
+                    // until it opens; the list reads itself again on return.
+                    ui.add_space(6.0);
+                    if theme::soft_button(
+                        ui,
+                        &palette,
+                        None,
+                        &gettext(locale, "Open Spotify"),
+                        false,
+                    )
+                    .clicked()
+                    {
+                        app.actions
+                            .push(Action::OpenUrl("https://open.spotify.com/".into()));
+                    }
+                }
                 if app.local_ready && !hide_builtin {
                     output_picker(app, ui);
                 }
@@ -685,6 +716,31 @@ mod tests {
         assert_eq!(
             rows.iter().map(OutputRow::identity).collect::<Vec<_>>(),
             [Some("active"), Some("unknown"), Some("cast-id")]
+        );
+    }
+
+    #[test]
+    fn restricted_and_second_same_named_devices_go_last() {
+        let device = |id: &str, name: &str, restricted: bool| {
+            OutputRow::Device(Device {
+                id: Some(id.into()),
+                name: name.into(),
+                is_restricted: restricted,
+                ..Default::default()
+            })
+        };
+        let mut history = crate::device_history::DeviceHistory::default();
+        history.record("alice", "sirensong");
+        let mut rows = vec![
+            device("old", "Sirensong", false),
+            device("locked", "A speaker", true),
+            device("tv", "B television", false),
+            device("sirensong", "Sirensong", false),
+        ];
+        rank_outputs(&mut rows, &history, Some("alice"), None);
+        assert_eq!(
+            rows.iter().map(OutputRow::identity).collect::<Vec<_>>(),
+            [Some("sirensong"), Some("tv"), Some("locked"), Some("old")]
         );
     }
 
