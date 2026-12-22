@@ -337,11 +337,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 && (cfg!(target_os = "linux") || app.windows_controls_visible()))
             .then(|| {
                 ui.painter().layout_no_wrap(
-                    format!(
-                        "{} \u{b7} {}",
-                        env!("CARGO_PKG_VERSION"),
-                        crate::app::FORK_VERSION
-                    ),
+                    crate::app::FORK_VERSION.to_owned(),
                     theme::regular(12.0),
                     palette.dim,
                 )

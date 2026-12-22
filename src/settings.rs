@@ -774,8 +774,13 @@ pub struct Settings {
     /// Allow clicks on the player bar background to cycle visualizer modes.
     pub player_bar_vis_click: bool,
     /// The seek bar drawn as the playing song's waveform, coloured by its
-    /// low and high sound, as heard here and kept on this computer.
+    /// low and high sound, as heard here and kept on this computer. On by
+    /// default since round 109.
     pub waveform_seek: bool,
+    /// Whether the waveform seek bar has been switched on once for settings
+    /// saved while it was off by default: it is done once, so a person who
+    /// turns it off afterwards keeps it off.
+    pub waveform_seek_offered: bool,
     /// How many frames a second the player bar's visualizer and the mini
     /// player's analyser draw; 0 is uncapped. MilkDrop has its own.
     pub visualizer_fps: u32,
@@ -1112,7 +1117,8 @@ impl Default for Settings {
             accent_from_art: true,
             player_bar_vis: PlayerBarVis::Off,
             player_bar_vis_click: true,
-            waveform_seek: false,
+            waveform_seek: true,
+            waveform_seek_offered: false,
             visualizer_fps: crate::milkdrop::DEFAULT_FPS,
             full_rate_unfocused: true,
             ask_before_heavy_reads: true,
@@ -1356,12 +1362,14 @@ impl Settings {
                 settings.migrate_proxy(text);
                 settings.forget_unusable_screen_rate();
                 settings.leave_spotifasts_device_name();
+                settings.offer_the_waveform_seek_bar();
                 settings.proxy_password_legacy = !settings.proxy_password.is_empty();
                 settings
             }
             // With no file there is no name of Spotifast's to leave.
             Err(_) => Self {
                 device_name_checked: true,
+                waveform_seek_offered: true,
                 ..Self::default()
             },
         }
@@ -1377,6 +1385,14 @@ impl Settings {
             && (own.is_empty() || own.ends_with(' '))
         {
             self.device_name = format!("{own}Sirensong");
+        }
+    }
+
+    /// Once, the waveform seek bar comes on for settings saved before it
+    /// was on by default; turned off since, it stays off.
+    fn offer_the_waveform_seek_bar(&mut self) {
+        if !std::mem::replace(&mut self.waveform_seek_offered, true) {
+            self.waveform_seek = true;
         }
     }
 
@@ -1744,6 +1760,32 @@ mod tests {
         assert_eq!(typed.device_name, "Desk Spotifast");
         std::fs::remove_file(&path).unwrap();
         assert!(Settings::load(&path).device_name_checked, "a fresh start");
+    }
+
+    /// Settings saved with the waveform seek bar off get it on once; a
+    /// person who turns it off after that keeps it off.
+    #[test]
+    fn the_waveform_seek_bar_comes_on_once() {
+        let path = std::env::temp_dir().join(format!(
+            "sirensong-waveform-seek-test-{}.json",
+            std::process::id()
+        ));
+        let load = |text: &str| {
+            std::fs::write(&path, text).unwrap();
+            Settings::load(&path)
+        };
+        let earlier = load("{\"waveform_seek\":false}");
+        assert!(earlier.waveform_seek && earlier.waveform_seek_offered);
+        let turned_off = load("{\"waveform_seek\":false,\"waveform_seek_offered\":true}");
+        assert!(!turned_off.waveform_seek);
+        let saved = serde_json::to_string(&turned_off).unwrap();
+        assert!(!load(&saved).waveform_seek, "off stays off across saves");
+        std::fs::remove_file(&path).unwrap();
+        let fresh = Settings::load(&path);
+        assert!(
+            fresh.waveform_seek && fresh.waveform_seek_offered,
+            "a fresh start"
+        );
     }
 
     #[test]
@@ -2264,9 +2306,9 @@ mod tests {
     }
 
     #[test]
-    fn the_waveform_seek_bar_is_opt_in_and_round_trips() {
+    fn the_waveform_seek_bar_is_on_by_default_and_round_trips() {
         let settings: Settings = serde_json::from_str("{}").unwrap();
-        assert!(!settings.waveform_seek);
+        assert!(settings.waveform_seek);
         let on = Settings {
             waveform_seek: true,
             ..Settings::default()

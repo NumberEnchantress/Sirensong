@@ -1374,6 +1374,11 @@ Installed at once at the user's word: from now on a tested round is installed an
 - An older version reading a session with the Library in the middle opens Home.
 - To do before it is installed: the button's name in the languages.
 
+### The version as v109, and the waveform seek bar on, 21 December 2026 (round 109)
+
+- **The version reads `v109`.** `FORK_VERSION` is now `v` and the round, and that is all the window title, the title bar's version and the sign-in page show. Spotifast's version, which Sirensong is built on, shows beside it only in Settings, under About: "Sirensong v109 (Spotifast 0.17.3)". The test that holds the version to the newest round here reads the new form.
+- **The waveform seek bar is on by default.** Settings saved while it was off by default get it switched on once, at the first load (`offer_the_waveform_seek_bar`, kept in `waveform_seek_offered`); a person who turns it off after that keeps it off, as the device name's one-time change already did.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

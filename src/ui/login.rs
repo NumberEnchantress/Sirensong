@@ -174,7 +174,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, connecting: bool) {
             ui.painter().text(
                 pos2(rect.center().x, rect.bottom() - 24.0),
                 egui::Align2::CENTER_BOTTOM,
-                // Translators: {version} is the app's version, such as mod 14.
+                // Translators: {version} is the app's version, such as v109.
                 gettext(
                     app.locale,
                     "Sirensong {version} • not affiliated with Spotify",

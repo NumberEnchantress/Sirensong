@@ -20570,9 +20570,10 @@ fn unix_now() -> u64 {
         .map_or(0, |since| since.as_secs())
 }
 
-/// This fork's own version, after Spotifast's: the round of changes it
-/// ships. A test holds it to the newest round in NOTES.md.
-pub const FORK_VERSION: &str = "mod 108";
+/// This fork's own version: `v` and the round of changes it ships. A test
+/// holds it to the newest round in NOTES.md. Spotifast's version, which it
+/// is built on, shows beside it only in Settings.
+pub const FORK_VERSION: &str = "v109";
 
 #[cfg(test)]
 #[test]
@@ -20585,7 +20586,7 @@ fn the_forks_version_is_the_newest_round_in_the_notes() {
         .max();
     assert_eq!(
         Some(FORK_VERSION.to_string()),
-        newest.map(|round| format!("mod {round}")),
+        newest.map(|round| format!("v{round}")),
         "set FORK_VERSION to the round, and give the round its section in NOTES.md"
     );
 }
@@ -20593,13 +20594,9 @@ fn the_forks_version_is_the_newest_round_in_the_notes() {
 /// What `vacuum_built` holds while Vacuum is off.
 const VACUUM_OFF: u64 = 0;
 
-/// The window's title: the playing song, if any, then Sirensong's version
-/// and the Spotifast release it is built on.
+/// The window's title: the playing song, if any, then Sirensong's version.
 fn window_title(playing: Option<(String, String)>) -> String {
-    let versions = format!(
-        "Sirensong {FORK_VERSION} \u{b7} Spotifast {}",
-        env!("CARGO_PKG_VERSION")
-    );
+    let versions = format!("Sirensong {FORK_VERSION}");
     match playing {
         Some((subtitle, title)) if subtitle.is_empty() => format!("{title} \u{b7} {versions}"),
         Some((subtitle, title)) => format!("{subtitle} - {title} \u{b7} {versions}"),
@@ -32843,14 +32840,11 @@ mod tests {
         );
     }
 
-    /// The title names Spotifast's version and this fork's, after the
-    /// playing song when there is one.
+    /// The title names this fork's version alone, after the playing song
+    /// when there is one.
     #[test]
-    fn the_title_carries_both_versions() {
-        let versions = format!(
-            "Sirensong {FORK_VERSION} \u{b7} Spotifast {}",
-            env!("CARGO_PKG_VERSION")
-        );
+    fn the_title_carries_the_forks_version() {
+        let versions = format!("Sirensong {FORK_VERSION}");
         assert_eq!(window_title(None), versions);
         assert_eq!(
             window_title(Some(("Bonobo".into(), "Rosewood".into()))),

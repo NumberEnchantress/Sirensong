@@ -12128,11 +12128,7 @@ mod tests {
         app.settings_category = crate::model::SettingsCategory::Look;
         app.demo_windows_controls = true;
         app.settings.custom_titlebar = true;
-        let versions = format!(
-            "{} \u{b7} {}",
-            env!("CARGO_PKG_VERSION"),
-            crate::app::FORK_VERSION
-        );
+        let versions = crate::app::FORK_VERSION.to_owned();
         let bar = |app: &mut App| {
             view_frame(&ctx, app, vec![], crate::ui::topbar::show)
                 .iter()

@@ -1915,7 +1915,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let about_rows = [
         RowText::new(
             format!(
-                "Sirensong {} \u{b7} Spotifast {}",
+                "Sirensong {} (Spotifast {})",
                 crate::app::FORK_VERSION,
                 env!("CARGO_PKG_VERSION")
             ),
@@ -4740,7 +4740,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     theme::text(
                         ui,
                         format!(
-                            "Sirensong {} \u{b7} Spotifast {}",
+                            "Sirensong {} (Spotifast {})",
                             crate::app::FORK_VERSION,
                             env!("CARGO_PKG_VERSION")
                         ),
