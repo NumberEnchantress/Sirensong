@@ -38,7 +38,7 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
     // control playback; a text field uses those keys for typing and moving
     // its caret.
     let editing_text = ctx.text_edit_focused();
-    let songs_picked = app.picked_rows(app.page()).is_some();
+    let songs_picked = app.picked_rows(app.keys_page()).is_some();
     let mut actions = Vec::new();
     ctx.input_mut(|input| {
         // With songs picked, Shift+Q is the song list's: it queues them.

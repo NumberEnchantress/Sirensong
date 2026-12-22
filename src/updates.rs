@@ -401,7 +401,7 @@ mod tests {
     /// made, so nothing is checked, downloaded or installed.
     #[test]
     fn sirensong_offers_no_spotifast_updates() {
-        assert!(!super::OFFERS_UPDATES);
+        const { assert!(!super::OFFERS_UPDATES) };
         assert!(super::updater(&crate::settings::ProxyConfig::default()).is_err());
     }
 

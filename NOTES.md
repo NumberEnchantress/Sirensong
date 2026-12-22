@@ -1348,6 +1348,32 @@ A Spotify Connect name kept from Spotifast, such as Desk Spotifast, becomes Desk
 
 Round 100 made only the Grid follow the slice. Line, which is what the map comes with, still folded a long folder into parallel lines, so it ran outward as a straight-sided block with the slice empty on both sides. Now a folder of more than eight playlists goes in rows across its whole slice in Line too: arcs from edge to edge, each further out holding more, in the Library's order from the centre out. Line asks for a narrower slice than Grid, so its folders reach further out in more, shorter rows; eight or fewer stay in one line. It is the Line setting itself that changed, so a saved choice of Line gets it as well. A test lays out folders of 100 and 200 with the settings as they come and as saved with Line, and fails if the rows leave the slices' width empty; `--demo-show playlist-map,long-folders` shows such a library.
 
+### Every pane moves, and stays as it was left, 21 December 2026 (round 104)
+
+The Library is a side panel like the Queue, Lyrics and Listening activity: it has the same grip at its top, and is dragged to the other side of the window or beside another panel, as rows, cards or the map. Its place is kept with theirs in `side_panels`; a file from before stands it at the left edge, where it was. The page itself stays in the middle and takes what room is left. Which panels are open is kept with the session, for all of them rather than the Queue alone; the Library's own was already a setting. Two repairs came with it: a closed panel no longer shifts where a dragged one lands, and a panel nearer the window's edge leaves the ones inside it their least width. The sign-in screen's setup steps go under the sign-in in a window too narrow for both, and four messages that still named Spotifast name Sirensong. Dialogs are never wider than the window, and unit tests can no longer open a browser. For the phone build: a note comes before the playback sign-in, and the sign-in's last step waits for a network. The lint check passes without MilkDrop too.
+
+### Two pages side by side, 21 December 2026 (round 105)
+
+The Library's pane can hold a page in place of the Library, as the middle can hold the map: a playlist, album, artist, podcast, radio, Liked Songs, or any other list, opened from its right-click menu. `App` keeps one page's state in its own fields, as before (its history, its scroll, its list's end); the other pane's is a `PageView`, and the two change places while the Library's pane is drawn or acts, so every page draws there unchanged. What a page there asks to open is wrapped in `InLibraryPane` and opens there. Pages that keep their state for the window (Home, Search, Queue, Settings, the game) stay in the middle. Home's map in the middle opens what is clicked in the pane while that holds a page, as the Library's rows open in the middle. The page is kept with the session. Ids that name a page or its filter carry the pane, so the same playlist can be in both.
+
+### Folder colours that end, and a box for the rest, 21 December 2026 (round 106)
+
+- **Requested by the user:** "Option to not have colored boex extend outward forever and instead have them just contain all the nodes within". Folder colours end with the folder (`map_folder_fit`, off) ends each band in the tree past the furthest thing its folder holds, its name counted, each folder a little further out than those inside it, and closes its outline. Where a name counts follows the node's size on screen, so a band does not jump while the map is zoomed.
+- **Requested by the user:** a white or black box, by theme, round what is in no folder. Only the outlines and the branch were in that colour before; nothing was ever filled. A box behind what is in no folder (`map_loose_box`, off) draws it behind that branch, lightly filled with a strong edge, and names on it take the theme's text colour. It ends where the folders' colours do.
+
+### Panels move wherever they are let go, 21 December 2026 (round 107)
+
+A side panel dragged by its grip and let go over the Queue, the Queue's button or a node of the map stayed where it was: those take whatever is dropped on them, keep it if it is a song and lose it if not, and they run before the grips do. The grips now remember the panel carried in the frame before, so it moves wherever it is let go. Escape still ends the drag with nothing moved. A test drags the Library onto the Queue with a pointer.
+
+### One kind of pane, 21 December 2026 (round 108)
+
+Installed at once at the user's word: from now on a tested round is installed and its choices listed, not held for an answer.
+
+- **The page in the middle moves.** It has a grip like the panels', shown while any is open. The middle has no place of its own: it takes the room the panels leave, so dragging it past a panel puts that panel on the other edge, beside the page, and the order on screen stays (`page_landing`). Nothing new is saved.
+- **The middle can show the Library**, as rows, cards or the map (`Page::Library`), and the Library's pane then holds the page that was in the middle, or is not drawn when that page belongs to the middle, like Home. The Library is in one place at a time. Click its grip and choose Swap with the middle page; the button at the top right of the Library puts it back. What is opened in it opens in the pane beside it.
+- An older version reading a session with the Library in the middle opens Home.
+- To do before it is installed: the button's name in the languages.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

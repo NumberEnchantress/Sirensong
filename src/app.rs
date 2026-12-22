@@ -488,6 +488,31 @@ pub(crate) struct PlaylistCopy {
     playlist_name: String,
 }
 
+/// A pane's page: its history and its place, for the pane not being drawn.
+#[derive(Default)]
+struct PageView {
+    history: Vec<Page>,
+    history_index: usize,
+    page_scroll: Option<(String, f32)>,
+    restore_scroll: Option<(String, f32)>,
+    list_end_y: Option<f32>,
+    list_end: Option<(f32, bool)>,
+    scroll_return: Option<(String, f32, u16)>,
+}
+
+impl PageView {
+    fn at(page: Page) -> Self {
+        Self {
+            history: vec![page],
+            ..Default::default()
+        }
+    }
+
+    fn page(&self) -> &Page {
+        &self.history[self.history_index]
+    }
+}
+
 pub struct App {
     pub dirs: AppDirs,
     pub(crate) storage_usage: crate::storage::Usage,
@@ -831,6 +856,14 @@ pub struct App {
 
     pub history: Vec<Page>,
     pub history_index: usize,
+    /// The page the Library's pane holds in place of the Library. While that
+    /// pane is drawn, or acts, this holds the middle's instead.
+    library_page: Option<PageView>,
+    /// `page` and what goes with it are the Library pane's now.
+    in_library_pane: bool,
+    /// The Library pane's page was the last one clicked, so a list's keys
+    /// are its own rather than the middle's.
+    pub(crate) library_pane_keys: bool,
 
     pub saved: HashMap<String, bool>,
     saved_pending: HashSet<String>,
@@ -1487,6 +1520,13 @@ impl App {
             applied_proxy
         };
         let session = SessionState::load(&dirs.session_file());
+        // Every panel left open opens again; where only one may show, the
+        // first of them.
+        let stacked = settings.stack_side_panels;
+        let queue_open = session.queue_open.unwrap_or(false);
+        let lyrics_open = session.lyrics_open.unwrap_or(false) && (stacked || !queue_open);
+        let friends_open = session.friends_open.unwrap_or(false)
+            && (stacked || !(queue_open || lyrics_open));
         backend
             .soloist_output_volume
             .set(session.soloist_output_volume.unwrap_or(100));
@@ -1541,6 +1581,7 @@ impl App {
             .filter(|page| !(settings.only_what_i_ask_for && *page == Page::NewReleases))
             .unwrap_or(Page::Home);
 
+        let only_what_i_ask_for = settings.only_what_i_ask_for;
         let palette = settings.fixed_palette().unwrap_or_else(Palette::dark);
         let mut app = Self {
             custom_themes: theme::Catalog::default(),
@@ -1744,6 +1785,15 @@ impl App {
             track_used: HashMap::new(),
             history: vec![first_page],
             history_index: 0,
+            library_page: session
+                .library_page
+                .as_deref()
+                .and_then(Page::decode)
+                .filter(Page::fits_library_pane)
+                .filter(|page| !(only_what_i_ask_for && *page == Page::NewReleases))
+                .map(PageView::at),
+            in_library_pane: false,
+            library_pane_keys: false,
             saved: HashMap::new(),
             saved_pending: HashSet::new(),
             track_recordings: HashMap::new(),
@@ -1761,9 +1811,9 @@ impl App {
             cover_request: 0,
             cover_uploads: HashMap::new(),
             uploaded_covers: Default::default(),
-            show_queue_panel: session.queue_open.unwrap_or(false),
-            show_lyrics_panel: false,
-            show_friends_panel: false,
+            show_queue_panel: queue_open,
+            show_lyrics_panel: lyrics_open,
+            show_friends_panel: friends_open,
             friends: Loadable::NotLoaded,
             friends_in_flight: false,
             friends_fetched_at: None,
@@ -1992,6 +2042,9 @@ impl App {
         self.winamp_level_reassert = 0;
         // egui's memory went with the last window, the scroll position with it.
         self.restore_scroll = self.page_scroll.clone();
+        if let Some(view) = &mut self.library_page {
+            view.restore_scroll = view.page_scroll.clone();
+        }
         // A new window starts titled "Spotifast"; name the playing song
         // again rather than trust what the replaced window was told.
         self.window_title.clear();
@@ -2188,17 +2241,174 @@ impl App {
 
     /// Home shows its map on screen now.
     pub fn home_map_shown(&self) -> bool {
-        self.settings.home.playlist_map && *self.page() == Page::Home
+        self.settings.home.playlist_map && *self.middle_page() == Page::Home
     }
 
     /// The Library shows its map: chosen, and not while Home shows one
     /// unless both may.
     pub fn sidebar_map_shown(&self) -> bool {
-        self.settings.sidebar_map && (self.settings.home.both_maps || !self.home_map_shown())
+        self.settings.sidebar_map
+            && (self.library_in_middle() || self.library_pane_page().is_none())
+            && (self.settings.home.both_maps || !self.home_map_shown())
     }
 
+    /// The page being drawn or acted on: the middle's, or the Library pane's
+    /// while that one is.
     pub fn page(&self) -> &Page {
         &self.history[self.history_index]
+    }
+
+    /// The Library stands in the middle. Its own pane then holds a page, or
+    /// is not drawn: the Library is in one place at a time.
+    pub(crate) fn library_in_middle(&self) -> bool {
+        *self.middle_page() == Page::Library
+    }
+
+    /// The Library's pane is drawn beside the middle.
+    pub(crate) fn library_pane_shown(&self) -> bool {
+        self.settings.sidebar_visible
+            && (!self.library_in_middle() || self.library_pane_page().is_some())
+    }
+
+    /// The page in the middle of the window.
+    pub(crate) fn middle_page(&self) -> &Page {
+        match &self.library_page {
+            Some(view) if self.in_library_pane => view.page(),
+            _ => self.page(),
+        }
+    }
+
+    /// The page the Library's pane holds in place of the Library.
+    pub(crate) fn library_pane_page(&self) -> Option<&Page> {
+        if self.in_library_pane {
+            return Some(self.page());
+        }
+        self.library_page.as_ref().map(PageView::page)
+    }
+
+    /// Every page a pane holds, the middle's first.
+    fn open_pages(&self) -> Vec<Page> {
+        let mut pages = vec![self.middle_page().clone()];
+        pages.extend(self.library_pane_page().cloned());
+        pages
+    }
+
+    /// Whether the page being drawn is the Library pane's.
+    pub(crate) fn drawing_library_pane(&self) -> bool {
+        self.in_library_pane
+    }
+
+    fn library_pane_has_keys(&self) -> bool {
+        self.library_pane_keys
+            && self.settings.sidebar_visible
+            && self.library_pane_page().is_some()
+    }
+
+    /// Whether the list keys are for the page being drawn, of the two that
+    /// may be open.
+    pub(crate) fn page_has_keys(&self) -> bool {
+        self.in_library_pane == self.library_pane_has_keys()
+    }
+
+    /// The page the list keys are for.
+    pub(crate) fn keys_page(&self) -> &Page {
+        self.library_pane_page()
+            .filter(|_| self.library_pane_has_keys())
+            .unwrap_or_else(|| self.middle_page())
+    }
+
+    /// Runs `act` with `page`, its history and its place standing for the
+    /// Library pane's; nothing happens when that pane holds no page.
+    pub(crate) fn in_library_pane<R>(&mut self, act: impl FnOnce(&mut Self) -> R) -> Option<R> {
+        if self.in_library_pane {
+            return Some(act(self));
+        }
+        self.library_page.as_ref()?;
+        self.change_pane();
+        self.in_library_pane = true;
+        let result = act(self);
+        self.in_library_pane = false;
+        self.change_pane();
+        Some(result)
+    }
+
+    fn change_pane(&mut self) {
+        let Some(view) = &mut self.library_page else {
+            return;
+        };
+        std::mem::swap(&mut self.history, &mut view.history);
+        std::mem::swap(&mut self.history_index, &mut view.history_index);
+        std::mem::swap(&mut self.page_scroll, &mut view.page_scroll);
+        std::mem::swap(&mut self.restore_scroll, &mut view.restore_scroll);
+        std::mem::swap(&mut self.list_end_y, &mut view.list_end_y);
+        std::mem::swap(&mut self.list_end, &mut view.list_end);
+        std::mem::swap(&mut self.scroll_return, &mut view.scroll_return);
+    }
+
+    /// Draws or handles something of the Library pane's page. What it asks
+    /// to open, or to go back to, opens there, save a page only the middle
+    /// can show.
+    pub(crate) fn with_library_page<R>(&mut self, act: impl FnOnce(&mut Self) -> R) -> Option<R> {
+        let before = self.actions.len();
+        let result = self.in_library_pane(act)?;
+        for action in self.actions.iter_mut().skip(before) {
+            let here = match action {
+                Action::Open(page) => page.fits_library_pane(),
+                Action::OpenUri(_)
+                | Action::OpenSongRadio { .. }
+                | Action::Back
+                | Action::Forward => true,
+                _ => false,
+            };
+            if here {
+                let inner = std::mem::replace(action, Action::Back);
+                *action = Action::InLibraryPane(Box::new(inner));
+            }
+        }
+        Some(result)
+    }
+
+    /// With the Library in the middle, or Home's map there and a page in the
+    /// Library's pane, the middle is what the listener finds things with, as
+    /// the Library is when it stands in its pane: what it opens, among the
+    /// actions since `before`, opens in the pane, and the middle stays.
+    pub(crate) fn open_beside_the_middle(&mut self, before: usize) {
+        let map = self.home_map_shown()
+            && self.settings.sidebar_visible
+            && self.library_pane_page().is_some();
+        if !map && !self.library_in_middle() {
+            return;
+        }
+        for action in self.actions.iter_mut().skip(before) {
+            if let Action::Open(page) = action
+                && page.fits_library_pane()
+            {
+                *action = Action::OpenInLibraryPane(page.clone());
+            }
+        }
+    }
+
+    /// Opens `page` in the Library's pane, showing the pane if it is hidden.
+    fn open_in_library_pane(&mut self, page: Page) {
+        if !page.fits_library_pane() {
+            self.open(page);
+            return;
+        }
+        if self.library_pane_page().is_none() {
+            self.library_page = Some(PageView::at(page.clone()));
+        }
+        if !self.settings.sidebar_visible {
+            self.settings.sidebar_visible = true;
+            self.settings_dirty = true;
+        }
+        self.in_library_pane(|app| app.open(page));
+        self.session_dirty = true;
+    }
+
+    fn leave_library_page(&mut self) {
+        self.library_page = None;
+        self.library_pane_keys = false;
+        self.session_dirty = true;
     }
 
     pub fn is_connected(&self) -> bool {
@@ -3207,6 +3417,7 @@ impl App {
     pub fn side_panel_open(&self, panel: crate::settings::SidePanel) -> bool {
         use crate::settings::SidePanel;
         match panel {
+            SidePanel::Library => self.library_pane_shown(),
             SidePanel::Queue => self.show_queue_panel,
             SidePanel::Lyrics => self.show_lyrics_panel,
             SidePanel::Friends => self.show_friends_panel,
@@ -3220,6 +3431,26 @@ impl App {
             .into_iter()
             .filter(|place| self.side_panel_open(place.panel))
             .collect()
+    }
+
+    /// `index` counts the open panels at `edge` besides `panel`; this is the
+    /// same place counted with the closed ones there too, so a closed panel
+    /// never shifts where a dragged one lands.
+    fn place_among_all(
+        &self,
+        panel: crate::settings::SidePanel,
+        edge: crate::settings::PanelEdge,
+        index: usize,
+    ) -> usize {
+        let there = |place: &crate::settings::PanelPlace| place.edge == edge && place.panel != panel;
+        let next = self.open_side_panels().into_iter().filter(there).nth(index);
+        next.and_then(|next| {
+            crate::settings::side_panel_places(&self.settings.side_panels)
+                .iter()
+                .filter(|place| there(place))
+                .position(|place| place.panel == next.panel)
+        })
+        .unwrap_or(usize::MAX)
     }
 
     /// The playing art's colours, the accent first, for the visualizer.
@@ -4255,7 +4486,9 @@ impl App {
                 // account signing in again.
                 self.account_caches_due = true;
                 self.load_playlists();
-                self.ensure_loaded(self.page().clone());
+                for page in self.open_pages() {
+                    self.ensure_loaded(page);
+                }
                 self.poll_remote(true);
             }
             AuthStatus::WaitingForBrowser { url } => self.sign_in_url = Some(url.clone()),
@@ -4445,7 +4678,13 @@ impl App {
         if self.playlists_unsettled() {
             self.load_playlists();
         }
-        let page = self.page().clone();
+        for page in self.open_pages() {
+            self.read_again_if_incomplete(page);
+        }
+    }
+
+    /// Reads again what an open page could not read while offline.
+    fn read_again_if_incomplete(&mut self, page: Page) {
         match page {
             Page::Home => {
                 // A failed answer may have left cached shelves showing.
@@ -4585,7 +4824,7 @@ impl App {
                     self.refresh_queue(true);
                 }
             }
-            Page::Settings | Page::Game => {}
+            Page::Library | Page::Settings | Page::Game => {}
         }
     }
 
@@ -4689,7 +4928,10 @@ impl App {
 
     /// Drop table-row caches whose pages are gone, and cap what remains.
     pub fn retain_table_rows(&mut self, current: &Page) {
-        const MAX_TABLE_ROW_CACHES: usize = 2;
+        // The page shown and the one before it, and one more while the
+        // Library's pane holds a page too.
+        let open = self.open_pages();
+        let max = 1 + open.len();
         self.table_rows.retain(|page, _| {
             page == current
                 || match page {
@@ -4699,10 +4941,11 @@ impl App {
                     _ => false,
                 }
         });
-        if self.table_rows.len() <= MAX_TABLE_ROW_CACHES {
+        if self.table_rows.len() <= max {
             return;
         }
-        let mut keep = HashSet::from([current.clone()]);
+        let mut keep: HashSet<Page> = open.iter().cloned().collect();
+        keep.insert(current.clone());
         if let Some(page) = self.history.get(self.history_index) {
             keep.insert(page.clone());
         }
@@ -4712,11 +4955,11 @@ impl App {
             keep.insert(page.clone());
         }
         self.table_rows.retain(|page, _| keep.contains(page));
-        while self.table_rows.len() > MAX_TABLE_ROW_CACHES {
+        while self.table_rows.len() > max {
             let drop = self
                 .table_rows
                 .keys()
-                .find(|page| *page != current)
+                .find(|page| *page != current && !open.contains(page))
                 .cloned();
             match drop {
                 Some(page) => {
@@ -5992,6 +6235,7 @@ impl App {
     /// skin, whose panel has it; not on a trip to full screen from a skin,
     /// which took it along; and not while MilkDrop is behind the lyrics. One
     /// child draws at a time, and the window comes back when that ends.
+    #[cfg(feature = "milkdrop")]
     fn plain_milkdrop_wanted(&self) -> bool {
         self.settings.milkdrop_open
             && !self.milkdrop_framed()
@@ -7318,7 +7562,7 @@ impl App {
     }
 
     /// Hand the app an answer from Spotify, as the backend would.
-    #[cfg(test)]
+    #[cfg(all(test, feature = "demo"))]
     pub(crate) fn answer(&mut self, response: ApiResponse) {
         self.handle_api(response);
     }
@@ -8010,7 +8254,7 @@ impl App {
 
     /// The session's read of the tree taken as it is, for demo tests,
     /// which run offline and so hear nothing from a session.
-    #[cfg(test)]
+    #[cfg(all(test, feature = "demo"))]
     pub(crate) fn adopt_rootlist_offline(&mut self, entries: Vec<crate::player::RootlistEntry>) {
         self.adopt_rootlist(crate::player::Rootlist {
             entries,
@@ -8336,7 +8580,7 @@ impl App {
         if !home.podcasts_answered && home.podcasts.is_empty() {
             home.podcasts = cached.podcasts;
         }
-        if matches!(self.page(), Page::TopSongs) {
+        if self.open_pages().contains(&Page::TopSongs) {
             let idx = self.home.top_period.index();
             self.home.top_songs = self.home.top_songs_by_period[idx].clone();
             self.home.top_songs_loading = self.home.top_songs_by_period_loading[idx];
@@ -8558,7 +8802,7 @@ impl App {
                 }
             }
             Page::Settings => self.refresh_autostart(),
-            Page::Game => {}
+            Page::Library | Page::Game => {}
         }
     }
 
@@ -8917,7 +9161,7 @@ impl App {
         self.home.top_songs_generation += 1;
         self.table_rows.remove(&Page::TopSongs);
 
-        if matches!(self.page(), Page::TopSongs)
+        if self.open_pages().contains(&Page::TopSongs)
             && self.network_reachable
             && !self.home.top_songs_by_period_complete[idx]
             && !self.home.top_songs_by_period_loading[idx]
@@ -10428,8 +10672,9 @@ impl App {
                         self.request_account_caches();
                     }
                     self.user = Some(user);
-                    let page = self.page().clone();
-                    self.ensure_loaded(page);
+                    for page in self.open_pages() {
+                        self.ensure_loaded(page);
+                    }
                     if let Some(now) = self.now_playing() {
                         self.request_contains(vec![now.uri]);
                     }
@@ -10885,7 +11130,7 @@ impl App {
                     self.home.new_releases_loading = false;
                     self.home_answered(changed);
                 }
-                if *self.page() == Page::NewReleases {
+                if self.open_pages().contains(&Page::NewReleases) {
                     self.load_new_release_page(false);
                 }
             }
@@ -11572,6 +11817,11 @@ impl App {
                     if !followed && matches!(self.page(), Page::Playlist(current) if *current == id)
                     {
                         self.open(Page::Home);
+                    }
+                    if !followed
+                        && matches!(self.library_pane_page(), Some(Page::Playlist(current)) if *current == id)
+                    {
+                        self.leave_library_page();
                     }
                 }
                 Err(error) => {
@@ -12657,7 +12907,7 @@ impl App {
         Some(track)
     }
 
-    /// Drops page caches that exceed the cap, keeping the open page, the
+    /// Drops page caches that exceed the cap, keeping the open pages, the
     /// playing context, and the most recently used pages. History does not
     /// protect a page from the cap. Track metadata is an LRU of 800.
     /// Table-row copies of dropped playlist and album pages go with them.
@@ -12685,23 +12935,25 @@ impl App {
         {
             protected_radios.insert(seed);
         }
-        match self.page() {
-            Page::Playlist(id) => {
-                protected_playlists.insert(id.clone());
+        for page in self.open_pages() {
+            match page {
+                Page::Playlist(id) => {
+                    protected_playlists.insert(id);
+                }
+                Page::Album(id) => {
+                    protected_albums.insert(id);
+                }
+                Page::Artist(id) => {
+                    protected_artists.insert(id);
+                }
+                Page::Show(id) => {
+                    protected_shows.insert(id);
+                }
+                Page::Radio(seed) => {
+                    protected_radios.insert(seed);
+                }
+                _ => {}
             }
-            Page::Album(id) => {
-                protected_albums.insert(id.clone());
-            }
-            Page::Artist(id) => {
-                protected_artists.insert(id.clone());
-            }
-            Page::Show(id) => {
-                protected_shows.insert(id.clone());
-            }
-            Page::Radio(seed) => {
-                protected_radios.insert(seed.clone());
-            }
-            _ => {}
         }
         if let Some(uri) = self.playing_context_uri()
             && let Some(kind) = util::uri_kind(&uri)
@@ -16122,6 +16374,38 @@ impl App {
         }
         match action {
             Action::Open(page) => self.open(page),
+            Action::OpenInLibraryPane(page) => self.open_in_library_pane(page),
+            Action::InLibraryPane(inner) => {
+                self.in_library_pane(|app| app.apply(*inner, ctx));
+            }
+            Action::LeaveLibraryPage => self.leave_library_page(),
+            Action::SwapLibraryPage => {
+                let middle = self.middle_page().clone();
+                let held = self.library_pane_page().cloned();
+                if middle == Page::Library {
+                    // The Library goes back to its pane.
+                    self.leave_library_page();
+                    match held {
+                        Some(page) => self.open(page),
+                        None if self.can_go_back() => self.apply(Action::Back, ctx),
+                        None => self.open(Page::Home),
+                    }
+                } else if held.is_none() {
+                    self.open(Page::Library);
+                    if middle.fits_library_pane() {
+                        self.open_in_library_pane(middle);
+                    }
+                } else if let Some(page) = held {
+                    self.open(page);
+                    if middle.fits_library_pane() {
+                        self.open_in_library_pane(middle);
+                    } else {
+                        // Home and its like stay with the middle, so the
+                        // pane goes back to the Library.
+                        self.leave_library_page();
+                    }
+                }
+            }
             Action::OpenSongRadio { uri, track } => self.open_song_radio(&uri, &track),
             Action::PrepareTint(url) => {
                 if self.settings.accent_from_art {
@@ -17057,6 +17341,7 @@ impl App {
                 self.page_offsets.clear();
                 self.scroll_return = None;
                 self.history_index = 0;
+                self.leave_library_page();
             }
             Action::ToggleSidebar => {
                 self.settings.sidebar_visible = !self.settings.sidebar_visible;
@@ -17162,6 +17447,7 @@ impl App {
                 self.lyrics = Loadable::NotLoaded;
             }
             Action::PlaceSidePanel { panel, edge, index } => {
+                let index = self.place_among_all(panel, edge, index);
                 self.settings.side_panels = crate::settings::place_side_panel(
                     &self.settings.side_panels,
                     panel,
@@ -19783,6 +20069,7 @@ impl App {
                 soloist_volume: self.backend.soloist_output_volume.remembered(),
                 device_history: self.device_history.clone(),
                 last_page: Some(self.page().encode()),
+                library_page: self.library_pane_page().map(Page::encode),
                 recent_contexts: self.recent_contexts.clone(),
                 last_context: self.resume_context.clone(),
                 last_track: self.resume_track.clone(),
@@ -19824,6 +20111,8 @@ impl App {
                 window_pos: self.window_geometry.position,
                 window_maximized: self.window_geometry.maximized,
                 queue_open: Some(self.show_queue_panel),
+                lyrics_open: Some(self.show_lyrics_panel),
+                friends_open: Some(self.show_friends_panel),
                 queue_tab: Some(self.queue_tab.encode().to_string()),
                 winamp_pos: self.winamp.geometry.position,
                 milkdrop_pos: self.milkdrop_pos,
@@ -20283,7 +20572,7 @@ fn unix_now() -> u64 {
 
 /// This fork's own version, after Spotifast's: the round of changes it
 /// ships. A test holds it to the newest round in NOTES.md.
-pub const FORK_VERSION: &str = "mod 103";
+pub const FORK_VERSION: &str = "mod 108";
 
 #[cfg(test)]
 #[test]
@@ -21072,10 +21361,12 @@ mod tests {
         let playing = app.now_playing().unwrap().uri.clone();
         draw(&ctx, &mut app, 0, vec![]);
         let tree = draw(&ctx, &mut app, 1, vec![]);
+        // The lowest, which is still drawn once the playlist has scrolled:
+        // the nodes come in no order of their own.
         let (id, node) = tree
             .nodes
             .iter()
-            .find(|(_, node)| {
+            .filter(|(_, node)| {
                 node.role() == Role::Button
                     && node
                         .label()
@@ -21087,6 +21378,10 @@ mod tests {
                             && rect.y0 > 60.0
                             && rect.y1 < 700.0
                     })
+            })
+            .max_by(|(_, a), (_, b)| {
+                let top = |node: &egui::accesskit::Node| node.bounds().unwrap().y0;
+                top(a).total_cmp(&top(b))
             })
             .expect("a visible playlist row");
         let id = *id;
@@ -29416,7 +29711,7 @@ mod tests {
             app.track_cache.clear();
             app.ask_for_track("aaa".into());
             app.sync_kept();
-            assert!(app.track_cache.get("aaa").is_none(), "{level:?}");
+            assert!(!app.track_cache.contains_key("aaa"), "{level:?}");
         }
 
         // #given Standard, nothing is kept or answered
@@ -29429,7 +29724,7 @@ mod tests {
         app.track_cache.clear();
         app.ask_for_track("aaa".into());
         app.sync_kept();
-        assert!(app.track_cache.get("aaa").is_none());
+        assert!(!app.track_cache.contains_key("aaa"));
         assert!(!app.dirs.kept_dir().exists() || {
             std::fs::read_dir(app.dirs.kept_dir()).unwrap().next().is_none()
         });
@@ -29751,7 +30046,7 @@ mod tests {
         app.apply(Action::ToggleLyricsPanel, &ctx);
         app.apply(Action::ToggleFriendsPanel, &ctx);
         assert!(app.show_queue_panel && app.show_lyrics_panel && app.show_friends_panel);
-        assert_eq!(app.open_side_panels().len(), 3);
+        assert_eq!(app.open_side_panels().len(), 4, "and the Library");
         app.apply(
             Action::PlaceSidePanel {
                 panel: crate::settings::SidePanel::Queue,
@@ -29770,11 +30065,476 @@ mod tests {
                 .iter()
                 .filter(|edge| **edge == crate::settings::PanelEdge::Left)
                 .count(),
-            1,
-            "the Queue moved left, and both others stay"
+            2,
+            "the Queue moved left beside the Library, and both others stay"
         );
         app.apply(Action::ToggleLyricsPanel, &ctx);
         assert!(app.show_queue_panel && !app.show_lyrics_panel && app.show_friends_panel);
+        app.backend.shutdown();
+    }
+
+    /// The panels open when the app closes are open when it starts again,
+    /// and a session from before they were kept opens as it did.
+    #[test]
+    fn side_panels_open_again_after_a_restart() {
+        let mut app = test_app("side-panels-kept");
+        app.show_lyrics_panel = true;
+        app.show_friends_panel = true;
+        app.save_session();
+        app.flush_files();
+        let dirs = app.dirs.clone();
+        app.backend.shutdown();
+        let open_after = |stack_side_panels: bool| {
+            let mut app = App::new(
+                &Waker::default(),
+                dirs.clone(),
+                Settings {
+                    stack_side_panels,
+                    ..Settings::default()
+                },
+                AppOptions {
+                    media_controls: false,
+                    restore_sign_in: false,
+                    tray: false,
+                    autostart: false,
+                },
+            );
+            app.backend.shutdown();
+            (
+                app.show_queue_panel,
+                app.show_lyrics_panel,
+                app.show_friends_panel,
+            )
+        };
+        assert_eq!(open_after(true), (false, true, true));
+        assert_eq!(open_after(false), (false, true, false), "one at a time");
+        std::fs::write(dirs.session_file(), r#"{"queue_open":true}"#).unwrap();
+        assert_eq!(open_after(true), (true, false, false), "an older session");
+        let _ = std::fs::remove_dir_all(dirs.config.parent().unwrap());
+    }
+
+    /// The Library's pane holds a page with a history of its own; the middle
+    /// keeps its page and its history whatever happens there.
+    #[test]
+    fn the_library_pane_holds_a_page_of_its_own() {
+        let ctx = egui::Context::default();
+        let mut app = test_app("library-pane-page");
+        let playlist = |id: &str| Page::Playlist(id.into());
+        app.settings.sidebar_visible = false;
+        app.settings.sidebar_map = true;
+        app.open(playlist("middle"));
+        app.apply(Action::OpenInLibraryPane(playlist("one")), &ctx);
+        assert!(app.settings.sidebar_visible, "the pane is shown for it");
+        assert!(!app.sidebar_map_shown(), "it takes the map's place");
+        assert_eq!(app.page(), &playlist("middle"));
+        assert_eq!(app.library_pane_page(), Some(&playlist("one")));
+
+        // What the pane's page asks for opens there, but for Home, which
+        // only the middle shows.
+        app.with_library_page(|app| {
+            assert_eq!(app.page(), &playlist("one"));
+            assert_eq!(app.middle_page(), &playlist("middle"));
+            app.actions.push(Action::Open(Page::Album("two".into())));
+        });
+        app.apply_actions(&ctx);
+        assert_eq!(app.library_pane_page(), Some(&Page::Album("two".into())));
+        assert_eq!(app.page(), &playlist("middle"));
+        app.apply(Action::InLibraryPane(Box::new(Action::Back)), &ctx);
+        assert_eq!(app.library_pane_page(), Some(&playlist("one")));
+
+        app.apply(Action::SwapLibraryPage, &ctx);
+        assert_eq!(app.page(), &playlist("one"));
+        assert_eq!(app.library_pane_page(), Some(&playlist("middle")));
+
+        app.with_library_page(|app| app.actions.push(Action::Open(Page::Home)));
+        app.apply_actions(&ctx);
+        assert_eq!(app.page(), &Page::Home);
+        assert_eq!(app.library_pane_page(), Some(&playlist("middle")));
+        app.apply(Action::SwapLibraryPage, &ctx);
+        assert_eq!(app.page(), &playlist("middle"));
+        assert_eq!(app.library_pane_page(), None, "Home stays in the middle");
+
+        app.apply(Action::OpenInLibraryPane(playlist("one")), &ctx);
+        app.apply(Action::LeaveLibraryPage, &ctx);
+        assert_eq!(app.library_pane_page(), None);
+        app.apply(Action::OpenInLibraryPane(Page::Settings), &ctx);
+        assert_eq!(app.page(), &Page::Settings);
+        assert_eq!(app.library_pane_page(), None);
+
+        app.apply(Action::OpenInLibraryPane(playlist("one")), &ctx);
+        app.apply(Action::SignOutNow, &ctx);
+        assert_eq!(app.library_pane_page(), None, "it goes with the account");
+        app.backend.shutdown();
+    }
+
+    /// The page the Library's pane holds is there after a restart.
+    #[test]
+    fn the_library_pane_keeps_its_page_across_a_restart() {
+        let mut app = test_app("library-pane-kept");
+        app.open_in_library_pane(Page::Playlist("one".into()));
+        app.save_session();
+        app.flush_files();
+        let dirs = app.dirs.clone();
+        app.backend.shutdown();
+        let start = || {
+            let mut app = App::new(
+                &Waker::default(),
+                dirs.clone(),
+                Settings::default(),
+                AppOptions {
+                    media_controls: false,
+                    restore_sign_in: false,
+                    tray: false,
+                    autostart: false,
+                },
+            );
+            app.backend.shutdown();
+            app.library_pane_page().cloned()
+        };
+        assert_eq!(start(), Some(Page::Playlist("one".into())));
+        std::fs::write(dirs.session_file(), r#"{"library_page":"home"}"#).unwrap();
+        assert_eq!(start(), None, "only a page the pane can hold");
+        let _ = std::fs::remove_dir_all(dirs.config.parent().unwrap());
+    }
+
+    /// A closed panel at the edge does not shift where a dragged one lands.
+    #[test]
+    fn a_dragged_panel_lands_among_the_open_ones() {
+        use crate::settings::{PanelEdge, SidePanel};
+        let ctx = egui::Context::default();
+        let mut app = test_app("side-panel-anchor");
+        app.settings.sidebar_visible = true;
+        app.show_queue_panel = false;
+        app.show_lyrics_panel = true;
+        app.show_friends_panel = true;
+        let right = |app: &App| -> Vec<SidePanel> {
+            app.open_side_panels()
+                .into_iter()
+                .filter(|place| place.edge == PanelEdge::Right)
+                .map(|place| place.panel)
+                .collect()
+        };
+        let place = |app: &mut App, panel, index| {
+            app.apply(
+                Action::PlaceSidePanel {
+                    panel,
+                    edge: PanelEdge::Right,
+                    index,
+                },
+                &ctx,
+            );
+        };
+        // The Queue, closed, stands outside Lyrics.
+        place(&mut app, SidePanel::Library, 1);
+        assert_eq!(
+            right(&app),
+            [SidePanel::Lyrics, SidePanel::Library, SidePanel::Friends]
+        );
+        place(&mut app, SidePanel::Library, 2);
+        assert_eq!(
+            right(&app),
+            [SidePanel::Lyrics, SidePanel::Friends, SidePanel::Library]
+        );
+        place(&mut app, SidePanel::Library, 0);
+        assert_eq!(
+            right(&app),
+            [SidePanel::Library, SidePanel::Lyrics, SidePanel::Friends]
+        );
+        app.backend.shutdown();
+    }
+
+    /// The Library stands where it was moved, as rows and as the map, and
+    /// the page keeps its room beside it and the Queue.
+    #[test]
+    fn the_library_stands_at_the_edge_it_was_moved_to() {
+        use crate::settings::{PanelEdge, SidePanel};
+        let ctx = egui::Context::default();
+        let mut app = test_app("library-moved");
+        app.attach(&ctx);
+        crate::demo::populate(&mut app);
+        app.settings.sidebar_visible = true;
+        app.settings.home.both_maps = true;
+        app.show_queue_panel = true;
+        let draw = |app: &mut App| {
+            for _ in 0..3 {
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(1000.0, 700.0),
+                        )),
+                        ..Default::default()
+                    },
+                    |ui| app.frame_ui(ui),
+                );
+                output.textures_delta.clear();
+            }
+        };
+        let rect = |id: &str| {
+            egui::PanelState::load(&ctx, egui::Id::new(id))
+                .unwrap()
+                .outer_rect
+        };
+        draw(&mut app);
+        assert_eq!(rect("sidebar").left(), 0.0);
+        for (index, map) in [(0, false), (1, false), (1, true)] {
+            app.settings.sidebar_map = map;
+            app.actions.push(Action::PlaceSidePanel {
+                panel: SidePanel::Library,
+                edge: PanelEdge::Right,
+                index,
+            });
+            draw(&mut app);
+            let library = rect(if map { "sidebar-map" } else { "sidebar" });
+            let queue = rect("queue-panel");
+            let (outer, inner) = if index == 0 {
+                (library, queue)
+            } else {
+                (queue, library)
+            };
+            assert_eq!(outer.right(), 1000.0, "{index} {map}");
+            assert!((inner.right() - outer.left()).abs() < 0.5, "{index} {map}");
+            assert!(
+                inner.left() >= crate::ui::PAGE_MIN_WIDTH - 0.5,
+                "the page keeps its room: {index} {map} {inner:?}"
+            );
+        }
+        app.backend.shutdown();
+    }
+
+    /// A panel let go over the Queue, whose rows take dropped songs, moves
+    /// all the same; one whose drag Escape ended does not.
+    #[test]
+    fn a_panel_dropped_on_the_queue_still_moves() {
+        use crate::settings::{PanelEdge, SidePanel};
+        let ctx = egui::Context::default();
+        let mut app = test_app("panel-on-queue");
+        app.attach(&ctx);
+        crate::demo::populate(&mut app);
+        app.settings.sidebar_visible = true;
+        app.show_queue_panel = true;
+        let frame = |app: &mut App, events: Vec<egui::Event>| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1000.0, 700.0),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ui| app.frame_ui(ui),
+            );
+            output.textures_delta.clear();
+        };
+        let rect = |id: &str| {
+            egui::PanelState::load(&ctx, egui::Id::new(id))
+                .unwrap()
+                .outer_rect
+        };
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let drag = |app: &mut App, from: egui::Pos2, to: egui::Pos2, escape: bool| {
+            frame(app, vec![egui::Event::PointerMoved(from)]);
+            frame(app, vec![button(from, true)]);
+            for step in 1..=4 {
+                let at = from + (to - from) * (step as f32 / 4.0);
+                frame(app, vec![egui::Event::PointerMoved(at)]);
+            }
+            if escape {
+                frame(
+                    app,
+                    vec![egui::Event::Key {
+                        key: egui::Key::Escape,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers: egui::Modifiers::NONE,
+                    }],
+                );
+            }
+            frame(app, vec![button(to, false)]);
+            for _ in 0..3 {
+                frame(app, Vec::new());
+            }
+        };
+        let library = |app: &App| {
+            app.open_side_panels()
+                .into_iter()
+                .find(|place| place.panel == SidePanel::Library)
+                .unwrap()
+                .edge
+        };
+        for _ in 0..3 {
+            frame(&mut app, Vec::new());
+        }
+        let grip = rect("sidebar").left_top() + egui::vec2(24.0, 6.0);
+        let queue = rect("queue-panel").center();
+        drag(&mut app, grip, queue, true);
+        assert_eq!(library(&app), PanelEdge::Left, "Escape ended the drag");
+        drag(&mut app, grip, queue, false);
+        assert_eq!(library(&app), PanelEdge::Right);
+        app.backend.shutdown();
+    }
+
+    /// The page's grip, dragged past the Queue, puts the page on the
+    /// Queue's other side; dragged back past both, it stands left of them.
+    #[test]
+    fn the_page_is_dragged_past_the_panels() {
+        use crate::settings::{PanelEdge, SidePanel};
+        let ctx = egui::Context::default();
+        let mut app = test_app("page-moved");
+        app.attach(&ctx);
+        crate::demo::populate(&mut app);
+        app.settings.sidebar_visible = true;
+        app.show_queue_panel = true;
+        let frame = |app: &mut App, events: Vec<egui::Event>| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1000.0, 700.0),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ui| app.frame_ui(ui),
+            );
+            output.textures_delta.clear();
+        };
+        let rect = |id: &str| {
+            egui::PanelState::load(&ctx, egui::Id::new(id))
+                .unwrap()
+                .outer_rect
+        };
+        let drag = |app: &mut App, from: egui::Pos2, x: f32| {
+            let to = egui::pos2(x, 300.0);
+            let button = |pos, pressed| egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            frame(app, vec![egui::Event::PointerMoved(from)]);
+            frame(app, vec![button(from, true)]);
+            for step in 1..=4 {
+                let at = from + (to - from) * (step as f32 / 4.0);
+                frame(app, vec![egui::Event::PointerMoved(at)]);
+            }
+            frame(app, vec![button(to, false)]);
+            for _ in 0..3 {
+                frame(app, Vec::new());
+            }
+        };
+        let edges = |app: &App| -> Vec<(SidePanel, PanelEdge)> {
+            app.open_side_panels()
+                .into_iter()
+                .map(|place| (place.panel, place.edge))
+                .collect()
+        };
+        for _ in 0..3 {
+            frame(&mut app, Vec::new());
+        }
+        let library = rect("sidebar");
+        let grip = egui::vec2(24.0, 6.0);
+        let at = egui::pos2(library.right(), library.top()) + grip;
+        drag(&mut app, at, 990.0);
+        assert_eq!(
+            edges(&app),
+            [
+                (SidePanel::Library, PanelEdge::Left),
+                (SidePanel::Queue, PanelEdge::Left)
+            ]
+        );
+        let queue = rect("queue-panel");
+        assert!((queue.left() - rect("sidebar").right()).abs() < 0.5);
+        let at = egui::pos2(queue.right(), queue.top()) + grip;
+        drag(&mut app, at, 5.0);
+        assert_eq!(
+            edges(&app),
+            [
+                (SidePanel::Queue, PanelEdge::Right),
+                (SidePanel::Library, PanelEdge::Right)
+            ],
+            "the order seen stays: the Library, then the Queue"
+        );
+        assert!((rect("sidebar").right() - rect("queue-panel").left()).abs() < 0.5);
+        app.backend.shutdown();
+    }
+
+    /// The Library and the middle page change places and back. It stands in
+    /// one place at a time, and what is opened in it opens beside it.
+    #[test]
+    fn the_library_and_the_middle_page_change_places() {
+        use crate::settings::SidePanel;
+        let ctx = egui::Context::default();
+        let mut app = test_app("library-in-the-middle");
+        app.attach(&ctx);
+        crate::demo::populate(&mut app);
+        app.settings.sidebar_visible = true;
+        app.settings.home.playlist_map = false;
+        let playlist = |id: &str| Page::Playlist(id.into());
+        let draw = |app: &mut App| {
+            for _ in 0..3 {
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(1200.0, 700.0),
+                        )),
+                        ..Default::default()
+                    },
+                    |ui| app.frame_ui(ui),
+                );
+                output.textures_delta.clear();
+            }
+        };
+        app.open(playlist("one"));
+        draw(&mut app);
+
+        app.apply(Action::SwapLibraryPage, &ctx);
+        assert_eq!(app.page(), &Page::Library);
+        assert_eq!(app.library_pane_page(), Some(&playlist("one")));
+        assert!(app.side_panel_open(SidePanel::Library));
+        for map in [false, true] {
+            app.settings.sidebar_map = map;
+            assert_eq!(app.sidebar_map_shown(), map, "the middle shows it");
+            draw(&mut app);
+        }
+        app.settings.sidebar_map = false;
+
+        let before = app.actions.len();
+        app.actions.push(Action::Open(playlist("two")));
+        app.actions.push(Action::Open(Page::Settings));
+        app.open_beside_the_middle(before);
+        assert!(matches!(
+            &app.actions[before..],
+            [Action::OpenInLibraryPane(_), Action::Open(Page::Settings)]
+        ));
+        app.actions.truncate(before);
+        app.apply(Action::OpenInLibraryPane(playlist("two")), &ctx);
+        assert_eq!(app.page(), &Page::Library);
+        assert_eq!(app.library_pane_page(), Some(&playlist("two")));
+
+        app.apply(Action::SwapLibraryPage, &ctx);
+        assert_eq!(app.page(), &playlist("two"));
+        assert_eq!(app.library_pane_page(), None, "the Library is back");
+        assert!(app.side_panel_open(SidePanel::Library));
+
+        // Home stays with the middle, so the pane has nothing to hold.
+        app.open(Page::Home);
+        app.apply(Action::SwapLibraryPage, &ctx);
+        assert_eq!(app.page(), &Page::Library);
+        assert!(!app.side_panel_open(SidePanel::Library), "not twice");
+        draw(&mut app);
+        app.apply(Action::SwapLibraryPage, &ctx);
+        assert_eq!(app.page(), &Page::Home, "back where it was");
+        assert!(app.side_panel_open(SidePanel::Library));
+        assert_eq!(Page::decode(&Page::Library.encode()), Some(Page::Library));
         app.backend.shutdown();
     }
 
@@ -35286,7 +36046,8 @@ mod tests {
         assert_eq!(app.optimistic_playing, None);
         assert_eq!(app.remote_recheck_at, None);
 
-        let changes: [(&str, fn(&mut App)); 4] = [
+        type Change = (&'static str, fn(&mut App));
+        let changes: [Change; 4] = [
             ("another song", |app: &mut App| {
                 app.remote.as_mut().unwrap().state.item = Some(queued_song("spotify:track:b"));
             }),

@@ -62,7 +62,9 @@ pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
         "queue-panel",
         QUEUE_NARROWEST..=560.0,
         app.settings.queue_width,
-        ui.available_width() - super::PAGE_MIN_WIDTH,
+        ui.available_width()
+            - super::PAGE_MIN_WIDTH
+            - super::room_for_later_panels(app, crate::settings::SidePanel::Queue),
     );
     let panel = super::side_panel_at(app, crate::settings::SidePanel::Queue)
         .resizable(true)

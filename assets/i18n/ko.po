@@ -6006,3 +6006,18 @@ msgstr "어디를 열어도 각 폴더는 라이브러리 최상위부터 나눈
 #: src/ui/settings.rs
 msgid "Folders in the Library list and grid show the colour they have on the map."
 msgstr "라이브러리 목록과 그리드의 폴더에 지도에서와 같은 색을 표시합니다."
+
+#. Translators: Button over a page shown in the Library's pane: shows the Library there again.
+#: src/ui/sidebar.rs
+msgid "Back to the Library"
+msgstr "라이브러리로 돌아가기"
+
+#. Translators: Button over a page shown in the Library's pane: that page and the one in the middle of the window change places.
+#: src/ui/sidebar.rs
+msgid "Swap with the middle page"
+msgstr "가운데 페이지와 바꾸기"
+
+#. Translators: Menu item of a playlist, album, artist or podcast: shows it where the Library is, beside the page in the middle.
+#: src/ui/widgets.rs
+msgid "Open in the Library pane"
+msgstr "라이브러리 패널에서 열기"

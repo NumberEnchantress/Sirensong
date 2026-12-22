@@ -707,6 +707,7 @@ fastframe_icons::icons! {
         prefix: "spotifast-icon-",
         directory: "../assets/icons/",
         ArrowLeft => lucide "arrow-left",
+        ArrowLeftRight => "arrow-left-right",
         ArrowRight => "arrow-right",
         AudioLines => "audio-lines",
         BadgeCheck => "badge-check",

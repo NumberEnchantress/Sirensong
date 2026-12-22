@@ -419,7 +419,7 @@ main fields are:
 | `lyrics_from_lrclib` | `true` | **Lyrics from LRCLIB**: when Spotify has no lyrics for a song, its artist, title, album and length are sent to LRCLIB, a third-party lyrics service, only while lyrics are open, in the panel or full screen, or while the guessing game plays or the guessing game times a song by its first lyric. Off, LRCLIB is never asked, and lyrics kept from it are not shown |
 | `stack_side_panels` | `true` | **Side panels side by side**: the Queue, Lyrics and Listening activity panels can stay open together |
 | `queue_flipped` | `false` | **Queue the other way up**: off, play runs down the queue panel (the next song just above the playing one in Queue, what played below it in Recent, both at once in Both); on, it runs up |
-| `side_panels` | Queue, Lyrics, Listening activity, all `right` | Each side panel's `panel` (`queue`, `lyrics`, `friends`) and `edge` (`left` or `right`), in order from the window's edge, set by dragging a panel's grip |
+| `side_panels` | Library `left`; Queue, Lyrics, Listening activity `right` | Each side panel's `panel` (`library`, `queue`, `lyrics`, `friends`) and `edge` (`left` or `right`), in order from the window's edge, set by dragging a panel's grip |
 | `menu_items` | all `true` | Which optional items menus show: `pin`, `radio` and `open_in_spotify` |
 | `start_in_folder` | `false` | **Start in a folder**: the Library opens inside `start_folder` when Sirensong starts |
 | `start_folder` | none | The id of the folder the Library opens in at launch; a folder gone since leaves it at the top |
@@ -456,6 +456,7 @@ main fields are:
 | `sidebar_grid` | `false` | Library entries as responsive cover cards instead of rows |
 | `sidebar_map` | `false` | The playlist map in the sidebar in place of the Library's rows or cards |
 | `sidebar_map_width` | `520` | The sidebar's width while it shows the map |
+| `sidebar_page_width` | `520` | The sidebar's width while it holds a page in place of the Library |
 | `keep_every_play` | `false` | Keep every play rather than the newest 500, moving older plays to the `plays` folder |
 | `vacuum` | see below | Vacuum's choices: `on`, `hide_artist_descriptions`, `hide_playlist_descriptions`, `show_theme_titles`, `replace_own_profile`, `replace_own_playlists`, `hide_pages`, `pictures` and `seed` |
 | `tracklist_compact` | `false` | One-line track rows without covers |
@@ -720,6 +721,18 @@ but the layout, which the header's buttons choose. The sidebar is wider for it a
 own (`"sidebar_map_width"`). Clicking a playlist, album, artist or podcast
 opens it beside the map, as a row would. It is kept as `"sidebar_map"`.
 
+The Library's pane can hold a page too, so two playlists stand side by side:
+right-click a playlist, album, artist, podcast or Liked Songs and choose
+**Open in the Library pane**. The page there has its own back and forward,
+its own place in the list and its own width (`"sidebar_page_width"`), and
+what you click in it opens there. **Swap with the middle page** makes the
+two change places, and **Back to the Library** shows the Library again.
+While Home shows the map in the middle, clicking a playlist on it opens the
+playlist in the pane and leaves the map where it is. The page is there again
+after a restart. Home, Search, the Queue page, Settings and the guessing
+game open in the middle only. Ctrl+A, Delete and the other list keys are for
+the page last clicked.
+
 Home's map and the Library's keep their own Tree or Circles: choosing one
 in the Library's header leaves Home's as it was. **Same map view on Home
 and in the Library**, in Settings → Home and map and off by default, makes a
@@ -754,14 +767,19 @@ keeps its colour wherever you open. **Folder colours in the Library** (on,
 grid with its colour on the map.
 **Folder colours behind the map** (on, `"map_folder_backgrounds"`) fills
 each coloured folder's slice of the tree in its colour; off, only its
-branches and name take the colour.
+branches and name take the colour. **Folder colours end with the folder**
+(off, `"map_folder_fit"`) stops each folder's colour just past the last
+thing in it, with its subfolders and names inside, rather than at the edge
+of the map; a click past it then opens nothing.
 
 In Tree, **A branch for what is in no folder** (on,
 `"map_loose_branch"`) gives what lies beside folders but in none of them a
 branch of its own, with no name or node, rather than gathering it round
 the folder that holds it; **Shorter branch for what is in no folder**
 (off, `"map_loose_near"`) ends that branch halfway out to the folders
-beside it. **Playlists in a folder on the map** (`"map_leaves"`) lays out
+beside it. **A box behind what is in no folder** (off, `"map_loose_box"`)
+draws one behind that branch, white on a dark theme and black on a light
+one, ending or running on as the folders' colours do. **Playlists in a folder on the map** (`"map_leaves"`) lays out
 what a folder holds: **Line** (the default, `"line"`) from the centre out
 in the order the Library is sorted by, more than eight in rows; **Grid**
 (`"grid"`) always in rows, fewer and wider. The rows are arcs across the

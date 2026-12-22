@@ -90,7 +90,9 @@ pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
         "lyrics-panel",
         PANEL_WIDTH,
         app.settings.lyrics_width,
-        ui.available_width() - super::PAGE_MIN_WIDTH,
+        ui.available_width()
+            - super::PAGE_MIN_WIDTH
+            - super::room_for_later_panels(app, crate::settings::SidePanel::Lyrics),
     );
     let panel = super::side_panel_at(app, crate::settings::SidePanel::Lyrics)
         .resizable(true)
@@ -754,12 +756,15 @@ fn preferred_backdrop_art(small: Option<String>, large: Option<String>) -> Optio
 
 /// How bright the brightest of the picture may stay behind the words, so a
 /// white preset reads like the dimmed art does.
+#[cfg(any(test, feature = "milkdrop"))]
 const BACKDROP_GLOW: f32 = 0.2;
 /// The dimming's limits: even a dark preset's sparks stay this far under the
 /// white of the words, and a bright one is never lost altogether.
+#[cfg(any(test, feature = "milkdrop"))]
 const BACKDROP_DIM: std::ops::RangeInclusive<f32> = 0.2..=0.32;
 
 /// How much of the picture's brightness to keep, for one this bright.
+#[cfg(any(test, feature = "milkdrop"))]
 fn backdrop_dim(glow: f32) -> f32 {
     (BACKDROP_GLOW / glow.max(0.01)).clamp(*BACKDROP_DIM.start(), *BACKDROP_DIM.end())
 }

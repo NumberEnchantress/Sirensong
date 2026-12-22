@@ -112,14 +112,12 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         panes::show(app, ui);
     } else {
         topbar::panel(app, ui);
-        if app.settings.sidebar_visible {
-            sidebar::show(app, ui);
-        }
         app.lyrics_selected &= app.show_lyrics_panel;
         // Each edge's panels in their order, the first nearest the window's
         // edge; stacked, several stand side by side.
         for place in app.open_side_panels() {
             match place.panel {
+                SidePanel::Library => sidebar::show(app, ui),
                 SidePanel::Queue => queue::side_panel(app, ui),
                 SidePanel::Lyrics => lyrics::side_panel(app, ui),
                 SidePanel::Friends => friends::side_panel(app, ui),
@@ -145,17 +143,51 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
 
 /// The main window's narrowest width with these panels open: their least
 /// widths and the page's, and no less than the top bar over them.
-fn main_min_width(bar: f32, sidebar: bool, side_panels: usize) -> f32 {
-    let sidebar = if sidebar { SIDEBAR_MIN_WIDTH } else { 0.0 };
+fn main_min_width(bar: f32, sidebar: f32, side_panels: usize) -> f32 {
     let panels = side_panels as f32 * theme::SIDE_PANEL_MIN_WIDTH;
     (sidebar + panels + PAGE_MIN_WIDTH)
         .max(bar)
         .max(crate::window::MAIN_MIN_SIZE[0])
 }
 
-/// A side panel being dragged by its grip.
+/// A pane being dragged by its grip: a side panel, or, with none, the page
+/// in the middle.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct MovingPanel(SidePanel);
+struct MovingPanel(Option<SidePanel>);
+
+/// The id `panel` is drawn under now.
+fn side_panel_id(app: &App, panel: SidePanel) -> &'static str {
+    if panel == SidePanel::Library && app.library_pane_page().is_some() {
+        sidebar::PAGE_PANEL
+    } else if panel == SidePanel::Library && app.sidebar_map_shown() {
+        sidebar::MAP_PANEL
+    } else {
+        panel.id()
+    }
+}
+
+/// The least room the open panels drawn after `panel` need, so one nearer
+/// the window's edge leaves them, and the page, their widths.
+pub(crate) fn room_for_later_panels(app: &App, panel: SidePanel) -> f32 {
+    app.open_side_panels()
+        .into_iter()
+        .skip_while(|place| place.panel != panel)
+        .skip(1)
+        .map(|place| match place.panel {
+            SidePanel::Library => sidebar_min_width(app),
+            _ => theme::SIDE_PANEL_MIN_WIDTH,
+        })
+        .sum()
+}
+
+/// The Library pane's least width: more while it holds a page.
+pub(crate) fn sidebar_min_width(app: &App) -> f32 {
+    if app.library_pane_page().is_some() {
+        SIDEBAR_PAGE_MIN_WIDTH
+    } else {
+        SIDEBAR_MIN_WIDTH
+    }
+}
 
 /// The egui panel for `panel`, at the edge of the window it stands at.
 pub(crate) fn side_panel_at(app: &App, panel: SidePanel) -> egui::Panel {
@@ -164,8 +196,8 @@ pub(crate) fn side_panel_at(app: &App, panel: SidePanel) -> egui::Panel {
         .find(|place| place.panel == panel)
         .map_or(PanelEdge::Right, |place| place.edge);
     match edge {
-        PanelEdge::Left => egui::Panel::left(panel.id()),
-        PanelEdge::Right => egui::Panel::right(panel.id()),
+        PanelEdge::Left => egui::Panel::left(side_panel_id(app, panel)),
+        PanelEdge::Right => egui::Panel::right(side_panel_id(app, panel)),
     }
 }
 
@@ -205,9 +237,49 @@ fn panel_landing(
     (edge, index, line)
 }
 
-/// A grip at the top of each open side panel. Drag it to the other half of
-/// the window to move the panel to that edge, or along its own edge to
-/// change the order; while it moves, a line marks where it would stand.
+/// Where the page in the middle would land with the pointer at `x`: the
+/// open panels it passes, the nearest first, the edge they then stand at,
+/// and the line where the page would begin. The page has no place of its
+/// own: it takes the room the panels leave, so moving it past a panel is
+/// moving that panel to the other edge.
+fn page_landing(
+    x: f32,
+    page: Rect,
+    open: &[(PanelPlace, Rect)],
+) -> (Vec<SidePanel>, PanelEdge, f32) {
+    let right = x > page.center().x;
+    let (from, to) = if right {
+        (PanelEdge::Right, PanelEdge::Left)
+    } else {
+        (PanelEdge::Left, PanelEdge::Right)
+    };
+    // Each edge's panels come from the window's edge inwards.
+    let passed: Vec<&(PanelPlace, Rect)> = open
+        .iter()
+        .rev()
+        .filter(|(place, _)| place.edge == from)
+        .take_while(|(_, rect)| {
+            if right {
+                x > rect.center().x
+            } else {
+                x < rect.center().x
+            }
+        })
+        .collect();
+    let line = match passed.last() {
+        Some((_, rect)) if right => rect.right(),
+        Some((_, rect)) => rect.left(),
+        None => page.left(),
+    };
+    let passed = passed.iter().map(|(place, _)| place.panel).collect();
+    (passed, to, line)
+}
+
+/// A grip at the top of each open side panel, and of the page they stand
+/// beside. Drag a panel's to the other half of the window to move it to
+/// that edge, or along its own edge to change the order; drag the page's
+/// past a panel to put the page on that panel's other side. While one
+/// moves, a line marks where it would stand.
 fn side_panel_grips(app: &mut App, ui: &mut egui::Ui) {
     use crate::i18n::gettext;
     let ctx = ui.ctx().clone();
@@ -217,26 +289,34 @@ fn side_panel_grips(app: &mut App, ui: &mut egui::Ui) {
         .open_side_panels()
         .into_iter()
         .filter_map(|place| {
-            let rect = egui::PanelState::load(&ctx, Id::new(place.panel.id()))?.outer_rect;
+            let id = Id::new(side_panel_id(app, place.panel));
+            let rect = egui::PanelState::load(&ctx, id)?.outer_rect;
             Some((place, rect))
         })
         .collect();
     let palette = app.palette;
-    // Translators: The handle at the top of the Queue, Lyrics or Listening activity panel, dragged to move the panel to the other side of the window or beside another panel.
+    // Translators: The handle at the top of the Library, Queue, Lyrics or Listening activity panel, dragged to move the panel to the other side of the window or beside another panel.
     let label = gettext(app.locale, "Move panel");
-    for (place, rect) in &open {
+    let mut grips: Vec<(Option<SidePanel>, Rect)> = open
+        .iter()
+        .map(|(place, rect)| (Some(place.panel), *rect))
+        .collect();
+    if !open.is_empty() {
+        grips.push((None, page));
+    }
+    for (panel, rect) in grips {
         let grip = Rect::from_min_size(
             egui::pos2(rect.left() + 12.0, rect.top() + 1.0),
             vec2(GRIP_SIZE.x, GRIP_SIZE.y),
         );
-        let id = Id::new(("side-panel-grip", place.panel.id()));
+        let id = Id::new(("side-panel-grip", panel.map_or("page", SidePanel::id)));
         let mut child = ui.new_child(
             egui::UiBuilder::new()
                 .max_rect(grip)
                 .layer_id(egui::LayerId::new(egui::Order::Foreground, id)),
         );
         let response = child
-            .dnd_drag_source(id, MovingPanel(place.panel), |ui| {
+            .dnd_drag_source(id, MovingPanel(panel), |ui| {
                 let (rect, response) = ui.allocate_exact_size(GRIP_SIZE, egui::Sense::hover());
                 let colour = if response.hovered() {
                     palette.text
@@ -256,22 +336,57 @@ fn side_panel_grips(app: &mut App, ui: &mut egui::Ui) {
         response.widget_info(move || {
             egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label.clone())
         });
+        // A pane holding a page has a button for this in its header, which
+        // the Library's own has no room for.
+        if panel == Some(SidePanel::Library) && app.library_pane_page().is_none() {
+            let menu = child.interact(response.rect, id.with("menu"), egui::Sense::click());
+            egui::Popup::menu(&menu)
+                .frame(widgets::menu_frame(&palette))
+                .show(|ui| {
+                    if widgets::menu_item(
+                        ui,
+                        &palette,
+                        Some(theme::Icon::ArrowLeftRight),
+                        &gettext(app.locale, "Swap with the middle page"),
+                    ) {
+                        app.actions.push(Action::SwapLibraryPage);
+                    }
+                });
+        }
         if response.hovered() {
             ctx.set_cursor_icon(egui::CursorIcon::Grab);
         }
     }
-    let Some(moving) = egui::DragAndDrop::payload::<MovingPanel>(&ctx) else {
+    // The Queue, its button and the map's nodes take whatever is let go over
+    // them and drop what is not a song, all before this runs. So the panel
+    // carried in the frame before counts in the one it is let go in.
+    let carried_id = Id::new("side-panel-carried");
+    let carried = egui::DragAndDrop::payload::<MovingPanel>(&ctx).map(|moving| *moving);
+    let before = ctx.data_mut(|data| {
+        let before = data.get_temp::<Option<MovingPanel>>(carried_id);
+        data.insert_temp(carried_id, carried);
+        before.flatten()
+    });
+    let let_go = ctx.input(|input| input.pointer.any_released());
+    let Some(moving) = carried.or(before.filter(|_| let_go)) else {
         return;
     };
     let Some(pointer) = ctx.pointer_latest_pos() else {
         return;
     };
-    let others: Vec<(PanelPlace, Rect)> = open
-        .iter()
-        .filter(|(place, _)| place.panel != moving.0)
-        .copied()
-        .collect();
-    let (edge, index, line) = panel_landing(pointer.x, window, page, &others);
+    let (moved, edge, index, line) = if let Some(panel) = moving.0 {
+        let others: Vec<(PanelPlace, Rect)> = open
+            .iter()
+            .filter(|(place, _)| place.panel != panel)
+            .copied()
+            .collect();
+        let (edge, index, line) = panel_landing(pointer.x, window, page, &others);
+        (vec![panel], edge, index, line)
+    } else {
+        let (passed, edge, line) = page_landing(pointer.x, page, &open);
+        let index = open.iter().filter(|(place, _)| place.edge == edge).count();
+        (passed, edge, index, line)
+    };
     ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
     ctx.layer_painter(egui::LayerId::new(
         egui::Order::Foreground,
@@ -284,13 +399,17 @@ fn side_panel_grips(app: &mut App, ui: &mut egui::Ui) {
         ],
         Stroke::new(3.0, palette.accent),
     );
-    if ctx.input(|input| input.pointer.any_released()) {
+    if let_go {
         egui::DragAndDrop::clear_payload(&ctx);
-        app.actions.push(Action::PlaceSidePanel {
-            panel: moving.0,
-            edge,
-            index,
-        });
+        // Several only when the page passed them: each stands next to the
+        // page, after the one before it.
+        for (after, panel) in moved.into_iter().enumerate() {
+            app.actions.push(Action::PlaceSidePanel {
+                panel,
+                edge,
+                index: index + after,
+            });
+        }
     }
 }
 
@@ -303,6 +422,8 @@ pub(crate) const PAGE_MIN_WIDTH: f32 = 360.0;
 
 /// The sidebar's narrowest width.
 pub(crate) const SIDEBAR_MIN_WIDTH: f32 = 210.0;
+/// The sidebar's narrowest width while it holds a page.
+pub(crate) const SIDEBAR_PAGE_MIN_WIDTH: f32 = 300.0;
 
 /// Raise the window's minimum width while the Queue or Lyrics panel is open,
 /// so even at its narrowest the page beside the panels keeps the room its
@@ -320,9 +441,16 @@ fn keep_room_for_panels(app: &App, ctx: &Context) {
     let panels = app.lyrics_fullscreen.is_none();
     let width = main_min_width(
         topbar::least_width(ctx),
-        panels && app.settings.sidebar_visible,
+        if panels && app.library_pane_shown() {
+            sidebar_min_width(app)
+        } else {
+            0.0
+        },
         if panels {
-            app.open_side_panels().len()
+            app.open_side_panels()
+                .iter()
+                .filter(|place| place.panel != SidePanel::Library)
+                .count()
         } else {
             0
         },
@@ -483,159 +611,185 @@ fn page_tint(app: &mut App) -> Option<Color32> {
 }
 
 fn central(app: &mut App, ui: &mut egui::Ui) {
+    egui::CentralPanel::default()
+        .frame(Frame::new().fill(app.palette.window))
+        .show(ui, |ui| {
+            let before = app.actions.len();
+            page_view(app, ui);
+            app.open_beside_the_middle(before);
+        });
+}
+
+/// The page `app.page()` names, filling `ui`: in the middle of the window,
+/// or in the Library's pane.
+pub(crate) fn page_view(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     let tint = page_tint(app);
-    egui::CentralPanel::default()
-        .frame(Frame::new().fill(palette.window))
-        .show(ui, |ui| {
-            let rect = ui.max_rect();
-            let page = app.page().clone();
-            let overview = matches!(
-                page,
-                Page::Home | Page::Search | Page::Settings | Page::Queue | Page::Game
-            );
-            // The wash belongs to the page's hero, so it scrolls away with
-            // it. The page's offset is known once it has been laid out, so
-            // the previous frame's serves.
-            let scrolled_id = Id::new(("page-scrolled", page.encode()));
-            let scrolled = ui
-                .ctx()
-                .data(|data| data.get_temp::<f32>(scrolled_id))
-                .unwrap_or(0.0);
-            let countdown = matches!(&page, Page::Album(id)
-                if app.album_pages.get(id).is_some_and(|page| page.prerelease.is_some()));
-            // Countdown pages own their hero gradient. The generic artwork wash
-            // otherwise leaves an unrelated color band behind the search bar.
-            if !countdown && let Some((top, bottom)) = header_wash(&palette, overview, tint) {
-                widgets::paint_vertical_gradient(ui, header_rect(rect, scrolled), top, bottom);
-            }
-            ui.spacing_mut().item_spacing = vec2(8.0, 6.0);
-            // egui fades a scrolled page's edge into the panel's plain
-            // colour, which shows as a pale band over a cover's tint; the
-            // page casts a shadow under the header instead.
-            ui.spacing_mut().scroll.fade.strength = 0.0;
-            // One banner at a time: a song that will not play matters more
-            // than a slow app, which waits its turn.
-            if app.dialog.is_none() && page != Page::Settings {
-                if app.soloist_waiting() {
-                    soloist::banner(app, ui);
-                } else if app.audio_key_banner {
-                    audio_key_banner(app, ui);
-                } else if let Some(pause) = app.backend.activity().paused() {
-                    pause_banner(app, ui, pause);
-                } else if app.slow_banner {
-                    slow_banner(app, ui);
+    let in_library_pane = app.drawing_library_pane();
+    let rect = ui.max_rect();
+    if ui.input(|input| {
+        input.pointer.any_pressed()
+            && input
+                .pointer
+                .interact_pos()
+                .is_some_and(|at| rect.contains(at))
+    }) {
+        app.library_pane_keys = in_library_pane;
+    }
+    let page = app.page().clone();
+    let overview = matches!(
+        page,
+        Page::Home | Page::Library | Page::Search | Page::Settings | Page::Queue | Page::Game
+    );
+    // The wash belongs to the page's hero, so it scrolls away with
+    // it. The page's offset is known once it has been laid out, so
+    // the previous frame's serves.
+    let scrolled_id = Id::new(("page-scrolled", page.encode(), in_library_pane));
+    let scrolled = ui
+        .ctx()
+        .data(|data| data.get_temp::<f32>(scrolled_id))
+        .unwrap_or(0.0);
+    let countdown = matches!(&page, Page::Album(id)
+        if app.album_pages.get(id).is_some_and(|page| page.prerelease.is_some()));
+    // Countdown pages own their hero gradient. The generic artwork wash
+    // otherwise leaves an unrelated color band behind the search bar.
+    if !countdown && let Some((top, bottom)) = header_wash(&palette, overview, tint) {
+        widgets::paint_vertical_gradient(ui, header_rect(rect, scrolled), top, bottom);
+    }
+    ui.spacing_mut().item_spacing = vec2(8.0, 6.0);
+    // egui fades a scrolled page's edge into the panel's plain
+    // colour, which shows as a pale band over a cover's tint; the
+    // page casts a shadow under the header instead.
+    ui.spacing_mut().scroll.fade.strength = 0.0;
+    // One banner at a time: a song that will not play matters more
+    // than a slow app, which waits its turn. The middle shows them.
+    if app.dialog.is_none() && page != Page::Settings && !in_library_pane {
+        if app.soloist_waiting() {
+            soloist::banner(app, ui);
+        } else if app.audio_key_banner {
+            audio_key_banner(app, ui);
+        } else if let Some(pause) = app.backend.activity().paused() {
+            pause_banner(app, ui, pause);
+        } else if app.slow_banner {
+            slow_banner(app, ui);
+        }
+    }
+    let page_key = page.encode();
+    // The Library scrolls its own rows, cards or map.
+    if page == Page::Library {
+        app.page_scroll = Some((page_key, 0.0));
+        sidebar::in_the_middle(app, ui);
+        return;
+    }
+    // A playlist come back to opens where it was, as in Spotify,
+    // even while its rows are read again and it is briefly shorter.
+    let remembers = matches!(page, Page::Playlist(_) | Page::LikedSongs);
+    let arrived = app
+        .page_scroll
+        .as_ref()
+        .is_none_or(|(at, _)| *at != page_key);
+    if arrived {
+        app.scroll_return = remembers
+            .then(|| app.page_offsets.get(&page_key).copied())
+            .flatten()
+            .filter(|offset| *offset > 0.0)
+            .map(|offset| (page_key.clone(), offset, 0));
+    }
+    // A wheel, a drag or a key while returning is the listener's own
+    // scroll, which wins.
+    let scrolled_by_hand = ui.input(|input| {
+        input.pointer.primary_down()
+            || input.events.iter().any(|event| {
+                matches!(
+                    event,
+                    egui::Event::MouseWheel { .. } | egui::Event::Key { pressed: true, .. }
+                )
+            })
+    });
+    if scrolled_by_hand && !arrived {
+        app.scroll_return = None;
+    }
+    let mut area = egui::ScrollArea::vertical()
+        .id_salt(("page", &page_key))
+        .auto_shrink([false, false]);
+    if let Some((_, offset)) = app.restore_scroll.take().filter(|(at, _)| *at == page_key) {
+        area = area.vertical_scroll_offset(offset);
+        app.scroll_return = None;
+    } else if let Some((_, offset, _)) = app
+        .scroll_return
+        .as_ref()
+        .filter(|(at, _, _)| *at == page_key)
+    {
+        area = area.vertical_scroll_offset(*offset);
+    }
+    let scroll = crate::autoscroll::show(ui, area, egui::Vec2b::new(false, true), |ui| {
+        Frame::new()
+            .inner_margin(Margin {
+                left: widgets::PAGE_PADDING as i8,
+                right: widgets::PAGE_PADDING as i8,
+                top: 16,
+                bottom: 48,
+            })
+            .show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                if vacuum_notice(app, ui, &page) {
+                    return;
                 }
-            }
-            let page_key = page.encode();
-            // A playlist come back to opens where it was, as in Spotify,
-            // even while its rows are read again and it is briefly shorter.
-            let remembers = matches!(page, Page::Playlist(_) | Page::LikedSongs);
-            let arrived = app
-                .page_scroll
-                .as_ref()
-                .is_none_or(|(at, _)| *at != page_key);
-            if arrived {
-                app.scroll_return = remembers
-                    .then(|| app.page_offsets.get(&page_key).copied())
-                    .flatten()
-                    .filter(|offset| *offset > 0.0)
-                    .map(|offset| (page_key.clone(), offset, 0));
-            }
-            // A wheel, a drag or a key while returning is the listener's own
-            // scroll, which wins.
-            let scrolled_by_hand = ui.input(|input| {
-                input.pointer.primary_down()
-                    || input.events.iter().any(|event| {
-                        matches!(
-                            event,
-                            egui::Event::MouseWheel { .. } | egui::Event::Key { pressed: true, .. }
-                        )
-                    })
+                match page {
+                    // Drawn before the scroll area.
+                    Page::Library => {}
+                    Page::Home => home::show(app, ui),
+                    Page::TopSongs => collection::top_songs(app, ui),
+                    Page::LocalFiles => collection::local_files(app, ui),
+                    Page::NewReleases => new_releases::page(app, ui),
+                    Page::Search => search::show(app, ui),
+                    Page::LikedSongs => collection::liked(app, ui),
+                    Page::Albums | Page::Artists | Page::Podcasts | Page::Episodes => {
+                        library::show(app, ui, page)
+                    }
+                    Page::Playlist(id) => collection::playlist(app, ui, &id),
+                    Page::Album(id) => collection::album(app, ui, &id),
+                    Page::Artist(id) => artist::show(app, ui, &id),
+                    Page::Show(id) => show::show(app, ui, &id),
+                    Page::Radio(seed) => radio::radio(app, ui, &seed),
+                    Page::Queue => queue::page(app, ui),
+                    Page::Settings => settings::show(app, ui),
+                    Page::Game => game::show(app, ui),
+                }
             });
-            if scrolled_by_hand && !arrived {
+        if app.dialog.is_none() && !app.show_devices && app.page_has_keys() {
+            keys::scroll_page(ui);
+        }
+    });
+    let now = scroll.state.offset.y;
+    let waiting = songs_awaited(app, &page_key);
+    match &mut app.scroll_return {
+        // Held until the page is long enough to show the place, for
+        // a few seconds at most once it has songs: at a start they
+        // come only after signing in.
+        Some((at, offset, frames)) if *at == page_key => {
+            if !waiting {
+                *frames += 1;
+            }
+            if (now - *offset).abs() < 1.0 || *frames > 300 {
                 app.scroll_return = None;
             }
-            let mut area = egui::ScrollArea::vertical()
-                .id_salt(("page", &page_key))
-                .auto_shrink([false, false]);
-            if let Some((_, offset)) = app.restore_scroll.take().filter(|(at, _)| *at == page_key) {
-                area = area.vertical_scroll_offset(offset);
-                app.scroll_return = None;
-            } else if let Some((_, offset, _)) = app
-                .scroll_return
-                .as_ref()
-                .filter(|(at, _, _)| *at == page_key)
-            {
-                area = area.vertical_scroll_offset(*offset);
+        }
+        _ => {
+            if remembers {
+                app.page_offsets.insert(page_key.clone(), now);
             }
-            let scroll = crate::autoscroll::show(ui, area, egui::Vec2b::new(false, true), |ui| {
-                Frame::new()
-                    .inner_margin(Margin {
-                        left: widgets::PAGE_PADDING as i8,
-                        right: widgets::PAGE_PADDING as i8,
-                        top: 16,
-                        bottom: 48,
-                    })
-                    .show(ui, |ui| {
-                        ui.set_min_width(ui.available_width());
-                        if vacuum_notice(app, ui, &page) {
-                            return;
-                        }
-                        match page {
-                            Page::Home => home::show(app, ui),
-                            Page::TopSongs => collection::top_songs(app, ui),
-                            Page::LocalFiles => collection::local_files(app, ui),
-                            Page::NewReleases => new_releases::page(app, ui),
-                            Page::Search => search::show(app, ui),
-                            Page::LikedSongs => collection::liked(app, ui),
-                            Page::Albums | Page::Artists | Page::Podcasts | Page::Episodes => {
-                                library::show(app, ui, page)
-                            }
-                            Page::Playlist(id) => collection::playlist(app, ui, &id),
-                            Page::Album(id) => collection::album(app, ui, &id),
-                            Page::Artist(id) => artist::show(app, ui, &id),
-                            Page::Show(id) => show::show(app, ui, &id),
-                            Page::Radio(seed) => radio::radio(app, ui, &seed),
-                            Page::Queue => queue::page(app, ui),
-                            Page::Settings => settings::show(app, ui),
-                            Page::Game => game::show(app, ui),
-                        }
-                    });
-                if app.dialog.is_none() && !app.show_devices {
-                    keys::scroll_page(ui);
-                }
-            });
-            let now = scroll.state.offset.y;
-            let waiting = songs_awaited(app, &page_key);
-            match &mut app.scroll_return {
-                // Held until the page is long enough to show the place, for
-                // a few seconds at most once it has songs: at a start they
-                // come only after signing in.
-                Some((at, offset, frames)) if *at == page_key => {
-                    if !waiting {
-                        *frames += 1;
-                    }
-                    if (now - *offset).abs() < 1.0 || *frames > 300 {
-                        app.scroll_return = None;
-                    }
-                }
-                _ => {
-                    if remembers {
-                        app.page_offsets.insert(page_key.clone(), now);
-                    }
-                }
-            }
-            app.page_scroll = Some((page_key, now));
-            ui.ctx()
-                .data_mut(|data| data.insert_temp(scrolled_id, scroll.state.offset.y));
-            header_shadow(ui, scroll.inner_rect, scroll.state.offset.y, palette.dark);
-            app.list_end = app.list_end_y.take().map(|y| {
-                let view = scroll.inner_rect;
-                let end = (y - view.top() + now - view.height() + JUMP_BELOW).max(0.0);
-                (end, end >= view.height() * JUMP_WORTH)
-            });
-        });
+        }
+    }
+    app.page_scroll = Some((page_key, now));
+    ui.ctx()
+        .data_mut(|data| data.insert_temp(scrolled_id, scroll.state.offset.y));
+    header_shadow(ui, scroll.inner_rect, scroll.state.offset.y, palette.dark);
+    app.list_end = app.list_end_y.take().map(|y| {
+        let view = scroll.inner_rect;
+        let end = (y - view.top() + now - view.height() + JUMP_BELOW).max(0.0);
+        (end, end >= view.height() * JUMP_WORTH)
+    });
 }
 
 /// Whether a list's first songs are still to come, rather than here or
@@ -708,7 +862,11 @@ pub(crate) fn jump_button(app: &mut App, ui: &mut egui::Ui, center: egui::Pos2, 
     } else {
         egui::Sense::click()
     };
-    let response = ui.interact(rect, Id::new(("jump", jump == Jump::Top)), sense);
+    let response = ui.interact(
+        rect,
+        Id::new(("jump", jump == Jump::Top, app.drawing_library_pane())),
+        sense,
+    );
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, !there, &*label));
     let color = if there {
         palette.dim
@@ -1411,6 +1569,45 @@ mod side_panel_landing_tests {
             panel_landing(100.0, window, page, &others),
             (PanelEdge::Left, 0, 300.0),
             "the left half, beside the page, with none there"
+        );
+    }
+
+    /// The page dragged over the panels passes those whose middles the
+    /// pointer is beyond, the nearest first.
+    #[test]
+    fn a_dragged_page_passes_the_panels_the_pointer_is_beyond() {
+        let span =
+            |from: f32, to: f32| Rect::from_min_max(egui::pos2(from, 0.0), egui::pos2(to, 800.0));
+        let at = |panel, edge| PanelPlace { panel, edge };
+        let page = span(300.0, 700.0);
+        let open = [
+            (at(SidePanel::Library, PanelEdge::Left), span(0.0, 300.0)),
+            (at(SidePanel::Queue, PanelEdge::Right), span(950.0, 1200.0)),
+            (at(SidePanel::Friends, PanelEdge::Right), span(700.0, 950.0)),
+        ];
+        for x in [200.0, 310.0, 600.0, 800.0] {
+            assert_eq!(
+                page_landing(x, page, &open).0,
+                [],
+                "{x}: no panel's middle passed"
+            );
+            assert_eq!(page_landing(x, page, &open).2, 300.0);
+        }
+        assert_eq!(
+            page_landing(100.0, page, &open),
+            (vec![SidePanel::Library], PanelEdge::Right, 0.0)
+        );
+        assert_eq!(
+            page_landing(900.0, page, &open),
+            (vec![SidePanel::Friends], PanelEdge::Left, 950.0)
+        );
+        assert_eq!(
+            page_landing(1150.0, page, &open),
+            (
+                vec![SidePanel::Friends, SidePanel::Queue],
+                PanelEdge::Left,
+                1200.0
+            )
         );
     }
 }

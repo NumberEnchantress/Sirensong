@@ -596,7 +596,7 @@ fn filter_and_sort(
             ui,
             &palette,
             locale,
-            egui::Id::new(("collection-filter", name)),
+            egui::Id::new(("collection-filter", name, app.drawing_library_pane())),
             filter,
             &gettext(locale, "Filter"),
             width,
@@ -1400,7 +1400,9 @@ fn list_shortcuts(
         .picked_rows(&table.page)
         .map(|picked| picked_positions(table, picked, item_index))
         .unwrap_or_default();
-    if ui.ctx().text_edit_focused() || app.dialog.is_some() {
+    // With a page in the Library's pane too, the keys are for the one last
+    // clicked.
+    if ui.ctx().text_edit_focused() || app.dialog.is_some() || !app.page_has_keys() {
         return;
     }
     let editable = match &table.context {
@@ -2376,7 +2378,7 @@ fn local_files_actions(app: &mut App, ui: &mut egui::Ui, view: Arc<[String]>, fi
                 ui,
                 &palette,
                 locale,
-                egui::Id::new("local-files-filter-field"),
+                egui::Id::new(("local-files-filter-field", app.drawing_library_pane())),
                 filter,
                 &gettext(locale, "Filter"),
                 220.0,
