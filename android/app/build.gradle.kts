@@ -27,8 +27,15 @@ android {
             // Signed with the building machine's debug key until there is a
             // release key, so the APK installs as it is. An update has to
             // carry the same key: with another one, Android asks for the app
-            // to be uninstalled first, which signs it out.
-            signingConfig = signingConfigs.getByName("debug")
+            // to be uninstalled first, which signs it out. A published
+            // release builds unsigned (-PsirensongUnsigned) and is signed
+            // afterwards with the release key.
+            signingConfig =
+                if (providers.gradleProperty("sirensongUnsigned").isPresent) {
+                    null
+                } else {
+                    signingConfigs.getByName("debug")
+                }
             // Nothing about the checkout it was built from.
             vcsInfo.include = false
         }
