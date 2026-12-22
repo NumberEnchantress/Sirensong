@@ -80,9 +80,18 @@ const QUEUE_OPEN_FRESH: Duration = Duration::from_secs(5);
 /// it stays on show.
 const QUEUE_RETRY: Duration = Duration::from_secs(60);
 const REMOTE_FRESH: Duration = Duration::from_secs(60);
+/// How long a song tapped while no device was active waits for the
+/// listener to choose one. Past this it is forgotten, so it never starts
+/// later by surprise.
+const PLAY_AWAITING_DEVICE_FOR: Duration = Duration::from_secs(120);
 /// How often the open Friend activity panel asks for news.
 const FRIENDS_POLL: Duration = Duration::from_secs(15);
 const DEVICES_FRESH: Duration = Duration::from_secs(12);
+/// Back in Sirensong with the device list open, the list is read again
+/// now and once more this much later: a player opened meanwhile, such as
+/// Spotify from the list's button, joins Spotify's list a few seconds after
+/// it starts.
+const DEVICES_RECHECK_AFTER_RETURN: Duration = Duration::from_secs(5);
 const SEARCH_DEBOUNCE: Duration = Duration::from_millis(280);
 /// How long a suspend or the end of the session waits for pending file
 /// writes. fastframe-power holds the system back for 1.5 s before a
@@ -725,6 +734,8 @@ pub struct App {
     /// This computer's audio outputs, listed when the device picker asks.
     pub output_devices: Loadable<Vec<fastframe_audio::DeviceInfo>>,
     devices_fetched_at: Option<Instant>,
+    /// When the device list is read again after coming back to Sirensong.
+    devices_recheck_at: Option<Instant>,
     /// The last device list read failed. A Soloist that just signed in is
     /// then looked for at the usual pace, not once a second, so a failing
     /// read does not stack up one error toast after another.
@@ -952,6 +963,11 @@ pub struct App {
     /// A play request made while the local engine was still connecting; it
     /// starts the moment the engine reports ready.
     queued_play: Option<PlayRequest>,
+    /// A play asked for while no device was active, with whether it
+    /// shuffles and when: the device chosen next from the list plays it.
+    /// Forgotten when the list closes, a new play is asked for, or
+    /// [`PLAY_AWAITING_DEVICE_FOR`] passes.
+    play_awaiting_device: Option<(PlayRequest, bool, Instant)>,
     /// Last list, or song on its own, sent to local playback: what autoplay
     /// asks Spotify to follow when it ends with nothing after it (see
     /// `autoplay_list`).
@@ -1700,6 +1716,7 @@ impl App {
             devices_loading: false,
             output_devices: Loadable::NotLoaded,
             devices_fetched_at: None,
+            devices_recheck_at: None,
             devices_failed: false,
             selected_device: None,
             queue: match &session.last_track {
@@ -1844,6 +1861,7 @@ impl App {
             pending_play_keys: Vec::new(),
             pending_play_at: None,
             queued_play: None,
+            play_awaiting_device: None,
             local_list: None,
             pending_transfer_to: None,
             remote_recheck_at: None,
@@ -5780,6 +5798,8 @@ impl App {
     }
 
     fn tick(&mut self, ctx: &egui::Context) {
+        self.drop_stale_play_awaiting_device();
+        self.refresh_devices_on_return(false, Instant::now());
         self.poll_custom_themes(ctx);
         self.retry_soloist_when_due(ctx);
         if self.queued_play.is_some() && self.soloist_waiting() && !self.soloist_recovering() {
@@ -8300,6 +8320,7 @@ impl App {
         if let Some(focused) = focused {
             if focused && !self.window_focused {
                 self.rootlist_wanted = true;
+                self.refresh_devices_on_return(true, Instant::now());
             }
             self.window_focused = focused;
         }
@@ -13344,6 +13365,7 @@ impl App {
     }
 
     fn start_play(&mut self, request: PlayRequest, shuffle_first: bool) {
+        self.play_awaiting_device = None;
         // Only this computer plays its local files: a list of nothing else
         // plays here, whatever device was playing, since Spotify would
         // refuse it anywhere else.
@@ -13484,8 +13506,13 @@ impl App {
                 self.queue_start_pending = None;
                 self.clear_play_pending();
                 self.queued_play = None;
+                // The device chosen next plays it.
+                self.play_awaiting_device = Some((request, shuffle_first, Instant::now()));
                 if self.phone {
-                    self.toast("Choose a device. One with Spotify open shows up here.");
+                    self.toast(gettext(
+                        self.locale,
+                        "Choose a device. One with Spotify open shows up here.",
+                    ));
                 } else {
                     self.toast(gettext(
                         self.locale,
@@ -14371,7 +14398,37 @@ impl App {
         }
     }
 
+    /// Coming back to Sirensong with the device list open reads the list
+    /// again, now and [`DEVICES_RECHECK_AFTER_RETURN`] later.
+    fn refresh_devices_on_return(&mut self, returned: bool, now: Instant) {
+        if !self.show_devices {
+            self.devices_recheck_at = None;
+        } else if returned {
+            self.devices_fetched_at = None;
+            self.devices_recheck_at = Some(now + DEVICES_RECHECK_AFTER_RETURN);
+        } else if self.devices_recheck_at.is_some_and(|at| now >= at) {
+            self.devices_recheck_at = None;
+            self.devices_fetched_at = None;
+        }
+    }
+
+    /// Forgets a song waiting for a device once the list is closed or the
+    /// wait has run out.
+    fn drop_stale_play_awaiting_device(&mut self) {
+        if self
+            .play_awaiting_device
+            .as_ref()
+            .is_some_and(|(_, _, at)| {
+                !self.show_devices || at.elapsed() >= PLAY_AWAITING_DEVICE_FOR
+            })
+        {
+            self.play_awaiting_device = None;
+        }
+    }
+
     fn transfer(&mut self, device_id: String) {
+        self.drop_stale_play_awaiting_device();
+        let awaiting = self.play_awaiting_device.take();
         if self
             .pending_remote_volume
             .as_ref()
@@ -14405,6 +14462,14 @@ impl App {
                 self.backend.player(PlayerCommand::Transfer);
             }
             self.poll_remote_soon();
+            return;
+        }
+        if let Some((request, shuffle_first, _)) = awaiting {
+            // The song tapped while no device was active: playing it there
+            // also moves playback there.
+            self.selected_device = Some(device_id);
+            self.show_devices = false;
+            self.start_play(request, shuffle_first);
             return;
         }
         let play = self.now_playing().is_some_and(|now| now.playing);
@@ -17516,6 +17581,9 @@ impl App {
                 self.request_lyrics();
             }
             Action::ToggleDevicesPopup => {
+                // The list opened or closed by hand: a song waiting for a
+                // device is not what the listener is choosing for.
+                self.play_awaiting_device = None;
                 self.show_devices = !self.show_devices;
                 if self.show_devices {
                     self.refresh_devices();
@@ -40707,6 +40775,118 @@ mod tests {
                 ..
             }]
         ));
+        app.backend.shutdown();
+    }
+
+    #[test]
+    fn coming_back_with_the_device_list_open_reads_it_again_twice() {
+        let mut app = headless_app();
+        let start = Instant::now();
+        app.show_devices = true;
+        app.devices_fetched_at = Some(start);
+        app.refresh_devices_on_return(false, start);
+        assert!(
+            app.devices_fetched_at.is_some(),
+            "an ordinary frame reads nothing"
+        );
+        app.refresh_devices_on_return(true, start);
+        assert!(app.devices_fetched_at.is_none(), "read again on return");
+        app.devices_fetched_at = Some(start);
+        app.refresh_devices_on_return(false, start + Duration::from_secs(1));
+        assert!(app.devices_fetched_at.is_some(), "not every frame");
+        app.refresh_devices_on_return(false, start + DEVICES_RECHECK_AFTER_RETURN);
+        assert!(
+            app.devices_fetched_at.is_none(),
+            "and once more a little later"
+        );
+        app.devices_fetched_at = Some(start);
+        app.refresh_devices_on_return(false, start + DEVICES_RECHECK_AFTER_RETURN * 2);
+        assert!(app.devices_fetched_at.is_some(), "only once");
+
+        // With the list closed, a return reads nothing.
+        app.show_devices = false;
+        app.refresh_devices_on_return(true, start);
+        assert!(app.devices_fetched_at.is_some());
+        app.backend.shutdown();
+    }
+
+    #[test]
+    fn a_song_tapped_with_no_device_plays_on_the_device_chosen_next() {
+        let ctx = egui::Context::default();
+        let mut app = headless_app();
+        crate::demo::populate(&mut app);
+        app.local_ready = false;
+        app.local_playback = LocalPlayback::Unavailable;
+        app.selected_device = None;
+        app.shuffle_wanted = false;
+        app.remote = None;
+        let no_device = |app: &mut App| {
+            assert!(matches!(app.target(), Target::Remote(None)));
+            app.play_request(PlayRequest::context("spotify:playlist:pl0"), false);
+            assert!(
+                app.backend.take_remote_play_requests().is_empty(),
+                "never to nowhere"
+            );
+            assert!(app.show_devices, "the list opens");
+            assert!(app.play_awaiting_device.is_some());
+        };
+
+        // The device chosen plays the song, its list and all: no second tap.
+        no_device(&mut app);
+        app.apply(Action::Transfer("phone".into()), &ctx);
+        assert!(matches!(
+            app.backend.take_remote_play_requests().as_slice(),
+            [ApiRequest::Remote {
+                action: RemoteAction::Play,
+                device_id: Some(device),
+                play: Some(play),
+                ..
+            }] if device == "phone" && play.context_uri.as_deref() == Some("spotify:playlist:pl0")
+        ));
+        assert!(app.play_awaiting_device.is_none());
+        assert!(!app.show_devices, "the list closes");
+
+        // Closing the list forgets it, so it never starts later.
+        app.selected_device = None;
+        app.remote = None;
+        no_device(&mut app);
+        app.apply(Action::ToggleDevicesPopup, &ctx);
+        assert!(app.play_awaiting_device.is_none());
+
+        // So does the list going away some other way, like Escape.
+        no_device(&mut app);
+        app.show_devices = false;
+        app.drop_stale_play_awaiting_device();
+        assert!(app.play_awaiting_device.is_none());
+
+        // And opening the list again by hand, for some other reason.
+        no_device(&mut app);
+        app.apply(Action::ToggleDevicesPopup, &ctx);
+        app.apply(Action::ToggleDevicesPopup, &ctx);
+        assert!(app.show_devices);
+        assert!(app.play_awaiting_device.is_none());
+
+        // A wait that has run out is forgotten too.
+        app.show_devices = false;
+        no_device(&mut app);
+        if let Some((_, _, at)) = app.play_awaiting_device.as_mut() {
+            *at -= PLAY_AWAITING_DEVICE_FOR;
+        }
+        app.apply(Action::Transfer("phone".into()), &ctx);
+        assert!(app.play_awaiting_device.is_none());
+        assert!(
+            !app.backend
+                .take_remote_play_requests()
+                .iter()
+                .any(|request| matches!(
+                    request,
+                    ApiRequest::Remote {
+                        action: RemoteAction::Play,
+                        ..
+                    }
+                )),
+            "a stale song does not start"
+        );
         app.backend.shutdown();
     }
 
