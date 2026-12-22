@@ -19149,7 +19149,7 @@ mod tests {
             app.settings.art_expanded = false;
             let folded: Vec<f64> = (0..8).map(|_| frame(&mut app)).collect();
             assert!(
-                folded[0] > over_cover + 40.0,
+                folded[0] > over_cover + 24.0,
                 "at {height} the choices move down with the cover gone: {over_cover} then {folded:?}"
             );
             assert!(

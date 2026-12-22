@@ -30722,8 +30722,10 @@ mod tests {
         app.backend.shutdown();
     }
 
-    /// The Listening activity button sits in the player bar beside Lyrics,
-    /// and gives way in a narrow window before it crowds Repeat.
+    /// Listening activity, Queue and Lyrics sit in the title bar, out of the
+    /// player bar, and give way together into the account menu in a narrow
+    /// window rather than crowd its other buttons; the transport keeps all
+    /// its buttons at every width.
     #[cfg(feature = "demo")]
     #[test]
     fn the_listening_activity_button_never_crowds_the_transport() {
@@ -30752,36 +30754,46 @@ mod tests {
                 tree = output.platform_output.accesskit_update;
             }
             let tree = tree.unwrap();
-            let button = |label: &str| {
+            let control = |label: &str| {
                 tree.nodes.iter().find_map(|(_, node)| {
-                    (node.role() == egui::accesskit::Role::Button
-                        && node.label().is_some_and(|text| text.starts_with(label)))
-                    .then(|| node.bounds().unwrap())
+                    matches!(
+                        node.role(),
+                        egui::accesskit::Role::Button | egui::accesskit::Role::CheckBox
+                    )
+                    .then_some(())
+                    .and(node.label().filter(|text| text.starts_with(label)))
+                    .and_then(|_| node.bounds())
                 })
             };
-            let repeat = button("Repeat").expect("Repeat");
-            let lyrics = button("Lyrics").expect("Lyrics");
-            // The full screen button is the last on the right, keeps clear
-            // of Repeat, and outlasts Listening activity as it narrows.
-            if let Some(full) = button("Full screen lyrics") {
-                button_at.get_or_insert(width);
-                assert!(full.x1 <= f64::from(width), "inside the bar at {width}");
-                assert!(lyrics.x1 < full.x0, "right of the rest at {width}");
-                assert!(lyrics.x0 - repeat.x1 >= 10.0, "clear of Repeat at {width}");
-            } else {
-                assert!(button_at.is_none(), "it stays once shown, gone at {width}");
+            for name in ["Previous", "Next", "Repeat"] {
+                let at = control(name).unwrap_or_else(|| panic!("{name} at {width}"));
+                assert!(at.y0 > 600.0, "{name} in the player bar at {width}");
             }
-            if let Some(friends) = button("Listening activity") {
+            let tiles: Vec<_> = ["Listening activity", "Queue", "Lyrics"]
+                .iter()
+                .map(|name| control(name).filter(|at| at.y1 < 100.0))
+                .collect();
+            if tiles.iter().all(Option::is_some) {
                 shown_at.get_or_insert(width);
-                assert!(friends.y0 > 700.0, "in the player bar at {width}");
-                assert!(friends.x1 <= lyrics.x0, "before Lyrics at {width}");
-                assert!(friends.x0 - repeat.x1 >= 10.0, "clear of Repeat at {width}");
+                let tiles: Vec<_> = tiles.into_iter().flatten().collect();
+                for pair in tiles.windows(2) {
+                    assert!(pair[0].x1 <= pair[1].x0, "in order, apart, at {width}");
+                }
+                assert!(
+                    tiles[2].x1 <= f64::from(width),
+                    "inside the window at {width}"
+                );
             } else {
-                assert!(shown_at.is_none(), "it stays once shown, gone at {width}");
+                assert!(tiles.iter().all(Option::is_none), "together at {width}");
+                assert!(shown_at.is_none(), "they stay once shown, gone at {width}");
             }
+            button_at.get_or_insert(width);
         }
-        assert!(button_at.is_some_and(|width| width > 760.0 && width <= 840.0));
-        assert!(shown_at.is_some_and(|width| Some(width) > button_at && width <= 920.0));
+        assert!(button_at == Some(760.0));
+        assert!(
+            shown_at.is_some_and(|width| width <= 1600.0),
+            "{shown_at:?}"
+        );
         app.backend.shutdown();
     }
 
