@@ -18,7 +18,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     };
     let palette = app.palette;
     let locale = app.locale;
-    let title = gettext(locale, "Update Spotifast");
+    let title = gettext(locale, "Update Sirensong");
     let mut close = ctx.input(|input| input.key_pressed(egui::Key::Escape));
     let frame = Frame::new()
         .fill(palette.overlay)
@@ -58,7 +58,11 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             ui.add_space(4.0);
             theme::text(
                 ui,
-                format!("{} → {}", env!("CARGO_PKG_VERSION"), release.version),
+                format!(
+                    "{} → {}",
+                    crate::app::FORK_VERSION,
+                    crate::updates::label(&release.version)
+                ),
                 theme::regular(14.0),
                 palette.secondary,
             );

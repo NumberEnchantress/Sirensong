@@ -34,6 +34,14 @@
   <?ifndef LinkScheme ?>
     <?define LinkScheme = "spotify" ?>
   <?endif?>
+  <!--
+    Links=no leaves spotify: links to whatever opens them now: no link keys,
+    and no entry in Settings > Apps > Default apps. Sirensong's releases
+    build with it.
+  -->
+  <?ifndef Links ?>
+    <?define Links = "yes" ?>
+  <?endif?>
   <?ifndef UpgradeCode ?>
     <!-- Never change: it is how Windows tells an update from a new program. -->
     <?define UpgradeCode = "{3DFFED43-88FE-4A31-9461-50BE03094316}" ?>
@@ -187,6 +195,7 @@
         <RemoveRegistryKey Action="removeOnInstall" Root="HKCU" Key="$(InnoUninstallKey)" />
       </Component>
 
+      <?if $(Links) = "yes" ?>
       <Component Id="Links">
         <!-- Spotify links reach Spotifast through its own class. -->
         <RegistryKey Root="HKCU" Key="Software\Classes\$(Identity).spotify" ForceDeleteOnUninstall="yes">
@@ -231,6 +240,7 @@
             KeyPath="yes" />
         </RegistryKey>
       </Component>
+      <?endif?>
     </ComponentGroup>
 
     <!--

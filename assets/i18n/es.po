@@ -6105,3 +6105,43 @@ msgstr "Intercambiar con la página central"
 #: src/ui/widgets.rs
 msgid "Open in the Library pane"
 msgstr "Abrir en el panel de la Biblioteca"
+
+#. Translators: A choice of the setting Install updates: as soon as the update is downloaded.
+#: src/settings.rs
+msgid "Right away"
+msgstr "De inmediato"
+
+#. Translators: A choice of the setting Install updates: when a song ends.
+#: src/settings.rs
+msgid "Between songs"
+msgstr "Entre canciones"
+
+#. Translators: A choice of the setting Install updates: while playback is paused.
+#: src/settings.rs
+msgid "When paused"
+msgstr "En pausa"
+
+#. Translators: A setting: when a downloaded update installs, which restarts the app.
+#: src/ui/settings.rs
+msgid "Install updates"
+msgstr "Instalar actualizaciones"
+
+#. Translators: Under the setting Automatic update checks, while the app has no release signing key yet.
+#: src/ui/settings.rs
+msgid "Updates start once Sirensong's releases are signed."
+msgstr "Las actualizaciones empezarán cuando las versiones de Sirensong estén firmadas."
+
+#. Translators: Description of the setting Install updates.
+#: src/ui/settings.rs
+msgid "Downloads new releases in the background, then restarts Sirensong to install them at the moment you choose, or the next time it starts."
+msgstr "Descarga las nuevas versiones en segundo plano y luego reinicia Sirensong para instalarlas en el momento que elijas, o la próxima vez que se inicie."
+
+#. Translators: {version} is a version such as v111.
+#: src/app.rs
+msgid "Sirensong {version} is available"
+msgstr "Sirensong {version} está disponible"
+
+#. Translators: Title of the update window.
+#: src/ui/update.rs
+msgid "Update Sirensong"
+msgstr "Actualizar Sirensong"

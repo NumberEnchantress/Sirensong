@@ -26,7 +26,7 @@ fn the_command_reports_its_name_and_passes_the_update_version_check() {
     assert!(output.status.success());
     assert_eq!(
         String::from_utf8(output.stdout).unwrap().trim(),
-        format!("sirensong {}", env!("CARGO_PKG_VERSION"))
+        format!("sirensong {}", spotifast::updates::VERSION)
     );
     let help = Command::new(COMMAND).arg("--help").output().unwrap();
     assert!(help.status.success());
@@ -35,8 +35,8 @@ fn the_command_reports_its_name_and_passes_the_update_version_check() {
             .unwrap()
             .contains("Usage: sirensong")
     );
-    // Updates still come from upstream Spotifast's releases.
-    assert_eq!(spotifast::updates::CONFIG.slug, "spotifast");
+    // Updates come from Sirensong's own releases.
+    assert_eq!(spotifast::updates::CONFIG.slug, "sirensong");
 }
 
 /// The app's name before the rename is gone from everything but the past

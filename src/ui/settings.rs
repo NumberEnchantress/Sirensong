@@ -337,11 +337,13 @@ fn eq_preset_controls(app: &mut App, ui: &mut egui::Ui, current: Option<&str>) {
 
 /// The GitHub release page of the running version, opened by About's
 /// Release notes button. Every release is tagged `v` and its version.
-const RELEASE_NOTES_URL: &str = concat!(
-    env!("CARGO_PKG_REPOSITORY"),
-    "/releases/tag/v",
-    env!("CARGO_PKG_VERSION")
-);
+fn release_notes_url() -> String {
+    format!(
+        "{}/releases/tag/v{}",
+        crate::updates::REPOSITORY,
+        crate::updates::VERSION
+    )
+}
 
 /// A reason a row is greyed out: it needs `setting` on.
 fn needs_on(locale: crate::i18n::Locale, setting: &str) -> std::borrow::Cow<'static, str> {
@@ -986,7 +988,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let audio_cache = gettext(locale, "Audio cache");
     let apply_playback = gettext(locale, "Apply and restart playback");
     let apply_playback_note = gettext(locale, "Restart local playback to apply these settings.");
-    let update_automatically_label = gettext(locale, "Update automatically");
+    // Translators: A setting: when a downloaded update installs, which restarts the app.
+    let install_updates = gettext(locale, "Install updates");
     let show_in_dock = gettext(locale, "Show in Dock");
     let start_with_computer = gettext(locale, "Start with your computer");
     let start_choice = app.start_with_computer();
@@ -1042,7 +1045,11 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         ),
         RowText::new(
             update_checks.clone(),
-            gettext(locale, "Checks GitHub once a day. No personal data is sent."),
+            if crate::updates::OFFERS_UPDATES {
+                gettext(locale, "Checks GitHub once a day. No personal data is sent.")
+            } else {
+                gettext(locale, "Updates start once Sirensong's releases are signed.")
+            },
         ),
         RowText::new(
             gettext(locale, "Output buffer"),
@@ -1059,10 +1066,10 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         RowText::new(apply_playback.clone(), apply_playback_note.clone()).when(playback_dirty),
         RowText::new(gettext(locale, "Playback settings applied"), "").when(!playback_dirty),
         RowText::new(
-            update_automatically_label.clone(),
+            install_updates.clone(),
             gettext(
                 locale,
-                "Downloads new releases in the background and installs them the next time Sirensong starts.",
+                "Downloads new releases in the background, then restarts Sirensong to install them at the moment you choose, or the next time it starts.",
             ),
         ),
         RowText::new(
@@ -4473,7 +4480,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 }
             });
             // An Android build can't install desktop releases: no update rows.
-            if crate::updates::OFFERS_UPDATES && !cfg!(target_os = "android") {
+            if !cfg!(target_os = "android") {
                 filtered_row(ui, &palette, &needle, &system, &system_rows[5], |ui| {
                     if widgets::switch(
                         ui,
@@ -4486,18 +4493,13 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                         changed = true;
                     }
                 });
-                filtered_row(ui, &palette, &needle, &system, &system_rows[6], |ui| {
-                    if widgets::switch(
-                        ui,
-                        &palette,
-                        &update_automatically_label,
-                        &mut app.settings.update_automatically,
-                    )
-                    .changed()
-                    {
-                        changed = true;
-                    }
-                });
+                filtered_note(ui, &palette, &needle, &system, &system_rows[6]);
+                if system_rows[6].matches(&needle, &system)
+                    && let Some(choice) = update_when_choices(app, ui, &palette)
+                {
+                    app.settings.set_update_when(choice);
+                    changed = true;
+                }
             }
         });
     }
@@ -4768,7 +4770,18 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = Vec2::splat(8.0);
                 // An Android build can't install desktop releases.
-                if crate::updates::OFFERS_UPDATES && !cfg!(target_os = "android") {
+                if let crate::updates::DownloadState::Ready(prepared) = &app.update_download {
+                    // Translators: {version} is a version such as v111. Restarts the app to install it.
+                    let label = gettext(locale, "Update to {version}").replace(
+                        "{version}",
+                        &crate::updates::label(prepared.version()),
+                    );
+                    if theme::soft_button(ui, &palette, Some(Icon::Refresh), &label, true)
+                        .clicked()
+                    {
+                        app.actions.push(Action::InstallUpdate);
+                    }
+                } else if crate::updates::OFFERS_UPDATES && !cfg!(target_os = "android") {
                     let check_label = if app.update_checking {
                         &checking
                     } else {
@@ -4790,8 +4803,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 )
                 .clicked()
                 {
-                    app.actions
-                        .push(Action::OpenUrl(RELEASE_NOTES_URL.to_owned()));
+                    app.actions.push(Action::OpenUrl(release_notes_url()));
                 }
                 if theme::soft_button(ui, &palette, Some(Icon::Info), &keyboard_shortcuts, false)
                     .clicked()
@@ -4802,7 +4814,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     .clicked()
                 {
                     ui.ctx()
-                        .open_url(egui::OpenUrl::new_tab(env!("CARGO_PKG_REPOSITORY")));
+                        .open_url(egui::OpenUrl::new_tab(crate::updates::REPOSITORY));
                 }
             });
             ui.add_space(14.0);
@@ -5020,6 +5032,30 @@ fn more_reads_choices(
     chosen
 }
 
+/// The four choices of **Install updates**, on a line under its text; the
+/// one newly chosen, if any.
+fn update_when_choices(
+    app: &App,
+    ui: &mut egui::Ui,
+    palette: &Palette,
+) -> Option<crate::settings::UpdateWhen> {
+    let current = app.settings.update_when();
+    let mut chosen = None;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        for choice in crate::settings::UpdateWhen::ALL {
+            let label = choice.label(app.locale);
+            if theme::soft_button(ui, palette, None, &label, current == choice).clicked()
+                && current != choice
+            {
+                chosen = Some(choice);
+            }
+        }
+    });
+    ui.add_space(10.0);
+    chosen
+}
+
 fn language_picker(app: &mut App, ui: &mut egui::Ui) {
     let locale = app.locale;
     let system = pgettext(locale, "language", "System");
@@ -5173,7 +5209,7 @@ fn eq_curve(ui: &mut egui::Ui, palette: &Palette, settings: &crate::eq::EqSettin
 
 #[cfg(test)]
 mod tests {
-    use super::{RELEASE_NOTES_URL, RowText, row_matches, section_matches};
+    use super::{RowText, release_notes_url, row_matches, section_matches};
 
     /// macOS has a menu bar where Linux and Windows have a tray, and the
     /// start-up choices say so (#1006).
@@ -5323,10 +5359,10 @@ mod tests {
     #[test]
     fn release_notes_open_the_running_version_release_page() {
         assert_eq!(
-            RELEASE_NOTES_URL,
+            release_notes_url(),
             format!(
-                "https://github.com/crmne/spotifast/releases/tag/v{}",
-                env!("CARGO_PKG_VERSION")
+                "https://github.com/NumberEnchantress/sirensong/releases/tag/v{}",
+                crate::updates::VERSION
             )
         );
     }

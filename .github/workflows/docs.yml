@@ -9,7 +9,7 @@ on:
       - .github/scripts/indexnow.rb
   release:
     types: [published]
-  # The release workflow calls this once a stable release is published, so
+  # Upstream's release workflow calls this once a stable release is published, so
   # the site at / (built from the newest tag) switches to the new version
   # only when its files can be downloaded. A tag push alone does not deploy:
   # the release commit already carries the new version in docs/_config.yml,
@@ -32,4 +32,7 @@ jobs:
   # build runs with JEKYLL_ENV=production, so a local `jekyll serve` does
   # not report visits.
   docs:
+    # The site is upstream Spotifast's: Sirensong's releases and pushes
+    # never deploy it or submit its pages.
+    if: github.repository == 'crmne/spotifast'
     uses: crmne/jekyll-vitepress-theme/.github/workflows/publish-docs.yml@v1

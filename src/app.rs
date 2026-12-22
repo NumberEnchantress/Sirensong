@@ -1270,6 +1270,10 @@ pub struct App {
     pub update_restart_arguments: Vec<String>,
     pub update_receipt: Option<fastframe_update::Receipt>,
     held_update: Option<HeldUpdate>,
+    /// The song playing here at the previous frame, and since when nothing
+    /// has: when a downloaded update installs ([`crate::updates::install_now`]).
+    update_song: Option<String>,
+    update_quiet_since: Option<Instant>,
     /// Winamp window state and active skin.
     pub winamp: crate::winamp::WinampState,
     /// The spectrum behind the player bar, when that is chosen.
@@ -1990,6 +1994,8 @@ impl App {
             update_restart_arguments: Vec::new(),
             update_receipt: None,
             held_update: None,
+            update_song: None,
+            update_quiet_since: None,
             winamp: crate::winamp::WinampState::new(session.winamp_pos, tap, eq),
             player_bar_analyser: crate::vis::WideAnalyser::default(),
             pixels_per_point: 1.0,
@@ -4252,9 +4258,12 @@ impl App {
                         Ok(Some(notice)) => {
                             if manual || self.update.as_ref() != Some(&notice) {
                                 self.toast(
-                                    // Translators: {version} is a version number such as 1.4.0.
-                                    gettext(self.locale, "Spotifast {version} is available")
-                                        .replace("{version}", &notice.version.to_string()),
+                                    // Translators: {version} is a version such as v111.
+                                    gettext(self.locale, "Sirensong {version} is available")
+                                        .replace(
+                                            "{version}",
+                                            &crate::updates::label(&notice.version),
+                                        ),
                                 );
                             }
                             // Whether it can be downloaded follows in
@@ -5874,6 +5883,7 @@ impl App {
         {
             self.take_update_step(step);
         }
+        self.install_update_when_chosen(Instant::now());
 
         if self.is_connected() && !self.offline {
             self.request_resume_track();
@@ -18966,6 +18976,37 @@ impl App {
         }
     }
 
+    /// Installs an update downloaded on its own at the moment **Install
+    /// updates** names, which restarts Sirensong; never with a dialog open.
+    fn install_update_when_chosen(&mut self, now: Instant) {
+        let playing = self
+            .now_playing()
+            .filter(|playing| playing.local && playing.playing)
+            .map(|playing| playing.uri);
+        if playing.is_some() {
+            self.update_quiet_since = None;
+        } else {
+            self.update_quiet_since.get_or_insert(now);
+        }
+        let before = std::mem::replace(&mut self.update_song, playing.clone());
+        if self.dialog.is_none()
+            && matches!(
+                self.update_download,
+                crate::updates::DownloadState::Ready(_)
+            )
+            && self.update_offer() == Some(crate::updates::Offer::Automatic)
+            && crate::updates::install_now(
+                self.settings.update_when(),
+                playing.as_deref(),
+                before.as_deref(),
+                self.update_quiet_since
+                    .map(|since| now.saturating_duration_since(since)),
+            )
+        {
+            self.actions.push(Action::InstallUpdate);
+        }
+    }
+
     /// Takes an automatic update step now, or holds it until the connection
     /// is neither metered nor down.
     fn take_update_step(&mut self, step: HeldUpdate) {
@@ -20572,7 +20613,7 @@ fn unix_now() -> u64 {
 /// This fork's own version: `v` and the round of changes it ships. A test
 /// holds it to the newest round in NOTES.md. Spotifast's version, which it
 /// is built on, shows beside it only in Settings.
-pub const FORK_VERSION: &str = "v109";
+pub const FORK_VERSION: &str = "v110";
 
 #[cfg(test)]
 #[test]
@@ -34106,6 +34147,51 @@ mod tests {
         assert_eq!(app.settings.newest_run.as_deref(), Some(VERSION));
     }
 
+    /// A downloaded update installs on its own once playback has been
+    /// quiet ten seconds (the default), not with a dialog open, and never
+    /// with Install updates off.
+    #[test]
+    fn a_downloaded_update_waits_for_a_pause_and_no_dialog() {
+        use crate::settings::UpdateWhen;
+        use crate::updates::{DownloadState, Installation, Kind, Prepared};
+        let installs = |when: UpdateWhen, dialog: bool| {
+            let mut app = headless_app();
+            assert_eq!(app.settings.update_when(), UpdateWhen::WhenPaused);
+            app.settings.set_update_when(when);
+            app.update = Some(crate::updates::Release {
+                version: "0.999.0".into(),
+                url: "https://example.invalid/release".into(),
+                published_at: None,
+            });
+            let installation = Installation {
+                executable: "/test/sirensong".into(),
+                kind: Kind::Portable,
+            };
+            app.update_download =
+                DownloadState::Ready(Box::new(Prepared::sample(installation, "0.999.0")));
+            if dialog {
+                app.dialog = Some(Dialog::Shortcuts);
+            }
+            let start = Instant::now();
+            app.install_update_when_chosen(start);
+            let at_once = app
+                .actions
+                .iter()
+                .any(|action| matches!(action, Action::InstallUpdate));
+            app.install_update_when_chosen(start + Duration::from_secs(11));
+            let later = app
+                .actions
+                .iter()
+                .any(|action| matches!(action, Action::InstallUpdate));
+            (at_once, later)
+        };
+        assert_eq!(installs(UpdateWhen::WhenPaused, false), (false, true));
+        assert_eq!(installs(UpdateWhen::BetweenSongs, false), (false, true));
+        assert_eq!(installs(UpdateWhen::RightAway, false), (true, true));
+        assert_eq!(installs(UpdateWhen::WhenPaused, true), (false, false));
+        assert_eq!(installs(UpdateWhen::Off, false), (false, false));
+    }
+
     /// A step held while automatic downloads are off waits for them to be
     /// turned back on, rather than being dropped when the network comes back.
     #[test]
@@ -37015,7 +37101,7 @@ mod tests {
         );
         assert_eq!(
             app.toasts.last().map(|toast| toast.message.as_str()),
-            Some("Spotifast 1.2.3 is available")
+            Some("Sirensong 1.2.3 is available")
         );
     }
 

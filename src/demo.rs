@@ -1828,9 +1828,9 @@ pub fn apply_flags(app: &mut App, page: Option<&str>, show: Option<&str>) {
                 ));
                 app.show_update = true;
             }
-            // Settings filtered down to the automatic update switch.
+            // Settings filtered down to when updates install.
             "settings-updates" => {
-                app.winamp.demo_settings_filter = Some("Update automatically".into());
+                app.winamp.demo_settings_filter = Some("Install updates".into());
             }
             // The update window of a copy that can't update itself, for
             // each way Spotifast is installed.

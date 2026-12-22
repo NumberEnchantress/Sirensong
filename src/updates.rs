@@ -10,15 +10,21 @@
 //! AppImage someone else owns) still hears about each release, once its
 //! signed `checksums.txt` verifies ([`Updater::verify`]). The update window
 //! then says how it was installed and shows the command that updates it,
-//! with a Copy button ([`Notice`]); Spotifast never runs it.
+//! with a Copy button ([`Notice`]); Sirensong never runs it.
 
 //!
 //! A copy that can replace itself updates on its own, by fastframe-update's
 //! shared rules ([`policy`]): a newer release on the same major version
 //! downloads in the background (not on a metered connection or without
-//! internet) and installs at the next start, before the window opens,
-//! unless the person turned **Update automatically** off or went back to an
-//! older version on purpose. Restart to update still installs it at once.
+//! internet) and installs at the moment **Install updates** names (right
+//! away, between songs or once paused) or at the next start, before the
+//! window opens, unless the person turned it off or went back to an older
+//! version on purpose. Restart to update still installs it at once.
+//!
+//! Sirensong's releases are its own: `NumberEnchantress/sirensong`, tagged
+//! `v0.<round>.0`, with `checksums.txt` signed by the fork's release key.
+//! Until that key exists, `assets/update-public-key.hex` holds a
+//! placeholder and nothing is checked or downloaded ([`OFFERS_UPDATES`]).
 
 pub use fastframe_update::policy::{self, Offer};
 pub use fastframe_update::{
@@ -29,43 +35,74 @@ use fastframe_update::{MacConfig, ManagedUpdate, ReqwestTransport, UpdateConfig}
 use std::path::Path;
 use std::sync::Mutex;
 
-/// The version this build is.
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The version this build is released as: `0.<round>.0`, the round in
+/// [`crate::app::FORK_VERSION`]. `--version` prints it, which the updater
+/// checks in a download before installing it. Cargo's version stays
+/// Spotifast's, which the user agent carries.
+pub const VERSION: &str = "0.110.0";
+
+/// Where Sirensong's source and releases are.
+pub const REPOSITORY: &str = "https://github.com/NumberEnchantress/sirensong";
 
 /// Where the release files are.
-const DOWNLOADS: &str = "https://github.com/crmne/spotifast/releases/download";
+const DOWNLOADS: &str = "https://github.com/NumberEnchantress/sirensong/releases/download";
+
+/// The release signing key's public half, in hex.
+const PUBLIC_KEY: &str = include_str!("../assets/update-public-key.hex");
+
+/// Whether `key` is the placeholder that stands in until the release key
+/// exists: zeros only.
+const fn placeholder(key: &str) -> bool {
+    let bytes = key.as_bytes();
+    let mut index = 0;
+    while index < bytes.len() {
+        if !matches!(bytes[index], b'0' | b'\r' | b'\n') {
+            return false;
+        }
+        index += 1;
+    }
+    true
+}
+
+/// `0.110.0` as people read it, `v110`; a patch release keeps its patch
+/// (`v110.1`). Any other version is shown as it is.
+pub fn label(version: &str) -> String {
+    let mut parts = version.split('.');
+    match (parts.next(), parts.next(), parts.next(), parts.next()) {
+        (Some("0"), Some(round), Some("0"), None) => format!("v{round}"),
+        (Some("0"), Some(round), Some(patch), None) => format!("v{round}.{patch}"),
+        _ => version.to_owned(),
+    }
+}
 
 type UpdaterCache = Mutex<Option<(crate::settings::ProxyConfig, Updater)>>;
 static UPDATER: UpdaterCache = Mutex::new(None);
 
 pub const CONFIG: UpdateConfig = UpdateConfig {
     macos: MacConfig {
-        bundle_ids: &["rocks.spotifast.Spotifast"],
-        executable_names: &["Spotifast"],
+        bundle_ids: &["io.github.numberenchantress.sirensong"],
+        executable_names: &["Sirensong"],
         legacy_bundle_names: &[],
     },
     // Releases publish an Ed25519 signature for checksums.txt. Require it
     // before downloading an update, using the release workflow's public key.
-    publisher_key: Some(include_str!("../assets/update-public-key.hex")),
-    // Sirensong never installs upstream Spotifast over itself: an AppImage
-    // does not replace itself, and the fork's installers carry their own
-    // marker (`sirensong-installer.txt`), which this updater does not take
-    // for an install it may update.
+    publisher_key: Some(PUBLIC_KEY),
+    // Sirensong publishes no AppImage.
     appimage: false,
     ..UpdateConfig::new(
-        "crmne/spotifast",
-        "Spotifast",
-        "spotifast",
-        env!("CARGO_PKG_VERSION"),
+        "NumberEnchantress/sirensong",
+        "Sirensong",
+        "sirensong",
+        VERSION,
     )
 };
 
-/// Whether this build looks for and offers updates. Sirensong does not:
-/// the releases this updater knows are upstream Spotifast's, which would
-/// replace Sirensong with plain Spotifast, and asking for them every day
-/// would only tell GitHub that this copy runs. Sirensong is updated by
-/// installing a new build of the fork.
-pub const OFFERS_UPDATES: bool = false;
+/// Whether this build looks for and offers updates: once the release key's
+/// public half replaces the placeholder. Until then nothing asks GitHub,
+/// downloads or installs, and Settings says updates start once releases
+/// are signed. (A key of zeros would verify nothing honest, but the
+/// updater is never even made with it.)
+pub const OFFERS_UPDATES: bool = !placeholder(PUBLIC_KEY);
 
 /// An updater on Spotifast's HTTP client, through the configured proxy.
 ///
@@ -73,7 +110,7 @@ pub const OFFERS_UPDATES: bool = false;
 /// updated by installing a new one: the app does not ask GitHub at all.
 pub fn updater(proxy: &crate::settings::ProxyConfig) -> anyhow::Result<Updater> {
     if !OFFERS_UPDATES || cfg!(target_os = "android") {
-        anyhow::bail!("Sirensong does not install Spotifast releases");
+        anyhow::bail!("Sirensong's releases are not signed yet");
     }
     cached_updater(&UPDATER, proxy, || {
         let builder = crate::http::blocking_builder(proxy).map_err(anyhow::Error::msg)?;
@@ -111,6 +148,31 @@ fn cached_updater(
     let updater = create()?;
     *cached = Some((proxy.clone(), updater.clone()));
     Ok(updater)
+}
+
+/// How long nothing plays here before an update waiting for a pause
+/// installs.
+pub const QUIET_BEFORE_INSTALL: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Whether a downloaded update installs now, by **Install updates**
+/// (`when`). `playing` is the song playing here now, `before` the one
+/// playing at the previous look, `quiet` how long nothing has played here.
+pub fn install_now(
+    when: crate::settings::UpdateWhen,
+    playing: Option<&str>,
+    before: Option<&str>,
+    quiet: Option<std::time::Duration>,
+) -> bool {
+    use crate::settings::UpdateWhen;
+    let paused = playing.is_none() && quiet.is_some_and(|quiet| quiet >= QUIET_BEFORE_INSTALL);
+    match when {
+        UpdateWhen::RightAway => true,
+        UpdateWhen::BetweenSongs => {
+            paused || matches!((playing, before), (Some(now), Some(then)) if now != then)
+        }
+        UpdateWhen::WhenPaused => paused,
+        UpdateWhen::Off => false,
+    }
 }
 
 /// How `release` reaches a copy that can install it: on its own
@@ -305,14 +367,14 @@ fn route(
     match managed.manager {
         Manager::Apt if release_file => {
             let arch = if arch == "aarch64" { "arm64" } else { "amd64" };
-            let name = format!("spotifast_{version}_{arch}.deb");
+            let name = format!("sirensong_{version}_{arch}.deb");
             Some(Route::Deb {
                 command: format!("sudo apt install {}", saved(&name)),
                 download: file(&name),
             })
         }
         Manager::Flatpak if release_file && arch == "x86_64" => {
-            let name = format!("spotifast-v{version}-x86_64.flatpak");
+            let name = format!("sirensong-v{version}-x86_64.flatpak");
             Some(Route::FlatpakBundle {
                 command: format!("flatpak install --user {}", saved(&name)),
                 download: file(&name),
@@ -330,7 +392,7 @@ fn route(
                 Route::Rpm {
                     command: format!(
                         "sudo dnf install {}",
-                        file(&format!("spotifast-{version}-1.{arch}.rpm"))
+                        file(&format!("sirensong-{version}-1.{arch}.rpm"))
                     ),
                 }
             } else {
@@ -397,12 +459,63 @@ fn shell_path(path: &Path, home: Option<&Path>) -> String {
 
 #[cfg(test)]
 mod tests {
-    /// Sirensong never asks GitHub for Spotifast's releases: no updater is
-    /// made, so nothing is checked, downloaded or installed.
+    /// Until the release key exists, no updater is made, so nothing is
+    /// checked, downloaded or installed; with it, updates are Sirensong's
+    /// own, never upstream Spotifast's.
     #[test]
-    fn sirensong_offers_no_spotifast_updates() {
-        const { assert!(!super::OFFERS_UPDATES) };
-        assert!(super::updater(&crate::settings::ProxyConfig::default()).is_err());
+    fn updates_wait_for_the_release_key_and_come_from_the_fork() {
+        assert_eq!(
+            super::OFFERS_UPDATES,
+            !super::placeholder(super::PUBLIC_KEY)
+        );
+        if !super::OFFERS_UPDATES {
+            assert!(super::updater(&crate::settings::ProxyConfig::default()).is_err());
+        }
+        assert!(super::placeholder(&format!("{}\n", "0".repeat(64))));
+        assert!(!super::placeholder(
+            "e44c87b1550484c687947bd927ae333ff431cc7adc6cc33533c628f82016b554\n"
+        ));
+        // Upstream's key, which signs Spotifast's releases, is never the
+        // fork's.
+        assert!(!super::PUBLIC_KEY.contains("e44c87b1550484c687947bd927ae333f"));
+        assert_eq!(super::CONFIG.repository, "NumberEnchantress/sirensong");
+        assert_eq!(super::CONFIG.slug, "sirensong");
+        assert!(super::DOWNLOADS.starts_with(super::REPOSITORY));
+    }
+
+    /// Right away installs at once; between songs when the song changes
+    /// or after a pause; when paused only after ten quiet seconds; off
+    /// never.
+    #[test]
+    fn a_downloaded_update_installs_at_the_moment_chosen() {
+        use crate::settings::UpdateWhen;
+        use std::time::Duration;
+        let long = Some(QUIET_BEFORE_INSTALL);
+        let short = Some(Duration::from_secs(3));
+        let (a, b) = (Some("spotify:track:a"), Some("spotify:track:b"));
+        assert!(install_now(UpdateWhen::RightAway, a, a, None));
+        assert!(!install_now(UpdateWhen::BetweenSongs, a, a, None));
+        assert!(install_now(UpdateWhen::BetweenSongs, b, a, None));
+        assert!(!install_now(UpdateWhen::BetweenSongs, a, None, None));
+        assert!(install_now(UpdateWhen::BetweenSongs, None, a, long));
+        assert!(!install_now(UpdateWhen::WhenPaused, b, a, None));
+        assert!(!install_now(UpdateWhen::WhenPaused, None, a, short));
+        assert!(install_now(UpdateWhen::WhenPaused, None, None, long));
+        for (playing, before, quiet) in [(a, a, None), (b, a, None), (None, None, long)] {
+            assert!(!install_now(UpdateWhen::Off, playing, before, quiet));
+        }
+    }
+
+    /// The release version is the round: `v110` is `0.110.0`, which keeps
+    /// every later round a newer minor version on major 0, so each installs
+    /// on its own.
+    #[test]
+    fn the_release_version_is_the_round() {
+        let round = crate::app::FORK_VERSION.strip_prefix('v').unwrap();
+        assert_eq!(super::VERSION, format!("0.{round}.0"));
+        assert_eq!(super::label(super::VERSION), crate::app::FORK_VERSION);
+        assert_eq!(super::label("0.111.2"), "v111.2");
+        assert_eq!(super::label("1.2.3"), "1.2.3");
     }
 
     use super::*;
@@ -492,7 +605,7 @@ mod tests {
     #[test]
     fn update_config_is_valid() {
         CONFIG.validate().unwrap();
-        assert_eq!(CONFIG.current_version, env!("CARGO_PKG_VERSION"));
+        assert_eq!(CONFIG.current_version, VERSION);
     }
 
     #[test]
@@ -633,7 +746,7 @@ mod tests {
                     saved
                 ),
                 Some(Route::Rpm {
-                    command: "sudo dnf install https://github.com/crmne/spotifast/releases/download/v0.18.0/spotifast-0.18.0-1.aarch64.rpm".into()
+                    command: "sudo dnf install https://github.com/NumberEnchantress/sirensong/releases/download/v0.18.0/sirensong-0.18.0-1.aarch64.rpm".into()
                 }),
                 "{vendor:?}"
             );
@@ -657,9 +770,9 @@ mod tests {
             deb,
             Route::Deb {
                 download:
-                    "https://github.com/crmne/spotifast/releases/download/v0.18.0/spotifast_0.18.0_arm64.deb"
+                    "https://github.com/NumberEnchantress/sirensong/releases/download/v0.18.0/sirensong_0.18.0_arm64.deb"
                         .into(),
-                command: "sudo apt install ~/Downloads/spotifast_0.18.0_arm64.deb".into(),
+                command: "sudo apt install ~/Downloads/sirensong_0.18.0_arm64.deb".into(),
             }
         );
         let flatpak = route(
@@ -673,12 +786,12 @@ mod tests {
         assert_eq!(
             flatpak.download(),
             Some(
-                "https://github.com/crmne/spotifast/releases/download/v0.18.0/spotifast-v0.18.0-x86_64.flatpak"
+                "https://github.com/NumberEnchantress/sirensong/releases/download/v0.18.0/sirensong-v0.18.0-x86_64.flatpak"
             )
         );
         assert_eq!(
             flatpak.command(),
-            Some("flatpak install --user ~/Downloads/spotifast-v0.18.0-x86_64.flatpak")
+            Some("flatpak install --user ~/Downloads/sirensong-v0.18.0-x86_64.flatpak")
         );
         // The release has no ARM Flatpak.
         assert_eq!(

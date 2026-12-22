@@ -474,6 +474,45 @@ impl KeepLevel {
     }
 }
 
+/// When a downloaded update installs on its own (Settings > System >
+/// Install updates). Installing restarts Sirensong.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UpdateWhen {
+    /// As soon as it is downloaded, even mid-song.
+    RightAway,
+    /// When a song ends or is skipped, or once playback has been paused a
+    /// while.
+    BetweenSongs,
+    /// Once playback has been paused (or nothing has played) a while.
+    #[default]
+    WhenPaused,
+    /// Never on its own: the update window and About offer it.
+    Off,
+}
+
+impl UpdateWhen {
+    pub const ALL: [Self; 4] = [
+        Self::RightAway,
+        Self::BetweenSongs,
+        Self::WhenPaused,
+        Self::Off,
+    ];
+
+    pub fn label(self, locale: crate::i18n::Locale) -> std::borrow::Cow<'static, str> {
+        use crate::i18n::gettext;
+        match self {
+            // Translators: A choice of the setting Install updates: as soon as the update is downloaded.
+            Self::RightAway => gettext(locale, "Right away"),
+            // Translators: A choice of the setting Install updates: when a song ends.
+            Self::BetweenSongs => gettext(locale, "Between songs"),
+            // Translators: A choice of the setting Install updates: while playback is paused.
+            Self::WhenPaused => gettext(locale, "When paused"),
+            Self::Off => gettext(locale, "Off"),
+        }
+    }
+}
+
 /// When reads a public API covers go over the playback session instead,
 /// under Spotify's own client ID. Only the listener chooses it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -892,6 +931,12 @@ pub struct Settings {
     /// downloaded and was off by default; that key is no longer read, so
     /// every copy starts with this on.
     pub update_automatically: bool,
+    /// When an update downloaded on its own installs, with
+    /// `update_automatically` on ([`Settings::update_when`]). Settings saved
+    /// before it had none: they wait for a pause, and `update_automatically`
+    /// off still reads as Off.
+    #[serde(rename = "update_when")]
+    pub update_moment: UpdateWhen,
     /// The newest version that ran on this computer, so a person who went
     /// back to an older one is not updated past it on its own.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1161,6 +1206,7 @@ impl Default for Settings {
             mac_show_in_dock: true,
             check_for_updates: true,
             update_automatically: true,
+            update_moment: UpdateWhen::WhenPaused,
             newest_run: None,
             pinned_contexts: Vec::new(),
             liked_songs_pinned: true,
@@ -1412,6 +1458,25 @@ impl Settings {
     pub fn set_more_reads(&mut self, choice: MoreSessionReads) {
         self.more_session_reads = choice == MoreSessionReads::Always;
         self.session_reads_when_refused = choice == MoreSessionReads::WhenRefused;
+    }
+
+    /// What **Install updates** is set to: Off whenever
+    /// `update_automatically` is off.
+    pub fn update_when(&self) -> UpdateWhen {
+        match self.update_moment {
+            _ if !self.update_automatically => UpdateWhen::Off,
+            UpdateWhen::Off => UpdateWhen::WhenPaused,
+            moment => moment,
+        }
+    }
+
+    /// Sets **Install updates**. Off turns `update_automatically` off and
+    /// keeps the moment chosen before, for turning it back on.
+    pub fn set_update_when(&mut self, choice: UpdateWhen) {
+        self.update_automatically = choice != UpdateWhen::Off;
+        if choice != UpdateWhen::Off {
+            self.update_moment = choice;
+        }
     }
 
     /// The settings as their file holds them.
@@ -1786,6 +1851,31 @@ mod tests {
             fresh.waveform_seek && fresh.waveform_seek_offered,
             "a fresh start"
         );
+    }
+
+    /// Settings saved before Install updates wait for a pause, or stay off
+    /// when Update automatically was off; Off keeps the moment chosen
+    /// before, for turning it back on.
+    #[test]
+    fn install_updates_follows_the_earlier_switch() {
+        use super::UpdateWhen;
+        let read = |text: &str| serde_json::from_str::<Settings>(text).unwrap();
+        assert_eq!(read("{}").update_when(), UpdateWhen::WhenPaused);
+        assert_eq!(
+            read("{\"update_automatically\":false}").update_when(),
+            UpdateWhen::Off
+        );
+        let mut settings = read("{\"update_when\":\"between_songs\"}");
+        assert_eq!(settings.update_when(), UpdateWhen::BetweenSongs);
+        settings.set_update_when(UpdateWhen::Off);
+        assert!(!settings.update_automatically);
+        let saved = read(&serde_json::to_string(&settings).unwrap());
+        assert_eq!(saved.update_when(), UpdateWhen::Off);
+        settings.set_update_when(UpdateWhen::RightAway);
+        assert!(settings.update_automatically);
+        assert_eq!(settings.update_when(), UpdateWhen::RightAway);
+        let text = serde_json::to_string(&settings).unwrap();
+        assert!(text.contains("\"update_when\":\"right_away\""), "{text}");
     }
 
     #[test]
