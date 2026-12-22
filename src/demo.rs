@@ -3718,6 +3718,8 @@ mod tests {
                 .is_some_and(|wave| wave.bins.iter().any(|bin| bin.heard()))
         );
         assert!(seek(&wave) > thin_height, "the waveform stands taller");
+        // Most of the bar's height.
+        assert!(seek(&wave) >= f64::from(crate::settings::PLAYER_BAR_HEIGHTS.0) * 0.6);
 
         app.settings.waveform_seek = false;
         accessible_frame(&ctx, &mut app, vec![]);
@@ -3746,8 +3748,8 @@ mod tests {
                 ("Volume (%)", Role::Slider),
                 ("Mute", Role::Button),
                 ("Connect to a device", Role::Button),
-                ("Queue", Role::Button),
-                ("Lyrics", Role::Button),
+                ("Queue", Role::CheckBox),
+                ("Lyrics", Role::CheckBox),
             ];
             let ids: Vec<_> = controls
                 .iter()
@@ -9384,7 +9386,7 @@ mod tests {
 
         // The play button, in the middle of the bar, is still the play button.
         app.actions.clear();
-        let play = egui::pos2(640.0, 800.0 - crate::theme::PLAYER_BAR_HEIGHT / 2.0 - 10.0);
+        let play = egui::pos2(127.0, 800.0 - crate::settings::PLAYER_BAR_HEIGHTS.0 / 2.0);
         draw(&mut app, pointer_click(play, egui::PointerButton::Primary));
         assert!(
             !app.actions
@@ -9404,12 +9406,21 @@ mod tests {
         use egui::accesskit::Role;
         // The main window is never narrow enough to stack.
         assert_eq!(
-            crate::ui::player_bar::height(crate::window::MAIN_MIN_SIZE[0]),
-            crate::theme::PLAYER_BAR_HEIGHT
+            crate::ui::player_bar::height_for(
+                crate::settings::PLAYER_BAR_HEIGHTS.0,
+                egui::vec2(
+                    crate::window::MAIN_MIN_SIZE[0],
+                    crate::window::MAIN_MIN_SIZE[1]
+                ),
+            ),
+            crate::settings::PLAYER_BAR_HEIGHTS.0
         );
         let (ctx, mut app) = accessible_app("player-bar-overlap");
         for width in [360.0, 411.0, 599.0, 760.0, 1280.0] {
-            let bar = crate::ui::player_bar::height(width);
+            let bar = crate::ui::player_bar::height_for(
+                app.settings.player_bar_height,
+                egui::vec2(width, 800.0),
+            );
             let mut found = Vec::new();
             for _ in 0..3 {
                 let mut output = ctx.run_ui(
@@ -9427,7 +9438,9 @@ mod tests {
                 found = tree
                     .nodes
                     .iter()
-                    .filter(|(_, node)| matches!(node.role(), Role::Button | Role::Slider))
+                    .filter(|(_, node)| {
+                        matches!(node.role(), Role::Button | Role::CheckBox | Role::Slider)
+                    })
                     .filter_map(|(_, node)| {
                         let label = node.label()?.to_owned();
                         let bounds = node.bounds()?;
@@ -9435,8 +9448,9 @@ mod tests {
                     })
                     .collect::<Vec<_>>();
             }
-            // Shuffle to Repeat, the progress, volume, devices, queue, lyrics.
-            assert!(found.len() >= 9, "{width}: {found:?}");
+            // Shuffle to Repeat, the progress, mute and devices; the
+            // volume where there's room, and a phone's pane tiles.
+            assert!(found.len() >= 8, "{width}: {found:?}");
             for (label, bounds) in &found {
                 assert!(
                     bounds.x0 >= 0.0 && bounds.x1 <= f64::from(width) && bounds.y1 <= 800.0,
@@ -9453,6 +9467,72 @@ mod tests {
                 }
             }
         }
+        app.backend.shutdown();
+    }
+
+    /// The play buttons sit left of the song, or right of everything when
+    /// she picks that; the lyrics, queue and listening activity tiles are in
+    /// the title bar; and a drag on the bar's top edge sets its height,
+    /// which a double click puts back.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn the_player_bar_follows_her_layout_and_height() {
+        use egui::accesskit::Role;
+        let (ctx, mut app) = accessible_app("player-bar-layout");
+        let bounds = |tree: &egui::accesskit::TreeUpdate, label: &str, role: Role| {
+            let id = accessible_node(tree, label, role);
+            let node = &tree.nodes.iter().find(|(node, _)| *node == id).unwrap().1;
+            node.bounds().unwrap()
+        };
+        accessible_frame(&ctx, &mut app, vec![]);
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        let play = bounds(&tree, "Pause", Role::Button);
+        let seek = bounds(&tree, "Playback position (%)", Role::Slider);
+        let volume = bounds(&tree, "Volume (%)", Role::Slider);
+        assert!(play.x1 < 300.0 && play.x1 < seek.x0, "{play:?} {seek:?}");
+        assert!(seek.x1 < volume.x0);
+        let bar = crate::settings::PLAYER_BAR_HEIGHTS.0;
+        for pane in ["Lyrics", "Queue", "Listening activity"] {
+            assert!(bounds(&tree, pane, Role::CheckBox).y1 <= 80.0, "{pane}");
+        }
+
+        app.settings.transport_side = crate::settings::TransportSide::Right;
+        accessible_frame(&ctx, &mut app, vec![]);
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        let play = bounds(&tree, "Pause", Role::Button);
+        let volume = bounds(&tree, "Volume (%)", Role::Slider);
+        assert!(play.x0 > volume.x1 && play.x1 > 1100.0, "{play:?}");
+        app.settings.transport_side = crate::settings::TransportSide::Left;
+
+        // A drag up from the top edge makes the bar taller.
+        let edge = egui::pos2(900.0, 800.0 - bar + 1.0);
+        let press = |pos: egui::Pos2, pressed: bool| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame_events(&ctx, &mut app, vec![egui::Event::PointerMoved(edge)]);
+        frame_events(&ctx, &mut app, vec![press(edge, true)]);
+        for step in 1..=6 {
+            let at = edge - egui::vec2(0.0, 10.0 * step as f32);
+            frame_events(&ctx, &mut app, vec![egui::Event::PointerMoved(at)]);
+        }
+        frame_events(
+            &ctx,
+            &mut app,
+            vec![press(edge - egui::vec2(0.0, 60.0), false)],
+        );
+        assert!((app.settings.player_bar_height - (bar + 60.0)).abs() < 1.0);
+
+        // A double click on the edge puts it back.
+        let top = egui::pos2(900.0, 800.0 - bar - 60.0 + 1.0);
+        frame_events(&ctx, &mut app, vec![egui::Event::PointerMoved(top)]);
+        for _ in 0..2 {
+            frame_events(&ctx, &mut app, vec![press(top, true)]);
+            frame_events(&ctx, &mut app, vec![press(top, false)]);
+        }
+        assert_eq!(app.settings.player_bar_height, bar);
         app.backend.shutdown();
     }
 
@@ -9505,7 +9585,7 @@ mod tests {
         assert!(draw(&mut app, empty).iter().any(|text| text == tip));
 
         // #when the pointer moves onto the play button
-        let play = egui::pos2(640.0, 800.0 - crate::theme::PLAYER_BAR_HEIGHT / 2.0 - 10.0);
+        let play = egui::pos2(127.0, 800.0 - crate::settings::PLAYER_BAR_HEIGHTS.0 / 2.0);
         for _ in 0..3 {
             draw(&mut app, play);
         }
@@ -12580,7 +12660,7 @@ mod tests {
         let target = map_node(&tree, "Late night focus")
             .expect("in view")
             .center();
-        let start = egui::pos2(40.0, 755.0);
+        let start = egui::pos2(294.0, 744.0);
         frame_events(
             &ctx,
             &mut app,
@@ -15607,7 +15687,7 @@ mod tests {
             frame(&ctx, &mut app);
         }
 
-        let start = egui::pos2(40.0, 755.0);
+        let start = egui::pos2(294.0, 744.0);
         frame_events(
             &ctx,
             &mut app,
@@ -15665,7 +15745,7 @@ mod tests {
 
         accessible_frame(&ctx, &mut app, vec![]);
         let tree = accessible_frame(&ctx, &mut app, vec![]);
-        let button = accessible_node(&tree, "Queue", egui::accesskit::Role::Button);
+        let button = accessible_node(&tree, "Queue", egui::accesskit::Role::CheckBox);
         let bounds = tree
             .nodes
             .iter()
@@ -15681,7 +15761,7 @@ mod tests {
 
         // Drag the now-playing song from the bottom-left player, same
         // starting point as the equivalent playlist-insert test.
-        let start = egui::pos2(40.0, 755.0);
+        let start = egui::pos2(294.0, 744.0);
         frame_events(
             &ctx,
             &mut app,
@@ -15751,7 +15831,7 @@ mod tests {
         // close/save buttons and tab chips.
         let end = egui::pos2(1100.0, 300.0);
 
-        let start = egui::pos2(40.0, 755.0);
+        let start = egui::pos2(294.0, 744.0);
         frame_events(
             &ctx,
             &mut app,
@@ -16269,7 +16349,7 @@ mod tests {
             &mut app,
             vec![egui::Event::PointerMoved(egui::pos2(
                 start.x,
-                800.0 - crate::theme::PLAYER_BAR_HEIGHT - 14.0,
+                800.0 - crate::settings::PLAYER_BAR_HEIGHTS.0 - 14.0,
             ))],
         );
         for _ in 0..400 {
@@ -16363,23 +16443,21 @@ mod tests {
             .expect("the Next up heading")
             .0;
         let heading = bounds_of(heading);
-        // The player bar's Queue button, not the queue panel's Queue tab.
+        // The title bar's Queue tile, not the queue panel's Queue tab.
         let button = tree
             .nodes
             .iter()
             .find(|(_, node)| {
-                node.role() == Role::Button
+                node.role() == Role::CheckBox
                     && node.label() == Some("Queue")
-                    && node.bounds().is_some_and(|bounds| {
-                        bounds.y0 >= f64::from(800.0 - crate::theme::PLAYER_BAR_HEIGHT)
-                    })
+                    && node.bounds().is_some_and(|bounds| bounds.y1 <= 80.0)
             })
-            .expect("the player bar's Queue button")
+            .expect("the title bar's Queue tile")
             .0;
         let button = bounds_of(button);
 
         let drag_to = |app: &mut App, end: egui::Pos2| {
-            let start = egui::pos2(40.0, 755.0);
+            let start = egui::pos2(294.0, 744.0);
             frame_events(
                 &ctx,
                 app,
@@ -16537,7 +16615,7 @@ mod tests {
         let target_row = row_rect("Queued 1");
         let end = egui::pos2(target_row.left() + 130.0, target_row.top() + 1.0);
 
-        let start = egui::pos2(40.0, 755.0);
+        let start = egui::pos2(294.0, 744.0);
         frame_events(
             &ctx,
             &mut app,
@@ -16615,7 +16693,7 @@ mod tests {
         // still appends at the end, ignoring the row it landed on.
         let end = egui::pos2(bounds.x0 as f32 + 130.0, bounds.y0 as f32 + 2.0);
 
-        let start = egui::pos2(40.0, 755.0);
+        let start = egui::pos2(294.0, 744.0);
         frame_events(
             &ctx,
             &mut app,
@@ -16846,7 +16924,7 @@ mod tests {
             let tree = accessible_frame(&ctx, &mut app, vec![]);
             let target = row(&tree, "Liked Songs").center();
             app.saved.insert("spotify:track:trk0".into(), false);
-            let source = egui::pos2(40.0, 755.0);
+            let source = egui::pos2(294.0, 744.0);
             accessible_frame(
                 &ctx,
                 &mut app,
@@ -16951,7 +17029,7 @@ mod tests {
                         let row = row_rect(source_item.name());
                         egui::pos2(row.left() + 80.0, row.center().y)
                     } else {
-                        egui::pos2(40.0, 755.0)
+                        egui::pos2(294.0, 744.0)
                     };
                     let row = row_rect(&format!("Destination {}", position.min(3)));
                     let end = egui::pos2(
@@ -17413,7 +17491,7 @@ mod tests {
                 &mut app,
                 vec![egui::Event::PointerMoved(egui::pos2(
                     112.0,
-                    800.0 - crate::theme::PLAYER_BAR_HEIGHT - 14.0,
+                    800.0 - crate::settings::PLAYER_BAR_HEIGHTS.0 - 14.0,
                 ))],
             );
             for _ in 0..400 {

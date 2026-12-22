@@ -1404,6 +1404,15 @@ Installed at once at the user's word: from now on a tested round is installed an
 
 - **The version comes first on the right.** With Show version on, the version (and the request counter, which goes with it) now starts the top bar's right-hand group, nearest the middle: left of the mini player button and of any badge, instead of after the account picture at the far end. An update badge sits beside it. Everything else keeps its order. As the bar narrows, or the interface zoom grows, the version still goes before any button does.
 
+### A new player bar, 22 December 2026 (round 113)
+
+- **The play buttons sit at the left, beside the song.** Shuffle, previous, play, next and repeat now start the bar, then the song, then the seek bar across the middle, then the volume and device at the right end. **Play buttons** in Settings, Visualizers, puts them at the right end instead, on their own.
+- **Raised buttons that press in.** The bar's buttons are rounded squares standing on a darker lip. Shuffle, repeat, mute and the device button, and the title bar's pane buttons, sit pressed in while on, in the accent colour with a dot under the icon, so on and off differ by more than colour. Play is filled with the accent colour.
+- **A taller bar you can size.** The bar is 112 points tall, up from 88. Drag its top edge to make it anywhere from 72 to 320 points, never more than a third of the window; a double click puts it back.
+- **The waveform takes the bar's height.** The waveform seek bar now stands as tall as the bar, mirrored about its middle, in the visualizers' colours from the cover (the first where it is bass, the last where it is bright), with the playhead always shown. **Waveform in rainbow colours** brings back the warm-to-cool colours. Heights follow the song's average loudness, smoothed and stretched to its own quietest and loudest parts, so sections a few decibels apart stand apart even in a song loud all the way through.
+- **Lyrics, Queue and Listening activity moved to the title bar**, left of the mini player button. A narrow title bar moves them into the account menu, Listening activity first. Full screen lyrics stays in the lyrics pane's header. On a phone they stay in the player bar.
+- **In a narrow window** the volume slider goes first, then the song's words, which go over the seek bar beside the times, leaving its cover and heart.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

@@ -5895,11 +5895,6 @@ msgstr "已在"
 msgid "Waveform seek bar"
 msgstr "波形进度条"
 
-#. Translators: Explains the setting Waveform seek bar.
-#: src/ui/settings.rs
-msgid "Draw the seek bar as the song's waveform: tall where it is loud, warm where it is bass, cool where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
-msgstr "将进度条显示为歌曲的波形：响亮处更高，低音为主处呈暖色，明亮处呈冷色。首次在这里播放时会随播放逐渐填满，之后会完整显示。仅保存在这台电脑上。"
-
 #. Translators: A setting: on the playlist map, folders are drawn as coloured parts of the map, each with its own share of the rainbow, instead of plain nodes.
 #: src/ui/settings.rs
 msgid "Folders in colour on the map"
@@ -5981,3 +5976,45 @@ msgstr "Sirensong {version} 已推出"
 #: src/ui/update.rs
 msgid "Update Sirensong"
 msgstr "更新 Sirensong"
+
+#. Translators: The grip along the player bar's top edge, as a screen reader names it.
+#: src/ui/player_bar.rs
+msgid "Drag to change the player bar's height"
+msgstr "拖动以更改播放栏的高度"
+
+#. Translators: A setting: the waveform seek bar is drawn in rainbow colours instead of the visualizers' colours.
+#: src/ui/settings.rs
+msgid "Waveform in rainbow colours"
+msgstr "彩虹色波形"
+
+#. Translators: A setting: which end of the player bar the play, pause, previous and next buttons sit at.
+#: src/ui/settings.rs
+msgid "Play buttons"
+msgstr "播放按钮"
+
+#. Translators: Explains the setting Waveform seek bar.
+#: src/ui/settings.rs
+msgid "Draw the seek bar as the song's waveform: tall where it is loud, in the visualizers' colours from the cover, the first where it is bass and the last where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
+msgstr "将进度条绘制为歌曲的波形：响亮处较高，颜色取自封面的可视化颜色，低音处为第一种颜色，明亮处为最后一种。歌曲第一次在这里播放时会逐渐填满，之后完整显示。仅保存在这台电脑上。"
+
+#. Translators: Explains the setting Waveform in rainbow colours.
+#: src/ui/settings.rs
+msgid "Colour the waveform seek bar as a rainbow instead: warm where it is bass, cool where it is bright."
+msgstr "改为以彩虹色显示波形进度条：低音处为暖色，明亮处为冷色。"
+
+#. Translators: Explains the setting Play buttons. Drag the player bar's top edge to change its height.
+#: src/ui/settings.rs
+msgid "Which end of the player bar the play buttons sit at, beside the song on the left or on their own at the right. Drag the bar's top edge to make it taller or shorter; a double click puts it back."
+msgstr "播放按钮位于播放栏的哪一端：左侧歌曲旁边，或单独在右侧。拖动播放栏的上边缘可调高或调低；双击可恢复。"
+
+#. Translators: The Play buttons setting: at the left end of the player bar.
+#: src/ui/settings.rs
+msgctxt "play buttons"
+msgid "Left"
+msgstr "左侧"
+
+#. Translators: The Play buttons setting: at the right end of the player bar.
+#: src/ui/settings.rs
+msgctxt "play buttons"
+msgid "Right"
+msgstr "右侧"

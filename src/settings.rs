@@ -550,6 +550,22 @@ pub fn queue_refresh_songs(songs: u32) -> u32 {
     songs.clamp(*QUEUE_REFRESH_SONGS.start(), *QUEUE_REFRESH_SONGS.end())
 }
 
+/// Which end of the player bar the play buttons stand at: shuffle,
+/// previous, play, next and repeat. At the left, the seek bar takes the
+/// middle of the bar and can be as tall as it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TransportSide {
+    #[default]
+    Left,
+    Right,
+}
+
+/// The player bar's height, in points: what it opens at, and the least and
+/// most it can be dragged to. The most is also kept to a third of the
+/// window.
+pub const PLAYER_BAR_HEIGHTS: (f32, std::ops::RangeInclusive<f32>) = (112.0, 72.0..=320.0);
+
 /// What moves behind the player bar's controls.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -820,6 +836,13 @@ pub struct Settings {
     /// saved while it was off by default: it is done once, so a person who
     /// turns it off afterwards keeps it off.
     pub waveform_seek_offered: bool,
+    /// The waveform seek bar in the rainbow, from red for bass to blue for
+    /// treble, as before round 113, rather than in the visualizers' colours.
+    pub waveform_rainbow: bool,
+    /// The player bar's height in points, set by dragging its top edge.
+    pub player_bar_height: f32,
+    /// Which end of the player bar the play buttons stand at.
+    pub transport_side: TransportSide,
     /// How many frames a second the player bar's visualizer and the mini
     /// player's analyser draw; 0 is uncapped. MilkDrop has its own.
     pub visualizer_fps: u32,
@@ -1164,6 +1187,9 @@ impl Default for Settings {
             player_bar_vis_click: true,
             waveform_seek: true,
             waveform_seek_offered: false,
+            waveform_rainbow: false,
+            player_bar_height: PLAYER_BAR_HEIGHTS.0,
+            transport_side: TransportSide::Left,
             visualizer_fps: crate::milkdrop::DEFAULT_FPS,
             full_rate_unfocused: true,
             ask_before_heavy_reads: true,
@@ -2393,6 +2419,29 @@ mod tests {
             let restored: Settings = serde_json::from_value(json).unwrap();
             assert_eq!(restored.tray_icon, choice);
         }
+    }
+
+    /// The player bar opens taller, with its play buttons at the left and
+    /// the waveform in the visualizers' colours; each choice is kept.
+    #[test]
+    fn the_player_bar_defaults_and_round_trips() {
+        use super::TransportSide;
+        let settings: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(settings.player_bar_height, 112.0);
+        assert_eq!(settings.transport_side, TransportSide::Left);
+        assert!(!settings.waveform_rainbow);
+        let chosen = Settings {
+            player_bar_height: 150.0,
+            transport_side: TransportSide::Right,
+            waveform_rainbow: true,
+            ..Settings::default()
+        };
+        let json = serde_json::to_string(&chosen).unwrap();
+        assert!(json.contains("\"transport_side\":\"right\""), "{json}");
+        let restored: Settings = serde_json::from_str(&json).unwrap();
+        assert_eq!(restored.player_bar_height, 150.0);
+        assert_eq!(restored.transport_side, TransportSide::Right);
+        assert!(restored.waveform_rainbow);
     }
 
     #[test]

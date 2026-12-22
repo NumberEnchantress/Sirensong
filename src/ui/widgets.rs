@@ -3601,13 +3601,15 @@ pub fn thin_slider(
     event
 }
 
-/// The seek bar drawn as `wave`, a song's waveform, `height` tall: a bar
-/// for every three points, as tall as the loudest of what it spans against
-/// the song's own quiet and loud parts, and coloured from warm to cool as
-/// its sound goes from the song's bassiest to its brightest, with a faint
-/// reflection under it. What has played is full; what is to come is faint;
-/// what was never heard, as the rest of a song heard for the first time, is
-/// the thin bar's track, unbroken. It takes the pointer, keys and screen
+/// The seek bar drawn as the song's waveform, `height` points tall:
+/// mirrored rounded bars, tall where the song is loud and short where it is
+/// quiet, each section evened out ([`crate::waveform::Wave::sections`]).
+/// Their colour runs across `colours` from the song's darkest sound to its
+/// brightest, dimmer where it is darker, so its sections read apart in the
+/// same colours as the visualizers; with no colours, it runs the rainbow
+/// from red for bass to blue for treble. What has played is drawn whole,
+/// what comes faint, and what has not been heard yet as the thin bar's
+/// track. The playhead always shows. It takes the pointer, keys and screen
 /// readers as [`thin_slider`] does.
 #[allow(clippy::too_many_arguments)]
 pub fn wave_slider(
@@ -3619,21 +3621,20 @@ pub fn wave_slider(
     width: f32,
     height: f32,
     wave: &crate::waveform::Wave,
+    colours: &[Color32],
 ) -> SliderEvent {
     let (_, rect) = ui.allocate_space(vec2(width, height));
     let (event, shown, active) = slider_input(ui, id, label, value, rect, None);
     if !ui.is_rect_visible(rect) {
         return event;
     }
-    const PITCH: f32 = 3.0;
-    let painter = ui.painter_at(rect.expand(1.0));
-    let count = ((rect.width() / PITCH).floor() as usize).max(1);
-    let bins = &wave.bins;
-    let scale = crate::waveform::Scale::of(wave);
-    // The line the bars stand on, two thirds of the way down.
-    let base = rect.top() + rect.height() * 0.68;
-    let up = base - rect.top() - 1.0;
-    let down = rect.bottom() - base - 1.0;
+    // Finer bars on a short bar, where wide ones would read as blocks.
+    let pitch = if height >= 40.0 { 4.0 } else { 3.0 };
+    let bar = pitch - 1.4;
+    let painter = ui.painter_at(rect.expand(2.0));
+    let count = ((rect.width() / pitch).floor() as usize).max(1);
+    let middle = rect.center().y;
+    let half = rect.height() / 2.0 - 1.0;
     // The thin bar's track, so what is not heard yet reads as the bar.
     let unheard = if palette.dark {
         Color32::from_white_alpha(50)
@@ -3642,68 +3643,61 @@ pub fn wave_slider(
     };
     let track = |from: f32, to: f32| {
         painter.rect_filled(
-            Rect::from_min_max(pos2(from, base - 1.0), pos2(to, base + 1.0)),
+            Rect::from_min_max(pos2(from, middle - 1.0), pos2(to, middle + 1.0)),
             1.0,
             unheard,
         );
     };
     let played_x = rect.left() + rect.width() * shown.clamp(0.0, 1.0);
     let mut unheard_from = None;
-    for index in 0..count {
-        let x = rect.left() + index as f32 * PITCH;
-        let from = index * bins.len() / count;
-        let to = ((index + 1) * bins.len() / count)
-            .max(from + 1)
-            .min(bins.len());
-        let span = &bins[from.min(bins.len())..to];
-        let heard: Vec<_> = span.iter().filter(|bin| bin.heard()).collect();
-        let Some(scale) = scale.filter(|_| !heard.is_empty()) else {
+    for (index, section) in wave.sections(count).into_iter().enumerate() {
+        let x = rect.left() + index as f32 * pitch;
+        let Some(section) = section else {
             unheard_from.get_or_insert(x);
             continue;
         };
         if let Some(start) = unheard_from.take() {
             track(start, x - 1.0);
         }
-        let loudness = heard
-            .iter()
-            .map(|bin| bin.loudness_db())
-            .fold(f32::MIN, f32::max);
-        let mut bands = [0.0; 3];
-        for bin in &heard {
-            for (sum, band) in bands.iter_mut().zip(bin.bands()) {
-                *sum += band;
-            }
-        }
-        let color = wave_color(palette, scale.tone(crate::waveform::brightness(bands)));
-        let played = x + PITCH * 0.5 <= played_x;
+        let color = if colours.is_empty() {
+            wave_color(palette, section.tone)
+        } else {
+            // Darker sound is drawn dimmer, towards the bar's own colour.
+            palette.panel.lerp_to_gamma(
+                super::player_bar::swept(colours, section.tone),
+                0.5 + 0.5 * section.tone,
+            )
+        };
+        let played = x + pitch * 0.5 <= played_x;
         let alpha = match (played, active) {
             (true, _) => 1.0,
-            (false, true) => 0.55,
-            (false, false) => 0.4,
+            (false, true) => 0.45,
+            (false, false) => 0.3,
         };
-        let level = scale.height(loudness);
-        let top = Rect::from_min_max(pos2(x, base - up * level), pos2(x + PITCH - 1.0, base));
-        painter.rect_filled(top, 0.0, color.gamma_multiply(alpha));
-        let under = Rect::from_min_max(
-            pos2(x, base + 1.0),
-            pos2(x + PITCH - 1.0, base + 1.0 + down * level),
+        let tall = (half * 2.0 * section.height).max(bar);
+        painter.rect_filled(
+            Rect::from_center_size(pos2(x + bar / 2.0, middle), vec2(bar, tall)),
+            bar / 2.0,
+            color.gamma_multiply(alpha),
         );
-        painter.rect_filled(under, 0.0, color.gamma_multiply(alpha * 0.45));
     }
     if let Some(start) = unheard_from {
         track(start, rect.right());
     }
-    if active {
-        painter.line_segment(
-            [pos2(played_x, rect.top()), pos2(played_x, rect.bottom())],
-            Stroke::new(1.5, palette.text),
-        );
-    }
+    painter.rect_filled(
+        Rect::from_center_size(
+            pos2(played_x, middle),
+            vec2(if active { 2.5 } else { 2.0 }, rect.height() + 2.0),
+        ),
+        1.0,
+        palette.text,
+    );
     event
 }
 
-/// A waveform bar's colour from where its sound falls between the song's
-/// bassiest and brightest, 0 to 1: red, through yellow and green, to blue.
+/// A waveform bar's colour in the rainbow, from where its sound falls
+/// between the song's bassiest and brightest, 0 to 1: red, through yellow
+/// and green, to blue.
 fn wave_color(palette: &Palette, tone: f32) -> Color32 {
     let hue = 0.02 + tone.clamp(0.0, 1.0) * 0.58;
     let (saturation, value) = if palette.dark {

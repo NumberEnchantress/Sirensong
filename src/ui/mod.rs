@@ -85,7 +85,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         toasts(
             app,
             ctx,
-            player_bar::height(ctx.content_rect().width()) + 16.0,
+            player_bar::height(app, ctx) + 16.0,
         );
         return;
     }
@@ -129,7 +129,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     toasts(
         app,
         ctx,
-        player_bar::height(ctx.content_rect().width()) + 16.0,
+        player_bar::height(app, ctx) + 16.0,
     );
     caption_buttons(ui, &app.palette, app.locale);
     fastframe_titlebar::resize(ui);

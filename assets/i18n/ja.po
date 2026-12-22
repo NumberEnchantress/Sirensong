@@ -6033,11 +6033,6 @@ msgstr "追加済み"
 msgid "Waveform seek bar"
 msgstr "波形シークバー"
 
-#. Translators: Explains the setting Waveform seek bar.
-#: src/ui/settings.rs
-msgid "Draw the seek bar as the song's waveform: tall where it is loud, warm where it is bass, cool where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
-msgstr "シークバーを曲の波形で表示します。音が大きいところは高く、低音が強いところは暖色、高音が強いところは寒色になります。ここで初めて再生する曲は再生に合わせて描かれ、次からは最初から全体が表示されます。このコンピューターにのみ保存されます。"
-
 #. Translators: A setting: on the playlist map, folders are drawn as coloured parts of the map, each with its own share of the rainbow, instead of plain nodes.
 #: src/ui/settings.rs
 msgid "Folders in colour on the map"
@@ -6119,3 +6114,45 @@ msgstr "Sirensong {version} が利用可能です"
 #: src/ui/update.rs
 msgid "Update Sirensong"
 msgstr "Sirensong をアップデート"
+
+#. Translators: The grip along the player bar's top edge, as a screen reader names it.
+#: src/ui/player_bar.rs
+msgid "Drag to change the player bar's height"
+msgstr "ドラッグして再生バーの高さを変更"
+
+#. Translators: A setting: the waveform seek bar is drawn in rainbow colours instead of the visualizers' colours.
+#: src/ui/settings.rs
+msgid "Waveform in rainbow colours"
+msgstr "波形を虹色で表示"
+
+#. Translators: A setting: which end of the player bar the play, pause, previous and next buttons sit at.
+#: src/ui/settings.rs
+msgid "Play buttons"
+msgstr "再生ボタン"
+
+#. Translators: Explains the setting Waveform seek bar.
+#: src/ui/settings.rs
+msgid "Draw the seek bar as the song's waveform: tall where it is loud, in the visualizers' colours from the cover, the first where it is bass and the last where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
+msgstr "シークバーを曲の波形で描きます。音が大きいところは高く、色はジャケットから取ったビジュアライザーの色で、低音は最初の色、明るい音は最後の色になります。曲はここで初めて再生されるときに埋まっていき、その後は全体が表示されます。このコンピューターにのみ保存されます。"
+
+#. Translators: Explains the setting Waveform in rainbow colours.
+#: src/ui/settings.rs
+msgid "Colour the waveform seek bar as a rainbow instead: warm where it is bass, cool where it is bright."
+msgstr "代わりに波形シークバーを虹色にします。低音は暖色、明るい音は寒色になります。"
+
+#. Translators: Explains the setting Play buttons. Drag the player bar's top edge to change its height.
+#: src/ui/settings.rs
+msgid "Which end of the player bar the play buttons sit at, beside the song on the left or on their own at the right. Drag the bar's top edge to make it taller or shorter; a double click puts it back."
+msgstr "再生ボタンを再生バーのどちら側に置くか。左側の曲の横か、右端に単独で置きます。バーの上端をドラッグすると高さを変えられ、ダブルクリックで元に戻ります。"
+
+#. Translators: The Play buttons setting: at the left end of the player bar.
+#: src/ui/settings.rs
+msgctxt "play buttons"
+msgid "Left"
+msgstr "左"
+
+#. Translators: The Play buttons setting: at the right end of the player bar.
+#: src/ui/settings.rs
+msgctxt "play buttons"
+msgid "Right"
+msgstr "右"

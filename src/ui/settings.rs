@@ -1177,6 +1177,10 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let player_bar_vis_click = gettext(locale, "Click player bar to change visualizer");
     // Translators: A setting: the seek bar under the player's buttons is drawn as the song's waveform, like SoundCloud's.
     let waveform_seek = gettext(locale, "Waveform seek bar");
+    // Translators: A setting: the waveform seek bar is drawn in rainbow colours instead of the visualizers' colours.
+    let waveform_rainbow = gettext(locale, "Waveform in rainbow colours");
+    // Translators: A setting: which end of the player bar the play, pause, previous and next buttons sit at.
+    let play_buttons = gettext(locale, "Play buttons");
     // Translators: A setting: the visualizers keep their full frame rate while another window has focus.
     let full_rate_unfocused = gettext(locale, "Full frame rate when unfocused");
     // Follow system's own light and dark palettes. Omarchy's palette already
@@ -2139,7 +2143,23 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             gettext(
                 locale,
                 // Translators: Explains the setting Waveform seek bar.
-                "Draw the seek bar as the song's waveform: tall where it is loud, warm where it is bass, cool where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only.",
+                "Draw the seek bar as the song's waveform: tall where it is loud, in the visualizers' colours from the cover, the first where it is bass and the last where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only.",
+            ),
+        ),
+        RowText::new(
+            waveform_rainbow.clone(),
+            gettext(
+                locale,
+                // Translators: Explains the setting Waveform in rainbow colours.
+                "Colour the waveform seek bar as a rainbow instead: warm where it is bass, cool where it is bright.",
+            ),
+        ),
+        RowText::new(
+            play_buttons.clone(),
+            gettext(
+                locale,
+                // Translators: Explains the setting Play buttons. Drag the player bar's top edge to change its height.
+                "Which end of the player bar the play buttons sit at, beside the song on the left or on their own at the right. Drag the bar's top edge to make it taller or shorter; a double click puts it back.",
             ),
         ),
     ];
@@ -3743,6 +3763,71 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     }
                 },
             );
+            if app.settings.waveform_seek {
+                filtered_row(
+                    ui,
+                    &palette,
+                    &needle,
+                    &visualizers_title,
+                    &visualizer_rows[5],
+                    |ui| {
+                        if widgets::switch(
+                            ui,
+                            &palette,
+                            &waveform_rainbow,
+                            &mut app.settings.waveform_rainbow,
+                        )
+                        .changed()
+                        {
+                            changed = true;
+                        }
+                    },
+                );
+            }
+            {
+                use crate::settings::TransportSide;
+                let sides = [
+                    // Translators: The Play buttons setting: at the left end of the player bar.
+                    (TransportSide::Left, pgettext(locale, "play buttons", "Left")),
+                    // Translators: The Play buttons setting: at the right end of the player bar.
+                    (TransportSide::Right, pgettext(locale, "play buttons", "Right")),
+                ];
+                let gap = 6.0;
+                let width = sides
+                    .iter()
+                    .map(|(_, label)| theme::soft_button_width(ui, label))
+                    .sum::<f32>()
+                    + gap;
+                filtered_row_sized(
+                    ui,
+                    &palette,
+                    &needle,
+                    &visualizers_title,
+                    &visualizer_rows[6],
+                    width,
+                    |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = gap;
+                            // Laid right to left, so the last choice goes first.
+                            for (side, label) in sides.iter().rev() {
+                                if theme::soft_button(
+                                    ui,
+                                    &palette,
+                                    None,
+                                    label,
+                                    app.settings.transport_side == *side,
+                                )
+                                .clicked()
+                                    && app.settings.transport_side != *side
+                                {
+                                    app.settings.transport_side = *side;
+                                    changed = true;
+                                }
+                            }
+                        });
+                    },
+                );
+            }
             filtered_row(
                 ui,
                 &palette,

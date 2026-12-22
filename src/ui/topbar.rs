@@ -38,10 +38,34 @@ const SEARCH_MIN: f32 = 80.0;
 /// Everything at the right end whose width never changes: the page padding,
 /// the avatar, the gap the account menu leaves, the three icon buttons, and
 /// the spacing between them. The cursor stops at the left edge of the last
-/// button, so this counts three gaps, not four. The spinner and the badges
-/// are measured on top of it because they come and go.
+/// button, so this counts three gaps, not four. The spinner, the badges and
+/// the pane tiles are measured on top of it because they come and go.
 const RIGHT_CONTROLS_WIDTH: f32 =
     super::widgets::PAGE_PADDING + AVATAR_SIZE + 4.0 + 3.0 * ICON_BUTTON_SIZE + 3.0 * ITEM_SPACING;
+/// The lyrics, queue and listening activity tiles, in the order they show.
+const PANE_TILES: usize = 3;
+/// What one pane tile takes, with its gap, and the gap before the first.
+const PANE_TILE_WIDTH: f32 = ICON_BUTTON_SIZE + ITEM_SPACING;
+const PANE_TILES_GAP: f32 = 4.0;
+
+/// How many pane tiles fit in `room` beside `controls` and the badges as
+/// `icons`, keeping the field readable: they give way after the badges'
+/// labels, Listening activity first, and what doesn't fit moves into the
+/// account menu.
+fn pane_tiles_fit(room: f32, controls: f32, icons: f32) -> usize {
+    (1..=PANE_TILES)
+        .rev()
+        .find(|&count| room - controls - pane_tiles_width(count) - icons >= SEARCH_FLOOR)
+        .unwrap_or(0)
+}
+
+fn pane_tiles_width(count: usize) -> f32 {
+    if count == 0 {
+        0.0
+    } else {
+        PANE_TILES_GAP + count as f32 * PANE_TILE_WIDTH
+    }
+}
 
 /// What precedes the field until the bar has drawn once: the padding, the
 /// back and forward buttons and the gaps after them.
@@ -403,6 +427,18 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 };
 
             let search_room = (ui.available_width() - window_controls.topbar_width).max(0.0);
+            // A phone's player bar holds the pane tiles instead.
+            let panes = if super::player_bar::stacked(width) {
+                PANE_TILES
+            } else {
+                pane_tiles_fit(search_room, controls, badges(false, false))
+            };
+            let shown_panes = if super::player_bar::stacked(width) {
+                0
+            } else {
+                panes
+            };
+            let controls = controls + pane_tiles_width(shown_panes);
             // What sits before the field: the page padding, the navigation
             // buttons, and any window buttons. The panels beside the page
             // keep room for it (`least_width`).
@@ -606,6 +642,11 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                             });
                         });
                         super::widgets::menu_separator(ui, &palette);
+                        // The pane tiles the bar had no room for.
+                        if panes < PANE_TILES {
+                            pane_menu_items(app, ui, panes);
+                            super::widgets::menu_separator(ui, &palette);
+                        }
                         if super::widgets::menu_item(
                             ui,
                             &palette,
@@ -743,6 +784,10 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 {
                     app.actions.push(Action::ToggleWinampWindow);
                 }
+                if shown_panes > 0 {
+                    ui.add_space(PANE_TILES_GAP);
+                    pane_tiles(app, ui, ICON_BUTTON_SIZE, shown_panes);
+                }
                 // A quiet spinner once the app has been at something in the
                 // background for a while, long enough that fast requests
                 // never flash it.
@@ -862,6 +907,98 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     );
 }
 
+/// The side panes the tiles open, in the order they give way from the
+/// end: lyrics, the queue, listening activity.
+#[derive(Clone, Copy)]
+enum Pane {
+    Lyrics,
+    Queue,
+    Friends,
+}
+
+const PANES: [Pane; PANE_TILES] = [Pane::Lyrics, Pane::Queue, Pane::Friends];
+
+impl Pane {
+    fn icon(self) -> Icon {
+        match self {
+            Pane::Lyrics => Icon::Mic,
+            Pane::Queue => Icon::ListVideo,
+            Pane::Friends => Icon::Users,
+        }
+    }
+
+    fn name(self, locale: crate::i18n::Locale) -> std::borrow::Cow<'static, str> {
+        match self {
+            Pane::Lyrics => gettext(locale, "Lyrics"),
+            Pane::Queue => gettext(locale, "Queue"),
+            Pane::Friends => gettext(locale, "Listening activity"),
+        }
+    }
+
+    fn open(self, app: &App) -> bool {
+        match self {
+            Pane::Lyrics => app.show_lyrics_panel,
+            Pane::Queue => app.show_queue_panel || matches!(app.page(), Page::Queue),
+            Pane::Friends => app.show_friends_panel,
+        }
+    }
+
+    fn toggle(self) -> Action {
+        match self {
+            Pane::Lyrics => Action::ToggleLyricsPanel,
+            Pane::Queue => Action::ToggleQueuePanel,
+            Pane::Friends => Action::ToggleFriendsPanel,
+        }
+    }
+}
+
+/// Menu items for the panes from `shown` on, the ones without a tile.
+fn pane_menu_items(app: &mut App, ui: &mut egui::Ui, shown: usize) {
+    let palette = app.palette;
+    for pane in &PANES[shown.min(PANE_TILES)..] {
+        if super::widgets::menu_item(ui, &palette, Some(pane.icon()), &pane.name(app.locale)) {
+            app.actions.push(pane.toggle());
+        }
+    }
+}
+
+/// The first `count` tiles that open the side panes, laid from the right:
+/// lyrics, the queue and listening activity, each pressed in while its
+/// pane is open, `side` across.
+pub(super) fn pane_tiles(app: &mut App, ui: &mut egui::Ui, side: f32, count: usize) {
+    let palette = app.palette;
+    for &pane in &PANES[..count.min(PANE_TILES)] {
+        let tile = theme::tile_button(
+            ui,
+            &palette,
+            pane.icon(),
+            side,
+            if pane.open(app) {
+                theme::Tile::On
+            } else {
+                theme::Tile::Off
+            },
+            &pane.name(app.locale),
+        );
+        if tile.clicked() {
+            app.actions.push(pane.toggle());
+        }
+        // A dragged song dropped on the queue tile queues it, same as the
+        // "Add to queue" menu item.
+        if matches!(pane, Pane::Queue)
+            && let Some(track) = tile.dnd_release_payload::<crate::model::DragTrack>()
+        {
+            app.actions.push(Action::QueueMany {
+                songs: track
+                    .items
+                    .iter()
+                    .map(|item| (item.uri().to_string(), item.name().to_string()))
+                    .collect(),
+            });
+        }
+    }
+}
+
 fn capitalize(text: &str) -> String {
     let mut chars = text.chars();
     match chars.next() {
@@ -949,6 +1086,31 @@ mod topbar_fit_tests {
         assert!(!fit.labels);
         assert_eq!(fit.search, SEARCH_MIN);
         assert!(controls + CHIP * 2.0 + fit.search <= room);
+    }
+
+    /// The pane tiles stay while the field stays readable beside them,
+    /// Listening activity giving way first, and the narrowest bar keeps the
+    /// field it had before they came.
+    #[test]
+    fn the_pane_tiles_give_way_before_the_field_does() {
+        assert_eq!(pane_tiles_fit(1200.0, RIGHT_CONTROLS_WIDTH, CHIP * 2.0), 3);
+        assert_eq!(
+            pane_tiles_fit(NARROWEST_BAR, RIGHT_CONTROLS_WIDTH, CHIP * 2.0),
+            0
+        );
+        let mut last = 0;
+        let mut room = NARROWEST_BAR;
+        while room <= 2400.0 {
+            let count = pane_tiles_fit(room, RIGHT_CONTROLS_WIDTH, CHIP * 2.0);
+            assert!(count >= last, "fewer tiles on a wider bar at {room}");
+            if count > 0 {
+                let field = room - RIGHT_CONTROLS_WIDTH - pane_tiles_width(count) - CHIP * 2.0;
+                assert!(field >= SEARCH_FLOOR, "{field} at {room}");
+            }
+            last = count;
+            room += 1.0;
+        }
+        assert_eq!(last, PANE_TILES);
     }
 
     #[test]

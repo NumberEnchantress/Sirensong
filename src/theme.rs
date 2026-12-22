@@ -883,6 +883,148 @@ pub fn icon_button(
     }
 }
 
+/// What a [`tile_button`] is: a switch that is off or on, a plain action,
+/// or the bar's main action, filled with the accent colour.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tile {
+    Off,
+    On,
+    Action,
+    Main,
+}
+
+/// How far a tile that is on, or held down, sits pressed in below one
+/// standing raised on its lip.
+pub const TILE_DEPTH: f32 = 2.0;
+
+/// A rounded square `side` points across with `icon` in it, the player
+/// bar's and the title bar's buttons. Off, and as a plain action, it stands
+/// raised on a darker lip. On, it is pressed in: as low as its lip, its
+/// face in the accent colour with a shadow along its top edge, and a dot
+/// under its icon, so on and off differ by more than their colour. While
+/// held down any tile sinks in.
+pub fn tile_button(
+    ui: &mut egui::Ui,
+    palette: &Palette,
+    icon: Icon,
+    side: f32,
+    tile: Tile,
+    tooltip: &str,
+) -> Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(side), Sense::click());
+    response.widget_info(|| match tile {
+        Tile::Off | Tile::On => egui::WidgetInfo::selected(
+            egui::WidgetType::Checkbox,
+            ui.is_enabled(),
+            tile == Tile::On,
+            tooltip,
+        ),
+        Tile::Action | Tile::Main => {
+            egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), tooltip)
+        }
+    });
+    if ui.is_rect_visible(rect) {
+        paint_tile(ui, palette, icon, rect, tile, &response);
+    }
+    focus_ring(ui, &response);
+    if tooltip.is_empty() {
+        response
+    } else {
+        response.on_hover_text(tooltip)
+    }
+}
+
+/// Paints a [`tile_button`] in `rect` for `response`.
+fn paint_tile(
+    ui: &egui::Ui,
+    palette: &Palette,
+    icon: Icon,
+    rect: egui::Rect,
+    tile: Tile,
+    response: &Response,
+) {
+    let enabled = ui.is_enabled();
+    let hovered = enabled && (response.hovered() || response.has_focus());
+    let pressed = tile == Tile::On || (enabled && response.is_pointer_button_down_on());
+    let rounding = (rect.width() * 0.22).round();
+    let face = egui::Rect::from_min_max(
+        rect.min + Vec2::new(0.0, if pressed { TILE_DEPTH } else { 0.0 }),
+        rect.max - Vec2::new(0.0, if pressed { 0.0 } else { TILE_DEPTH }),
+    );
+    let raised = if hovered {
+        palette.surface_hover
+    } else {
+        palette.surface
+    };
+    let (fill, edge, glyph) = match tile {
+        Tile::Main => (
+            if hovered {
+                palette.accent_hover
+            } else {
+                palette.accent
+            },
+            palette.accent,
+            palette.on_accent,
+        ),
+        Tile::On => (
+            palette
+                .panel
+                .lerp_to_gamma(palette.accent, if hovered { 0.55 } else { 0.42 }),
+            palette.accent,
+            palette.text,
+        ),
+        Tile::Off | Tile::Action => (
+            raised,
+            palette.outline,
+            if !enabled {
+                palette.dim
+            } else if hovered {
+                palette.text
+            } else {
+                palette.secondary
+            },
+        ),
+    };
+    let painter = ui.painter();
+    if !pressed {
+        // The lip it stands on.
+        painter.rect_filled(
+            face.translate(Vec2::new(0.0, TILE_DEPTH)),
+            rounding,
+            fill.lerp_to_gamma(Color32::BLACK, 0.45),
+        );
+    }
+    painter.rect_filled(face, rounding, fill);
+    painter.rect_stroke(
+        face,
+        rounding,
+        egui::Stroke::new(1.0, edge.gamma_multiply(if pressed { 0.9 } else { 0.6 })),
+        egui::StrokeKind::Inside,
+    );
+    if pressed {
+        // The shadow along its top edge, as if lit from above.
+        let shade = egui::Rect::from_min_size(
+            face.min + Vec2::splat(1.0),
+            Vec2::new(face.width() - 2.0, 3.0),
+        );
+        painter.rect_filled(shade, rounding, Color32::from_black_alpha(90));
+    }
+    let size = (face.width() * 0.46).round();
+    let at = if tile == Tile::On {
+        face.translate(Vec2::new(0.0, -2.0))
+    } else {
+        face
+    };
+    paint_icon(ui, icon, at, size, glyph);
+    if tile == Tile::On {
+        painter.circle_filled(
+            egui::pos2(face.center().x, face.bottom() - 4.5),
+            1.8,
+            palette.text,
+        );
+    }
+}
+
 /// Horizontal offset that optically centers play triangles.
 ///
 /// Lucide includes a 1/24-width shift; a measured 3% shift centers the icon at

@@ -6071,11 +6071,6 @@ msgstr "Já está em"
 msgid "Waveform seek bar"
 msgstr "Barra de progresso em forma de onda"
 
-#. Translators: Explains the setting Waveform seek bar.
-#: src/ui/settings.rs
-msgid "Draw the seek bar as the song's waveform: tall where it is loud, warm where it is bass, cool where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
-msgstr "Mostra a barra de progresso como a forma de onda da música: alta onde o som é forte, quente onde predominam os graves, fria onde é brilhante. Na primeira vez que toca aqui, vai-se preenchendo durante a reprodução; depois aparece inteira. Guardada só neste computador."
-
 #. Translators: A setting: on the playlist map, folders are drawn as coloured parts of the map, each with its own share of the rainbow, instead of plain nodes.
 #: src/ui/settings.rs
 msgid "Folders in colour on the map"
@@ -6157,3 +6152,45 @@ msgstr "Sirensong {version} está disponível"
 #: src/ui/update.rs
 msgid "Update Sirensong"
 msgstr "Atualizar o Sirensong"
+
+#. Translators: The grip along the player bar's top edge, as a screen reader names it.
+#: src/ui/player_bar.rs
+msgid "Drag to change the player bar's height"
+msgstr "Arraste para alterar a altura da barra de reprodução"
+
+#. Translators: A setting: the waveform seek bar is drawn in rainbow colours instead of the visualizers' colours.
+#: src/ui/settings.rs
+msgid "Waveform in rainbow colours"
+msgstr "Forma de onda nas cores do arco-íris"
+
+#. Translators: A setting: which end of the player bar the play, pause, previous and next buttons sit at.
+#: src/ui/settings.rs
+msgid "Play buttons"
+msgstr "Botões de reprodução"
+
+#. Translators: Explains the setting Waveform seek bar.
+#: src/ui/settings.rs
+msgid "Draw the seek bar as the song's waveform: tall where it is loud, in the visualizers' colours from the cover, the first where it is bass and the last where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
+msgstr "Desenha a barra de progresso como a forma de onda da música: alta onde está mais alta, nas cores dos visualizadores tiradas da capa, a primeira nos graves e a última no que é brilhante. Uma música vai-se preenchendo na primeira vez que toca aqui e depois aparece inteira. Guardado apenas neste computador."
+
+#. Translators: Explains the setting Waveform in rainbow colours.
+#: src/ui/settings.rs
+msgid "Colour the waveform seek bar as a rainbow instead: warm where it is bass, cool where it is bright."
+msgstr "Colore antes a barra de forma de onda como um arco-íris: quente nos graves, fria no que é brilhante."
+
+#. Translators: Explains the setting Play buttons. Drag the player bar's top edge to change its height.
+#: src/ui/settings.rs
+msgid "Which end of the player bar the play buttons sit at, beside the song on the left or on their own at the right. Drag the bar's top edge to make it taller or shorter; a double click puts it back."
+msgstr "Em que extremo da barra de reprodução ficam os botões: à esquerda, ao lado da música, ou sozinhos à direita. Arraste o rebordo superior da barra para a tornar mais alta ou mais baixa; um duplo clique repõe-na."
+
+#. Translators: The Play buttons setting: at the left end of the player bar.
+#: src/ui/settings.rs
+msgctxt "play buttons"
+msgid "Left"
+msgstr "Esquerda"
+
+#. Translators: The Play buttons setting: at the right end of the player bar.
+#: src/ui/settings.rs
+msgctxt "play buttons"
+msgid "Right"
+msgstr "Direita"

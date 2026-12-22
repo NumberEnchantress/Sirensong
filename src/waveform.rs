@@ -68,70 +68,136 @@ pub fn brightness([low, mid, high]: [f32; 3]) -> f32 {
     }
 }
 
-/// The least spread of loudness the seek bar shows, so a song kept loud
-/// throughout is not stretched into jumps.
-const LEAST_SPREAD_DB: f32 = 12.0;
-/// Bins further below the loudest than this are silence, left out of the
+/// The least spread of loudness the seek bar's heights stretch over, so a
+/// song kept at one loudness throughout is not stretched into jumps, while
+/// one whose sections differ by a few decibels still shows them.
+const LEAST_SPREAD_DB: f32 = 4.0;
+/// Bars further below the loudest than this are silence, left out of the
 /// song's quiet end so a quiet intro or fade does not flatten the rest.
 const SILENCE_BELOW_DB: f32 = 60.0;
 /// The least spread of brightness the colours stretch over.
 const LEAST_SPREAD_TONE: f32 = 0.1;
+/// How long, in seconds, the heights and the colours are evened out over,
+/// so the bar shows a song's sections rather than every beat: the colours,
+/// which tell a verse from a chorus, over longer than the heights.
+const LOUDNESS_SMOOTHING_S: f32 = 0.5;
+const TONE_SMOOTHING_S: f32 = 1.5;
+/// The shortest bar, a share of the tallest.
+const LEAST_HEIGHT: f32 = 0.08;
+/// How strongly the heights favour the loud parts: above 1, the quieter
+/// sections sink further below the loud ones.
+const HEIGHT_CURVE: f32 = 1.6;
 
-/// How the seek bar draws one song: heights from the song's own quiet
-/// parts to its loudest, and colours from its own darkest sound to its
-/// brightest. Drawn from peaks, as before, a mastered song stood as a row
-/// of equal blocks in one colour.
+/// One bar of the seek bar: its height, a share of the tallest, and where
+/// its sound falls between the song's darkest and its brightest, 0 to 1.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Scale {
-    quiet_db: f32,
-    loud_db: f32,
-    dark: f32,
-    bright: f32,
+pub struct Section {
+    pub height: f32,
+    pub tone: f32,
 }
 
-impl Scale {
-    /// The scale of what has been heard of `wave`, or None before anything.
-    pub fn of(wave: &Wave) -> Option<Self> {
-        let heard = || wave.bins.iter().copied().filter(|bin| bin.heard());
-        let loud_db = heard().map(Bin::loudness_db).reduce(f32::max)?;
-        let sounding = |bin: &Bin| bin.loudness_db() > loud_db - SILENCE_BELOW_DB;
-        let mut levels: Vec<f32> = heard().filter(sounding).map(Bin::loudness_db).collect();
-        let mut tones: Vec<f32> = heard()
-            .filter(sounding)
-            .map(|bin| brightness(bin.bands()))
+impl Wave {
+    /// What has been heard of the song as `count` bars, None for a bar not
+    /// heard yet. Each bar's loudness is its bins' mean power, not their
+    /// loudest, and the loudness and brightness are evened out over a
+    /// moment, then stretched from the song's own quiet parts to its
+    /// loudest and from its darkest sound to its brightest: a mastered song
+    /// is loud all the way through, and drawn from its peaks it stood as a
+    /// row of equal blocks.
+    pub fn sections(&self, count: usize) -> Vec<Option<Section>> {
+        let count = count.max(1);
+        let total = self.bins.len();
+        let mut levels = vec![None; count];
+        let mut tones = vec![None; count];
+        for index in 0..count {
+            let from = (index * total / count).min(total);
+            let to = ((index + 1) * total / count).max(from + 1).min(total);
+            let heard: Vec<Bin> = self.bins[from..to]
+                .iter()
+                .copied()
+                .filter(|bin| bin.heard())
+                .collect();
+            if heard.is_empty() {
+                continue;
+            }
+            let power = heard
+                .iter()
+                .map(|bin| 10f32.powf(bin.loudness_db() / 10.0))
+                .sum::<f32>()
+                / heard.len() as f32;
+            levels[index] = Some(10.0 * power.max(1e-12).log10());
+            let mut bands = [0.0; 3];
+            for bin in &heard {
+                for (sum, band) in bands.iter_mut().zip(bin.bands()) {
+                    *sum += band;
+                }
+            }
+            tones[index] = Some(brightness(bands));
+        }
+        let seconds = (self.duration_ms as f32 / 1000.0 / count as f32).max(f32::EPSILON);
+        let levels = smoothed(&levels, LOUDNESS_SMOOTHING_S / seconds);
+        let tones = smoothed(&tones, TONE_SMOOTHING_S / seconds);
+        let Some(loudest) = levels.iter().flatten().copied().reduce(f32::max) else {
+            return vec![None; count];
+        };
+        let mut sounding: Vec<f32> = levels
+            .iter()
+            .flatten()
+            .copied()
+            .filter(|level| *level > loudest - SILENCE_BELOW_DB)
             .collect();
-        let quiet_db = share(&mut levels, 0.05)
-            .unwrap_or(loud_db)
-            .min(loud_db - LEAST_SPREAD_DB);
+        let mut shades: Vec<f32> = tones.iter().flatten().copied().collect();
+        let loud = share(&mut sounding, 0.995).unwrap_or(loudest);
+        let quiet = share(&mut sounding, 0.02)
+            .unwrap_or(loud)
+            .min(loud - LEAST_SPREAD_DB);
         let (mut dark, mut bright) = (
-            share(&mut tones, 0.05).unwrap_or(0.5),
-            share(&mut tones, 0.95).unwrap_or(0.5),
+            share(&mut shades, 0.03).unwrap_or(0.5),
+            share(&mut shades, 0.97).unwrap_or(0.5),
         );
         if bright - dark < LEAST_SPREAD_TONE {
             let middle = (dark + bright) / 2.0;
             dark = middle - LEAST_SPREAD_TONE / 2.0;
             bright = middle + LEAST_SPREAD_TONE / 2.0;
         }
-        Some(Self {
-            quiet_db,
-            loud_db,
-            dark,
-            bright,
+        levels
+            .iter()
+            .zip(&tones)
+            .map(|(level, tone)| {
+                let share = ((level.as_ref()? - quiet) / (loud - quiet)).clamp(0.0, 1.0);
+                Some(Section {
+                    height: LEAST_HEIGHT + (1.0 - LEAST_HEIGHT) * share.powf(HEIGHT_CURVE),
+                    tone: ((tone.as_ref()? - dark) / (bright - dark)).clamp(0.0, 1.0),
+                })
+            })
+            .collect()
+    }
+}
+
+/// `values` evened out with a bell `width` places wide on either side,
+/// what is missing left out and left missing.
+fn smoothed(values: &[Option<f32>], width: f32) -> Vec<Option<f32>> {
+    if width < 0.5 {
+        return values.to_vec();
+    }
+    let reach = (width * 2.0).ceil() as usize;
+    (0..values.len())
+        .map(|index| {
+            values[index]?;
+            let (mut sum, mut weight) = (0.0, 0.0);
+            let first = index.saturating_sub(reach);
+            let last = (index + reach + 1).min(values.len());
+            for (other, value) in values[first..last].iter().enumerate() {
+                if let Some(value) = value {
+                    let away = (first + other) as f32 - index as f32;
+                    let bell = (-(away * away) / (2.0 * width * width)).exp();
+                    sum += value * bell;
+                    weight += bell;
+                }
+            }
+            Some(sum / weight)
         })
-    }
-
-    /// A bar's height for `loudness_db`, a share of the tallest, never
-    /// less than a sliver.
-    pub fn height(&self, loudness_db: f32) -> f32 {
-        let share = (loudness_db - self.quiet_db) / (self.loud_db - self.quiet_db);
-        0.1 + 0.9 * share.clamp(0.0, 1.0)
-    }
-
-    /// Where `brightness` falls between the song's darkest sound and its
-    /// brightest, 0 to 1.
-    pub fn tone(&self, brightness: f32) -> f32 {
-        ((brightness - self.dark) / (self.bright - self.dark)).clamp(0.0, 1.0)
-    }
+        .collect()
 }
 
 /// The value `fraction` of the way up `values`, which it reorders.
@@ -510,9 +576,9 @@ mod tests {
         recorder.set_on(true);
         recorder.mark(Mark::Track {
             uri: "spotify:track:a".into(),
-            duration_ms: 4_000,
+            duration_ms: 40_000,
         });
-        let section = BIN_FRAMES as usize * 10;
+        let section = BIN_FRAMES as usize * 100;
         recorder.record(&tone(1_000.0, section, 1.0), 1.0);
         recorder.record(&clicks(section, 441), 1.0);
         recorder.record(&tone(80.0, section, 1.0), 1.0);
@@ -523,9 +589,9 @@ mod tests {
             wave.bins.iter().all(|bin| bin.peak >= 250),
             "every part peaks at full scale"
         );
-        let scale = Scale::of(&wave).unwrap();
-        let height = |bin: usize| scale.height(wave.bins[bin].loudness_db());
-        let tone_of = |bin: usize| scale.tone(brightness(wave.bins[bin].bands()));
+        let bars = wave.sections(40);
+        let height = |bar: usize| bars[bar].unwrap().height;
+        let tone_of = |bar: usize| bars[bar].unwrap().tone;
         for loud in [5, 25, 35] {
             assert!(
                 height(loud) - height(15) > 0.5,
@@ -538,16 +604,42 @@ mod tests {
         assert!(tone_of(35) > 0.8, "the treble is cool: {}", tone_of(35));
     }
 
+    /// A song whose sections differ by only a few decibels, as most do
+    /// once mastered, still shows them as short and tall stretches, and a
+    /// moment's dip inside a section is evened out rather than drawn.
+    #[test]
+    fn sections_a_few_decibels_apart_stand_apart() {
+        let mut wave = Wave::new("spotify:track:a", 60_000).unwrap();
+        for (index, bin) in wave.bins.iter_mut().enumerate() {
+            // Thirty seconds of verse, then a chorus about 4 dB louder.
+            let mut level = if index < 300 { 150 } else { 190 };
+            if index == 450 {
+                level = 120;
+            }
+            *bin = Bin {
+                peak: 255,
+                low: level,
+                mid: level,
+                high: level,
+            };
+        }
+        let bars = wave.sections(120);
+        let height = |bar: usize| bars[bar].unwrap().height;
+        assert!(height(30) < 0.2, "the verse is short: {}", height(30));
+        assert!(height(80) > 0.9, "the chorus is tall: {}", height(80));
+        assert!(height(90) > 0.6, "the dip is evened out: {}", height(90));
+    }
+
     /// A long quiet intro is left out of the song's quiet end, so the
     /// music after it still spreads from short bars to tall.
     #[test]
     fn a_silent_intro_does_not_flatten_the_music() {
-        let mut wave = Wave::new("spotify:track:a", 4_000).unwrap();
+        let mut wave = Wave::new("spotify:track:a", 40_000).unwrap();
         for (index, bin) in wave.bins.iter_mut().enumerate() {
-            let level = if index < 10 {
+            let level = if index < 100 {
                 0
             } else {
-                60 + (index as u8 - 10) * 6
+                60 + ((index - 100) / 10) as u8 * 6
             };
             *bin = Bin {
                 peak: 255,
@@ -556,18 +648,21 @@ mod tests {
                 high: level,
             };
         }
-        let scale = Scale::of(&wave).unwrap();
-        let height = |bin: usize| scale.height(wave.bins[bin].loudness_db());
+        let bars = wave.sections(40);
+        let height = |bar: usize| bars[bar].unwrap().height;
         assert!(
             height(11) < 0.2,
             "the quietest music is short: {}",
             height(11)
         );
-        assert!(height(39) > 0.99, "the loudest is full: {}", height(39));
-        assert!(height(25) > 0.3 && height(25) < 0.9, "{}", height(25));
-        assert_eq!(
-            Scale::of(&Wave::new("spotify:track:a", 4_000).unwrap()),
-            None
+        assert!(height(39) > 0.95, "the loudest is full: {}", height(39));
+        assert!(height(25) > 0.15 && height(25) < 0.9, "{}", height(25));
+        assert!(
+            Wave::new("spotify:track:a", 4_000)
+                .unwrap()
+                .sections(10)
+                .iter()
+                .all(Option::is_none)
         );
     }
 
