@@ -10,6 +10,27 @@ use crate::model::Action;
 use crate::theme::{self, Icon};
 
 pub const BUTTON_RECT_ID: &str = "devices-button-rect";
+/// Where the title bar's "Playing on" badge is, each frame it shows.
+pub const BADGE_RECT_ID: &str = "devices-badge-rect";
+/// Which of the two the list was last opened from: the id its place is
+/// kept under.
+const OPENED_FROM_ID: &str = "devices-opened-from";
+
+/// Notes that the list is being opened, or closed, from the button kept
+/// under `rect_id`, so it opens beside that one.
+pub fn opened_from(ctx: &egui::Context, rect_id: &'static str) {
+    ctx.data_mut(|data| data.insert_temp(egui::Id::new(OPENED_FROM_ID), rect_id));
+}
+
+/// Where the list opens: beside the button it was opened from, as it is
+/// now, or the player bar's when that one is gone.
+fn anchor(ctx: &egui::Context) -> Rect {
+    let rect_of = |id: &str| ctx.data(|data| data.get_temp::<Rect>(egui::Id::new(id)));
+    ctx.data(|data| data.get_temp::<&'static str>(egui::Id::new(OPENED_FROM_ID)))
+        .and_then(rect_of)
+        .or_else(|| rect_of(BUTTON_RECT_ID))
+        .unwrap_or_else(|| Rect::from_min_size(pos2(400.0, 400.0), vec2(0.0, 0.0)))
+}
 
 enum OutputRow {
     Device(Device),
@@ -401,18 +422,14 @@ pub fn popup(app: &mut App, ctx: &egui::Context) {
     }
     let palette = app.palette;
     let locale = app.locale;
-    let button = ctx
-        .data(|data| data.get_temp::<Rect>(egui::Id::new(BUTTON_RECT_ID)))
-        .unwrap_or_else(|| Rect::from_min_size(pos2(400.0, 400.0), vec2(0.0, 0.0)));
     let width = 320.0;
-    let position = pos2(
-        (button.right() - width).max(8.0),
-        (button.top() - 12.0).max(8.0),
-    );
+    let button = anchor(ctx);
+    let (position, pivot) = super::widgets::beside(button, ctx.content_rect());
     let area = egui::Area::new(egui::Id::new("devices-popup"))
         .order(egui::Order::Foreground)
         .fixed_pos(position)
-        .pivot(egui::Align2::LEFT_BOTTOM)
+        .pivot(pivot)
+        .constrain_to(ctx.content_rect().shrink(8.0))
         .show(ctx, |ui| {
             super::widgets::menu_frame(&palette).show(ui, |ui| {
                 ui.set_width(width);

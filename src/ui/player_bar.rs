@@ -1410,6 +1410,7 @@ fn device_tile(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, tile:
         data.insert_temp(egui::Id::new(super::devices::BUTTON_RECT_ID), devices.rect)
     });
     if devices.clicked() {
+        super::devices::opened_from(ui.ctx(), super::devices::BUTTON_RECT_ID);
         app.actions.push(Action::ToggleDevicesPopup);
     }
 }

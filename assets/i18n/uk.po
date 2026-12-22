@@ -6225,3 +6225,8 @@ msgstr "Ліворуч"
 msgctxt "play buttons"
 msgid "Right"
 msgstr "Праворуч"
+
+#. Translators: the name on the map's box behind the playlists that are in no folder.
+#: src/ui/playlist_map.rs
+msgid "In no folder"
+msgstr "Поза папками"

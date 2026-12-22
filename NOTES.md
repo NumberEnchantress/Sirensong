@@ -1412,6 +1412,8 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **The waveform takes the bar's height.** The waveform seek bar now stands as tall as the bar, mirrored about its middle, in the visualizers' colours from the cover (the first where it is bass, the last where it is bright), with the playhead always shown. **Waveform in rainbow colours** brings back the warm-to-cool colours. Heights follow the song's average loudness, smoothed and stretched to its own quietest and loudest parts, so sections a few decibels apart stand apart even in a song loud all the way through.
 - **Lyrics, Queue and Listening activity moved to the title bar**, left of the mini player button. A narrow title bar moves them into the account menu, Listening activity first. Full screen lyrics stays in the lyrics pane's header. On a phone they stay in the player bar.
 - **In a narrow window** the volume slider goes first, then the song's words, which go over the seek bar beside the times, leaving its cover and heart.
+- **The device list opens beside the button that opened it**: under the title bar's "Playing on…" badge, above the player bar's device button, wherever the play buttons sit, opening away from the nearest window edges.
+- **The map's box of what is in no folder is a wedge like the folders'.** It starts on the ring they start on, sits against its neighbours as they sit against each other, has its edge all the way round, holds all it shows, and is named "In no folder".
 
 ### Still open
 

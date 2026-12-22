@@ -9536,6 +9536,100 @@ mod tests {
         app.backend.shutdown();
     }
 
+    /// The device list opens beside the button it was opened from: below
+    /// the title bar's "Playing on" badge, above the player bar's tile,
+    /// wherever the bar's layout puts that.
+    #[test]
+    fn the_device_list_opens_beside_the_button_that_opened_it() {
+        use egui::accesskit::{Action as AccessibleAction, Role};
+        let (ctx, mut app) = accessible_app("devices-beside");
+        let bounds = |tree: &egui::accesskit::TreeUpdate, id| {
+            let node = &tree.nodes.iter().find(|(node, _)| *node == id).unwrap().1;
+            let b = node.bounds().unwrap();
+            egui::Rect::from_min_max(
+                egui::pos2(b.x0 as f32, b.y0 as f32),
+                egui::pos2(b.x1 as f32, b.y1 as f32),
+            )
+        };
+        let popup = || {
+            egui::AreaState::load(&ctx, egui::Id::new("devices-popup"))
+                .expect("the device list is shown")
+                .rect()
+        };
+        let click =
+            |app: &mut App,
+             find: &dyn Fn(&egui::accesskit::TreeUpdate) -> egui::accesskit::NodeId| {
+                accessible_frame(&ctx, app, vec![]);
+                let tree = accessible_frame(&ctx, app, vec![]);
+                let id = find(&tree);
+                let button = bounds(&tree, id);
+                accessible_frame(
+                    &ctx,
+                    app,
+                    vec![accessible_action(id, AccessibleAction::Click, None)],
+                );
+                for _ in 0..3 {
+                    accessible_frame(&ctx, app, vec![]);
+                }
+                button
+            };
+        let badge = |tree: &egui::accesskit::TreeUpdate| {
+            tree.nodes
+                .iter()
+                .find(|(_, node)| {
+                    node.role() == Role::Button
+                        && node
+                            .label()
+                            .is_some_and(|name| name.starts_with("Playing on"))
+                })
+                .expect("the demo plays on another device")
+                .0
+        };
+        let tile = |tree: &egui::accesskit::TreeUpdate| {
+            accessible_node(tree, "Connect to a device", Role::Button)
+        };
+
+        let button = click(&mut app, &badge);
+        assert!(app.show_devices);
+        let shown = popup();
+        assert!(shown.top() >= button.bottom(), "{shown:?} under {button:?}");
+        assert!(
+            shown.top() - button.bottom() <= 24.0,
+            "{shown:?} under {button:?}"
+        );
+        assert!(
+            (shown.right() - button.right()).abs() <= 24.0,
+            "{shown:?} under {button:?}"
+        );
+        click(&mut app, &badge);
+        assert!(!app.show_devices);
+
+        for side in [
+            crate::settings::TransportSide::Left,
+            crate::settings::TransportSide::Right,
+        ] {
+            app.settings.transport_side = side;
+            let button = click(&mut app, &tile);
+            assert!(app.show_devices);
+            let shown = popup();
+            assert!(
+                shown.bottom() <= button.top(),
+                "{side:?}: {shown:?} over {button:?}"
+            );
+            assert!(
+                button.top() - shown.bottom() <= 24.0,
+                "{side:?}: {shown:?} over {button:?}"
+            );
+            assert!(
+                shown.left() <= button.right() && shown.right() >= button.left(),
+                "{side:?}: {shown:?} beside {button:?}"
+            );
+            click(&mut app, &tile);
+            assert!(!app.show_devices);
+        }
+        app.backend.shutdown();
+    }
+
     /// The empty space's tooltip belongs to the empty space: once shown, it
     /// closes when the pointer moves onto a control drawn over the bar.
     #[cfg(feature = "demo")]
@@ -11944,6 +12038,277 @@ mod tests {
         let tree = settled_map(&ctx, &mut app, vec![]);
         assert_eq!(sorts(&tree), 1, "only above the list");
         app.backend.shutdown();
+    }
+
+    /// The box behind what is in no folder, as the map draws it, is a wedge
+    /// as the folders beside it are: from the ring they start on, an even
+    /// gap from each of its nearest neighbours, its name on it, and what it
+    /// holds inside it; with one, a few or many loose, laid out each way,
+    /// near the centre or not.
+    #[test]
+    #[cfg(feature = "demo")]
+    fn the_box_of_what_is_in_no_folder_lines_up_with_the_folders() {
+        use crate::player::RootlistEntry;
+        use crate::settings::MapLeaves;
+        let (ctx, mut app) = accessible_app("map-loose-box");
+        apply_flags(&mut app, None, Some("playlist-map,big-library"));
+        app.settings.home.map_layout = crate::settings::MapLayout::Tree;
+        app.settings.home.map_loose_box = true;
+        let full = app.rootlist.clone();
+        let playlists = app.library.playlists.get().cloned().unwrap_or_default();
+        let folded = full
+            .iter()
+            .rposition(|entry| matches!(entry, RootlistEntry::FolderEnd))
+            .expect("a folder");
+        for loose in [1, 5, 60] {
+            app.rootlist = full[..=folded + loose].to_vec();
+            let kept: std::collections::HashSet<String> = app
+                .rootlist
+                .iter()
+                .filter_map(|entry| match entry {
+                    RootlistEntry::Playlist(uri) => Some(uri.clone()),
+                    _ => None,
+                })
+                .collect();
+            app.library.playlists = Loadable::Loaded(
+                playlists
+                    .iter()
+                    .filter(|playlist| kept.contains(&playlist.uri))
+                    .cloned()
+                    .collect(),
+            );
+            for leaves in [MapLeaves::Line, MapLeaves::Grid, MapLeaves::Clump] {
+                for near in [false, true] {
+                    let case = format!("{loose} loose, {leaves:?}, near {near}");
+                    app.settings.home.map_leaves = leaves;
+                    app.settings.home.map_loose_near = near;
+                    settled_map(&ctx, &mut app, vec![]);
+                    let boxes = app.playlist_map.boxes.clone();
+                    // One box, on the root's branch: what is loose inside a
+                    // folder takes that folder's colour instead.
+                    assert_eq!(boxes.len(), 1, "{case}");
+                    let (_, wedge, beside) = &boxes[0];
+                    assert!(beside.len() >= 2, "{case}: {} folders beside", beside.len());
+                    let ring = beside
+                        .iter()
+                        .map(|wedge| wedge.inner)
+                        .fold(f32::MAX, f32::min);
+                    assert!(
+                        wedge.inner <= ring + 0.5,
+                        "{case}: from {} not {ring}",
+                        wedge.inner
+                    );
+                    if !near {
+                        assert!(
+                            (wedge.inner - ring).abs() < 0.5,
+                            "{case}: from {} not {ring}",
+                            wedge.inner
+                        );
+                    }
+                    assert!(wedge.outer > wedge.inner && wedge.to > wedge.from, "{case}");
+                    // The gap from each of its nearest neighbours that the
+                    // folders keep from each other, and even where it has
+                    // one on either side; where they meet edge to edge, it
+                    // meets them so too.
+                    let towards = (wedge.from + wedge.to) / 2.0;
+                    let off = |angle: f32| {
+                        (angle - towards + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)
+                            - std::f32::consts::PI
+                    };
+                    let (from, to) = (off(wedge.from), off(wedge.to));
+                    let mut around: Vec<(f32, f32)> = beside
+                        .iter()
+                        .map(|other| {
+                            let middle = off((other.from + other.to) / 2.0);
+                            let half = (other.to - other.from) / 2.0;
+                            (middle - half, middle + half)
+                        })
+                        .collect();
+                    around.sort_by(|a, b| a.0.total_cmp(&b.0));
+                    let gaps: Vec<f32> = around
+                        .windows(2)
+                        .map(|pair| pair[1].0 - pair[0].1)
+                        .collect();
+                    let least = gaps.iter().copied().fold(0.0f32, f32::min);
+                    let most = gaps
+                        .iter()
+                        .copied()
+                        .filter(|gap| *gap < 1.0)
+                        .fold(0.0f32, f32::max);
+                    // A neighbour is a folder near its edge: across the
+                    // open part of the fan there is none.
+                    let left = around
+                        .iter()
+                        .filter(|(a, b)| a + b < 0.0)
+                        .map(|w| from - w.1)
+                        .reduce(f32::min)
+                        .filter(|gap| *gap < 0.3);
+                    let right = around
+                        .iter()
+                        .filter(|(a, b)| a + b > 0.0)
+                        .map(|w| w.0 - to)
+                        .reduce(f32::min)
+                        .filter(|gap| *gap < 0.3);
+                    assert!(
+                        left.is_some() || right.is_some(),
+                        "{case}: alone among {around:?}"
+                    );
+                    for side in [left, right].into_iter().flatten() {
+                        assert!(
+                            side >= least - 0.01 && side <= most + 0.01,
+                            "{case}: a gap of {side}, folders keep {least} to {most}"
+                        );
+                    }
+                    if let (Some(left), Some(right)) = (left, right) {
+                        assert!(
+                            (left - right).abs() < 0.01,
+                            "{case}: gaps {left} and {right}"
+                        );
+                    }
+                }
+            }
+        }
+        // Its name on it, as the folders have theirs.
+        let texts = painted_texts(&ctx, &mut app);
+        assert!(texts.iter().any(|text| text == "In no folder"), "{texts:?}");
+        app.settings.home.map_loose_box = false;
+        settled_map(&ctx, &mut app, vec![]);
+        assert!(app.playlist_map.boxes.is_empty());
+        assert!(
+            !painted_texts(&ctx, &mut app)
+                .iter()
+                .any(|text| text == "In no folder")
+        );
+        app.backend.shutdown();
+    }
+
+    /// Not a test: writes the triangles of the demo map with its box, for
+    /// a look by eye, to the folder `MAP_DUMP` names.
+    #[test]
+    #[ignore]
+    #[cfg(feature = "demo")]
+    fn dump_the_demo_map_with_its_box() {
+        use crate::player::RootlistEntry;
+        use crate::settings::MapLeaves;
+        use std::io::Write as _;
+        let Some(dir) = std::env::var_os("MAP_DUMP") else {
+            return;
+        };
+        let (ctx, mut app) = accessible_app("map-dump");
+        apply_flags(&mut app, None, Some("playlist-map,big-library"));
+        app.settings.home.map_layout = crate::settings::MapLayout::Tree;
+        app.settings.home.map_loose_box = true;
+        let full = app.rootlist.clone();
+        let playlists = app.library.playlists.get().cloned().unwrap_or_default();
+        let folded = full
+            .iter()
+            .rposition(|entry| matches!(entry, RootlistEntry::FolderEnd))
+            .expect("a folder");
+        for loose in [1, 5, 60] {
+            app.rootlist = full[..=folded + loose].to_vec();
+            let kept: std::collections::HashSet<String> = app
+                .rootlist
+                .iter()
+                .filter_map(|entry| match entry {
+                    RootlistEntry::Playlist(uri) => Some(uri.clone()),
+                    _ => None,
+                })
+                .collect();
+            app.library.playlists = Loadable::Loaded(
+                playlists
+                    .iter()
+                    .filter(|playlist| kept.contains(&playlist.uri))
+                    .cloned()
+                    .collect(),
+            );
+            for leaves in [MapLeaves::Line, MapLeaves::Grid, MapLeaves::Clump] {
+                for near in [false, true] {
+                    app.settings.home.map_leaves = leaves;
+                    app.settings.home.map_loose_near = near;
+                    settled_map(&ctx, &mut app, vec![]);
+                    let mut output = ctx.run_ui(
+                        egui::RawInput {
+                            screen_rect: Some(egui::Rect::from_min_size(
+                                egui::Pos2::ZERO,
+                                egui::vec2(1280.0, 800.0),
+                            )),
+                            ..Default::default()
+                        },
+                        |ui| app.frame_ui(ui),
+                    );
+                    output.textures_delta.clear();
+                    let primitives = ctx.tessellate(output.shapes, 1.0);
+                    let path = std::path::Path::new(&dir)
+                        .join(format!("map-{loose}-{leaves:?}-{near}.txt"));
+                    let mut file = std::io::BufWriter::new(std::fs::File::create(path).unwrap());
+                    for primitive in primitives {
+                        let egui::epaint::Primitive::Mesh(mesh) = primitive.primitive else {
+                            continue;
+                        };
+                        let text = mesh.texture_id != egui::TextureId::default()
+                            || mesh.vertices.iter().any(|v| v.uv != egui::epaint::WHITE_UV);
+                        let clip = primitive.clip_rect;
+                        for triangle in mesh.indices.chunks(3) {
+                            let [a, b, c] = [0, 1, 2].map(|i| mesh.vertices[triangle[i] as usize]);
+                            let colour = a.color.to_srgba_unmultiplied();
+                            writeln!(
+                                file,
+                                "{} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
+                                u8::from(text),
+                                colour[0],
+                                colour[1],
+                                colour[2],
+                                colour[3],
+                                a.pos.x,
+                                a.pos.y,
+                                b.pos.x,
+                                b.pos.y,
+                                c.pos.x,
+                                c.pos.y,
+                                clip.min.x,
+                                clip.min.y,
+                                clip.max.x,
+                                clip.max.y
+                            )
+                            .unwrap();
+                        }
+                    }
+                }
+            }
+        }
+        app.backend.shutdown();
+    }
+
+    /// The text one frame paints.
+    #[cfg(feature = "demo")]
+    fn painted_texts(ctx: &egui::Context, app: &mut App) -> Vec<String> {
+        fn gather(shape: &egui::Shape, texts: &mut Vec<String>) {
+            match shape {
+                egui::Shape::Text(text) => texts.push(text.galley.text().to_string()),
+                egui::Shape::Vec(shapes) => {
+                    for shape in shapes {
+                        gather(shape, texts);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 800.0),
+                )),
+                ..Default::default()
+            },
+            |ui| app.frame_ui(ui),
+        );
+        output.textures_delta.clear();
+        let mut texts = Vec::new();
+        for clipped in &output.shapes {
+            gather(&clipped.shape, &mut texts);
+        }
+        texts
     }
 
     /// The meshes one frame fills in a plain colour, as `painted_fills`

@@ -818,7 +818,17 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     } else {
                         response.on_hover_text(device)
                     };
+                    ui.ctx().data_mut(|data| {
+                        data.insert_temp(
+                            egui::Id::new(crate::ui::devices::BADGE_RECT_ID),
+                            response.rect,
+                        )
+                    });
                     if response.clicked() {
+                        crate::ui::devices::opened_from(
+                            ui.ctx(),
+                            crate::ui::devices::BADGE_RECT_ID,
+                        );
                         app.actions.push(Action::ToggleDevicesPopup);
                     }
                 }

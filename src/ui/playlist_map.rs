@@ -38,6 +38,10 @@ pub struct MapState {
     /// In the relation graph, the related pairs of the layout last worked
     /// out, by their place in its nodes, with their strength from 0 to 1.
     edges: Vec<(usize, usize, f32)>,
+    /// The boxes behind what lies loose last drawn, each with its parent
+    /// and the wedges of the folders beside it, on screen round the root.
+    #[cfg(test)]
+    pub(crate) boxes: Vec<(usize, Wedge, Vec<Wedge>)>,
     hovered: Option<String>,
     /// What the view was last fitted to, to fit it again when that changes.
     fitted: Option<u64>,
@@ -828,8 +832,133 @@ impl Default for Arrange {
 /// A branch with no node of its own: what lies loose beside folders,
 /// from the parent at this index out to the place given.
 /// From the parent at the first index, holding the one at the second
-/// first, out to the place given.
-pub(crate) type Spoke = (usize, usize, Place);
+/// first, out to the place given, across a slice this many radians wide.
+pub(crate) type Spoke = (usize, usize, Place, f32);
+
+/// A part of a ring round the root: from `inner` out to `outer`, across
+/// the angles `from` to `to`, in radians.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Wedge {
+    pub(crate) inner: f32,
+    pub(crate) outer: f32,
+    pub(crate) from: f32,
+    pub(crate) to: f32,
+}
+
+/// How far `at` lies round the root from the angle `towards`, from -PI
+/// to PI.
+fn turn_from(at: Vec2, towards: f32) -> f32 {
+    (at.y.atan2(at.x) - towards + PI).rem_euclid(TAU) - PI
+}
+
+/// The angles either side of `at` that a circle `reach` across takes.
+fn spread_of(at: Vec2, reach: f32) -> f32 {
+    (reach / at.length().max(1.0)).min(PI / 2.0)
+}
+
+/// A folder's wedge, its outer edge left to the caller: from just inside
+/// its own node, `own` with its reach, across the angles it and all it
+/// `held` take round the root.
+pub(crate) fn folder_wedge(own: (Vec2, f32), held: &[(Vec2, f32)]) -> Wedge {
+    let towards = own.0.y.atan2(own.0.x);
+    let spread = spread_of(own.0, own.1);
+    let (mut least, mut most) = (-spread, spread);
+    let mut inner = own.0.length() - own.1;
+    for (at, reach) in held {
+        let turn = turn_from(*at, towards);
+        let spread = spread_of(*at, *reach);
+        least = least.min(turn - spread);
+        most = most.max(turn + spread);
+        inner = inner.min(at.length() - reach);
+    }
+    Wedge {
+        inner: inner.max(0.0),
+        outer: 0.0,
+        from: towards + least,
+        to: towards + most,
+    }
+}
+
+/// The wedge of the box behind what lies loose, its outer edge left to
+/// the caller: round the spoke's end `hub`, across its slice `span` wide,
+/// starting on the ring the folders `beside` it start on, and keeping
+/// from each nearest of them the gap they keep from each other; never
+/// leaving out any of what it `held`, each where it is with its reach.
+pub(crate) fn loose_wedge(
+    hub: Vec2,
+    span: f32,
+    held: &[(Vec2, f32, f32)],
+    beside: &[Wedge],
+) -> Wedge {
+    let towards = hub.y.atan2(hub.x);
+    let half = (span / 2.0).min(PI);
+    // The folders beside it, by their angles from the spoke.
+    let mut around: Vec<(f32, f32)> = beside
+        .iter()
+        .map(|wedge| {
+            let middle = turn_from(
+                vec2(
+                    ((wedge.from + wedge.to) / 2.0).cos(),
+                    ((wedge.from + wedge.to) / 2.0).sin(),
+                ),
+                towards,
+            );
+            let width = wedge.to - wedge.from;
+            (middle - width / 2.0, middle + width / 2.0)
+        })
+        .collect();
+    around.sort_by(|a, b| a.0.total_cmp(&b.0));
+    // The gap they keep from each other, the middle one of those there are;
+    // where they meet edge to edge, none.
+    let mut gaps: Vec<f32> = around
+        .windows(2)
+        .map(|pair| pair[1].0 - pair[0].1)
+        .collect();
+    gaps.sort_by(f32::total_cmp);
+    let gap = gaps.get(gaps.len() / 2).copied().unwrap_or(0.0).max(0.0);
+    // Its slice, or as far as the gap from its nearest neighbours, looked
+    // for within a slice's width past its own.
+    let left = around
+        .iter()
+        .filter(|(from, to)| from + to < 0.0 && *to > -3.0 * half)
+        .map(|(_, to)| *to)
+        .fold(None, |best: Option<f32>, to| {
+            Some(best.map_or(to, |best| best.max(to)))
+        });
+    let right = around
+        .iter()
+        .filter(|(from, to)| from + to > 0.0 && *from < 3.0 * half)
+        .map(|(from, _)| *from)
+        .fold(None, |best: Option<f32>, from| {
+            Some(best.map_or(from, |best| best.min(from)))
+        });
+    let mut least = left.map_or(-half, |to| to + gap);
+    let mut most = right.map_or(half, |from| from - gap);
+    let mut inner = beside
+        .iter()
+        .map(|wedge| wedge.inner)
+        .fold(hub.length() - 4.0, f32::min);
+    for (at, reach, _) in held {
+        let turn = turn_from(*at, towards);
+        let spread = spread_of(*at, *reach);
+        least = least.min(turn - spread);
+        most = most.max(turn + spread);
+        inner = inner.min(at.length() - reach - BAND_ROOM);
+    }
+    // What it holds may reach past the gap on one side: then the same on
+    // the other, so it sits evenly between them.
+    if let (Some(left), Some(right)) = (left, right) {
+        let even = (least - left).min(right - most);
+        least = left + even;
+        most = right - even;
+    }
+    Wedge {
+        inner: inner.max(0.0),
+        outer: 0.0,
+        from: towards + least,
+        to: towards + most,
+    }
+}
 
 /// The tree, laid out as `how` says: a place for each node, and the
 /// spokes of the branches that hold what lies loose.
@@ -1270,7 +1399,14 @@ pub(crate) fn arrange(given: &[Node], outside: f32, how: Arrange) -> (Vec<Place>
         }
     }
     let spokes = (real..count)
-        .map(|hub| (nodes[hub].parent.unwrap_or(0), nodes[hub].children[0], places[hub]))
+        .map(|hub| {
+            (
+                nodes[hub].parent.unwrap_or(0),
+                nodes[hub].children[0],
+                places[hub],
+                span[hub],
+            )
+        })
         .collect();
     places.truncate(real);
     (places, spokes)
@@ -2550,65 +2686,12 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
             ends[index] = end;
         }
     }
-    // The box behind the branch of what lies in no folder.
-    if tree && bands && boxed {
-        for (parent, _, spoke) in &state.spokes {
-            let Some(parent) = nodes.get(*parent) else {
-                continue;
-            };
-            let own = screen(spoke.at + root_at) - hub;
-            let towards = own.y.atan2(own.x);
-            let (mut least, mut most) = (0.0f32, 0.0f32);
-            let mut inner = own.length();
-            let mut outer = own.length();
-            let (mut shown, mut focus, mut colour) = (0.0f32, false, None);
-            for held in &parent.children {
-                let Some(inside) = nodes.get(*held) else {
-                    continue;
-                };
-                if inside.tint != Tint::Loose || inside.away || !inside.children.is_empty() {
-                    continue;
-                }
-                let Some(drawn) = state.drawn.get(&inside.key) else {
-                    continue;
-                };
-                let at = screen(drawn.at) - hub;
-                let distance = at.length();
-                let reach = drawn.radius * zoom + 4.0;
-                let turn = (at.y.atan2(at.x) - towards + PI).rem_euclid(TAU) - PI;
-                let spread = (reach / distance.max(1.0)).min(PI / 2.0);
-                least = least.min(turn - spread);
-                most = most.max(turn + spread);
-                inner = inner.min(distance - reach);
-                outer = outer.max(ends[*held] + BAND_ROOM);
-                shown = shown.max(drawn.shown);
-                focus |= inside.focus;
-                colour = tint_colour(inside.tint, &palette);
-            }
-            let Some(colour) = colour else {
-                continue;
-            };
-            let inner = (inner - BAND_ROOM).max(0.0);
-            let outer = if fitted { outer } else { edge.max(outer) };
-            let (from, to) = (towards + least, towards + most);
-            let presence = if focus { 1.0 } else { 0.35 };
-            child.painter().add(band_shape(
-                hub,
-                inner,
-                outer,
-                from,
-                to,
-                box_fill(&palette, colour, presence).gamma_multiply(shown),
-            ));
-            child.painter().add(egui::Shape::line(
-                band_edges(hub, inner, outer, from, to, fitted),
-                Stroke::new(2.0, colour.gamma_multiply(0.85 * presence * shown)),
-            ));
-        }
-    }
-    if tree && bands && app.settings.home.map_folder_backgrounds {
+    // Each folder's wedge, from just inside it out across the angles all
+    // it holds takes: its band, and what the box beside it lines up with.
+    let mut wedges: Vec<(usize, Wedge)> = Vec::new();
+    if tree && bands && (app.settings.home.map_folder_backgrounds || boxed) {
         for (index, node) in nodes.iter().enumerate() {
-            let (Kind::Folder(_) | Kind::Group(_), Some(colour), Some(drawn), false) = (
+            let (Kind::Folder(_) | Kind::Group(_), Some(_), Some(drawn), false) = (
                 &node.kind,
                 colour_of(node),
                 state.drawn.get(&node.key),
@@ -2616,34 +2699,32 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
             ) else {
                 continue;
             };
-            let own = screen(drawn.at) - hub;
-            let towards = own.y.atan2(own.x);
-            let reach = drawn.radius * zoom + 4.0;
-            let spread = (reach / own.length().max(1.0)).min(PI / 2.0);
-            let (mut least, mut most) = (-spread, spread);
-            let mut inner = own.length() - reach;
+            let mut inside = Vec::new();
             let mut held = node.children.clone();
             while let Some(index) = held.pop() {
-                let Some(inside) = nodes.get(index) else {
+                let Some(node) = nodes.get(index) else {
                     continue;
                 };
-                held.extend(inside.children.iter().copied());
-                let Some(drawn) = state.drawn.get(&inside.key) else {
-                    continue;
-                };
-                let at = screen(drawn.at) - hub;
-                let distance = at.length();
-                let reach = drawn.radius * zoom + 4.0;
-                let turn = (at.y.atan2(at.x) - towards + PI).rem_euclid(TAU) - PI;
-                let spread = (reach / distance.max(1.0)).min(PI / 2.0);
-                least = least.min(turn - spread);
-                most = most.max(turn + spread);
-                inner = inner.min(distance - reach);
+                held.extend(node.children.iter().copied());
+                if let Some(drawn) = state.drawn.get(&node.key) {
+                    inside.push((screen(drawn.at) - hub, drawn.radius * zoom + 4.0));
+                }
             }
-            let outer = if fitted {
+            let own = (screen(drawn.at) - hub, drawn.radius * zoom + 4.0);
+            let mut wedge = folder_wedge(own, &inside);
+            wedge.outer = if fitted {
                 ends[index]
             } else {
-                edge.max(own.length() + reach)
+                edge.max(own.0.length() + own.1)
+            };
+            wedges.push((index, wedge));
+        }
+    }
+    if tree && bands && app.settings.home.map_folder_backgrounds {
+        for (index, wedge) in &wedges {
+            let node = &nodes[*index];
+            let (Some(colour), Some(drawn)) = (colour_of(node), state.drawn.get(&node.key)) else {
+                continue;
             };
             let presence = if node.focus { 1.0 } else { 0.35 };
             let band = Band {
@@ -2652,10 +2733,10 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
                     _ => String::new(),
                 },
                 hub,
-                inner: inner.max(0.0),
-                outer,
-                from: towards + least,
-                to: towards + most,
+                inner: wedge.inner,
+                outer: wedge.outer,
+                from: wedge.from,
+                to: wedge.to,
             };
             child.painter().add(band_shape(
                 hub,
@@ -2670,6 +2751,72 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
                 Stroke::new(2.0, palette.panel.gamma_multiply(drawn.shown)),
             ));
             folder_bands.push(band);
+        }
+    }
+    // The box behind the branch of what lies in no folder: a wedge as the
+    // folders beside it are, from the same ring, across its own slice with
+    // the gaps they leave between them, white, grey or black, with its
+    // edge all the way round and a name as theirs have.
+    let mut box_names: Vec<(Pos2, f32)> = Vec::new();
+    #[cfg(test)]
+    state.boxes.clear();
+    if tree && bands && boxed {
+        let spokes = state.spokes.clone();
+        for (parent, _, spoke, span) in &spokes {
+            let Some(parent_node) = nodes.get(*parent) else {
+                continue;
+            };
+            let (mut held, mut shown, mut focus, mut colour) = (Vec::new(), 0.0f32, false, None);
+            for index in &parent_node.children {
+                let Some(inside) = nodes.get(*index) else {
+                    continue;
+                };
+                if inside.tint != Tint::Loose || inside.away || !inside.children.is_empty() {
+                    continue;
+                }
+                let Some(drawn) = state.drawn.get(&inside.key) else {
+                    continue;
+                };
+                held.push((
+                    screen(drawn.at) - hub,
+                    drawn.radius * zoom + 4.0,
+                    ends[*index],
+                ));
+                shown = shown.max(drawn.shown);
+                focus |= inside.focus;
+                colour = tint_colour(inside.tint, &palette);
+            }
+            let Some(colour) = colour else {
+                continue;
+            };
+            let beside: Vec<Wedge> = wedges
+                .iter()
+                .filter(|(index, _)| nodes[*index].parent == Some(*parent))
+                .map(|(_, wedge)| *wedge)
+                .collect();
+            let own = screen(spoke.at + root_at) - hub;
+            let mut wedge = loose_wedge(own, *span, &held, &beside);
+            let outer = held
+                .iter()
+                .map(|(_, _, end)| end + BAND_ROOM)
+                .fold(own.length(), f32::max);
+            wedge.outer = if fitted { outer } else { edge.max(outer) };
+            let presence = if focus { 1.0 } else { 0.35 };
+            child.painter().add(band_shape(
+                hub,
+                wedge.inner,
+                wedge.outer,
+                wedge.from,
+                wedge.to,
+                box_fill(&palette, colour, presence).gamma_multiply(shown),
+            ));
+            child.painter().add(egui::Shape::closed_line(
+                band_edges(hub, wedge.inner, wedge.outer, wedge.from, wedge.to, true),
+                Stroke::new(2.0, colour.gamma_multiply(0.85 * presence * shown)),
+            ));
+            box_names.push((hub + own, presence * shown));
+            #[cfg(test)]
+            state.boxes.push((*parent, wedge, beside));
         }
     }
 
@@ -2704,9 +2851,11 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
                 .add(egui::Shape::line(points, Stroke::new(width, colour)));
         }
         // What lies loose, on a branch of its own with no node.
-        for (parent, first, hub) in &state.spokes {
+        for (parent, first, hub, _) in &state.spokes {
             let (Some(from), Some(node)) = (
-                nodes.get(*parent).and_then(|parent| state.drawn.get(&parent.key)),
+                nodes
+                    .get(*parent)
+                    .and_then(|parent| state.drawn.get(&parent.key)),
                 nodes.get(*first),
             ) else {
                 continue;
@@ -2772,6 +2921,13 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
     // size and its folder's colour.
     type Name = (u8, f32, Pos2, egui::Align2, String, f32, Option<Color32>);
     let mut names: Vec<Name> = Vec::new();
+    for (at, presence) in box_names {
+        // Translators: the name on the map's box behind the playlists that
+        // are in no folder.
+        let name = gettext(app.locale, "In no folder").into_owned();
+        let (at, align) = name_place(at, 0.0, None);
+        names.push((0, 1.0e3, at, align, name, presence, Some(palette.text)));
+    }
     // Folders' circles first, so what they hold is drawn, and hovered, on
     // top of them.
     let (containers, items): (Vec<Shown>, Vec<Shown>) = order

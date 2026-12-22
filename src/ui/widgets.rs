@@ -660,6 +660,32 @@ pub fn menu_separator(ui: &mut Ui, palette: &Palette) {
 }
 
 /// The frame every popup menu uses.
+/// How far a menu placed by hand stands off the button it opens from.
+pub const MENU_GAP: f32 = 12.0;
+
+/// Where a menu placed by hand opens from `button` in `screen`: below it
+/// when the button is in the top half, above it in the bottom half, and
+/// lined up with its left or right edge, whichever is nearer the window's
+/// side, so it opens away from the nearest edges. The point and the
+/// corner of the menu that sits there.
+pub fn beside(button: egui::Rect, screen: egui::Rect) -> (egui::Pos2, egui::Align2) {
+    let below = button.center().y < screen.center().y;
+    let right = button.center().x > screen.center().x;
+    let y = if below {
+        button.bottom() + MENU_GAP
+    } else {
+        button.top() - MENU_GAP
+    };
+    let x = if right { button.right() } else { button.left() };
+    let corner = match (right, below) {
+        (false, true) => egui::Align2::LEFT_TOP,
+        (true, true) => egui::Align2::RIGHT_TOP,
+        (false, false) => egui::Align2::LEFT_BOTTOM,
+        (true, false) => egui::Align2::RIGHT_BOTTOM,
+    };
+    (egui::pos2(x, y), corner)
+}
+
 pub fn menu_frame(palette: &Palette) -> egui::Frame {
     egui::Frame::new()
         .fill(palette.overlay)
@@ -4518,6 +4544,33 @@ mod tests {
     use crate::model::{Action, Page};
     use crate::paths::AppDirs;
     use crate::settings::Settings;
+
+    #[test]
+    fn a_menu_opens_beside_its_button_away_from_the_nearest_edges() {
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1600.0, 900.0));
+        let at =
+            |x: f32, y: f32| egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(36.0, 36.0));
+        // In the title bar at the right: below it, its right edge lined up.
+        let (point, corner) = beside(at(1400.0, 6.0), screen);
+        assert_eq!(corner, egui::Align2::RIGHT_TOP);
+        assert_eq!(point, egui::pos2(1436.0, 42.0 + MENU_GAP));
+        // In the player bar at the right: above it.
+        let (point, corner) = beside(at(1500.0, 840.0), screen);
+        assert_eq!(corner, egui::Align2::RIGHT_BOTTOM);
+        assert_eq!(point, egui::pos2(1536.0, 840.0 - MENU_GAP));
+        // At the left, top and bottom: lined up with its left edge.
+        assert_eq!(
+            beside(at(20.0, 6.0), screen),
+            (egui::pos2(20.0, 42.0 + MENU_GAP), egui::Align2::LEFT_TOP)
+        );
+        assert_eq!(
+            beside(at(20.0, 840.0), screen),
+            (
+                egui::pos2(20.0, 840.0 - MENU_GAP),
+                egui::Align2::LEFT_BOTTOM
+            )
+        );
+    }
 
     #[test]
     fn editing_a_proxy_endpoint_clears_its_password_but_password_entry_is_preserved() {

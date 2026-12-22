@@ -502,10 +502,10 @@ fn what_lies_loose_takes_a_branch_of_its_own() {
             // One spoke from the root, and one from each folder holding
             // both playlists and folders.
             assert_eq!(spokes.len(), 1 + 3, "{how:?}");
-            let (parent, first, hub) = spokes
+            let (parent, first, hub, _) = spokes
                 .iter()
                 .copied()
-                .find(|(parent, _, _)| *parent == 0)
+                .find(|(parent, _, _, _)| *parent == 0)
                 .expect("the root's spoke");
             assert_eq!((parent, first), (0, loose[0]));
             let out = hub.at.normalized();
@@ -712,5 +712,151 @@ fn a_folders_grid_follows_its_slice_out_from_the_centre() {
             checked += 1;
         }
         assert!(checked > 0, "some folder holds enough for rows");
+    }
+}
+
+/// A root holding folders of these many playlists, and this many loose.
+fn folders_and_loose(sizes: &[usize], loose: usize) -> Vec<Node> {
+    let mut nodes = folders_of(sizes);
+    let model = big_library();
+    for song in 0..loose {
+        let leaf = nodes.len();
+        nodes.push(Node {
+            key: format!("n{leaf}"),
+            parent: Some(0),
+            children: Vec::new(),
+            depth: 1,
+            ..model[2 + song % 30].clone()
+        });
+        nodes[0].children.push(leaf);
+    }
+    nodes
+}
+
+/// The box behind what lies loose is a wedge as the folders beside it
+/// are: from the ring they start on, with the gap on either side that
+/// they keep from each other, and all it holds inside its edges, with
+/// one, a few or many loose, in each way of laying them out, near the
+/// centre or not.
+#[test]
+fn the_loose_box_lines_up_with_the_folders_beside_it() {
+    use crate::settings::MapLeaves;
+    for loose in [1, 4, 40] {
+        for leaves in [MapLeaves::Line, MapLeaves::Grid, MapLeaves::Clump] {
+            for near in [false, true] {
+                let how = Arrange {
+                    leaves,
+                    loose: true,
+                    near,
+                };
+                let case = format!("{loose} loose, {how:?}");
+                let nodes = folders_and_loose(&[30, 12, 20, 8, 25], loose);
+                let (places, spokes) = arrange(&nodes, 2.0, how);
+                let (_, _, hub, span) = spokes
+                    .iter()
+                    .copied()
+                    .find(|(parent, _, _, _)| *parent == 0)
+                    .expect("the root's spoke");
+                let reach = |index: usize| (places[index].at, places[index].radius + 4.0);
+                let beside: Vec<Wedge> = nodes[0]
+                    .children
+                    .iter()
+                    .copied()
+                    .filter(|child| !nodes[*child].children.is_empty())
+                    .map(|folder| {
+                        let held: Vec<_> = nodes[folder]
+                            .children
+                            .iter()
+                            .map(|leaf| reach(*leaf))
+                            .collect();
+                        folder_wedge(reach(folder), &held)
+                    })
+                    .collect();
+                let held: Vec<(Vec2, f32, f32)> = nodes[0]
+                    .children
+                    .iter()
+                    .copied()
+                    .filter(|child| nodes[*child].children.is_empty())
+                    .map(|leaf| (reach(leaf).0, reach(leaf).1, 0.0))
+                    .collect();
+                assert_eq!(held.len(), loose);
+                let wedge = loose_wedge(hub.at, span, &held, &beside);
+                let towards = hub.at.y.atan2(hub.at.x);
+                let turn = |angle: f32| turn_from(vec2(angle.cos(), angle.sin()), towards);
+                let (from, to) = (turn(wedge.from), turn(wedge.to));
+                // The same ring as the folders, or nearer the centre with
+                // what it holds when that comes nearer.
+                let ring = beside
+                    .iter()
+                    .map(|wedge| wedge.inner)
+                    .fold(f32::MAX, f32::min);
+                if near {
+                    assert!(
+                        wedge.inner <= ring + 0.5,
+                        "{case}: {} past {ring}",
+                        wedge.inner
+                    );
+                } else {
+                    assert!(
+                        (wedge.inner - ring).abs() < 0.5,
+                        "{case}: {} not {ring}",
+                        wedge.inner
+                    );
+                }
+                assert!(
+                    wedge.inner < hub.at.length(),
+                    "{case}: the spoke reaches the box"
+                );
+                // Everything it holds inside its edges.
+                for (at, reach, _) in &held {
+                    let spread = spread_of(*at, *reach);
+                    let angle = turn_from(*at, towards);
+                    assert!(
+                        at.length() - reach >= wedge.inner,
+                        "{case}: inside the inner edge"
+                    );
+                    assert!(
+                        angle - spread >= from - 1e-4 && angle + spread <= to + 1e-4,
+                        "{case}: across"
+                    );
+                }
+                // The gaps either side as wide as between the folders.
+                let mut around: Vec<(f32, f32)> = beside
+                    .iter()
+                    .map(|wedge| (turn(wedge.from), turn(wedge.to)))
+                    .collect();
+                around.sort_by(|a, b| a.0.total_cmp(&b.0));
+                let mut gaps: Vec<f32> = around
+                    .windows(2)
+                    .map(|pair| pair[1].0 - pair[0].1)
+                    .collect();
+                gaps.sort_by(f32::total_cmp);
+                let left = around
+                    .iter()
+                    .filter(|(a, b)| a + b < 0.0)
+                    .map(|w| from - w.1)
+                    .fold(f32::MAX, f32::min);
+                let right = around
+                    .iter()
+                    .filter(|(a, b)| a + b > 0.0)
+                    .map(|w| w.0 - to)
+                    .fold(f32::MAX, f32::min);
+                assert!(
+                    left >= -1e-3 && right >= -1e-3,
+                    "{case}: overlaps a folder: {left} {right}"
+                );
+                let (least, most) = (gaps[0], gaps[gaps.len() - 1]);
+                for side in [left, right] {
+                    assert!(
+                        side >= least * 0.5 && side <= most,
+                        "{case}: a gap of {side}, folders keep {least} to {most}"
+                    );
+                }
+                assert!(
+                    (left - right).abs() < 1e-3,
+                    "{case}: gaps {left} and {right}"
+                );
+            }
+        }
     }
 }

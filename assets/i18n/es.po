@@ -6194,3 +6194,8 @@ msgstr "Izquierda"
 msgctxt "play buttons"
 msgid "Right"
 msgstr "Derecha"
+
+#. Translators: the name on the map's box behind the playlists that are in no folder.
+#: src/ui/playlist_map.rs
+msgid "In no folder"
+msgstr "En ninguna carpeta"
