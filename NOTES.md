@@ -1400,6 +1400,10 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **Doubtful devices go last.** A restricted device, and a second device with the same name as another (often an old player still listed), go after the rest, in their own order. The device playing now is never moved.
 - **On the phone**, the row for a phone not set up to play reads "This phone (not set up)", and the device list has an **Open Spotify** button for when Spotify's own app is asleep and missing from the list. The message asking for a device is translated now, like the rest.
 
+### The version nearest the middle of the top bar, 22 December 2026 (round 112)
+
+- **The version comes first on the right.** With Show version on, the version (and the request counter, which goes with it) now starts the top bar's right-hand group, nearest the middle: left of the mini player button and of any badge, instead of after the account picture at the far end. An update badge sits beside it. Everything else keeps its order. As the bar narrows, or the interface zoom grows, the version still goes before any button does.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

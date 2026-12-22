@@ -515,64 +515,6 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.add_space(window_controls.topbar_width);
                 ui.add_space(super::widgets::PAGE_PADDING);
-                // The version ends the bar.
-                if let Some(galley) = version_galley
-                    && show_version
-                {
-                    let text = galley.text().to_owned();
-                    let (rect, response) =
-                        ui.allocate_exact_size(galley.size(), egui::Sense::hover());
-                    response.widget_info(|| {
-                        egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &text)
-                    });
-                    ui.painter().galley(rect.min, galley, palette.dim);
-                }
-                if let Some(galley) = meter_galley
-                    && let Some((sent, limit)) = meter
-                    && show_version
-                {
-                    let text = galley.text().to_owned();
-                    let bar_room = if meter_bar { METER_BAR_WIDTH + 6.0 } else { 0.0 };
-                    let (rect, response) = ui.allocate_exact_size(
-                        vec2(galley.size().x + bar_room, galley.size().y),
-                        Sense::hover(),
-                    );
-                    response.widget_info(|| {
-                        egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &text)
-                    });
-                    if let Some(limit) = limit.filter(|_| meter_bar) {
-                        let bar = egui::Rect::from_min_size(
-                            pos2(rect.min.x, rect.center().y - 2.0),
-                            vec2(METER_BAR_WIDTH, 4.0),
-                        );
-                        ui.painter()
-                            .rect_filled(bar, 2.0, palette.dim.gamma_multiply(0.35));
-                        let share = (sent as f32 / limit as f32).min(1.0);
-                        ui.painter().rect_filled(
-                            egui::Rect::from_min_size(bar.min, vec2(METER_BAR_WIDTH * share, 4.0)),
-                            2.0,
-                            palette.accent,
-                        );
-                    }
-                    ui.painter().galley(
-                        pos2(rect.max.x - galley.size().x, rect.min.y),
-                        galley,
-                        palette.dim,
-                    );
-                    response.on_hover_text(match limit {
-                        Some(limit) => gettext(
-                            locale,
-                            "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many had been sent in a quarter hour when Spotify last refused one.",
-                        )
-                        .replace("{sent}", &sent.to_string())
-                        .replace("{limit}", &limit.to_string()),
-                        None => gettext(
-                            locale,
-                            "Sent to Spotify this quarter hour. Spotify hasn't refused a request on record yet, so there is no 100% to count toward.",
-                        )
-                        .into(),
-                    });
-                }
                 // Account.
                 let (name, avatar) = app
                     .user
@@ -854,6 +796,66 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     .clicked()
                 {
                     app.actions.push(Action::ShowUpdate);
+                }
+                if let Some(galley) = meter_galley
+                    && let Some((sent, limit)) = meter
+                    && show_version
+                {
+                    let text = galley.text().to_owned();
+                    let bar_room = if meter_bar { METER_BAR_WIDTH + 6.0 } else { 0.0 };
+                    let (rect, response) = ui.allocate_exact_size(
+                        vec2(galley.size().x + bar_room, galley.size().y),
+                        Sense::hover(),
+                    );
+                    response.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &text)
+                    });
+                    if let Some(limit) = limit.filter(|_| meter_bar) {
+                        let bar = egui::Rect::from_min_size(
+                            pos2(rect.min.x, rect.center().y - 2.0),
+                            vec2(METER_BAR_WIDTH, 4.0),
+                        );
+                        ui.painter()
+                            .rect_filled(bar, 2.0, palette.dim.gamma_multiply(0.35));
+                        let share = (sent as f32 / limit as f32).min(1.0);
+                        ui.painter().rect_filled(
+                            egui::Rect::from_min_size(bar.min, vec2(METER_BAR_WIDTH * share, 4.0)),
+                            2.0,
+                            palette.accent,
+                        );
+                    }
+                    ui.painter().galley(
+                        pos2(rect.max.x - galley.size().x, rect.min.y),
+                        galley,
+                        palette.dim,
+                    );
+                    response.on_hover_text(match limit {
+                        Some(limit) => gettext(
+                            locale,
+                            "Sent to Spotify this quarter hour: {sent}. 100% is {limit}, how many had been sent in a quarter hour when Spotify last refused one.",
+                        )
+                        .replace("{sent}", &sent.to_string())
+                        .replace("{limit}", &limit.to_string()),
+                        None => gettext(
+                            locale,
+                            "Sent to Spotify this quarter hour. Spotify hasn't refused a request on record yet, so there is no 100% to count toward.",
+                        )
+                        .into(),
+                    });
+                }
+                // The version, and the request counter that gives way with
+                // it, come first from the middle of the bar, beside the
+                // update badge and left of the mini player button.
+                if let Some(galley) = version_galley
+                    && show_version
+                {
+                    let text = galley.text().to_owned();
+                    let (rect, response) =
+                        ui.allocate_exact_size(galley.size(), egui::Sense::hover());
+                    response.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &text)
+                    });
+                    ui.painter().galley(rect.min, galley, palette.dim);
                 }
             });
         },

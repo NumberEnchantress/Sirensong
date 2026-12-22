@@ -12151,6 +12151,92 @@ mod tests {
         app.backend.shutdown();
     }
 
+    /// The version comes first in the bar's right-hand group, nearest the
+    /// middle: left of the mini player button and every other button there,
+    /// with the Library in its pane or swapped into the middle. As the
+    /// window narrows, or the interface zoom grows, it goes before any
+    /// button does.
+    #[test]
+    fn the_version_sits_nearest_the_middle_and_gives_way_first() {
+        let (ctx, mut app) = accessible_app("version-place");
+        app.demo_windows_controls = true;
+        app.settings.custom_titlebar = true;
+        app.settings.show_version = true;
+        let versions = crate::app::FORK_VERSION.to_owned();
+        // The version's left edge and the mini player button's, and the
+        // left edges of the buttons in the bar's right half, the playing
+        // device's badge among them.
+        let place = |app: &mut App, width: f32| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(width, 800.0),
+                    )),
+                    ..Default::default()
+                },
+                |ui| app.frame_ui(ui),
+            );
+            output.textures_delta.clear();
+            let tree = output
+                .platform_output
+                .accesskit_update
+                .expect("screen-reader tree");
+            let top =
+                |node: &egui::accesskit::Node| node.bounds().filter(|bounds| bounds.y1 < 80.0);
+            // A label's text is its value on the screen-reader tree.
+            let left = |found: &dyn Fn(&str) -> bool| {
+                tree.nodes
+                    .iter()
+                    .filter(|(_, node)| node.label().or(node.value()).is_some_and(found))
+                    .find_map(|(_, node)| top(node))
+                    .map(|bounds| bounds.x0)
+            };
+            let version = left(&|label| label == versions);
+            let mini = left(&|label| label.starts_with("Mini player"));
+            let buttons: Vec<f64> = tree
+                .nodes
+                .iter()
+                .filter(|(_, node)| node.role() == egui::accesskit::Role::Button)
+                .filter_map(|(_, node)| top(node))
+                .filter(|bounds| bounds.x0 > f64::from(width) / 2.0)
+                .map(|bounds| bounds.x0)
+                .collect();
+            (version, mini, buttons)
+        };
+        for swapped in [false, true] {
+            if swapped {
+                app.apply(Action::SwapLibraryPage, &ctx);
+            }
+            for _ in 0..2 {
+                place(&mut app, 1280.0);
+            }
+            let (version, mini, buttons) = place(&mut app, 1280.0);
+            let version = version.expect("the version is in a wide bar");
+            let mini = mini.expect("the mini player button");
+            assert!(version < mini, "swapped {swapped}: {version} after {mini}");
+            assert!(
+                buttons.iter().all(|&button| version < button),
+                "swapped {swapped}: a button at {buttons:?} before the version at {version}"
+            );
+            // Narrower, as at a larger zoom: once the version has gone the
+            // mini player button is still there.
+            let mut gone = false;
+            for width in (360..1280).rev().step_by(40) {
+                let width = width as f32;
+                place(&mut app, width);
+                let (version, mini, _) = place(&mut app, width);
+                if version.is_some() {
+                    assert!(mini.is_some(), "{width}: a button went before the version");
+                } else if mini.is_some() {
+                    gone = true;
+                }
+            }
+            assert!(gone, "swapped {swapped}: the version never gave way");
+        }
+        app.backend.shutdown();
+    }
+
     /// The request counter, off by default, shows a plain count in the top
     /// bar until Spotify refuses a request, then a percentage of what was
     /// sent by then, in either style, with or without the custom title bar.
