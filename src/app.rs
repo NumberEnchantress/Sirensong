@@ -1577,7 +1577,6 @@ impl App {
             .last_page
             .as_deref()
             .and_then(Page::decode)
-            .filter(|page| !matches!(page, Page::Settings | Page::Queue))
             .filter(|page| !(settings.only_what_i_ask_for && *page == Page::NewReleases))
             .unwrap_or(Page::Home);
 
@@ -30108,6 +30107,85 @@ mod tests {
         std::fs::write(dirs.session_file(), r#"{"queue_open":true}"#).unwrap();
         assert_eq!(open_after(true), (true, false, false), "an older session");
         let _ = std::fs::remove_dir_all(dirs.config.parent().unwrap());
+    }
+
+    /// A layout saved by an earlier version, in the files as round 108
+    /// wrote them, comes back the same after an update and again after the
+    /// restart after that: the page, the Library's map, the open panels,
+    /// their places and their widths. Settings and the Queue page reopen
+    /// too: starting on Home in their place hid the Library's map behind
+    /// Home's, which looked like a different layout.
+    #[test]
+    fn a_saved_layout_comes_back_the_same_after_an_update() {
+        const LAYOUT: &str = r#"{"sidebar_visible":true,"sidebar_compact":false,
+            "sidebar_grid":false,"sidebar_map":true,"sidebar_width":400.0,
+            "sidebar_map_width":860.0,"sidebar_page_width":520.0,
+            "lyrics_width":430.0,"queue_width":340.0,"queue_flipped":false,
+            "stack_side_panels":true,"player_bar_vis":"spectrum",
+            "side_panels":[{"panel":"lyrics","edge":"left"},
+                {"panel":"queue","edge":"left"},{"panel":"friends","edge":"left"}],
+            "home":{"playlist_map":true,"both_maps":false}}"#;
+        let root =
+            std::env::temp_dir().join(format!("sirensong-layout-kept-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let dirs = AppDirs {
+            config: root.join("config"),
+            state: root.join("state"),
+            cache: root.join("cache"),
+        };
+        let settings_file = root.join("settings.json");
+        std::fs::create_dir_all(dirs.session_file().parent().unwrap()).unwrap();
+        let expected: serde_json::Value = serde_json::from_str(LAYOUT).unwrap();
+        let start = || {
+            let mut app = App::new(
+                &Waker::default(),
+                dirs.clone(),
+                Settings::load(&settings_file),
+                AppOptions {
+                    media_controls: false,
+                    restore_sign_in: false,
+                    tray: false,
+                    autostart: false,
+                },
+            );
+            app.reveal_theme_changes = false;
+            app
+        };
+        for page in [Page::Settings, Page::Queue, Page::LikedSongs] {
+            std::fs::write(&settings_file, LAYOUT).unwrap();
+            let session = format!(
+                r#"{{"last_page":"{}","queue_open":true,"lyrics_open":false,
+                "friends_open":false,"queue_tab":"both"}}"#,
+                page.encode()
+            );
+            std::fs::write(dirs.session_file(), session).unwrap();
+            for restart in ["after the update", "after the next restart"] {
+                let mut app = start();
+                assert_eq!(app.page(), &page, "{restart}");
+                assert!(app.sidebar_map_shown(), "the map, {restart}");
+                assert!(app.side_panel_open(crate::settings::SidePanel::Library));
+                assert!(
+                    app.show_queue_panel && !app.show_lyrics_panel && !app.show_friends_panel,
+                    "the panels open, {restart}"
+                );
+                assert_eq!(app.queue_tab, crate::model::QueueTab::Both, "{restart}");
+                let saved = serde_json::to_value(&app.settings).unwrap();
+                for (key, value) in expected.as_object().unwrap() {
+                    if key == "home" {
+                        for (key, value) in value.as_object().unwrap() {
+                            assert_eq!(&saved["home"][key], value, "home.{key}, {restart}");
+                        }
+                    } else {
+                        assert_eq!(&saved[key], value, "{key}, {restart}");
+                    }
+                }
+                app.save_session();
+                app.flush_files();
+                app.settings.save(&settings_file);
+                app.backend.shutdown();
+            }
+        }
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// The Library's pane holds a page with a history of its own; the middle

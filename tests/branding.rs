@@ -102,6 +102,8 @@ fn existing_preferences_and_custom_connect_names_survive_a_save() {
             device_name: name.into(),
             // As every start sets it: a name typed since then stays.
             device_name_checked: true,
+            // Switched on once at the first load, as above.
+            waveform_seek_offered: true,
             theme: ThemeChoice::Light,
             volume: 37,
             pinned_contexts: vec![

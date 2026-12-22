@@ -392,6 +392,8 @@ fn migrate_from_spotifast() -> Vec<(log::Level, String)> {
             let _ = std::fs::copy(old, new);
         }
     }
+    // Only Windows adds to them below.
+    #[cfg_attr(not(windows), allow(unused_mut))]
     let mut lines = lines;
     // Starting at login. Windows names the registration by the name shown,
     // so it moves from Spotifast's to Sirensong's.

@@ -2246,7 +2246,16 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             let mut client_id = ui
                 .data(|data| data.get_temp::<String>(draft_id))
                 .unwrap_or_else(|| app.settings.web_client_id.clone().unwrap_or_default());
-            filtered_row(ui, &palette, &needle, &account, &account_rows[0], |ui| {
+            // Room for the field and, at its right, a button that copies the
+            // Client ID for another device's setup, such as the phone's.
+            filtered_row_sized(ui, &palette, &needle, &account, &account_rows[0], 300.0, |ui| {
+                let saved = app.settings.web_client_id.clone().filter(|id| !id.is_empty());
+                if theme::soft_button(ui, &palette, None, &gettext(locale, "Copy"), false)
+                    .clicked()
+                    && let Some(id) = saved
+                {
+                    ui.ctx().copy_text(id);
+                }
                 let response = Frame::new()
                     .fill(palette.surface)
                     .corner_radius(CornerRadius::same(6))

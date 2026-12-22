@@ -33,6 +33,8 @@ const PEAK_GAP: f32 = 2.0;
 const WAVE_LAYERS: [(f32, f32); 3] = [(9.0, 0.06), (4.0, 0.16), (1.6, 0.85)];
 const WAVE_FILL_ALPHA: f32 = 0.14;
 const WAVE_ECHO_ALPHA: f32 = 0.18;
+/// How much of the bar's colour veils a visualizer behind the waveform seek bar.
+const WAVE_VEIL_ALPHA: f32 = 0.7;
 /// How much more strongly the visualizer paints over a light bar.
 const LIGHT_STRENGTH: f32 = 1.5;
 /// The gap between spectrum bars.
@@ -1010,7 +1012,8 @@ fn transport(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, region:
     // Progress row, just below the buttons (disc bottom + 6px gap + half of
     // the time text's line height).
     let row_cy = cy + 31.0;
-    let slider_width = (region.width() - 120.0).clamp(120.0, 620.0);
+    // As wide as the middle of the bar, which grows with the window.
+    let slider_width = (region.width() - 120.0).max(120.0);
     let (position, duration) = now
         .map(|now| (now.position_ms, now.duration_ms))
         .unwrap_or((0, 0));
@@ -1053,6 +1056,15 @@ fn transport(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, region:
                 pos2(region.center().x, row_cy + 3.0),
                 vec2(slider_width, 26.0),
             );
+            // Over a visualizer, a veil of the bar's own colour behind the
+            // waveform keeps the two apart.
+            if app.settings.player_bar_vis != crate::settings::PlayerBarVis::Off {
+                ui.painter().rect_filled(
+                    wave_rect.expand2(vec2(6.0, 2.0)),
+                    6.0,
+                    palette.panel.gamma_multiply(WAVE_VEIL_ALPHA),
+                );
+            }
             let mut wave_ui = ui.new_child(
                 UiBuilder::new()
                     .max_rect(wave_rect)

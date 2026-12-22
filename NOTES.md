@@ -1374,10 +1374,16 @@ Installed at once at the user's word: from now on a tested round is installed an
 - An older version reading a session with the Library in the middle opens Home.
 - To do before it is installed: the button's name in the languages.
 
-### The version as v109, and the waveform seek bar on, 21 December 2026 (round 109)
+### The version as v109, the waveform seek bar on and redrawn, and the page kept on restart, 21 December 2026 (round 109)
 
 - **The version reads `v109`.** `FORK_VERSION` is now `v` and the round, and that is all the window title, the title bar's version and the sign-in page show. Spotifast's version, which Sirensong is built on, shows beside it only in Settings, under About: "Sirensong v109 (Spotifast 0.17.3)". The test that holds the version to the newest round here reads the new form.
 - **The waveform seek bar is on by default.** Settings saved while it was off by default get it switched on once, at the first load (`offer_the_waveform_seek_bar`, kept in `waveform_seek_offered`); a person who turns it off after that keeps it off, as the device name's one-time change already did.
+- **The waveform seek bar shows a song's loud and quiet parts.** It drew each bar from the loudest sample in its tenth of a second, against the song's loudest; a mastered song peaks near full scale almost all the way through, so it stood as a row of equal blocks. One kept wave, read as numbers only, had half its bars above 88% and a tenth above 99%. Bars now stand as tall as the sound in their three bands, in decibels, from the song's own quiet end (a twentieth of the way up from its quietest, leaving out silence more than 60 dB down, as an intro or a fade) to its loudest, over at least 12 dB; the same wave now spreads from 32% to 90%. Colours stretch the same way, from the song's bassiest sound to its brightest, so a song no longer comes out one pale green, and they are a little stronger. The kept files are read as before: nothing is recorded again (`waveform::Scale`).
+- **What isn't heard yet is the thin bar's track.** The rest of a song heard for the first time, or a gap left by a seek, was a dotted line of one-pixel dashes; it is now the thin seek bar's own track, unbroken, so it reads as the bar still to come.
+- **The seek bar grows with the window.** It was held to 620 points; it now takes the middle of the player bar, less room for the times either side, however wide the window is.
+- **A veil behind the waveform over a visualizer.** With a spectrum or waveform moving behind the player bar, a rounded veil of the bar's own colour, at 70%, sits behind the waveform seek bar, so the two do not run together. There was no such setting before.
+- **The page you left reopens, Settings and the Queue too.** A restart on Settings or the Queue page opened Home instead, from upstream's first commit. With Home's playlist map on and Both maps off, Home's map hides the Library's own, so the Library pane fell back to its list: after an update made from Settings the layout looked changed though nothing saved had. Both pages now reopen like any other. A new test writes a layout as round 108 saved it, starts the app twice from those files on each of Settings, the Queue and Liked Songs, and checks the page, the Library's map, the open panels, their places and every width come back the same.
+- **A Copy button beside the Client ID** in Settings, Account, under Spotify registration, copies the saved Client ID.
 
 ### Still open
 
