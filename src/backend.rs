@@ -1162,11 +1162,17 @@ pub enum Command {
     /// Read which songs each of these playlists' copies on disk holds,
     /// for the playlists a song is already in.
     LoadPlaylistHolds(Vec<String>),
-    /// Read the seek bar's waveform kept for a song.
-    LoadWaveform(String),
+    /// Read the seek bar's waveform kept for a song, or for the same song
+    /// on another album (see [`crate::waveform::alias`]).
+    LoadWaveform {
+        uri: String,
+        alias: Option<String>,
+        duration_ms: u32,
+    },
     /// Keep the seek bar's waveforms of songs heard, each joined with what
-    /// was kept of it before.
-    StoreWaveforms(Vec<crate::waveform::Wave>),
+    /// was kept of it before and noted under its alias, then trim what is
+    /// kept to [`crate::waveform::KEEP_BYTES`].
+    StoreWaveforms(Vec<(crate::waveform::Wave, Option<String>)>),
     /// Remember a playlist prefix on disk under its snapshot.
     StorePlaylistCache {
         id: String,
@@ -1783,6 +1789,8 @@ impl Backend {
                 command,
                 Command::Accent { .. }
                     | Command::ClearAudioCache
+                    | Command::LoadWaveform { .. }
+                    | Command::StoreWaveforms(_)
                     | Command::Shutdown
                     | Command::CheckForUpdates { .. }
                     | Command::DownloadUpdate { .. }
@@ -3415,12 +3423,17 @@ impl Worker {
                 }
                 Command::LoadPlaylistCopy(id) => self.load_playlist_copy(id),
                 Command::LoadPlaylistHolds(ids) => self.load_playlist_holds(ids),
-                Command::LoadWaveform(uri) => {
+                Command::LoadWaveform {
+                    uri,
+                    alias,
+                    duration_ms,
+                } => {
                     let dir = self.dirs.waveform_cache_dir();
                     let events = self.events.clone();
                     let waker = self.waker.clone();
                     tokio::task::spawn_blocking(move || {
-                        let wave = crate::waveform::read(&dir, &uri);
+                        let wave =
+                            crate::waveform::read_as(&dir, &uri, alias.as_deref(), duration_ms);
                         let _ = events.send(Event::Waveform { uri, wave });
                         waker.wake();
                     });
@@ -3428,11 +3441,14 @@ impl Worker {
                 Command::StoreWaveforms(waves) => {
                     let dir = self.dirs.waveform_cache_dir();
                     tokio::task::spawn_blocking(move || {
-                        for wave in waves {
-                            if let Err(error) = crate::waveform::store(&dir, &wave) {
+                        for (wave, alias) in waves {
+                            if let Err(error) =
+                                crate::waveform::store(&dir, &wave, alias.as_deref())
+                            {
                                 log::warn!("could not keep a waveform: {error}");
                             }
                         }
+                        crate::waveform::trim_now_and_then(&dir);
                     });
                 }
                 Command::StorePlaylistCache {

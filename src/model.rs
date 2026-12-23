@@ -1712,6 +1712,8 @@ pub enum Action {
     ShowWindow,
     HideWindow,
     ClearArtCache,
+    /// Deletes every kept waveform.
+    ClearWaveforms,
     ClearAudioCache,
     /// How long unused copies of what came from Spotify are kept.
     SetKeepLevel(crate::settings::KeepLevel),

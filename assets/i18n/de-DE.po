@@ -6219,3 +6219,26 @@ msgstr "Rechts"
 #: src/ui/playlist_map.rs
 msgid "In no folder"
 msgstr "In keinem Ordner"
+
+#: src/ui/settings.rs
+msgid "Saved waveforms"
+msgstr "Gespeicherte Wellenformen"
+
+#. Translators: Explains the Saved waveforms row and its Clear waveforms button.
+#: src/ui/settings.rs
+msgid "A song heard here shows its shape again whenever it plays, from any album, until you clear them. At most 200 MB is kept; past that, the longest unused go first."
+msgstr "Ein hier gehörter Song zeigt seine Form bei jeder Wiedergabe wieder, von jedem Album, bis du sie löschst. Höchstens 200 MB werden behalten; darüber hinaus gehen die am längsten ungenutzten zuerst."
+
+#: src/ui/settings.rs
+msgid "Clear waveforms"
+msgstr "Wellenformen löschen"
+
+#. Translators: {size} includes its unit, such as 12.5 MB.
+#: src/app.rs
+msgid "Cleared {size} of waveforms"
+msgstr "{size} an Wellenformen gelöscht"
+
+#. Translators: {error} is an error message.
+#: src/app.rs
+msgid "Couldn't clear waveforms: {error}"
+msgstr "Wellenformen konnten nicht gelöscht werden: {error}"

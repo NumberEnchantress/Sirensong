@@ -6029,3 +6029,26 @@ msgstr "右側"
 #: src/ui/playlist_map.rs
 msgid "In no folder"
 msgstr "不在資料夾中"
+
+#: src/ui/settings.rs
+msgid "Saved waveforms"
+msgstr "已儲存的波形"
+
+#. Translators: Explains the Saved waveforms row and its Clear waveforms button.
+#: src/ui/settings.rs
+msgid "A song heard here shows its shape again whenever it plays, from any album, until you clear them. At most 200 MB is kept; past that, the longest unused go first."
+msgstr "在這裡聽過的歌曲每次播放時都會再次顯示其形狀，無論來自哪張專輯，直到你清除它們。最多保留 200 MB；超出後，最久未使用的會先被刪除。"
+
+#: src/ui/settings.rs
+msgid "Clear waveforms"
+msgstr "清除波形"
+
+#. Translators: {size} includes its unit, such as 12.5 MB.
+#: src/app.rs
+msgid "Cleared {size} of waveforms"
+msgstr "已清除 {size} 的波形"
+
+#. Translators: {error} is an error message.
+#: src/app.rs
+msgid "Couldn't clear waveforms: {error}"
+msgstr "無法清除波形：{error}"

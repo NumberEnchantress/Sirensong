@@ -19126,6 +19126,99 @@ mod tests {
             .fold(f64::MIN, f64::max)
     }
 
+    /// A song heard whole before shows whole from the start when it plays
+    /// again, as after the app is opened anew, before any of it is heard
+    /// this time; and stays whole as it plays and after a seek.
+    #[test]
+    fn a_song_heard_before_shows_its_whole_waveform_from_the_start() {
+        use crate::waveform::{Bin, Mark, Wave};
+        let (ctx, mut app) = accessible_app("waveform-kept");
+        let now = app.now_playing().expect("the demo plays a song");
+        let mut kept = Wave::new(&now.uri, now.duration_ms).expect("a wave");
+        for (index, bin) in kept.bins.iter_mut().enumerate() {
+            *bin = Bin {
+                peak: 40 + (index % 200) as u8,
+                low: 90,
+                mid: 60,
+                high: 30,
+            };
+        }
+        let bins = kept.bins.len();
+        crate::waveform::store(&app.dirs.waveform_cache_dir(), &kept, None).expect("kept");
+
+        app.settings.waveform_seek = true;
+        let mut whole = false;
+        for _ in 0..400 {
+            // The app's own work between frames: what the player and the
+            // disk send back.
+            app.background_frame(&ctx);
+            accessible_frame(&ctx, &mut app, vec![]);
+            if app
+                .seek_wave(&now.uri)
+                .is_some_and(|wave| wave.heard() == bins)
+            {
+                whole = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(whole, "read back whole before any of it is heard");
+        assert_eq!(*app.seek_wave(&now.uri).unwrap(), kept);
+
+        // Heard from the start this time: what is heard now takes its
+        // place, the rest still from before.
+        let recorder = &app.winamp.tap.wave;
+        recorder.mark(Mark::Track {
+            uri: now.uri.clone(),
+            duration_ms: now.duration_ms,
+        });
+        recorder.mark(Mark::At { position_ms: 0 });
+        recorder.record(&vec![0.5; 44_100 * 2], 1.0);
+        app.background_frame(&ctx);
+        accessible_frame(&ctx, &mut app, vec![]);
+        let wave = app.seek_wave(&now.uri).expect("a wave");
+        assert_eq!(wave.heard(), bins, "whole as it plays");
+        assert_ne!(*wave, kept, "what is heard now shows");
+        assert_eq!(wave.bins[bins - 1], kept.bins[bins - 1]);
+
+        // A seek past the middle: still whole, the bins there now heard.
+        let recorder = &app.winamp.tap.wave;
+        recorder.mark(Mark::At {
+            position_ms: now.duration_ms / 2,
+        });
+        recorder.record(&vec![0.25; 44_100 * 2], 1.0);
+        app.background_frame(&ctx);
+        accessible_frame(&ctx, &mut app, vec![]);
+        let wave = app.seek_wave(&now.uri).expect("a wave");
+        assert_eq!(wave.heard(), bins, "whole after a seek");
+
+        // Played again at once, as on repeat or a skip back, before its copy
+        // on disk is written: still whole, from what was just heard.
+        let _ = std::fs::remove_file(crate::waveform::file(
+            &app.dirs.waveform_cache_dir(),
+            &now.uri,
+        ));
+        let heard = app.seek_wave(&now.uri).expect("a wave");
+        let recorder = &app.winamp.tap.wave;
+        recorder.mark(Mark::Track {
+            uri: now.uri.clone(),
+            duration_ms: now.duration_ms,
+        });
+        app.background_frame(&ctx);
+        accessible_frame(&ctx, &mut app, vec![]);
+        let wave = app.seek_wave(&now.uri).expect("a wave");
+        assert_eq!(wave.heard(), bins, "whole when played again");
+        // The same, but for the last bin heard, closed when the song ended.
+        let changed = wave
+            .bins
+            .iter()
+            .zip(&heard.bins)
+            .filter(|(a, b)| a != b)
+            .count();
+        assert!(changed <= 1, "{changed} bins changed");
+        app.backend.shutdown();
+    }
+
     #[test]
     fn sidebar_map_choices_settle_at_once_when_the_cover_folds() {
         // They used to creep two points a frame to their place, seconds

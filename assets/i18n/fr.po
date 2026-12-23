@@ -6233,3 +6233,26 @@ msgstr "Droite"
 #: src/ui/playlist_map.rs
 msgid "In no folder"
 msgstr "Dans aucun dossier"
+
+#: src/ui/settings.rs
+msgid "Saved waveforms"
+msgstr "Formes d'onde enregistrées"
+
+#. Translators: Explains the Saved waveforms row and its Clear waveforms button.
+#: src/ui/settings.rs
+msgid "A song heard here shows its shape again whenever it plays, from any album, until you clear them. At most 200 MB is kept; past that, the longest unused go first."
+msgstr "Un titre écouté ici retrouve sa forme à chaque lecture, depuis n'importe quel album, jusqu'à ce que vous les effaciez. 200 Mo au plus sont conservés ; au-delà, les moins utilisés depuis longtemps partent en premier."
+
+#: src/ui/settings.rs
+msgid "Clear waveforms"
+msgstr "Effacer les formes d'onde"
+
+#. Translators: {size} includes its unit, such as 12.5 MB.
+#: src/app.rs
+msgid "Cleared {size} of waveforms"
+msgstr "{size} de formes d'onde effacés"
+
+#. Translators: {error} is an error message.
+#: src/app.rs
+msgid "Couldn't clear waveforms: {error}"
+msgstr "Impossible d'effacer les formes d'onde : {error}"

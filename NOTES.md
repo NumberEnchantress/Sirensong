@@ -1415,6 +1415,13 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **The device list opens beside the button that opened it**: under the title bar's "Playing on…" badge, above the player bar's device button, wherever the play buttons sit, opening away from the nearest window edges.
 - **The map's box of what is in no folder is a wedge like the folders'.** It starts on the ring they start on, sits against its neighbours as they sit against each other, has its edge all the way round, holds all it shows, and is named "In no folder".
 
+### Saved waveforms come back, 23 December 2026 (round 114)
+
+- **A song heard before shows its whole shape at once.** Its kept waveform now loads, and stays, as soon as it starts: after the app is opened again, after a skip or a seek, on repeat, and when you skip straight back to a song before its copy is written.
+- **From any album.** The same song on a single, an album or a compilation shows the shape heard on any of them, when their lengths agree.
+- **Kept as it plays.** The playing song's waveform is kept every 20 seconds, so closing the app in a way it never hears of, as an update does, loses little.
+- **Kept until you clear them.** Waveforms no longer expire after weeks unused. At about 10 KB a song, at most 200 MB is kept; past that, the longest unused go first. **Clear waveforms** in Settings, Visualizers, under Saved waveforms, deletes them all.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

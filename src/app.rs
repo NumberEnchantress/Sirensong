@@ -43,6 +43,10 @@ const FIRST_PAGE_WAIT: Duration = Duration::from_secs(3);
 
 /// How many playlists' places are kept across restarts.
 const PAGE_OFFSETS_KEPT: usize = 2000;
+/// How often the playing song's waveform is kept while it plays.
+const WAVE_SAVE_EVERY: Duration = Duration::from_secs(20);
+/// How many songs' waveforms, as just heard, are held in memory.
+const WAVE_RECENT: usize = 32;
 
 /// The same while the songs would be read over the player's connection: past
 /// the longest a header takes to answer or fail.
@@ -1257,6 +1261,15 @@ pub struct App {
     /// The song whose kept waveform was asked for, and what came back.
     wave_asked: Option<String>,
     wave_kept: Option<crate::waveform::Wave>,
+    /// Songs' aliases by uri, for keeping their waveforms under them too.
+    wave_aliases: HashMap<String, String>,
+    /// The waveforms of the songs left last, newest last: a song played
+    /// again shows its shape before, or without, its copy on disk.
+    wave_recent: Vec<crate::waveform::Wave>,
+    /// When the playing song's waveform was last kept, and how much of it
+    /// was heard then: it is kept as it goes, so a closing the app never
+    /// hears of loses little.
+    wave_saved: Option<(Instant, usize)>,
     /// The seek bar's waveform as last drawn, with the recorder's version
     /// it was copied at.
     wave_shown: Option<(u64, std::sync::Arc<crate::waveform::Wave>)>,
@@ -1995,6 +2008,9 @@ impl App {
             copy_holds_asked: HashSet::new(),
             added_here: HashMap::new(),
             wave_asked: None,
+            wave_aliases: HashMap::new(),
+            wave_recent: Vec::new(),
+            wave_saved: None,
             wave_kept: None,
             wave_shown: None,
             held_playlists: HashSet::new(),
@@ -3709,7 +3725,10 @@ impl App {
             // Offline, as in demo mode, disk-only audio clearing, colours
             // read from cover art and local update checks still come through.
             if self.offline
-                && !matches!(&event, Event::Accent { .. } | Event::AudioCacheCleared(_))
+                && !matches!(
+                    &event,
+                    Event::Accent { .. } | Event::AudioCacheCleared(_) | Event::Waveform { .. }
+                )
                 && (self.update_source.is_github()
                     || !matches!(
                         &event,
@@ -4125,8 +4144,12 @@ impl App {
                     cache,
                 } => self.receive_playlist_copy(&account_id, &id, cache),
                 Event::Waveform { uri, wave } => {
-                    if self.wave_asked.as_deref() == Some(uri.as_str()) {
-                        self.wave_kept = wave;
+                    if self.wave_asked.as_deref() == Some(uri.as_str())
+                        && let Some(wave) = wave
+                    {
+                        let mut kept = self.wave_kept.take().unwrap_or_else(|| wave.clone());
+                        kept.fill_from(&wave);
+                        self.wave_kept = Some(kept);
                         self.wave_shown = None;
                     }
                 }
@@ -6284,18 +6307,84 @@ impl App {
             self.wave_shown = None;
             return;
         }
-        let finished = recorder.take_finished();
-        if !finished.is_empty() {
-            self.backend.send(Command::StoreWaveforms(finished));
+        let mut keep = recorder.take_finished();
+        let due = self
+            .wave_saved
+            .is_none_or(|(at, _)| at.elapsed() >= WAVE_SAVE_EVERY);
+        if due && let Some(playing) = recorder.playing() {
+            let heard = playing.heard();
+            if self.wave_saved.is_none_or(|(_, saved)| saved != heard) {
+                keep.push(playing);
+            }
+            self.wave_saved = Some((Instant::now(), heard));
         }
-        let uri = self.now_playing().map(|now| now.uri);
+        if !keep.is_empty() {
+            for wave in &keep {
+                self.remember_wave(wave);
+            }
+            let keep = keep
+                .into_iter()
+                .map(|wave| {
+                    let alias = self.wave_aliases.get(&wave.uri).cloned();
+                    (wave, alias)
+                })
+                .collect();
+            self.backend.send(Command::StoreWaveforms(keep));
+        }
+        let now = self.now_playing();
+        let uri = now.as_ref().map(|now| now.uri.clone());
         if uri != self.wave_asked {
-            self.wave_kept = None;
+            self.wave_kept = uri.as_ref().and_then(|uri| {
+                self.wave_recent
+                    .iter()
+                    .rev()
+                    .find(|wave| &wave.uri == uri)
+                    .cloned()
+            });
             self.wave_shown = None;
-            if let Some(uri) = &uri {
-                self.backend.send(Command::LoadWaveform(uri.clone()));
+            self.wave_saved = None;
+            if let Some(now) = &now {
+                let artists: Vec<&str> = now
+                    .artists
+                    .iter()
+                    .map(|artist| artist.name.as_str())
+                    .collect();
+                let alias = crate::waveform::alias(&artists, &now.title);
+                if let Some(alias) = &alias {
+                    if self.wave_aliases.len() >= 512 {
+                        self.wave_aliases.clear();
+                    }
+                    self.wave_aliases.insert(now.uri.clone(), alias.clone());
+                }
+                self.backend.send(Command::LoadWaveform {
+                    uri: now.uri.clone(),
+                    alias,
+                    duration_ms: now.duration_ms,
+                });
             }
             self.wave_asked = uri;
+        }
+    }
+
+    /// Holds on to a song's waveform as just heard, and shows it at once if
+    /// the song is the one playing again.
+    fn remember_wave(&mut self, wave: &crate::waveform::Wave) {
+        let mut wave = wave.clone();
+        if let Some(at) = self.wave_recent.iter().position(|old| old.uri == wave.uri) {
+            let old = self.wave_recent.remove(at);
+            wave.fill_from(&old);
+        }
+        if self.wave_asked.as_deref() == Some(wave.uri.as_str()) {
+            let mut kept = wave.clone();
+            if let Some(old) = &self.wave_kept {
+                kept.fill_from(old);
+            }
+            self.wave_kept = Some(kept);
+            self.wave_shown = None;
+        }
+        self.wave_recent.push(wave);
+        if self.wave_recent.len() > WAVE_RECENT {
+            self.wave_recent.remove(0);
         }
     }
 
@@ -18190,6 +18279,24 @@ impl App {
                     self.backend.send(Command::ClearAudioCache);
                 }
             }
+            Action::ClearWaveforms => {
+                self.wave_recent.clear();
+                self.wave_kept = None;
+                self.wave_shown = None;
+                self.winamp.tap.wave.forget();
+                match crate::waveform::clear(&self.dirs.waveform_cache_dir()) {
+                    Ok(bytes) => self.toast(
+                        // Translators: {size} includes its unit, such as 12.5 MB.
+                        gettext(self.locale, "Cleared {size} of waveforms")
+                            .replace("{size}", &crate::storage::format_bytes(bytes)),
+                    ),
+                    Err(error) => self.toast_error(
+                        // Translators: {error} is an error message.
+                        gettext(self.locale, "Couldn't clear waveforms: {error}")
+                            .replace("{error}", &error.to_string()),
+                    ),
+                }
+            }
             Action::ClearArtCache => {
                 self.storage_usage.invalidate();
                 match self.backend.art().clear_disk_cache() {
@@ -20285,7 +20392,8 @@ impl App {
             .into_iter()
             .chain(recorder.playing());
         for wave in waves {
-            if let Err(error) = crate::waveform::store(&dir, &wave) {
+            let alias = self.wave_aliases.get(&wave.uri).map(String::as_str);
+            if let Err(error) = crate::waveform::store(&dir, &wave, alias) {
                 log::warn!("could not keep a waveform: {error}");
             }
         }
@@ -20681,7 +20789,7 @@ fn unix_now() -> u64 {
 /// This fork's own version: `v` and the round of changes it ships. A test
 /// holds it to the newest round in NOTES.md. Spotifast's version, which it
 /// is built on, shows beside it only in Settings.
-pub const FORK_VERSION: &str = "v113";
+pub const FORK_VERSION: &str = "v114";
 
 #[cfg(test)]
 #[test]

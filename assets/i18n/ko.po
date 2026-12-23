@@ -6111,3 +6111,26 @@ msgstr "오른쪽"
 #: src/ui/playlist_map.rs
 msgid "In no folder"
 msgstr "폴더 없음"
+
+#: src/ui/settings.rs
+msgid "Saved waveforms"
+msgstr "저장된 파형"
+
+#. Translators: Explains the Saved waveforms row and its Clear waveforms button.
+#: src/ui/settings.rs
+msgid "A song heard here shows its shape again whenever it plays, from any album, until you clear them. At most 200 MB is kept; past that, the longest unused go first."
+msgstr "여기서 들은 곡은 어느 앨범에서 재생하든 지울 때까지 재생할 때마다 모양을 다시 보여 줍니다. 최대 200MB까지 보관하며, 넘으면 가장 오래 사용하지 않은 것부터 지워집니다."
+
+#: src/ui/settings.rs
+msgid "Clear waveforms"
+msgstr "파형 지우기"
+
+#. Translators: {size} includes its unit, such as 12.5 MB.
+#: src/app.rs
+msgid "Cleared {size} of waveforms"
+msgstr "파형 {size}를 지웠습니다"
+
+#. Translators: {error} is an error message.
+#: src/app.rs
+msgid "Couldn't clear waveforms: {error}"
+msgstr "파형을 지울 수 없습니다: {error}"

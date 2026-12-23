@@ -6183,3 +6183,26 @@ msgstr "Sağ"
 #: src/ui/playlist_map.rs
 msgid "In no folder"
 msgstr "Klasörde değil"
+
+#: src/ui/settings.rs
+msgid "Saved waveforms"
+msgstr "Kaydedilen dalga formları"
+
+#. Translators: Explains the Saved waveforms row and its Clear waveforms button.
+#: src/ui/settings.rs
+msgid "A song heard here shows its shape again whenever it plays, from any album, until you clear them. At most 200 MB is kept; past that, the longest unused go first."
+msgstr "Burada dinlenen bir şarkı, siz temizleyene kadar hangi albümden çalınırsa çalınsın her seferinde şeklini yeniden gösterir. En fazla 200 MB saklanır; bunun ötesinde en uzun süredir kullanılmayanlar önce gider."
+
+#: src/ui/settings.rs
+msgid "Clear waveforms"
+msgstr "Dalga formlarını temizle"
+
+#. Translators: {size} includes its unit, such as 12.5 MB.
+#: src/app.rs
+msgid "Cleared {size} of waveforms"
+msgstr "{size} dalga formu temizlendi"
+
+#. Translators: {error} is an error message.
+#: src/app.rs
+msgid "Couldn't clear waveforms: {error}"
+msgstr "Dalga formları temizlenemedi: {error}"

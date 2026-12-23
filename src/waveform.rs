@@ -230,10 +230,11 @@ impl Wave {
     }
 
     /// Takes `other`'s bins where this one has not heard its own. Waves of
-    /// another song or length are left out: a song whose length changed is
-    /// heard again.
+    /// another song are left out, and so are lengths more than a fiftieth
+    /// apart: a song whose length changed is heard again, while the few
+    /// milliseconds one copy of a song differs from another are not.
     pub fn fill_from(&mut self, other: &Wave) -> bool {
-        if other.uri != self.uri || other.bins.len() != self.bins.len() {
+        if other.uri != self.uri || !same_length(self.bins.len(), other.bins.len()) {
             return false;
         }
         let mut changed = false;
@@ -487,6 +488,17 @@ impl Recorder {
         }
     }
 
+    /// Lets go of everything heard, as when the kept waveforms are cleared:
+    /// the playing song starts over from where it is.
+    pub fn forget(&self) {
+        let mut state = self.state();
+        state.finished.clear();
+        if let Some(wave) = state.wave.as_mut() {
+            wave.bins.fill(Bin::default());
+        }
+        self.version.fetch_add(1, Ordering::Relaxed);
+    }
+
     /// The songs left behind since last asked, to keep on disk.
     pub fn take_finished(&self) -> Vec<Wave> {
         std::mem::take(&mut self.state().finished)
@@ -503,12 +515,40 @@ impl Recorder {
     }
 }
 
+/// Whether two waves this many bins long are one song's: within a fiftieth
+/// of each other, a bin at least.
+fn same_length(mine: usize, theirs: usize) -> bool {
+    mine.abs_diff(theirs) <= (mine / 50).max(1)
+}
+
+/// How much of the waveforms is kept at most: ten thousand songs at about
+/// ten kilobytes each fit twice over. Past it the longest unused go first.
+pub const KEEP_BYTES: u64 = 200 * 1024 * 1024;
+
+fn hashed(dir: &std::path::Path, key: &str, extension: &str) -> std::path::PathBuf {
+    use sha1::Digest;
+    let key = sha1::Sha1::digest(key.as_bytes());
+    let name: String = key.iter().map(|byte| format!("{byte:02x}")).collect();
+    dir.join(format!("{name}.{extension}"))
+}
+
 /// The waveform's file for `uri` in `dir`.
 pub fn file(dir: &std::path::Path, uri: &str) -> std::path::PathBuf {
-    use sha1::Digest;
-    let key = sha1::Sha1::digest(uri.as_bytes());
-    let name: String = key.iter().map(|byte| format!("{byte:02x}")).collect();
-    dir.join(format!("{name}.wave"))
+    hashed(dir, uri, "wave")
+}
+
+/// What one song is called wherever it appears, on any album: its artists
+/// and title, without case. Kept only as a hash, as a file's name.
+pub fn alias(artists: &[&str], title: &str) -> Option<String> {
+    let title = title.trim().to_lowercase();
+    if title.is_empty() || artists.is_empty() {
+        return None;
+    }
+    let artists: Vec<String> = artists
+        .iter()
+        .map(|name| name.trim().to_lowercase())
+        .collect();
+    Some(format!("{}\n{title}", artists.join("\n")))
 }
 
 /// The waveform kept for `uri`, if any.
@@ -519,9 +559,38 @@ pub fn read(dir: &std::path::Path, uri: &str) -> Option<Wave> {
     Wave::from_bytes(uri, &bytes)
 }
 
+/// The waveform kept for `uri`, or failing that for the same song heard
+/// from another album, `duration_ms` long give or take a fiftieth.
+pub fn read_as(
+    dir: &std::path::Path,
+    uri: &str,
+    alias: Option<&str>,
+    duration_ms: u32,
+) -> Option<Wave> {
+    if let Some(wave) = read(dir, uri) {
+        return Some(wave);
+    }
+    let path = hashed(dir, alias?, "alias");
+    let other = std::fs::read_to_string(&path).ok()?;
+    crate::keep::used(&path);
+    let other = other.trim();
+    if other == uri {
+        return None;
+    }
+    let mut wave = read(dir, other)?;
+    let count = duration_ms.div_ceil(BIN_MS) as usize;
+    if !same_length(count, wave.bins.len()) {
+        return None;
+    }
+    wave.uri = uri.to_string();
+    wave.duration_ms = duration_ms;
+    wave.bins.resize(count, Bin::default());
+    Some(wave)
+}
+
 /// Keeps `wave`, joined with what was kept before, written whole or not at
-/// all.
-pub fn store(dir: &std::path::Path, wave: &Wave) -> std::io::Result<()> {
+/// all, and under `alias` too, so the song shows its shape from any album.
+pub fn store(dir: &std::path::Path, wave: &Wave, alias: Option<&str>) -> std::io::Result<()> {
     let mut wave = wave.clone();
     if let Some(kept) = read(dir, &wave.uri) {
         wave.fill_from(&kept);
@@ -530,7 +599,62 @@ pub fn store(dir: &std::path::Path, wave: &Wave) -> std::io::Result<()> {
     let path = file(dir, &wave.uri);
     let partial = path.with_extension("wave.part");
     std::fs::write(&partial, wave.to_bytes())?;
-    std::fs::rename(&partial, &path)
+    std::fs::rename(&partial, &path)?;
+    if let Some(alias) = alias {
+        let path = hashed(dir, alias, "alias");
+        if std::fs::read_to_string(&path).ok().as_deref() != Some(wave.uri.as_str()) {
+            std::fs::write(&path, &wave.uri)?;
+        }
+    }
+    Ok(())
+}
+
+/// Deletes the longest unused waveforms until what is kept fits in `limit`.
+/// Returns the bytes freed.
+pub fn trim(dir: &std::path::Path, limit: u64) -> u64 {
+    let mut files: Vec<_> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let metadata = entry.metadata().ok()?;
+            metadata.is_file().then(|| {
+                let used = metadata.modified().unwrap_or(std::time::UNIX_EPOCH);
+                (used, metadata.len(), entry.path())
+            })
+        })
+        .collect();
+    let mut total: u64 = files.iter().map(|(_, bytes, _)| bytes).sum();
+    files.sort();
+    let mut freed = 0;
+    for (_, bytes, path) in files {
+        if total <= limit {
+            break;
+        }
+        if std::fs::remove_file(&path).is_ok() {
+            total -= bytes;
+            freed += bytes;
+        }
+    }
+    freed
+}
+
+/// [`trim`] to [`KEEP_BYTES`] on the first call and every 64th after: the
+/// folder is read whole only now and then, not at every song.
+pub fn trim_now_and_then(dir: &std::path::Path) {
+    static STORES: AtomicU64 = AtomicU64::new(0);
+    if STORES.fetch_add(1, Ordering::Relaxed).is_multiple_of(64) {
+        trim(dir, KEEP_BYTES);
+    }
+}
+
+/// Deletes every kept waveform, as the listener asked. Returns the bytes
+/// freed.
+pub fn clear(dir: &std::path::Path) -> std::io::Result<u64> {
+    if !dir.exists() {
+        return Ok(0);
+    }
+    Ok(trim(dir, 0))
 }
 
 #[cfg(test)]
@@ -759,6 +883,7 @@ mod tests {
         assert_eq!(playing.bins[0].peak, 9);
         assert_eq!(playing.bins[1].peak, 50);
         assert!(!playing.fill_from(&Wave::new("spotify:track:a", 900).unwrap()));
+        assert!(!playing.fill_from(&Wave::new("spotify:track:b", 300).unwrap()));
         assert!(Wave::from_bytes("spotify:track:a", b"SWF1\x2c\x01\0\0").is_none());
     }
 
@@ -767,12 +892,66 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("sirensong-wave-{}", std::process::id()));
         let mut first = Wave::new("spotify:track:a", 200).unwrap();
         first.bins[0].peak = 5;
-        store(&dir, &first).unwrap();
+        store(&dir, &first, None).unwrap();
         let mut second = Wave::new("spotify:track:a", 200).unwrap();
         second.bins[1].peak = 6;
-        store(&dir, &second).unwrap();
+        store(&dir, &second, None).unwrap();
         let kept = read(&dir, "spotify:track:a").unwrap();
         assert_eq!((kept.bins[0].peak, kept.bins[1].peak), (5, 6));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_copy_a_few_milliseconds_longer_is_the_same_song() {
+        let mut kept = Wave::new("spotify:track:a", 209_000).unwrap();
+        kept.bins[0].peak = 5;
+        let mut playing = Wave::new("spotify:track:a", 209_012).unwrap();
+        assert!(playing.fill_from(&kept));
+        assert_eq!(playing.bins[0].peak, 5);
+        assert_eq!(playing.bins.len(), 2091);
+    }
+
+    #[test]
+    fn the_same_song_from_another_album_shows_its_shape() {
+        let dir = std::env::temp_dir().join(format!("sirensong-alias-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let song = alias(&["Some Band"], "A Song");
+        assert_eq!(song, alias(&[" some band"], "a song "));
+        let mut single = Wave::new("spotify:track:single", 180_000).unwrap();
+        single.bins[10].peak = 9;
+        store(&dir, &single, song.as_deref()).unwrap();
+        let album = read_as(&dir, "spotify:track:album", song.as_deref(), 180_400).unwrap();
+        assert_eq!(album.uri, "spotify:track:album");
+        assert_eq!(album.bins.len(), 1804);
+        assert_eq!(album.bins[10].peak, 9);
+        assert!(read_as(&dir, "spotify:track:live", song.as_deref(), 240_000).is_none());
+        let other = alias(&["Some Band"], "Another Song");
+        assert!(read_as(&dir, "spotify:track:album", other.as_deref(), 180_000).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn past_the_limit_the_longest_unused_go_first() {
+        let dir = std::env::temp_dir().join(format!("sirensong-trim-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let now = std::time::SystemTime::now();
+        for (index, uri) in ["a", "b", "c"].iter().enumerate() {
+            let wave = Wave::new(uri, 1_000).unwrap();
+            store(&dir, &wave, None).unwrap();
+            std::fs::File::options()
+                .write(true)
+                .open(file(&dir, uri))
+                .unwrap()
+                .set_modified(now - std::time::Duration::from_secs(3600 * (3 - index as u64)))
+                .unwrap();
+        }
+        let each = std::fs::metadata(file(&dir, "a")).unwrap().len();
+        assert_eq!(trim(&dir, each * 3), 0, "nothing goes while it fits");
+        assert_eq!(trim(&dir, each * 2), each);
+        assert!(!file(&dir, "a").exists(), "the longest unused went");
+        assert!(file(&dir, "b").exists() && file(&dir, "c").exists());
+        assert_eq!(clear(&dir).unwrap(), each * 2);
+        assert!(read(&dir, "c").is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

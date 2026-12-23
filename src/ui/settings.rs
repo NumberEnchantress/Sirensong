@@ -2162,6 +2162,14 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 "Which end of the player bar the play buttons sit at, beside the song on the left or on their own at the right. Drag the bar's top edge to make it taller or shorter; a double click puts it back.",
             ),
         ),
+        RowText::new(
+            gettext(locale, "Saved waveforms"),
+            gettext(
+                locale,
+                // Translators: Explains the Saved waveforms row and its Clear waveforms button.
+                "A song heard here shows its shape again whenever it plays, from any album, until you clear them. At most 200 MB is kept; past that, the longest unused go first.",
+            ),
+        ),
     ];
     // What Sirensong keeps of what you did, with Vacuum under Privacy.
     // Translators: A settings section under Privacy: the play history and the search log Sirensong keeps on this computer.
@@ -3780,6 +3788,26 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                         .changed()
                         {
                             changed = true;
+                        }
+                    },
+                );
+                filtered_row(
+                    ui,
+                    &palette,
+                    &needle,
+                    &visualizers_title,
+                    &visualizer_rows[7],
+                    |ui| {
+                        if theme::soft_button(
+                            ui,
+                            &palette,
+                            Some(Icon::Trash),
+                            &gettext(locale, "Clear waveforms"),
+                            false,
+                        )
+                        .clicked()
+                        {
+                            app.actions.push(Action::ClearWaveforms);
                         }
                     },
                 );

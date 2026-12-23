@@ -6230,3 +6230,26 @@ msgstr "Праворуч"
 #: src/ui/playlist_map.rs
 msgid "In no folder"
 msgstr "Поза папками"
+
+#: src/ui/settings.rs
+msgid "Saved waveforms"
+msgstr "Збережені хвилеформи"
+
+#. Translators: Explains the Saved waveforms row and its Clear waveforms button.
+#: src/ui/settings.rs
+msgid "A song heard here shows its shape again whenever it plays, from any album, until you clear them. At most 200 MB is kept; past that, the longest unused go first."
+msgstr "Пісня, прослухана тут, знову показує свою форму щоразу, коли грає, з будь-якого альбому, доки ви їх не очистите. Зберігається не більше 200 МБ; понад це першими зникають ті, що найдовше не використовувалися."
+
+#: src/ui/settings.rs
+msgid "Clear waveforms"
+msgstr "Очистити хвилеформи"
+
+#. Translators: {size} includes its unit, such as 12.5 MB.
+#: src/app.rs
+msgid "Cleared {size} of waveforms"
+msgstr "Очищено {size} хвилеформ"
+
+#. Translators: {error} is an error message.
+#: src/app.rs
+msgid "Couldn't clear waveforms: {error}"
+msgstr "Не вдалося очистити хвилеформи: {error}"
