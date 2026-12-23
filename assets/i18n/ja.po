@@ -6212,3 +6212,13 @@ msgstr "音量を入力 (%)"
 #: src/ui/player_bar.rs
 msgid "Type a volume from 0 to 100 and press Enter, or scroll over it"
 msgstr "0 から 100 の音量を入力して Enter を押すか、上でスクロールします"
+
+#. Translators: A button on the lyrics panel: moves the lyrics into a window of their own.
+#: src/ui/lyrics.rs
+msgid "Pop out the lyrics"
+msgstr "歌詞を別ウィンドウで表示"
+
+#. Translators: A button in the lyrics' own window: closes it and shows the lyrics in the main window's side panel again.
+#: src/ui/lyrics.rs
+msgid "Put the lyrics back in the side panel"
+msgstr "歌詞をサイドパネルに戻す"

@@ -947,7 +947,7 @@ impl Pane {
 
     fn open(self, app: &App) -> bool {
         match self {
-            Pane::Lyrics => app.show_lyrics_panel,
+            Pane::Lyrics => app.show_lyrics_panel || app.lyrics_popout,
             Pane::Queue => app.show_queue_panel || matches!(app.page(), Page::Queue),
             Pane::Friends => app.show_friends_panel,
         }

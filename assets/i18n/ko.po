@@ -6162,3 +6162,13 @@ msgstr "음량 입력 (%)"
 #: src/ui/player_bar.rs
 msgid "Type a volume from 0 to 100 and press Enter, or scroll over it"
 msgstr "0에서 100 사이의 음량을 입력하고 Enter를 누르거나 위에서 스크롤하세요"
+
+#. Translators: A button on the lyrics panel: moves the lyrics into a window of their own.
+#: src/ui/lyrics.rs
+msgid "Pop out the lyrics"
+msgstr "가사를 별도 창으로 열기"
+
+#. Translators: A button in the lyrics' own window: closes it and shows the lyrics in the main window's side panel again.
+#: src/ui/lyrics.rs
+msgid "Put the lyrics back in the side panel"
+msgstr "가사를 사이드 패널로 되돌리기"

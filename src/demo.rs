@@ -7369,7 +7369,8 @@ mod tests {
             }));
             app.lyrics_following = false;
             let (tree, _) = sidebar_frame(&ctx, &mut app, egui::vec2(1920.0, 800.0), vec![]);
-            for button in ["Full screen lyrics", "Follow"] {
+            let mut drawn_at = Vec::new();
+            for button in ["Full screen lyrics", "Pop out the lyrics", "Follow"] {
                 let id = accessible_node(&tree, button, Role::Button);
                 let node = tree.nodes.iter().find(|(node, _)| *node == id).unwrap();
                 let at = node.1.bounds().unwrap();
@@ -7377,9 +7378,31 @@ mod tests {
                     at.x0 >= f64::from(panel.left()) && at.x1 <= f64::from(panel.right()),
                     "{button} at {chosen}: {at:?} in {panel:?}"
                 );
+                drawn_at.push(at);
             }
+            // The pop-out button sits just before full screen, on its row.
+            let (full, out) = (drawn_at[0], drawn_at[1]);
+            assert!(
+                out.x1 <= full.x0 && (out.y0 - full.y0).abs() < 1.0,
+                "at {chosen}: {out:?} beside {full:?}"
+            );
             app.backend.shutdown();
         }
+    }
+
+    /// The lyrics' own window shows them with the way back to the panel,
+    /// and the panel stays closed meanwhile.
+    #[test]
+    fn the_lyrics_window_offers_the_way_back() {
+        use egui::accesskit::Role;
+        let (ctx, mut app) = accessible_app("lyrics-popout");
+        app.settings.sidebar_visible = false;
+        app.show_lyrics_panel = false;
+        app.lyrics_popout = true;
+        let (tree, _) = sidebar_frame(&ctx, &mut app, egui::vec2(1280.0, 800.0), vec![]);
+        accessible_node(&tree, "Put the lyrics back in the side panel", Role::Button);
+        assert!(egui::PanelState::load(&ctx, egui::Id::new("lyrics-panel")).is_none());
+        app.backend.shutdown();
     }
 
     /// The zoom keys size the lyrics' words while the panel is selected, by a

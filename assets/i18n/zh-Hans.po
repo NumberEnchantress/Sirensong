@@ -6074,3 +6074,13 @@ msgstr "输入音量 (%)"
 #: src/ui/player_bar.rs
 msgid "Type a volume from 0 to 100 and press Enter, or scroll over it"
 msgstr "输入 0 到 100 的音量并按 Enter，或在其上滚动"
+
+#. Translators: A button on the lyrics panel: moves the lyrics into a window of their own.
+#: src/ui/lyrics.rs
+msgid "Pop out the lyrics"
+msgstr "在单独窗口中显示歌词"
+
+#. Translators: A button in the lyrics' own window: closes it and shows the lyrics in the main window's side panel again.
+#: src/ui/lyrics.rs
+msgid "Put the lyrics back in the side panel"
+msgstr "将歌词放回侧边栏"

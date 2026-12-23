@@ -2888,6 +2888,12 @@ pub struct SessionState {
     pub queue_open: Option<bool>,
     /// Whether the lyrics panel was open.
     pub lyrics_open: Option<bool>,
+    /// Whether the lyrics were in a window of their own.
+    pub lyrics_popout: Option<bool>,
+    /// That window's inner size.
+    pub lyrics_popout_size: Option<[f32; 2]>,
+    /// That window's position, as the main window's is kept.
+    pub lyrics_popout_pos: Option<[f32; 2]>,
     /// Whether the listening activity panel was open.
     pub friends_open: Option<bool>,
     /// Which tab the queue panel showed: `queue` or `recents`.

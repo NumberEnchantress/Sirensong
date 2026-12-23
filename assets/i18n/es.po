@@ -6250,3 +6250,13 @@ msgstr "Escribe un volumen (%)"
 #: src/ui/player_bar.rs
 msgid "Type a volume from 0 to 100 and press Enter, or scroll over it"
 msgstr "Escribe un volumen de 0 a 100 y pulsa Intro, o desplázate sobre él"
+
+#. Translators: A button on the lyrics panel: moves the lyrics into a window of their own.
+#: src/ui/lyrics.rs
+msgid "Pop out the lyrics"
+msgstr "Abrir la letra en una ventana aparte"
+
+#. Translators: A button in the lyrics' own window: closes it and shows the lyrics in the main window's side panel again.
+#: src/ui/lyrics.rs
+msgid "Put the lyrics back in the side panel"
+msgstr "Devolver la letra al panel lateral"

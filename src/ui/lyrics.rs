@@ -143,6 +143,18 @@ pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
                 {
                     app.actions.push(Action::SetLyricsFullscreen(true));
                 }
+                if theme::icon_button(
+                    ui,
+                    Icon::PictureInPicture,
+                    18.0,
+                    palette.secondary,
+                    palette.text,
+                    &gettext(app.locale, "Pop out the lyrics"),
+                )
+                .clicked()
+                {
+                    app.actions.push(Action::PopOutLyrics(true));
+                }
                 if room >= TITLE_MIN_WIDTH {
                     follow_button(app, ui);
                 }
@@ -163,6 +175,72 @@ pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
         app.settings.lyrics_width = current_width;
         app.actions.push(Action::SettingsChanged);
     }
+}
+
+/// The size the lyrics' own window first opens at.
+const POPOUT_SIZE: egui::Vec2 = vec2(380.0, 620.0);
+/// The smallest it can be made.
+const POPOUT_MIN_SIZE: egui::Vec2 = vec2(220.0, 180.0);
+
+/// The lyrics in a window of their own. Closing it closes them; its button
+/// puts them back in the side panel. It opens where it was last left.
+pub fn popout(app: &mut App, ctx: &egui::Context) {
+    let builder = app.lyrics_popout_geometry.apply(
+        egui::ViewportBuilder::default()
+            .with_title(format!("{} - Sirensong", gettext(app.locale, "Lyrics")))
+            .with_inner_size(POPOUT_SIZE)
+            .with_min_inner_size(POPOUT_MIN_SIZE),
+    );
+    ctx.show_viewport_immediate(
+        egui::ViewportId::from_hash_of("lyrics-popout"),
+        builder,
+        |ui, _class| {
+            let window = ui.ctx().clone();
+            if window.input(|input| input.viewport().close_requested()) {
+                app.lyrics_popout = false;
+                return;
+            }
+            app.lyrics_popout_geometry.remember(&window);
+            popout_window(app, ui);
+            // The zoom keys size the lyrics here, before the keys that
+            // play and pause from any of the app's windows.
+            zoom_keys(app, &window);
+            super::keys::handle(app, &window);
+        },
+    );
+}
+
+/// What fills the lyrics' own window: Follow and the way back, then the
+/// lyrics as the panel shows them.
+fn popout_window(app: &mut App, ui: &mut egui::Ui) {
+    let palette = app.palette;
+    egui::CentralPanel::default()
+        .frame(
+            Frame::new()
+                .fill(palette.panel)
+                .inner_margin(Margin::symmetric(12, 12)),
+        )
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if theme::icon_button(
+                        ui,
+                        Icon::PanelRight,
+                        18.0,
+                        palette.secondary,
+                        palette.text,
+                        &gettext(app.locale, "Put the lyrics back in the side panel"),
+                    )
+                    .clicked()
+                    {
+                        app.actions.push(Action::PopOutLyrics(false));
+                    }
+                    follow_button(app, ui);
+                });
+            });
+            ui.add_space(8.0);
+            contents(app, ui);
+        });
 }
 
 /// Picks the song back up after scrolling by hand, while there is one to.

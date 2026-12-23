@@ -1555,6 +1555,9 @@ pub enum Action {
     ToggleSidebar,
     ToggleQueuePanel,
     ToggleLyricsPanel,
+    /// Moves the lyrics into a window of their own (`true`), or back into
+    /// the side panel (`false`).
+    PopOutLyrics(bool),
     /// Show or hide what friends are listening to, in the right panel.
     ToggleFriendsPanel,
     /// The relation graph shows these playlists, each with its song

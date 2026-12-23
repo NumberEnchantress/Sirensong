@@ -1435,6 +1435,11 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **A percent box beside the volume** shows it and takes any whole percent typed into it, kept on Enter or on leaving the box and dropped on Escape; the wheel over it moves the volume by 5 %. In a narrow window the triangle gives way and the box stays. Settings > Visualizers > Volume percent box, on by default.
 - **A click on the triangle sets the volume where it lands**, to the nearest ten; a drag still moves it from where it was. Snapping is now a setting, Snap the volume to tens, on by default; off, a click or drag gives any percent. Shift gives any percent either way.
 
+### Lyrics in a window of their own, 23 December 2026 (round 118)
+
+- **A pop-out button** beside Full screen lyrics, at the top of the lyrics panel, moves the lyrics into a window of their own, which can be moved, sized and kept beside anything. The panel closes meanwhile. The window shows the lyrics as the panel does, with Follow; the zoom keys size its words, and the playback keys work there too.
+- **Its panel button** puts the lyrics back in the side panel. Closing the window, the lyrics key (L) or the Lyrics tile closes them, as they would close the panel. The window opens again where it was left, and is open again after a restart if it was open at the end.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

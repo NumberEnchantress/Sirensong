@@ -12,7 +12,7 @@ pub mod home;
 mod keys;
 pub mod library;
 pub mod login;
-mod lyrics;
+pub(crate) mod lyrics;
 pub mod new_releases;
 mod picker;
 pub mod player_bar;

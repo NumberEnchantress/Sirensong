@@ -950,6 +950,10 @@ pub struct App {
     pub mini_beside: bool,
     /// Where it was when it opened there.
     pub mini_beside_at: Option<[f32; 2]>,
+    /// The lyrics are in a window of their own instead of the side panel.
+    pub lyrics_popout: bool,
+    /// Where that window is and how big, kept for the next time it opens.
+    pub lyrics_popout_geometry: fastframe_shell::window::Geometry,
     /// The line the panel last positioned itself for (`Some(None)` before
     /// the first line), so it moves once per change; `None` until it has
     /// positioned itself at all for this track.
@@ -1865,6 +1869,12 @@ impl App {
             lyrics_selected: false,
             mini_beside: false,
             mini_beside_at: None,
+            lyrics_popout: session.lyrics_popout.unwrap_or(false),
+            lyrics_popout_geometry: fastframe_shell::window::Geometry {
+                size: session.lyrics_popout_size,
+                position: session.lyrics_popout_pos,
+                maximized: false,
+            },
             lyrics_line_shown: None,
             show_devices: false,
             phone: cfg!(target_os = "android"),
@@ -4650,7 +4660,7 @@ impl App {
                         }
                         if matches!(self.lyrics, Loadable::Loaded(None) | Loadable::Failed(_)) {
                             self.lyrics = Loadable::NotLoaded;
-                            if self.show_lyrics_panel || self.lyrics_fullscreen.is_some() {
+                            if self.lyrics_wanted() {
                                 self.request_lyrics();
                             }
                         }
@@ -5599,7 +5609,7 @@ impl App {
             self.tint_for(Some(&url));
         }
         self.read_queue_after_song(followed);
-        if self.show_lyrics_panel || self.lyrics_fullscreen.is_some() {
+        if self.lyrics_wanted() {
             // Fullscreen shows lyrics without the panel flag when the
             // queue column is open; a track change must refresh them.
             self.request_lyrics();
@@ -5669,6 +5679,12 @@ impl App {
 
     /// Asks for the playing track's lyrics unless they are here or on the
     /// way. Podcasts have no lyrics to ask for.
+    /// Whether lyrics show anywhere: the panel, full screen or their own
+    /// window.
+    fn lyrics_wanted(&self) -> bool {
+        self.show_lyrics_panel || self.lyrics_fullscreen.is_some() || self.lyrics_popout
+    }
+
     pub fn request_lyrics(&mut self) {
         let Some(now) = self.now_playing() else {
             return;
@@ -17520,6 +17536,21 @@ impl App {
                     self.refresh_queue(true);
                 }
             }
+            // Lyrics in their own window close as an open panel would.
+            Action::ToggleLyricsPanel if self.lyrics_popout => {
+                self.lyrics_popout = false;
+            }
+            Action::PopOutLyrics(out) => {
+                self.lyrics_popout = out;
+                self.show_lyrics_panel = !out;
+                if !out && !self.settings.stack_side_panels {
+                    self.show_queue_panel = false;
+                    self.show_friends_panel = false;
+                }
+                self.lyrics_following = true;
+                self.lyrics_line_shown = None;
+                self.request_lyrics();
+            }
             Action::ToggleLyricsPanel => {
                 self.leave_lyrics_fullscreen(ctx);
                 self.show_lyrics_panel = !self.show_lyrics_panel;
@@ -17641,7 +17672,8 @@ impl App {
                     // The queue flag is preserved: an open side panel becomes
                     // the fullscreen queue column instead of vanishing. The
                     // lyrics panel yields, so normal mode never shows both.
-                    if !self.show_queue_panel {
+                    // Lyrics in their own window stay there.
+                    if !self.show_queue_panel && !self.lyrics_popout {
                         self.show_lyrics_panel = true;
                     }
                     self.show_friends_panel = false;
@@ -20086,6 +20118,9 @@ impl App {
                 crate::ui::winamp::beside(self, ctx);
             }
         }
+        if self.lyrics_popout && !needs_sign_in && !self.window_hidden {
+            crate::ui::lyrics::popout(self, ctx);
+        }
         self.apply_actions(ctx);
         let autoscroll = self.autoscroll.finish(
             ctx,
@@ -20327,6 +20362,9 @@ impl App {
                 window_maximized: self.window_geometry.maximized,
                 queue_open: Some(self.show_queue_panel),
                 lyrics_open: Some(self.show_lyrics_panel),
+                lyrics_popout: Some(self.lyrics_popout),
+                lyrics_popout_size: self.lyrics_popout_geometry.size,
+                lyrics_popout_pos: self.lyrics_popout_geometry.position,
                 friends_open: Some(self.show_friends_panel),
                 queue_tab: Some(self.queue_tab.encode().to_string()),
                 winamp_pos: self.winamp.geometry.position,
@@ -20789,7 +20827,7 @@ fn unix_now() -> u64 {
 /// This fork's own version: `v` and the round of changes it ships. A test
 /// holds it to the newest round in NOTES.md. Spotifast's version, which it
 /// is built on, shows beside it only in Settings.
-pub const FORK_VERSION: &str = "v117";
+pub const FORK_VERSION: &str = "v118";
 
 #[cfg(test)]
 #[test]
@@ -22674,6 +22712,52 @@ mod tests {
             app.show_queue_panel,
             "entering fullscreen keeps the open queue as its column"
         );
+    }
+
+    /// The lyrics move into a window of their own and back, showing in
+    /// one place at a time; the lyrics key or tile closes that window as it
+    /// would the panel, and the window is remembered for the next run.
+    #[test]
+    fn the_lyrics_pop_out_and_back_in() {
+        let mut app = headless_app();
+        let ctx = egui::Context::default();
+        app.settings.stack_side_panels = false;
+        app.show_lyrics_panel = true;
+        app.apply(Action::PopOutLyrics(true), &ctx);
+        assert!(app.lyrics_popout && !app.show_lyrics_panel);
+        assert!(
+            app.lyrics_wanted(),
+            "the window still wants the song's lyrics"
+        );
+        app.apply(Action::SetLyricsFullscreen(true), &ctx);
+        assert!(
+            app.lyrics_popout && !app.show_lyrics_panel,
+            "full screen leaves them there"
+        );
+        app.lyrics_fullscreen = None;
+        app.apply(Action::ToggleLyricsPanel, &ctx);
+        assert!(
+            !app.lyrics_popout && !app.show_lyrics_panel,
+            "the lyrics key closes the window"
+        );
+        app.lyrics_popout = true;
+        app.show_queue_panel = true;
+        app.apply(Action::PopOutLyrics(false), &ctx);
+        assert!(app.show_lyrics_panel && !app.lyrics_popout);
+        assert!(
+            !app.show_queue_panel,
+            "back in the panel, they take the queue's place"
+        );
+
+        let session = crate::settings::SessionState {
+            lyrics_popout: Some(true),
+            lyrics_popout_size: Some([400.0, 500.0]),
+            lyrics_popout_pos: Some([30.0, 40.0]),
+            ..Default::default()
+        };
+        let text = session.encode().unwrap();
+        let back: crate::settings::SessionState = serde_json::from_str(&text).unwrap();
+        assert_eq!(back, session);
     }
 
     /// Entering fullscreen never leaves both side panels open: the
