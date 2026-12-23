@@ -3627,6 +3627,124 @@ pub fn thin_slider(
     event
 }
 
+/// The volume as a triangle rising to the right, `size` across and up,
+/// filled to `value` (0..=1) in the accent. Pressing it changes nothing:
+/// dragging moves the volume from where it was, by as far as the pointer
+/// goes, settling on tens of percent, or on any percent with Shift held.
+/// The wheel, keys and screen readers work as on [`thin_slider`].
+pub fn volume_triangle(
+    ui: &mut Ui,
+    palette: &Palette,
+    id: egui::Id,
+    label: &str,
+    value: f32,
+    size: Vec2,
+    wheel_step: Option<f32>,
+) -> SliderEvent {
+    let (_, rect) = ui.allocate_space(size);
+    let response = ui.interact(rect, id, Sense::click_and_drag());
+    let dragging_value = ui.data(|data| data.get_temp::<f32>(id));
+    let start_id = id.with("from");
+    let mut event = SliderEvent::None;
+    if response.drag_started() {
+        let origin = ui
+            .input(|input| input.pointer.press_origin())
+            .or(response.interact_pointer_pos())
+            .map_or(rect.left(), |pos| pos.x);
+        ui.data_mut(|data| data.insert_temp(start_id, (value, origin)));
+    }
+    if response.dragged()
+        && let Some((from, origin)) = ui.data(|data| data.get_temp::<(f32, f32)>(start_id))
+        && let Some(pos) = response.interact_pointer_pos()
+    {
+        let fine = ui.input(|input| input.modifiers.shift);
+        let v = triangle_value(from, (pos.x - origin) / rect.width().max(1.0), fine);
+        ui.data_mut(|data| data.insert_temp(id, v));
+        event = SliderEvent::Dragging(v);
+    }
+    if response.drag_stopped() {
+        let v = dragging_value.unwrap_or(value);
+        ui.data_mut(|data| {
+            data.remove::<f32>(id);
+            data.remove::<(f32, f32)>(start_id);
+        });
+        event = SliderEvent::Committed(v);
+    }
+    let (event, shown, active) = slider_keys(
+        ui,
+        &response,
+        label,
+        value,
+        wheel_step,
+        event,
+        dragging_value,
+    );
+    if ui.is_rect_visible(rect) {
+        let painter = ui.painter_at(rect.expand(2.0));
+        let wedge = |fraction: f32| {
+            vec![
+                rect.left_bottom(),
+                pos2(rect.left() + rect.width() * fraction, rect.bottom()),
+                pos2(
+                    rect.left() + rect.width() * fraction,
+                    rect.bottom() - rect.height() * fraction,
+                ),
+            ]
+        };
+        let track = if palette.dark {
+            Color32::from_white_alpha(40)
+        } else {
+            Color32::from_black_alpha(30)
+        };
+        painter.add(egui::Shape::convex_polygon(
+            wedge(1.0),
+            track,
+            egui::Stroke::NONE,
+        ));
+        let shown = shown.clamp(0.0, 1.0);
+        if shown > 0.0 {
+            painter.add(egui::Shape::convex_polygon(
+                wedge(shown),
+                palette.accent,
+                egui::Stroke::NONE,
+            ));
+        }
+        if active {
+            let x = rect.left() + rect.width() * shown;
+            let top = rect.bottom() - (rect.height() * shown).max(6.0);
+            painter.rect_filled(
+                Rect::from_min_max(pos2(x - 1.0, top), pos2(x + 1.0, rect.bottom())),
+                1.0,
+                palette.text,
+            );
+        }
+    }
+    event
+}
+
+/// Where a drag `moved` (in the triangle's widths) takes the volume from
+/// `from`: the next ten percent in that direction once the pointer reaches
+/// it, so a small move doesn't jump the other way, or any percent when
+/// `fine`.
+fn triangle_value(from: f32, moved: f32, fine: bool) -> f32 {
+    let raw = (from + moved).clamp(0.0, 1.0);
+    if fine {
+        return (raw * 100.0).round() / 100.0;
+    }
+    let tens = raw * 10.0;
+    let snapped = if moved >= 0.0 {
+        (tens + 1e-4).floor() / 10.0
+    } else {
+        (tens - 1e-4).ceil() / 10.0
+    };
+    if moved >= 0.0 {
+        snapped.max(from)
+    } else {
+        snapped.min(from)
+    }
+    .clamp(0.0, 1.0)
+}
+
 /// The seek bar drawn as the song's waveform, `height` points tall:
 /// mirrored rounded bars, tall where the song is loud and short where it is
 /// quiet, each section evened out ([`crate::waveform::Wave::sections`]).
@@ -3768,10 +3886,34 @@ fn slider_input(
         ui.data_mut(|data| data.remove::<f32>(id));
         event = SliderEvent::Committed(v);
     }
+    slider_keys(
+        ui,
+        &response,
+        label,
+        value,
+        wheel_step,
+        event,
+        dragging_value,
+    )
+}
+
+/// What a slider takes besides the pointer, for [`slider_input`] and
+/// [`volume_triangle`]: the wheel, arrow keys and screen readers' requests,
+/// over `event`, the pointer's. Gives the event, the value to show and
+/// whether to draw the slider active.
+fn slider_keys(
+    ui: &mut Ui,
+    response: &egui::Response,
+    label: &str,
+    value: f32,
+    wheel_step: Option<f32>,
+    mut event: SliderEvent,
+    dragging_value: Option<f32>,
+) -> (SliderEvent, f32, bool) {
     if let Some(step) = wheel_step
         && response.enabled()
     {
-        let notches = wheel_notches(ui, &response);
+        let notches = wheel_notches(ui, response);
         if notches != 0 {
             event = SliderEvent::Committed((value + step * notches as f32).clamp(0.0, 1.0));
         }
@@ -4971,6 +5113,88 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn the_volume_triangle_settles_on_tens_and_moves_only_when_moved() {
+        // Up from 64 %: nothing until the pointer reaches 70 %, then tens.
+        assert_eq!(triangle_value(0.64, 0.03, false), 0.64);
+        assert!((triangle_value(0.64, 0.06, false) - 0.7).abs() < 1e-6);
+        assert!((triangle_value(0.64, 0.2, false) - 0.8).abs() < 1e-6);
+        // Down likewise, and never past either end.
+        assert_eq!(triangle_value(0.64, -0.02, false), 0.64);
+        assert!((triangle_value(0.64, -0.05, false) - 0.6).abs() < 1e-6);
+        assert_eq!(triangle_value(0.64, -2.0, false), 0.0);
+        assert_eq!(triangle_value(0.64, 2.0, false), 1.0);
+        // Shift: any percent.
+        assert!((triangle_value(0.64, 0.03, true) - 0.67).abs() < 1e-6);
+
+        let ctx = egui::Context::default();
+        let id = egui::Id::new("volume-triangle");
+        let size = vec2(400.0, 100.0);
+        let clip = Rect::from_min_size(pos2(0.0, 0.0), size);
+        let frame = |events| {
+            let mut event = SliderEvent::None;
+            run_on(&ctx, size, clip, events, |ui| {
+                event = volume_triangle(
+                    ui,
+                    &Palette::dark(),
+                    id,
+                    "Volume",
+                    0.4,
+                    vec2(200.0, 28.0),
+                    Some(0.05),
+                );
+            });
+            event
+        };
+        frame(Vec::new());
+        let rect = ctx.read_response(id).unwrap().rect;
+        let at = |fraction: f32| pos2(rect.left() + rect.width() * fraction, rect.center().y);
+        let button = |pos, pressed, modifiers| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers,
+        };
+        let none = egui::Modifiers::NONE;
+        // A press, or a click, far along it changes nothing.
+        let pressed = frame(vec![
+            egui::Event::PointerMoved(at(0.9)),
+            button(at(0.9), true, none),
+        ]);
+        assert!(matches!(pressed, SliderEvent::None));
+        let released = frame(vec![button(at(0.9), false, none)]);
+        assert!(
+            matches!(released, SliderEvent::None),
+            "a click keeps the volume"
+        );
+        // A drag a quarter along, from anywhere, takes 40 % to 60 %.
+        frame(vec![
+            egui::Event::PointerMoved(at(0.1)),
+            button(at(0.1), true, none),
+        ]);
+        let dragged = frame(vec![egui::Event::PointerMoved(at(0.35))]);
+        assert!(
+            matches!(dragged, SliderEvent::Dragging(v) if (v - 0.6).abs() < 1e-4),
+            "dragged to 60 %"
+        );
+        let committed = frame(vec![button(at(0.35), false, none)]);
+        assert!(matches!(committed, SliderEvent::Committed(v) if (v - 0.6).abs() < 1e-4));
+        // With Shift held, the same drag lands on 65 %.
+        let shift = egui::Modifiers::SHIFT;
+        frame(vec![
+            egui::Event::ModifiersChanged(shift),
+            egui::Event::PointerMoved(at(0.1)),
+            button(at(0.1), true, shift),
+        ]);
+        let fine = frame(vec![egui::Event::PointerMoved(at(0.35))]);
+        assert!(
+            matches!(fine, SliderEvent::Dragging(v) if (v - 0.65).abs() < 1e-4),
+            "Shift gives any percent"
+        );
+        frame(vec![button(at(0.35), false, shift)]);
+    }
+
     fn run(size: Vec2, clip: Rect, events: Vec<egui::Event>, f: impl FnMut(&mut Ui)) {
         run_on(&egui::Context::default(), size, clip, events, f);
     }

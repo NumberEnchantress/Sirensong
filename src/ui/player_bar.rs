@@ -931,8 +931,10 @@ const PART_GAP: f32 = 24.0;
 const SONG_WIDTHS: (f32, f32) = (188.0, 360.0);
 /// The song's room with its words over the seek bar: the cover and heart.
 const COVER_AND_HEART: f32 = 4.0 + 56.0 + 12.0 + 30.0;
-/// The volume slider's room, and the device and mute tiles' beside it.
-const VOLUME_ROOM: f32 = 92.0 + 10.0;
+/// A computer's volume triangle, across and up.
+const VOLUME_TRIANGLE: egui::Vec2 = egui::vec2(150.0, 28.0);
+/// The volume triangle's room, and the device and mute tiles' beside it.
+const VOLUME_ROOM: f32 = VOLUME_TRIANGLE.x + 10.0;
 const EXTRA_TILES: f32 = 2.0 * TILE + 6.0;
 /// The least the seek bar is given with the times beside it; narrower, the
 /// volume slider gives way, then the song's words, which go over it.
@@ -1306,12 +1308,14 @@ const EXTRAS_WIDTH: f32 = 92.0 + 4.0 * STACKED_TILE + 4.0 * 6.0 + 4.0;
 /// A tile's side in a phone's bar.
 const STACKED_TILE: f32 = 30.0;
 
-/// The volume slider, when `slider`, and the mute tile, laid from the right.
+/// The volume slider, when `slider`, and the mute tile, laid from the right:
+/// on a computer, `triangle`, the slider is the volume triangle.
 fn volume_controls(
     app: &mut App,
     ui: &mut egui::Ui,
     now: Option<&NowPlaying>,
     slider: bool,
+    triangle: bool,
     tile: f32,
 ) {
     let palette = app.palette;
@@ -1328,15 +1332,30 @@ fn volume_controls(
     let adjustable = !app.soloist_waiting() && now.is_none_or(|now| now.can_set_volume);
     let controls = ui.add_enabled_ui(adjustable, |ui| {
         if slider {
-            match thin_slider(
-                ui,
-                &palette,
-                egui::Id::new("volume-slider"),
-                &gettext(app.locale, "Volume (%)"),
-                shown as f32 / 100.0,
-                92.0,
-                Some(0.05),
-            ) {
+            let label = gettext(app.locale, "Volume (%)");
+            let id = egui::Id::new("volume-slider");
+            let event = if triangle {
+                super::widgets::volume_triangle(
+                    ui,
+                    &palette,
+                    id,
+                    &label,
+                    shown as f32 / 100.0,
+                    VOLUME_TRIANGLE,
+                    Some(0.05),
+                )
+            } else {
+                thin_slider(
+                    ui,
+                    &palette,
+                    id,
+                    &label,
+                    shown as f32 / 100.0,
+                    92.0,
+                    Some(0.05),
+                )
+            };
+            match event {
                 SliderEvent::Dragging(value) => {
                     app.volume_preview = Some(value);
                     app.actions
@@ -1433,7 +1452,7 @@ fn device_tile(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, tile:
 /// and listening activity open from the title bar.
 fn desktop_extras(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, volume: bool) {
     ui.spacing_mut().item_spacing.x = 6.0;
-    volume_controls(app, ui, now, volume, TILE);
+    volume_controls(app, ui, now, volume, true, TILE);
     device_tile(app, ui, now, TILE);
 }
 
@@ -1444,7 +1463,7 @@ fn extras(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, song_least
     // A phone has its own volume keys: without room for it, the slider goes
     // and the mute tile stays.
     let room = ui.max_rect().right() - song_least;
-    volume_controls(app, ui, now, room >= EXTRAS_WIDTH, STACKED_TILE);
+    volume_controls(app, ui, now, room >= EXTRAS_WIDTH, false, STACKED_TILE);
     ui.add_space(4.0);
     device_tile(app, ui, now, STACKED_TILE);
     // Listening activity goes first, keeping clear of the song's least room.

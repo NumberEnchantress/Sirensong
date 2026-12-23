@@ -20789,7 +20789,7 @@ fn unix_now() -> u64 {
 /// This fork's own version: `v` and the round of changes it ships. A test
 /// holds it to the newest round in NOTES.md. Spotifast's version, which it
 /// is built on, shows beside it only in Settings.
-pub const FORK_VERSION: &str = "v115";
+pub const FORK_VERSION: &str = "v116";
 
 #[cfg(test)]
 #[test]
@@ -41347,19 +41347,19 @@ mod tests {
             &mut app,
             2,
             vec![
-                egui::Event::PointerMoved(at(0.9)),
+                egui::Event::PointerMoved(at(0.3)),
                 egui::Event::PointerButton {
-                    pos: at(0.9),
+                    pos: at(0.3),
                     button: egui::PointerButton::Primary,
                     pressed: true,
                     modifiers: egui::Modifiers::NONE,
                 },
             ],
         );
-        // The press itself previews the volume, so let the pace pass and see
-        // the move reach Soloist too.
+        // The triangle moves the volume by as far as the pointer goes, from
+        // 40 %: nine twentieths of its width up settles on 80 %.
         app.soloist_volume_preview = None;
-        draw(&ctx, &mut app, 3, vec![egui::Event::PointerMoved(at(0.8))]);
+        draw(&ctx, &mut app, 3, vec![egui::Event::PointerMoved(at(0.75))]);
         let pending = app.pending_remote_volume.as_ref().map(|p| p.percent);
         assert!(
             pending.is_some_and(|percent| (75..=85).contains(&percent)),

@@ -1426,6 +1426,10 @@ Installed at once at the user's word: from now on a tested round is installed an
 
 - **The waveform seek bar keeps to your theme.** It is drawn in the theme's accent colour, deeper where the song is bass and lighter where it is bright, whatever the cover; before, it took the cover's colours. The song's own colours will come with a mode of their own. Rainbow colours stay as they were.
 
+### The volume triangle, 23 December 2026 (round 116)
+
+- **The volume is a triangle on a computer's bar**, rising to the right and filled in the accent as far as the volume goes, as drawn. Pressing or clicking it changes nothing; dragging moves the volume from where it was by as far as the pointer goes, settling on tens of percent (64 % stays until you reach 70 %), or on any percent with Shift held. The wheel still moves it by 5 %, the arrow keys by 1 %, and screen readers see the same "Volume (%)" slider. In a narrow window it gives way first, as the slider did. A phone's bar keeps its thin slider.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the
