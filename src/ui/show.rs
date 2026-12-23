@@ -494,7 +494,7 @@ pub fn episode_row(
     egui::Popup::context_menu(&response)
         .frame(widgets::menu_frame(&palette))
         .show(|ui| widgets::item_menu(ui, app, &item, None, None));
-    if widgets::play_gesture(&response) {
+    if super::phone::play_gesture(&response) {
         app.actions.push(Action::PlayEpisode {
             uri: episode.uri.clone(),
             resume_ms: episode.resume_ms(),

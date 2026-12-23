@@ -14,8 +14,7 @@ pub mod library;
 pub mod login;
 pub(crate) mod lyrics;
 pub mod new_releases;
-pub mod pager;
-pub mod panes;
+pub mod phone;
 mod picker;
 pub mod player_bar;
 pub mod playlist_map;
@@ -106,10 +105,10 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     player_bar::show(app, ui);
     if app.lyrics_fullscreen.is_some() {
         lyrics::fullscreen(app, ui);
-    } else if panes::enabled() {
+    } else if phone::panes::enabled() {
         topbar::panel(app, ui);
         app.lyrics_selected &= app.show_lyrics_panel;
-        panes::show(app, ui);
+        phone::panes::show(app, ui);
     } else {
         topbar::panel(app, ui);
         app.lyrics_selected &= app.show_lyrics_panel;
@@ -492,7 +491,7 @@ pub(crate) fn yielding_panel(
     room: f32,
 ) -> PanelFit {
     // A phone pane: the panel fills it, and its width is nobody's choice.
-    if let Some(width) = panes::pane_width(ctx) {
+    if let Some(width) = phone::panes::pane_width(ctx) {
         return PanelFit {
             range: width..=width,
             yielding: true,
@@ -521,7 +520,7 @@ pub(crate) fn yielding_panel(
 
 /// Whether the person is dragging this panel's resize handle right now.
 pub(crate) fn panel_dragged(ctx: &Context, id: &str) -> bool {
-    panes::pane_width(ctx).is_none() && ctx.is_being_dragged(Id::new(id).with("__resize"))
+    phone::panes::pane_width(ctx).is_none() && ctx.is_being_dragged(Id::new(id).with("__resize"))
 }
 
 /// Whether a panel's new width is one the person chose: it moved while not

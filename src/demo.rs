@@ -706,9 +706,12 @@ pub fn populate(app: &mut App) {
         episodes: Some(page((0..4).map(|index| episode(index, 1)).collect())),
     });
     app.settings.search_history = vec!["Khruangbin".into(), "ambient".into(), "Rework".into()];
-    // The demo asks nobody, so its friends are there from the start rather
-    // than loading for ever.
-    app.friends = Loadable::Loaded(demo_friends());
+    // The demo asks nobody, so on a phone, where friends have a pane of
+    // their own, they are there from the start rather than loading for ever.
+    #[cfg(all(feature = "demo", target_os = "android"))]
+    {
+        app.friends = Loadable::Loaded(demo_friends());
+    }
 
     // Playback: a remote speaker is playing the second playlist.
     app.queue = Loadable::Loaded(Queue {
@@ -889,8 +892,9 @@ fn sample_lyrics() -> crate::lyrics::Lyrics {
     }
 }
 
-/// Invented friends for the demo: one listening now, long titles in two
-/// scripts, and each kind of place a song plays from.
+/// Invented friends for `--demo-show friends`: one listening now, long
+/// titles in two scripts, and each kind of place a song plays from.
+#[cfg(feature = "demo")]
 fn demo_friends() -> Vec<crate::session_reads::FriendActivity> {
     let now = jiff::Timestamp::now().as_millisecond();
     let friend = |name: &str,

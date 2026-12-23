@@ -345,17 +345,20 @@ fn index(pane: Pane) -> usize {
 
 fn draw(app: &mut App, ui: &mut Ui, pane: Pane) {
     match pane {
-        Pane::Library => super::sidebar::show(app, ui),
-        Pane::Page => super::central(app, ui),
-        Pane::Queue => super::queue::side_panel(app, ui),
-        Pane::Lyrics => super::lyrics::side_panel(app, ui),
-        Pane::Friends => super::friends::side_panel(app, ui),
+        Pane::Library => crate::ui::sidebar::show(app, ui),
+        Pane::Page => crate::ui::central(app, ui),
+        Pane::Queue => crate::ui::queue::side_panel(app, ui),
+        Pane::Lyrics => crate::ui::lyrics::side_panel(app, ui),
+        Pane::Friends => crate::ui::friends::side_panel(app, ui),
     }
 }
 
 /// While a pane is drawn, its width: its panel fills it, and nothing it
 /// draws there is a width the person chose.
 pub(crate) fn pane_width(ctx: &Context) -> Option<f32> {
+    if !enabled() {
+        return None;
+    }
     ctx.data(|data| data.get_temp::<f32>(Id::new(PANE_WIDTH)))
 }
 

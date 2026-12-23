@@ -343,7 +343,7 @@ pub struct Back {
 impl Back {
     /// After the frame is drawn.
     pub fn sync(&mut self, ctx: &egui::Context) {
-        let in_app = spotifast::ui::panes::back_stays_in_app(ctx);
+        let in_app = spotifast::ui::phone::panes::back_stays_in_app(ctx);
         if in_app == self.in_app {
             return;
         }

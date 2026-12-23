@@ -505,7 +505,7 @@ pub(super) fn show(app: &mut App, ui: &mut egui::Ui, data: &Prerelease) {
         );
         if enabled
             && (play_clicked
-                || widgets::play_gesture(&response)
+                || super::phone::play_gesture(&response)
                 || (response.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter))))
             && let Some(track) = track
         {
