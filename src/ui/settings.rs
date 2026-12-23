@@ -2143,7 +2143,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             gettext(
                 locale,
                 // Translators: Explains the setting Waveform seek bar.
-                "Draw the seek bar as the song's waveform: tall where it is loud, in the visualizers' colours from the cover, the first where it is bass and the last where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only.",
+                "Draw the seek bar as the song's waveform: tall where it is loud, in your theme's accent colour, deeper where it is bass and lighter where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only.",
             ),
         ),
         RowText::new(

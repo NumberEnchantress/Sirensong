@@ -6131,8 +6131,8 @@ msgstr "Uppspelningsknappar"
 
 #. Translators: Explains the setting Waveform seek bar.
 #: src/ui/settings.rs
-msgid "Draw the seek bar as the song's waveform: tall where it is loud, in the visualizers' colours from the cover, the first where it is bass and the last where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
-msgstr "Ritar spolningsfältet som låtens vågform: högt där den är stark, i visualiseringarnas färger från omslaget, den första där det är bas och den sista där det är ljust. En låt fylls i första gången den spelas här och visas hel efter det. Sparas bara på den här datorn."
+msgid "Draw the seek bar as the song's waveform: tall where it is loud, in your theme's accent colour, deeper where it is bass and lighter where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
+msgstr "Ritar sökfältet som låtens vågform: högt där den är stark, i temats accentfärg, mörkare där det är bas och ljusare där det är ljust. En låt fylls i när den spelas här första gången och visas sedan hel. Sparas bara på den här datorn."
 
 #. Translators: Explains the setting Waveform in rainbow colours.
 #: src/ui/settings.rs

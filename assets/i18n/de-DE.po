@@ -6190,8 +6190,8 @@ msgstr "Wiedergabetasten"
 
 #. Translators: Explains the setting Waveform seek bar.
 #: src/ui/settings.rs
-msgid "Draw the seek bar as the song's waveform: tall where it is loud, in the visualizers' colours from the cover, the first where it is bass and the last where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
-msgstr "Zeichnet die Fortschrittsleiste als Wellenform des Titels: hoch, wo er laut ist, in den Farben der Visualisierung aus dem Cover, die erste für Bass, die letzte für Helles. Ein Titel füllt sich beim ersten Abspielen hier auf und erscheint danach ganz. Nur auf diesem Computer gespeichert."
+msgid "Draw the seek bar as the song's waveform: tall where it is loud, in your theme's accent colour, deeper where it is bass and lighter where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
+msgstr "Zeichnet die Suchleiste als Wellenform des Songs: hoch, wo er laut ist, in der Akzentfarbe deines Designs, dunkler bei Bässen und heller bei hellen Klängen. Ein Song füllt sich beim ersten Abspielen hier und erscheint danach ganz. Nur auf diesem Computer gespeichert."
 
 #. Translators: Explains the setting Waveform in rainbow colours.
 #: src/ui/settings.rs

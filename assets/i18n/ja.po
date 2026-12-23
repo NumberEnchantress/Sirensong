@@ -6132,8 +6132,8 @@ msgstr "再生ボタン"
 
 #. Translators: Explains the setting Waveform seek bar.
 #: src/ui/settings.rs
-msgid "Draw the seek bar as the song's waveform: tall where it is loud, in the visualizers' colours from the cover, the first where it is bass and the last where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
-msgstr "シークバーを曲の波形で描きます。音が大きいところは高く、色はジャケットから取ったビジュアライザーの色で、低音は最初の色、明るい音は最後の色になります。曲はここで初めて再生されるときに埋まっていき、その後は全体が表示されます。このコンピューターにのみ保存されます。"
+msgid "Draw the seek bar as the song's waveform: tall where it is loud, in your theme's accent colour, deeper where it is bass and lighter where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
+msgstr "シークバーを曲の波形として描きます。音が大きいところは高く、テーマのアクセントカラーで、低音は濃く、高音は明るく表示します。曲はここで初めて再生するときに埋まり、その後は全体が表示されます。このコンピューターにのみ保存されます。"
 
 #. Translators: Explains the setting Waveform in rainbow colours.
 #: src/ui/settings.rs

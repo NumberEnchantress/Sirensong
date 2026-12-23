@@ -403,6 +403,21 @@ const LIGHT_CEILING: f32 = 0.4;
 /// `colour` with its hue kept and its brightness moved into the band the
 /// theme's text reads against: darkened towards black when too light,
 /// lightened towards white when too dark.
+/// The waveform's colours in the theme's own: its accent, deeper where the
+/// song is bass and lighter where it is bright, all of the accent's hue.
+fn theme_wave_colours(accent: Color32, dark: bool) -> Vec<Color32> {
+    use egui::ecolor::Hsva;
+    let base = Hsva::from(accent);
+    let shade = |value: f32, saturation: f32| {
+        let mut colour = base;
+        colour.v = (base.v * value).clamp(0.0, 1.0);
+        colour.s = (base.s * saturation).clamp(0.0, 1.0);
+        colour.a = 1.0;
+        within_brightness(Color32::from(colour), dark)
+    };
+    vec![shade(0.7, 1.0), shade(1.0, 1.0), shade(1.15, 0.6)]
+}
+
 fn within_brightness(colour: Color32, dark: bool) -> Color32 {
     let linear = egui::Rgba::from(colour);
     let luminance = 0.2126 * linear.r() + 0.7152 * linear.g() + 0.0722 * linear.b();
@@ -1229,14 +1244,12 @@ fn progress(
                     palette.panel.gamma_multiply(WAVE_VEIL_ALPHA),
                 );
             }
+            // The theme's colours, whatever the cover: the song's own
+            // colours come only with the mode that asks for them.
             let colours = if app.settings.waveform_rainbow {
                 Vec::new()
             } else {
-                vis_colours(
-                    app.now_playing_palette(),
-                    palette.accent,
-                    ui.visuals().dark_mode,
-                )
+                theme_wave_colours(palette.accent, ui.visuals().dark_mode)
             };
             let mut wave_ui = ui.new_child(
                 UiBuilder::new()
@@ -1557,6 +1570,33 @@ mod player_bar_tint_tests {
     /// However light or dark the cover or the theme's accent, the
     /// visualizer's colours stay in the band the theme's text reads against,
     /// and keep their hue.
+    #[test]
+    fn the_waveform_keeps_to_the_themes_colours() {
+        use egui::ecolor::Hsva;
+        for dark in [true, false] {
+            for accent in [
+                Color32::from_rgb(0x1e, 0xd7, 0x60),
+                Color32::from_rgb(0x15, 0xa6, 0x4a),
+            ] {
+                let colours = theme_wave_colours(accent, dark);
+                assert_eq!(colours.len(), 3);
+                let hue = Hsva::from(accent).h;
+                for colour in &colours {
+                    let off = (Hsva::from(*colour).h - hue).abs();
+                    assert!(
+                        off.min(1.0 - off) < 0.03,
+                        "{colour:?} keeps {accent:?}'s hue"
+                    );
+                }
+                let light = |colour: Color32| egui::Rgba::from(colour).intensity();
+                assert!(
+                    light(colours[0]) < light(colours[2]),
+                    "bass deeper than bright"
+                );
+            }
+        }
+    }
+
     #[test]
     fn visualizer_colours_stay_behind_the_words() {
         let luminance = |colour: Color32| {

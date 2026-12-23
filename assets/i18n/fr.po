@@ -6204,8 +6204,8 @@ msgstr "Boutons de lecture"
 
 #. Translators: Explains the setting Waveform seek bar.
 #: src/ui/settings.rs
-msgid "Draw the seek bar as the song's waveform: tall where it is loud, in the visualizers' colours from the cover, the first where it is bass and the last where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
-msgstr "Dessine la barre de progression comme la forme d'onde du titre : haute là où il est fort, aux couleurs des visualiseurs tirées de la pochette, la première pour les basses et la dernière pour les aigus. Un titre se remplit la première fois qu'il est lu ici, puis s'affiche en entier. Conservé sur cet ordinateur uniquement."
+msgid "Draw the seek bar as the song's waveform: tall where it is loud, in your theme's accent colour, deeper where it is bass and lighter where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
+msgstr "Dessine la barre de lecture comme la forme d'onde du titre : haute là où il est fort, dans la couleur d'accent de votre thème, plus sombre dans les basses et plus claire dans les aigus. Un titre se remplit à sa première écoute ici, puis s'affiche en entier. Conservé sur cet ordinateur uniquement."
 
 #. Translators: Explains the setting Waveform in rainbow colours.
 #: src/ui/settings.rs

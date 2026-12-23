@@ -5994,8 +5994,8 @@ msgstr "播放按钮"
 
 #. Translators: Explains the setting Waveform seek bar.
 #: src/ui/settings.rs
-msgid "Draw the seek bar as the song's waveform: tall where it is loud, in the visualizers' colours from the cover, the first where it is bass and the last where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
-msgstr "将进度条绘制为歌曲的波形：响亮处较高，颜色取自封面的可视化颜色，低音处为第一种颜色，明亮处为最后一种。歌曲第一次在这里播放时会逐渐填满，之后完整显示。仅保存在这台电脑上。"
+msgid "Draw the seek bar as the song's waveform: tall where it is loud, in your theme's accent colour, deeper where it is bass and lighter where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
+msgstr "将进度条绘制为歌曲的波形：响亮处更高，使用主题的强调色，低音处更深，明亮处更浅。歌曲第一次在这里播放时逐渐填满，之后会完整显示。仅保存在这台电脑上。"
 
 #. Translators: Explains the setting Waveform in rainbow colours.
 #: src/ui/settings.rs

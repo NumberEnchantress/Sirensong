@@ -6171,8 +6171,8 @@ msgstr "Pulsanti di riproduzione"
 
 #. Translators: Explains the setting Waveform seek bar.
 #: src/ui/settings.rs
-msgid "Draw the seek bar as the song's waveform: tall where it is loud, in the visualizers' colours from the cover, the first where it is bass and the last where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
-msgstr "Disegna la barra di avanzamento come la forma d'onda del brano: alta dove è forte, nei colori dei visualizzatori presi dalla copertina, il primo dove ci sono i bassi e l'ultimo dove è brillante. Un brano si riempie la prima volta che viene riprodotto qui e poi appare intero. Conservato solo su questo computer."
+msgid "Draw the seek bar as the song's waveform: tall where it is loud, in your theme's accent colour, deeper where it is bass and lighter where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
+msgstr "Disegna la barra di avanzamento come la forma d'onda del brano: alta dove è forte, nel colore d'accento del tuo tema, più scura sui bassi e più chiara sugli acuti. Un brano si riempie mentre suona qui la prima volta e poi appare intero. Conservata solo su questo computer."
 
 #. Translators: Explains the setting Waveform in rainbow colours.
 #: src/ui/settings.rs

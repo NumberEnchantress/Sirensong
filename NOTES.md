@@ -1422,6 +1422,10 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **Kept as it plays.** The playing song's waveform is kept every 20 seconds, so closing the app in a way it never hears of, as an update does, loses little.
 - **Kept until you clear them.** Waveforms no longer expire after weeks unused. At about 10 KB a song, at most 200 MB is kept; past that, the longest unused go first. **Clear waveforms** in Settings, Visualizers, under Saved waveforms, deletes them all.
 
+### The waveform in your theme's colours, 23 December 2026 (round 115)
+
+- **The waveform seek bar keeps to your theme.** It is drawn in the theme's accent colour, deeper where the song is bass and lighter where it is bright, whatever the cover; before, it took the cover's colours. The song's own colours will come with a mode of their own. Rainbow colours stay as they were.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the
