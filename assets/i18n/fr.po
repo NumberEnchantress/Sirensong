@@ -6294,3 +6294,13 @@ msgstr "Ouvrir les paroles dans une fenêtre à part"
 #: src/ui/lyrics.rs
 msgid "Put the lyrics back in the side panel"
 msgstr "Remettre les paroles dans le panneau latéral"
+
+#. Translators: A setting: the player bar's buttons, waveform and volume take the playing album cover's colour instead of the theme's.
+#: src/ui/settings.rs
+msgid "Player bar in the song's colours"
+msgstr "Barre de lecture aux couleurs du morceau"
+
+#. Translators: Explains the setting Player bar in the song's colours.
+#: src/ui/settings.rs
+msgid "The player bar's buttons, waveform and volume take the colour of the playing cover instead of your theme's, made lighter or deeper as needed to stay readable. A cover with no colour leaves the theme's."
+msgstr "Les boutons, la forme d'onde et le volume de la barre de lecture prennent la couleur de la pochette en cours au lieu de celle de votre thème, éclaircie ou assombrie au besoin pour rester lisible. Une pochette sans couleur laisse celle du thème."

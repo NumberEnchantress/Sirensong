@@ -1185,6 +1185,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let volume_snap = gettext(locale, "Snap the volume to tens");
     // Translators: A setting: a small box beside the player bar's volume shows its percent and takes a typed one.
     let volume_box = gettext(locale, "Volume percent box");
+    // Translators: A setting: the player bar's buttons, waveform and volume take the playing album cover's colour instead of the theme's.
+    let song_colours = gettext(locale, "Player bar in the song's colours");
     // Translators: A setting: the visualizers keep their full frame rate while another window has focus.
     let full_rate_unfocused = gettext(locale, "Full frame rate when unfocused");
     // Follow system's own light and dark palettes. Omarchy's palette already
@@ -2188,6 +2190,14 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 locale,
                 // Translators: Explains the setting Volume percent box.
                 "A box beside the volume shows its percent. Type any number from 0 to 100 and press Enter, or scroll over it. It stays when a narrow window has no room for the triangle.",
+            ),
+        ),
+        RowText::new(
+            song_colours.clone(),
+            gettext(
+                locale,
+                // Translators: Explains the setting Player bar in the song's colours.
+                "The player bar's buttons, waveform and volume take the colour of the playing cover instead of your theme's, made lighter or deeper as needed to stay readable. A cover with no colour leaves the theme's.",
             ),
         ),
     ];
@@ -3876,10 +3886,18 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     },
                 );
             }
+            // A phone's bar has its thin slider, which neither changes.
+            let volume_rows = !cfg!(target_os = "android");
             for (row, label, value) in [
                 (&visualizer_rows[8], &volume_snap, &mut app.settings.volume_snap),
                 (&visualizer_rows[9], &volume_box, &mut app.settings.volume_box),
-            ] {
+                (&visualizer_rows[10], &song_colours, &mut app.settings.song_colours),
+            ]
+            .into_iter()
+            .enumerate()
+            .filter(|(index, _)| volume_rows || *index == 2)
+            .map(|(_, row)| row)
+            {
                 filtered_row(ui, &palette, &needle, &visualizers_title, row, |ui| {
                     if widgets::switch(ui, &palette, label, value).changed() {
                         changed = true;

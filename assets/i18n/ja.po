@@ -6222,3 +6222,13 @@ msgstr "歌詞を別ウィンドウで表示"
 #: src/ui/lyrics.rs
 msgid "Put the lyrics back in the side panel"
 msgstr "歌詞をサイドパネルに戻す"
+
+#. Translators: A setting: the player bar's buttons, waveform and volume take the playing album cover's colour instead of the theme's.
+#: src/ui/settings.rs
+msgid "Player bar in the song's colours"
+msgstr "プレーヤーバーを曲の色にする"
+
+#. Translators: Explains the setting Player bar in the song's colours.
+#: src/ui/settings.rs
+msgid "The player bar's buttons, waveform and volume take the colour of the playing cover instead of your theme's, made lighter or deeper as needed to stay readable. A cover with no colour leaves the theme's."
+msgstr "プレーヤーバーのボタン、波形、音量が、テーマの色ではなく再生中のジャケットの色になります。読みやすさを保つため、必要に応じて明るくまたは濃くします。色のないジャケットではテーマの色のままです。"

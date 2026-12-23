@@ -1440,6 +1440,11 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **A pop-out button** beside Full screen lyrics, at the top of the lyrics panel, moves the lyrics into a window of their own, which can be moved, sized and kept beside anything. The panel closes meanwhile. The window shows the lyrics as the panel does, with Follow; the zoom keys size its words, and the playback keys work there too.
 - **Its panel button** puts the lyrics back in the side panel. Closing the window, the lyrics key (L) or the Lyrics tile closes them, as they would close the panel. The window opens again where it was left, and is open again after a restart if it was open at the end.
 
+### The player bar in the song's colours, 23 December 2026 (round 119)
+
+- **A setting, Player bar in the song's colours**, under Settings > Visualizers and off by default, gives the bar's buttons, waveform and volume the playing cover's colour in place of the theme's accent. The colour is the cover's strongest with a hue, made lighter on a dark bar or deeper on a light one until it stands out at least 3 to 1, and what is drawn on it is black or white, whichever reads better. A cover of greys, or Vacuum, leaves the theme's. It works whether or not Colour from album art is on.
+- **A phone's Settings no longer shows** Snap the volume to tens or Volume percent box, which only a computer's triangle uses.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

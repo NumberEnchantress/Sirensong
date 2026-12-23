@@ -3512,6 +3512,18 @@ impl App {
         self.art_palettes.get(&url).map(Vec::as_slice)
     }
 
+    /// The playing cover's colours, whether or not the interface is tinted
+    /// with them, for the player bar's song colours.
+    pub fn song_art_palette(&self) -> Option<&[[u8; 3]]> {
+        // Vacuum: a colour read from the real cover would tell of it.
+        if crate::vacuum::gate::on() {
+            return None;
+        }
+        let now = self.now_playing()?;
+        let url = now.art_small.or(now.art_url)?;
+        self.art_palettes.get(&url).map(Vec::as_slice)
+    }
+
     pub fn tint_for(&mut self, url: Option<&str>) -> Option<Color32> {
         // Vacuum: no real cover is fetched or read for its colours.
         if crate::vacuum::gate::on() {
@@ -20827,7 +20839,7 @@ fn unix_now() -> u64 {
 /// This fork's own version: `v` and the round of changes it ships. A test
 /// holds it to the newest round in NOTES.md. Spotifast's version, which it
 /// is built on, shows beside it only in Settings.
-pub const FORK_VERSION: &str = "v118";
+pub const FORK_VERSION: &str = "v119";
 
 #[cfg(test)]
 #[test]

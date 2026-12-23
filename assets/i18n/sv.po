@@ -6221,3 +6221,13 @@ msgstr "Öppna texten i ett eget fönster"
 #: src/ui/lyrics.rs
 msgid "Put the lyrics back in the side panel"
 msgstr "Flytta tillbaka texten till sidopanelen"
+
+#. Translators: A setting: the player bar's buttons, waveform and volume take the playing album cover's colour instead of the theme's.
+#: src/ui/settings.rs
+msgid "Player bar in the song's colours"
+msgstr "Spelarfältet i låtens färger"
+
+#. Translators: Explains the setting Player bar in the song's colours.
+#: src/ui/settings.rs
+msgid "The player bar's buttons, waveform and volume take the colour of the playing cover instead of your theme's, made lighter or deeper as needed to stay readable. A cover with no colour leaves the theme's."
+msgstr "Spelarfältets knappar, vågform och volym får färgen från omslaget som spelas i stället för temats, ljusare eller mörkare vid behov så att de förblir läsbara. Ett omslag utan färg lämnar temats."

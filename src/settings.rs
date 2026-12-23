@@ -849,6 +849,9 @@ pub struct Settings {
     /// Whether a box beside the volume shows its percent and takes a typed
     /// one.
     pub volume_box: bool,
+    /// Whether the player bar's accent, on its tiles, waveform and volume,
+    /// is the playing cover's colour instead of the theme's.
+    pub song_colours: bool,
     /// How many frames a second the player bar's visualizer and the mini
     /// player's analyser draw; 0 is uncapped. MilkDrop has its own.
     pub visualizer_fps: u32,
@@ -1198,6 +1201,7 @@ impl Default for Settings {
             transport_side: TransportSide::Left,
             volume_snap: true,
             volume_box: true,
+            song_colours: false,
             visualizer_fps: crate::milkdrop::DEFAULT_FPS,
             full_rate_unfocused: true,
             ask_before_heavy_reads: true,
@@ -2439,12 +2443,17 @@ mod tests {
         assert_eq!(settings.transport_side, TransportSide::Left);
         assert!(!settings.waveform_rainbow);
         assert!(settings.volume_snap && settings.volume_box);
+        assert!(
+            !settings.song_colours,
+            "the bar keeps the theme's colours by default"
+        );
         let chosen = Settings {
             player_bar_height: 150.0,
             transport_side: TransportSide::Right,
             waveform_rainbow: true,
             volume_snap: false,
             volume_box: false,
+            song_colours: true,
             ..Settings::default()
         };
         let json = serde_json::to_string(&chosen).unwrap();
@@ -2452,6 +2461,7 @@ mod tests {
         let restored: Settings = serde_json::from_str(&json).unwrap();
         assert_eq!(restored.player_bar_height, 150.0);
         assert!(!restored.volume_snap && !restored.volume_box);
+        assert!(restored.song_colours);
         assert_eq!(restored.transport_side, TransportSide::Right);
         assert!(restored.waveform_rainbow);
     }

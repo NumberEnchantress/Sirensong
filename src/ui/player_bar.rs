@@ -129,9 +129,106 @@ fn grip(app: &mut App, ui: &egui::Ui, rect: Rect) {
     }
 }
 
+/// The bar. In song colours, the cover's colour stands in for the theme's
+/// accent for as long as the bar draws, so its tiles, waveform, volume and
+/// menus all take it.
 pub fn show(app: &mut App, ui: &mut egui::Ui) {
+    let theme = app.palette;
+    let fill = eased_fill(ui.ctx(), theme.panel, app.now_playing_tint());
+    let song = app
+        .settings
+        .song_colours
+        .then(|| app.song_art_palette())
+        .flatten()
+        .and_then(|art| song_palette(theme, art, fill));
+    if let Some(song) = song {
+        app.palette = song;
+        show_bar(app, ui, fill);
+        app.palette = theme;
+    } else {
+        show_bar(app, ui, fill);
+    }
+}
+
+/// How strongly the song's colour must stand out from the bar behind it:
+/// the contrast asked of controls and large text.
+const SONG_CONTRAST: f32 = 3.0;
+
+/// The theme with the cover's colour as its accent: the heaviest of the
+/// cover's colours that has a hue, lightened over a dark bar or deepened
+/// over a light one until it stands out from `fill`. A cover of greys
+/// leaves the theme as it is.
+fn song_palette(
+    theme: crate::theme::Palette,
+    art: &[[u8; 3]],
+    fill: Color32,
+) -> Option<crate::theme::Palette> {
+    let &[r, g, b] = art.iter().find(|&&rgb| crate::images::has_hue(rgb))?;
+    let lighter = luminance(fill) < 0.18;
+    let accent = readable_on(
+        within_brightness(Color32::from_rgb(r, g, b), theme.dark),
+        fill,
+        lighter,
+    );
+    let toward = if lighter {
+        Color32::WHITE
+    } else {
+        Color32::BLACK
+    };
+    let on_accent = if contrast(Color32::BLACK, accent) >= contrast(Color32::WHITE, accent) {
+        Color32::BLACK
+    } else {
+        Color32::WHITE
+    };
+    Some(crate::theme::Palette {
+        accent,
+        accent_hover: accent.lerp_to_gamma(toward, 0.15),
+        on_accent,
+        ..theme
+    })
+}
+
+/// `colour`, lighter (`lighter`) or deeper in small steps until it stands
+/// out from `fill` by [`SONG_CONTRAST`]. Lightening ends at white and
+/// deepening at black, so it always ends.
+fn readable_on(colour: Color32, fill: Color32, lighter: bool) -> Color32 {
+    let mut hsva = egui::ecolor::Hsva::from(colour);
+    hsva.a = 1.0;
+    loop {
+        let drawn = Color32::from(hsva);
+        let done = if lighter {
+            hsva.v >= 1.0 && hsva.s <= 0.0
+        } else {
+            hsva.v <= 0.0
+        };
+        if done || contrast(drawn, fill) >= SONG_CONTRAST {
+            return drawn;
+        }
+        if !lighter {
+            hsva.v = (hsva.v - 0.04).max(0.0);
+        } else if hsva.v < 1.0 {
+            hsva.v = (hsva.v + 0.04).min(1.0);
+        } else {
+            hsva.s = (hsva.s - 0.04).max(0.0);
+        }
+    }
+}
+
+/// Relative luminance, 0 for black to 1 for white.
+fn luminance(colour: Color32) -> f32 {
+    let linear = egui::Rgba::from(colour);
+    0.2126 * linear.r() + 0.7152 * linear.g() + 0.0722 * linear.b()
+}
+
+/// How far apart two colours stand, from 1 (the same) to 21 (black and
+/// white), as WCAG measures it.
+fn contrast(a: Color32, b: Color32) -> f32 {
+    let (a, b) = (luminance(a), luminance(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+fn show_bar(app: &mut App, ui: &mut egui::Ui, fill: Color32) {
     let palette = app.palette;
-    let fill = eased_fill(ui.ctx(), palette.panel, app.now_playing_tint());
     let window_width = ui.ctx().content_rect().width();
     egui::Panel::bottom("player-bar")
         .exact_size(height(app, ui.ctx()))
@@ -1667,6 +1764,55 @@ mod player_bar_tint_tests {
         assert_eq!(typed_percent("-4"), Some(0));
         assert_eq!(typed_percent(""), None);
         assert_eq!(typed_percent("loud"), None);
+    }
+
+    /// In song colours any cover's colour reads on the bar, dark or light,
+    /// tinted or not, and what is drawn on it reads on the colour; a cover
+    /// of greys keeps the theme.
+    #[test]
+    fn song_colours_stay_readable_over_any_cover() {
+        use crate::theme::Palette;
+        for theme in [Palette::dark(), Palette::light()] {
+            let tints = [
+                None,
+                Some(Color32::from_rgb(200, 30, 30)),
+                Some(Color32::from_rgb(20, 20, 160)),
+            ];
+            for tint in tints {
+                let fill = tint.map_or(theme.panel, |tint| {
+                    super::super::blend(theme.panel, tint, TINT_STRENGTH)
+                });
+                for r in (0..=255).step_by(51) {
+                    for g in (0..=255).step_by(51) {
+                        for b in (0..=255).step_by(51) {
+                            let rgb = [r as u8, g as u8, b as u8];
+                            let song = song_palette(theme, &[rgb], fill);
+                            if !crate::images::has_hue(rgb) {
+                                assert!(song.is_none(), "{rgb:?} is a grey");
+                                continue;
+                            }
+                            let song = song.unwrap();
+                            assert!(
+                                contrast(song.accent, fill) >= SONG_CONTRAST,
+                                "{rgb:?} on {fill:?}: {:?}",
+                                song.accent
+                            );
+                            assert!(contrast(song.on_accent, song.accent) >= 4.5);
+                            assert_eq!(song.text, theme.text, "only the accent is the song's");
+                        }
+                    }
+                }
+            }
+        }
+        // A grey first colour gives way to the cover's first with a hue.
+        let song = song_palette(
+            Palette::dark(),
+            &[[128, 128, 128], [40, 90, 220]],
+            Palette::dark().panel,
+        )
+        .unwrap();
+        let hue = egui::ecolor::Hsva::from(song.accent).h;
+        assert!((hue - egui::ecolor::Hsva::from(Color32::from_rgb(40, 90, 220)).h).abs() < 0.02);
     }
 
     #[test]

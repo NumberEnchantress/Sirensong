@@ -6261,3 +6261,13 @@ msgstr "Apri il testo in una finestra a parte"
 #: src/ui/lyrics.rs
 msgid "Put the lyrics back in the side panel"
 msgstr "Riporta il testo nel pannello laterale"
+
+#. Translators: A setting: the player bar's buttons, waveform and volume take the playing album cover's colour instead of the theme's.
+#: src/ui/settings.rs
+msgid "Player bar in the song's colours"
+msgstr "Barra di riproduzione nei colori del brano"
+
+#. Translators: Explains the setting Player bar in the song's colours.
+#: src/ui/settings.rs
+msgid "The player bar's buttons, waveform and volume take the colour of the playing cover instead of your theme's, made lighter or deeper as needed to stay readable. A cover with no colour leaves the theme's."
+msgstr "I pulsanti, la forma d'onda e il volume della barra di riproduzione prendono il colore della copertina in riproduzione invece di quello del tema, schiarito o scurito quanto serve per restare leggibili. Una copertina senza colore lascia quello del tema."
