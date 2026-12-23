@@ -14,7 +14,7 @@ android {
         // Android 14 or newer.
         minSdk = 34
         targetSdk = 36
-        // A release passes its own, from the tag: -PsirensongVersionCode=11100
+        // A release passes its own, from the tag: -PsirensongVersionCode=111009
         // -PsirensongVersionName=0.111.0. Local builds keep these.
         versionCode =
             providers.gradleProperty("sirensongVersionCode").orNull?.toInt() ?: 103
