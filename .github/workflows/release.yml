@@ -1,7 +1,8 @@
 name: Release
 
 # Sirensong's own releases: a v0.<round>.<patch> tag builds the Windows app
-# (a zip and a Windows Installer package), writes checksums.txt and signs it
+# (a zip and a Windows Installer package) and the phone app (an APK for
+# arm64 phones on Android 14 or newer), writes checksums.txt and signs it
 # with the fork's update key. Copies of Sirensong check that signature
 # before they download an update (src/updates.rs). Upstream Spotifast's
 # release jobs (Linux, macOS, Flatpak, Azure code signing, its website and
@@ -119,13 +120,114 @@ jobs:
             dist/*.msi
           if-no-files-found: error
 
-  # The phone app (APK) joins here once the Android build is on main.
+  android:
+    name: android (arm64-v8a)
+    runs-on: ubuntu-latest
+    env:
+      NDK_VERSION: 29.0.14206865
+      BUILD_TOOLS: 36.1.0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # The APK's versionName is the release version. Its versionCode is
+      # round * 1000 + patch * 10 + stage, where stage is the rc number
+      # (1 to 8) or 9 for the release itself, so every release installs over
+      # the ones before: v0.111.0-rc1 is 111001, v0.111.0 is 111009.
+      - name: The version from the tag
+        shell: bash
+        run: |
+          version=$(sed -nE 's/^pub const VERSION: &str = "([^"]+)";.*/\1/p' src/updates.rs)
+          tag="${GITHUB_REF_NAME#v}"
+          if [ "$tag" != "$version" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} names $tag, but src/updates.rs says $version"
+            exit 1
+          fi
+          if ! [[ $version =~ ^0\.([1-9][0-9]*)\.(0|[1-9][0-9]?)(-rc([1-8]))?$ ]]; then
+            echo "::error::release $version is not 0.<round>.<patch> or 0.<round>.<patch>-rc<1 to 8>, with patch at most 99"
+            exit 1
+          fi
+          round=$((10#${BASH_REMATCH[1]}))
+          patch=$((10#${BASH_REMATCH[2]}))
+          stage=${BASH_REMATCH[4]:-9}
+          echo "VERSION_CODE=$((round * 1000 + patch * 10 + stage))" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=$version" >> "$GITHUB_ENV"
+
+      - uses: dtolnay/rust-toolchain@stable
+      # The pinned toolchain, with the phone's standard library.
+      - run: rustup target add aarch64-linux-android
+      - name: Android NDK and build tools
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            "ndk;${NDK_VERSION}" "build-tools;${BUILD_TOOLS}" "platforms;android-36" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+      - run: cargo install cargo-ndk --version 4.1.2 --locked
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "9.8.1"
+          # Published APKs never build from outputs restored from a cache.
+          cache-disabled: true
+
+      # No path of the runner in the library. rustc takes the last prefix
+      # that matches, so the most general comes first.
+      - name: The library
+        run: |
+          sep=$'\x1f'
+          export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$HOME=/build${sep}--remap-path-prefix=$HOME/.cargo=/cargo${sep}--remap-path-prefix=$GITHUB_WORKSPACE=/sirensong"
+          export CFLAGS_aarch64_linux_android="-ffile-prefix-map=$HOME=/build"
+          export CXXFLAGS_aarch64_linux_android="$CFLAGS_aarch64_linux_android"
+          cargo ndk -t arm64-v8a -P 34 -o "$RUNNER_TEMP/ndk" build --release --locked -p sirensong-android
+          # Only the app's own library: cargo-ndk also copies the shared
+          # libraries of dependencies, which nothing loads.
+          mkdir -p android/app/src/main/jniLibs/arm64-v8a
+          cp "$RUNNER_TEMP/ndk/arm64-v8a/libsirensong_android.so" android/app/src/main/jniLibs/arm64-v8a/
+
+      # Unsigned here: only the publish job reads the release key.
+      - name: The APK
+        working-directory: android
+        run: |
+          gradle --no-daemon assembleRelease -PsirensongUnsigned \
+            -PsirensongVersionCode="$VERSION_CODE" -PsirensongVersionName="$VERSION_NAME"
+
+      - name: Check the APK
+        run: |
+          apk=android/app/build/outputs/apk/release/app-arm64-v8a-release-unsigned.apk
+          badging=$("$ANDROID_HOME/build-tools/${BUILD_TOOLS}/aapt2" dump badging "$apk")
+          echo "$badging" | head -n 1
+          echo "$badging" | grep -q "versionCode='${VERSION_CODE}' versionName='${VERSION_NAME}'" ||
+            { echo "::error::the APK does not carry version ${VERSION_NAME} (${VERSION_CODE})"; exit 1; }
+          libs=$(unzip -Z1 "$apk" | grep '^lib/' || true)
+          if [ "$libs" != "lib/arm64-v8a/libsirensong_android.so" ]; then
+            echo "::error::the APK should hold only the arm64 library, but holds:"; echo "$libs"; exit 1
+          fi
+          # Not the demo build, and nothing that names the runner's folders.
+          if unzip -p "$apk" lib/arm64-v8a/libsirensong_android.so | grep -aq sirensong-test-tone; then
+            echo "::error::the library is a demo build"; exit 1
+          fi
+          if unzip -p "$apk" | grep -aqF -e "$HOME/" -e "$GITHUB_WORKSPACE" -e "$RUNNER_TEMP"; then
+            echo "::error::the APK names a folder of the build machine"; exit 1
+          fi
+          mkdir -p unsigned
+          cp "$apk" "unsigned/sirensong-${GITHUB_REF_NAME}-android-arm64.apk"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-unsigned
+          path: unsigned/*.apk
+          if-no-files-found: error
 
   publish:
     name: GitHub release
-    needs: [windows]
+    needs: [windows, android]
     runs-on: ubuntu-latest
-    # Only this job reads the update signing key: the `release` environment
+    env:
+      BUILD_TOOLS: 36.1.0
+    # Only this job reads the signing keys: the `release` environment
     # deploys only from v* tags, and may wait for the owner's approval.
     environment: release
     permissions:
@@ -136,8 +238,29 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
+          pattern: windows
           path: dist
           merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: android-unsigned
+          path: unsigned
+
+      # The secrets are the Android release key as a base64 PKCS#12 keystore
+      # and its password. Its certificate must be the one named in
+      # packaging/android/release-certificate.sha256; a placeholder stops
+      # the release. The keystore exists only inside the script's own
+      # temporary folder, and the last step removes anything left over.
+      - name: Sign the APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;${BUILD_TOOLS}" > /dev/null
+          name="sirensong-${GITHUB_REF_NAME}-android-arm64.apk"
+          ANDROID_BUILD_TOOLS="$ANDROID_HOME/build-tools/${BUILD_TOOLS}" \
+            bash packaging/android/sign-apk.sh "unsigned/$name" "dist/$name" packaging/android/release-certificate.sha256
+          rm -r unsigned
 
       - name: Checksums
         run: |
@@ -167,8 +290,18 @@ jobs:
             2. Sirensong's installer isn't code-signed yet, so Windows may show a blue box, **Windows protected your PC**, naming an unrecognized app and **Unknown publisher**. Choose **More info**, check the file is the one named above, then choose **Run anyway**. This happens once, for the downloaded file; updates install by themselves without it.
             3. The installer's last page offers to open Sirensong; after that it is in the Start menu.
 
+            **Installing on an Android phone**
+
+            1. On the phone, download `sirensong-${{ github.ref_name }}-android-arm64.apk` and open it. It needs Android 14 or newer.
+            2. Android asks once whether your browser or file manager may install apps. Allow it, then choose **Install**.
+            3. To update, install the next release's APK the same way. Your settings and sign-in stay.
+
             `checksums.txt` lists every download's SHA-256, and `checksums.txt.sig` is its Ed25519 signature, made with the key in `assets/update-public-key.hex`. Sirensong checks both before it installs an update.
           generate_release_notes: false
           # A tag with a suffix (v0.111.0-rc1) is a pre-release: it stays off
           # "latest", so the app's update check never offers it.
           prerelease: ${{ contains(github.ref_name, '-') }}
+
+      - name: Remove signing material
+        if: always()
+        run: rm -rf "$RUNNER_TEMP"/apk.* "$RUNNER_TEMP"/sign.*
