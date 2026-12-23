@@ -843,6 +843,12 @@ pub struct Settings {
     pub player_bar_height: f32,
     /// Which end of the player bar the play buttons stand at.
     pub transport_side: TransportSide,
+    /// Whether the volume triangle settles on tens of percent when clicked or
+    /// dragged; Shift gives any percent either way.
+    pub volume_snap: bool,
+    /// Whether a box beside the volume shows its percent and takes a typed
+    /// one.
+    pub volume_box: bool,
     /// How many frames a second the player bar's visualizer and the mini
     /// player's analyser draw; 0 is uncapped. MilkDrop has its own.
     pub visualizer_fps: u32,
@@ -1190,6 +1196,8 @@ impl Default for Settings {
             waveform_rainbow: false,
             player_bar_height: PLAYER_BAR_HEIGHTS.0,
             transport_side: TransportSide::Left,
+            volume_snap: true,
+            volume_box: true,
             visualizer_fps: crate::milkdrop::DEFAULT_FPS,
             full_rate_unfocused: true,
             ask_before_heavy_reads: true,
@@ -2430,16 +2438,20 @@ mod tests {
         assert_eq!(settings.player_bar_height, 112.0);
         assert_eq!(settings.transport_side, TransportSide::Left);
         assert!(!settings.waveform_rainbow);
+        assert!(settings.volume_snap && settings.volume_box);
         let chosen = Settings {
             player_bar_height: 150.0,
             transport_side: TransportSide::Right,
             waveform_rainbow: true,
+            volume_snap: false,
+            volume_box: false,
             ..Settings::default()
         };
         let json = serde_json::to_string(&chosen).unwrap();
         assert!(json.contains("\"transport_side\":\"right\""), "{json}");
         let restored: Settings = serde_json::from_str(&json).unwrap();
         assert_eq!(restored.player_bar_height, 150.0);
+        assert!(!restored.volume_snap && !restored.volume_box);
         assert_eq!(restored.transport_side, TransportSide::Right);
         assert!(restored.waveform_rainbow);
     }

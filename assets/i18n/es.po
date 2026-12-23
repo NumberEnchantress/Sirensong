@@ -6222,3 +6222,31 @@ msgstr "Se borraron {size} de formas de onda"
 #: src/app.rs
 msgid "Couldn't clear waveforms: {error}"
 msgstr "No se pudieron borrar las formas de onda: {error}"
+
+#. Translators: A setting: clicking or dragging the player bar's volume settles on 10 %, 20 %, 30 % and so on.
+#: src/ui/settings.rs
+msgid "Snap the volume to tens"
+msgstr "Ajustar el volumen a decenas"
+
+#. Translators: A setting: a small box beside the player bar's volume shows its percent and takes a typed one.
+#: src/ui/settings.rs
+msgid "Volume percent box"
+msgstr "Casilla de porcentaje de volumen"
+
+#. Translators: Explains the setting Snap the volume to tens.
+#: src/ui/settings.rs
+msgid "Clicking or dragging the volume triangle settles on 10 %, 20 %, 30 % and so on; a drag moves only once it reaches the next ten. Hold Shift for any percent."
+msgstr "Al hacer clic o arrastrar el triángulo de volumen, se ajusta a 10 %, 20 %, 30 %, etc.; al arrastrar solo cambia al llegar a la siguiente decena. Mantén Mayús para cualquier porcentaje."
+
+#. Translators: Explains the setting Volume percent box.
+#: src/ui/settings.rs
+msgid "A box beside the volume shows its percent. Type any number from 0 to 100 and press Enter, or scroll over it. It stays when a narrow window has no room for the triangle."
+msgstr "Una casilla junto al volumen muestra su porcentaje. Escribe cualquier número de 0 a 100 y pulsa Intro, o desplázate sobre ella. Se queda cuando una ventana estrecha no tiene sitio para el triángulo."
+
+#: src/ui/player_bar.rs
+msgid "Type a volume (%)"
+msgstr "Escribe un volumen (%)"
+
+#: src/ui/player_bar.rs
+msgid "Type a volume from 0 to 100 and press Enter, or scroll over it"
+msgstr "Escribe un volumen de 0 a 100 y pulsa Intro, o desplázate sobre él"

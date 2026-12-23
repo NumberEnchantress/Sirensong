@@ -184,7 +184,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 return;
             }
             grip(app, ui, behind);
-            let layout = BarLayout::of(rect, app.settings.transport_side);
+            let layout = BarLayout::of(rect, app.settings.transport_side, app.settings.volume_box);
             now_playing_block(app, ui, layout.song, now.as_ref(), layout.compact);
             transport_buttons(app, ui, now.as_ref(), layout.transport.center());
             progress(app, ui, now.as_ref(), layout.progress, layout.compact);
@@ -935,6 +935,8 @@ const COVER_AND_HEART: f32 = 4.0 + 56.0 + 12.0 + 30.0;
 const VOLUME_TRIANGLE: egui::Vec2 = egui::vec2(150.0, 28.0);
 /// The volume triangle's room, and the device and mute tiles' beside it.
 const VOLUME_ROOM: f32 = VOLUME_TRIANGLE.x + 10.0;
+/// The volume's percent box's room, the % beside it and its gap.
+const VOLUME_BOX_ROOM: f32 = 52.0;
 const EXTRA_TILES: f32 = 2.0 * TILE + 6.0;
 /// The least the seek bar is given with the times beside it; narrower, the
 /// volume slider gives way, then the song's words, which go over it.
@@ -964,10 +966,13 @@ struct BarLayout {
 }
 
 impl BarLayout {
-    fn of(rect: Rect, side: crate::settings::TransportSide) -> Self {
+    /// `boxed`: the volume's percent box stands beside it, and stays when the
+    /// triangle gives way.
+    fn of(rect: Rect, side: crate::settings::TransportSide, boxed: bool) -> Self {
         let width = rect.width();
         let transport = transport_width();
-        let extras = |volume: bool| EXTRA_TILES + if volume { VOLUME_ROOM } else { 0.0 };
+        let boxed = if boxed { VOLUME_BOX_ROOM } else { 0.0 };
+        let extras = |volume: bool| EXTRA_TILES + boxed + if volume { VOLUME_ROOM } else { 0.0 };
         let middle =
             |song: f32, volume: bool| width - transport - song - extras(volume) - 3.0 * PART_GAP;
         let mut song = (width * 0.2).clamp(SONG_WIDTHS.0, SONG_WIDTHS.1);
@@ -1331,6 +1336,10 @@ fn volume_controls(
     // change it.
     let adjustable = !app.soloist_waiting() && now.is_none_or(|now| now.can_set_volume);
     let controls = ui.add_enabled_ui(adjustable, |ui| {
+        if triangle && app.settings.volume_box {
+            volume_box(app, ui, shown);
+            ui.add_space(2.0);
+        }
         if slider {
             let label = gettext(app.locale, "Volume (%)");
             let id = egui::Id::new("volume-slider");
@@ -1343,6 +1352,7 @@ fn volume_controls(
                     shown as f32 / 100.0,
                     VOLUME_TRIANGLE,
                     Some(0.05),
+                    app.settings.volume_snap,
                 )
             } else {
                 thin_slider(
@@ -1412,6 +1422,65 @@ fn volume_controls(
             "This device's volume can't be changed from Sirensong",
         ));
     }
+}
+
+/// The volume's percent box: it shows the volume and takes any whole
+/// percent typed into it, kept on Enter or on leaving it and dropped on
+/// Escape; the wheel over it moves the volume by 5 %.
+fn volume_box(app: &mut App, ui: &mut egui::Ui, shown: u8) {
+    let palette = app.palette;
+    let id = egui::Id::new("volume-box");
+    let label = gettext(app.locale, "Type a volume (%)");
+    theme::text(ui, "%", theme::regular(13.0), palette.secondary);
+    let typing = ui.memory(|memory| memory.has_focus(id));
+    let mut text = if typing {
+        ui.data(|data| data.get_temp::<String>(id))
+            .unwrap_or_else(|| shown.to_string())
+    } else {
+        shown.to_string()
+    };
+    let response = ui.add(
+        egui::TextEdit::singleline(&mut text)
+            .id(id)
+            .desired_width(30.0)
+            .char_limit(3)
+            .horizontal_align(Align::Max)
+            .font(egui::FontId::proportional(13.0)),
+    );
+    ui.ctx()
+        .accesskit_node_builder(response.id, |node| node.set_label(label));
+    if response.changed() {
+        ui.data_mut(|data| data.insert_temp(id, text.clone()));
+    }
+    if response.lost_focus() {
+        let dropped = ui.input(|input| input.key_pressed(egui::Key::Escape));
+        ui.data_mut(|data| data.remove::<String>(id));
+        if !dropped
+            && let Some(percent) = typed_percent(&text)
+            && percent != shown
+        {
+            app.actions.push(Action::SetVolume(percent));
+        }
+    }
+    let notches = super::widgets::wheel_notches(ui, &response);
+    if notches != 0 {
+        let step = (notches * 5).clamp(-100, 100) as i8;
+        app.actions.push(Action::VolumeBy(step));
+    }
+    response.on_hover_text(gettext(
+        app.locale,
+        "Type a volume from 0 to 100 and press Enter, or scroll over it",
+    ));
+}
+
+/// A whole percent typed into the volume box, 0 to 100, with or without
+/// its % sign.
+fn typed_percent(text: &str) -> Option<u8> {
+    let number = text.trim().trim_end_matches('%').trim();
+    let value: f32 = number.replace(',', ".").parse().ok()?;
+    value
+        .is_finite()
+        .then(|| value.round().clamp(0.0, 100.0) as u8)
 }
 
 /// The devices tile: pressed in while playing elsewhere, with that device's
@@ -1590,6 +1659,17 @@ mod player_bar_tint_tests {
     /// visualizer's colours stay in the band the theme's text reads against,
     /// and keep their hue.
     #[test]
+    fn the_volume_box_takes_any_whole_percent() {
+        assert_eq!(typed_percent("64"), Some(64));
+        assert_eq!(typed_percent(" 37 % "), Some(37));
+        assert_eq!(typed_percent("12,6"), Some(13));
+        assert_eq!(typed_percent("250"), Some(100));
+        assert_eq!(typed_percent("-4"), Some(0));
+        assert_eq!(typed_percent(""), None);
+        assert_eq!(typed_percent("loud"), None);
+    }
+
+    #[test]
     fn the_waveform_keeps_to_the_themes_colours() {
         use egui::ecolor::Hsva;
         for dark in [true, false] {
@@ -1742,7 +1822,7 @@ mod player_bar_tint_tests {
     fn the_bar_lays_its_parts_in_order_at_either_end() {
         use crate::settings::TransportSide;
         let rect = Rect::from_min_size(pos2(16.0, 700.0), vec2(1248.0, 112.0));
-        let left = BarLayout::of(rect, TransportSide::Left);
+        let left = BarLayout::of(rect, TransportSide::Left, true);
         assert_eq!(left.transport.left(), rect.left());
         assert!(left.transport.right() < left.song.left());
         assert!(left.song.right() < left.progress.left());
@@ -1750,7 +1830,7 @@ mod player_bar_tint_tests {
         assert_eq!(left.extras.right(), rect.right());
         assert!(left.volume && !left.compact);
         assert_eq!(left.progress.height(), rect.height() - 2.0 * PROGRESS_PAD);
-        let right = BarLayout::of(rect, TransportSide::Right);
+        let right = BarLayout::of(rect, TransportSide::Right, true);
         assert_eq!(right.song.left(), rect.left());
         assert!(right.song.right() < right.progress.left());
         assert!(right.progress.right() < right.extras.left());
@@ -1758,8 +1838,9 @@ mod player_bar_tint_tests {
         assert_eq!(right.transport.right(), rect.right());
     }
 
-    /// A narrow window gives up the volume slider first, then the song's
-    /// words, which go over the seek bar, before the seek bar gets short.
+    /// A narrow window gives up the volume triangle first, keeping its
+    /// percent box, then the song's words, which go over the seek bar,
+    /// before the seek bar gets short.
     #[test]
     fn a_narrow_bar_gives_up_the_volume_then_the_words() {
         use crate::settings::TransportSide;
@@ -1767,6 +1848,7 @@ mod player_bar_tint_tests {
             BarLayout::of(
                 Rect::from_min_size(pos2(16.0, 0.0), vec2(width, 112.0)),
                 TransportSide::Left,
+                true,
             )
         };
         let roomy = at(1248.0);
@@ -1777,10 +1859,10 @@ mod player_bar_tint_tests {
             "{:?}",
             tighter.progress
         );
-        // The narrowest window's bar.
+        // The narrowest window's bar, which keeps the percent box.
         let tight = at(728.0);
         assert!(!tight.volume && tight.compact);
-        assert!(tight.progress.width() >= 250.0, "{:?}", tight.progress);
+        assert!(tight.progress.width() >= 200.0, "{:?}", tight.progress);
         assert!(tight.song.right() < tight.progress.left());
     }
 

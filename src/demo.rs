@@ -9491,6 +9491,11 @@ mod tests {
         let volume = bounds(&tree, "Volume (%)", Role::Slider);
         assert!(play.x1 < 300.0 && play.x1 < seek.x0, "{play:?} {seek:?}");
         assert!(seek.x1 < volume.x0);
+        let typed = bounds(&tree, "Type a volume (%)", Role::TextInput);
+        assert!(
+            volume.x1 <= typed.x0,
+            "the percent box beside the triangle: {typed:?}"
+        );
         let bar = crate::settings::PLAYER_BAR_HEIGHTS.0;
         for pane in ["Lyrics", "Queue", "Listening activity"] {
             assert!(bounds(&tree, pane, Role::CheckBox).y1 <= 80.0, "{pane}");

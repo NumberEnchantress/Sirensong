@@ -6245,3 +6245,31 @@ msgstr "Wyczyszczono {size} przebiegów"
 #: src/app.rs
 msgid "Couldn't clear waveforms: {error}"
 msgstr "Nie udało się wyczyścić przebiegów: {error}"
+
+#. Translators: A setting: clicking or dragging the player bar's volume settles on 10 %, 20 %, 30 % and so on.
+#: src/ui/settings.rs
+msgid "Snap the volume to tens"
+msgstr "Przyciągaj głośność do dziesiątek"
+
+#. Translators: A setting: a small box beside the player bar's volume shows its percent and takes a typed one.
+#: src/ui/settings.rs
+msgid "Volume percent box"
+msgstr "Pole procentu głośności"
+
+#. Translators: Explains the setting Snap the volume to tens.
+#: src/ui/settings.rs
+msgid "Clicking or dragging the volume triangle settles on 10 %, 20 %, 30 % and so on; a drag moves only once it reaches the next ten. Hold Shift for any percent."
+msgstr "Kliknięcie lub przeciągnięcie trójkąta głośności ustawia 10%, 20%, 30% itd.; przeciąganie zmienia ją dopiero po dojściu do kolejnej dziesiątki. Przytrzymaj Shift, aby wybrać dowolny procent."
+
+#. Translators: Explains the setting Volume percent box.
+#: src/ui/settings.rs
+msgid "A box beside the volume shows its percent. Type any number from 0 to 100 and press Enter, or scroll over it. It stays when a narrow window has no room for the triangle."
+msgstr "Pole obok głośności pokazuje jej procent. Wpisz liczbę od 0 do 100 i naciśnij Enter albo przewiń nad nim. Zostaje, gdy w wąskim oknie nie ma miejsca na trójkąt."
+
+#: src/ui/player_bar.rs
+msgid "Type a volume (%)"
+msgstr "Wpisz głośność (%)"
+
+#: src/ui/player_bar.rs
+msgid "Type a volume from 0 to 100 and press Enter, or scroll over it"
+msgstr "Wpisz głośność od 0 do 100 i naciśnij Enter albo przewiń nad polem"

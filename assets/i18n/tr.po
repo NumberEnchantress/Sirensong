@@ -6206,3 +6206,31 @@ msgstr "{size} dalga formu temizlendi"
 #: src/app.rs
 msgid "Couldn't clear waveforms: {error}"
 msgstr "Dalga formları temizlenemedi: {error}"
+
+#. Translators: A setting: clicking or dragging the player bar's volume settles on 10 %, 20 %, 30 % and so on.
+#: src/ui/settings.rs
+msgid "Snap the volume to tens"
+msgstr "Sesi onluklara oturt"
+
+#. Translators: A setting: a small box beside the player bar's volume shows its percent and takes a typed one.
+#: src/ui/settings.rs
+msgid "Volume percent box"
+msgstr "Ses yüzdesi kutusu"
+
+#. Translators: Explains the setting Snap the volume to tens.
+#: src/ui/settings.rs
+msgid "Clicking or dragging the volume triangle settles on 10 %, 20 %, 30 % and so on; a drag moves only once it reaches the next ten. Hold Shift for any percent."
+msgstr "Ses üçgenine tıklamak veya sürüklemek %10, %20, %30 gibi değerlere oturtur; sürükleme ancak bir sonraki onluğa ulaşınca değişir. Herhangi bir yüzde için Shift'e basılı tutun."
+
+#. Translators: Explains the setting Volume percent box.
+#: src/ui/settings.rs
+msgid "A box beside the volume shows its percent. Type any number from 0 to 100 and press Enter, or scroll over it. It stays when a narrow window has no room for the triangle."
+msgstr "Sesin yanındaki kutu yüzdesini gösterir. 0 ile 100 arasında bir sayı yazıp Enter'a basın ya da üzerinde kaydırın. Dar bir pencerede üçgene yer kalmadığında da durur."
+
+#: src/ui/player_bar.rs
+msgid "Type a volume (%)"
+msgstr "Bir ses düzeyi yazın (%)"
+
+#: src/ui/player_bar.rs
+msgid "Type a volume from 0 to 100 and press Enter, or scroll over it"
+msgstr "0 ile 100 arasında bir ses düzeyi yazıp Enter'a basın ya da üzerinde kaydırın"

@@ -6183,3 +6183,31 @@ msgstr "Rensade {size} vågformer"
 #: src/app.rs
 msgid "Couldn't clear waveforms: {error}"
 msgstr "Kunde inte rensa vågformer: {error}"
+
+#. Translators: A setting: clicking or dragging the player bar's volume settles on 10 %, 20 %, 30 % and so on.
+#: src/ui/settings.rs
+msgid "Snap the volume to tens"
+msgstr "Fäst volymen vid tiotal"
+
+#. Translators: A setting: a small box beside the player bar's volume shows its percent and takes a typed one.
+#: src/ui/settings.rs
+msgid "Volume percent box"
+msgstr "Ruta för volymprocent"
+
+#. Translators: Explains the setting Snap the volume to tens.
+#: src/ui/settings.rs
+msgid "Clicking or dragging the volume triangle settles on 10 %, 20 %, 30 % and so on; a drag moves only once it reaches the next ten. Hold Shift for any percent."
+msgstr "Ett klick eller drag i volymtriangeln stannar på 10 %, 20 %, 30 % och så vidare; ett drag ändrar först när det når nästa tiotal. Håll ned Skift för valfri procent."
+
+#. Translators: Explains the setting Volume percent box.
+#: src/ui/settings.rs
+msgid "A box beside the volume shows its percent. Type any number from 0 to 100 and press Enter, or scroll over it. It stays when a narrow window has no room for the triangle."
+msgstr "En ruta bredvid volymen visar dess procent. Skriv ett tal från 0 till 100 och tryck på Retur, eller skrolla över den. Den finns kvar när ett smalt fönster saknar plats för triangeln."
+
+#: src/ui/player_bar.rs
+msgid "Type a volume (%)"
+msgstr "Skriv en volym (%)"
+
+#: src/ui/player_bar.rs
+msgid "Type a volume from 0 to 100 and press Enter, or scroll over it"
+msgstr "Skriv en volym från 0 till 100 och tryck på Retur, eller skrolla över den"

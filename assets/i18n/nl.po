@@ -6216,3 +6216,31 @@ msgstr "{size} aan golfvormen gewist"
 #: src/app.rs
 msgid "Couldn't clear waveforms: {error}"
 msgstr "Kan golfvormen niet wissen: {error}"
+
+#. Translators: A setting: clicking or dragging the player bar's volume settles on 10 %, 20 %, 30 % and so on.
+#: src/ui/settings.rs
+msgid "Snap the volume to tens"
+msgstr "Volume op tientallen laten vallen"
+
+#. Translators: A setting: a small box beside the player bar's volume shows its percent and takes a typed one.
+#: src/ui/settings.rs
+msgid "Volume percent box"
+msgstr "Vak voor volumepercentage"
+
+#. Translators: Explains the setting Snap the volume to tens.
+#: src/ui/settings.rs
+msgid "Clicking or dragging the volume triangle settles on 10 %, 20 %, 30 % and so on; a drag moves only once it reaches the next ten. Hold Shift for any percent."
+msgstr "Klikken of slepen op de volumedriehoek valt op 10 %, 20 %, 30 % enzovoort; slepen verandert pas bij het volgende tiental. Houd Shift ingedrukt voor elk percentage."
+
+#. Translators: Explains the setting Volume percent box.
+#: src/ui/settings.rs
+msgid "A box beside the volume shows its percent. Type any number from 0 to 100 and press Enter, or scroll over it. It stays when a narrow window has no room for the triangle."
+msgstr "Een vak naast het volume toont het percentage. Typ een getal van 0 tot 100 en druk op Enter, of scrol eroverheen. Het blijft staan als een smal venster geen ruimte heeft voor de driehoek."
+
+#: src/ui/player_bar.rs
+msgid "Type a volume (%)"
+msgstr "Typ een volume (%)"
+
+#: src/ui/player_bar.rs
+msgid "Type a volume from 0 to 100 and press Enter, or scroll over it"
+msgstr "Typ een volume van 0 tot 100 en druk op Enter, of scrol eroverheen"

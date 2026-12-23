@@ -3628,10 +3628,12 @@ pub fn thin_slider(
 }
 
 /// The volume as a triangle rising to the right, `size` across and up,
-/// filled to `value` (0..=1) in the accent. Pressing it changes nothing:
-/// dragging moves the volume from where it was, by as far as the pointer
-/// goes, settling on tens of percent, or on any percent with Shift held.
-/// The wheel, keys and screen readers work as on [`thin_slider`].
+/// filled to `value` (0..=1) in the accent. A click sets the volume where
+/// it lands; a drag moves it from where it was, by as far as the pointer
+/// goes. With `snap` both settle on tens of percent, and a drag only moves
+/// once the pointer reaches the next ten; Shift gives any percent. The
+/// wheel, keys and screen readers work as on [`thin_slider`].
+#[allow(clippy::too_many_arguments)]
 pub fn volume_triangle(
     ui: &mut Ui,
     palette: &Palette,
@@ -3640,6 +3642,7 @@ pub fn volume_triangle(
     value: f32,
     size: Vec2,
     wheel_step: Option<f32>,
+    snap: bool,
 ) -> SliderEvent {
     let (_, rect) = ui.allocate_space(size);
     let response = ui.interact(rect, id, Sense::click_and_drag());
@@ -3657,7 +3660,7 @@ pub fn volume_triangle(
         && let Some((from, origin)) = ui.data(|data| data.get_temp::<(f32, f32)>(start_id))
         && let Some(pos) = response.interact_pointer_pos()
     {
-        let fine = ui.input(|input| input.modifiers.shift);
+        let fine = !snap || ui.input(|input| input.modifiers.shift);
         let v = triangle_value(from, (pos.x - origin) / rect.width().max(1.0), fine);
         ui.data_mut(|data| data.insert_temp(id, v));
         event = SliderEvent::Dragging(v);
@@ -3668,6 +3671,17 @@ pub fn volume_triangle(
             data.remove::<f32>(id);
             data.remove::<(f32, f32)>(start_id);
         });
+        event = SliderEvent::Committed(v);
+    } else if response.clicked()
+        && let Some(pos) = response.interact_pointer_pos()
+    {
+        let fine = !snap || ui.input(|input| input.modifiers.shift);
+        let at = ((pos.x - rect.left()) / rect.width().max(1.0)).clamp(0.0, 1.0);
+        let v = if fine {
+            (at * 100.0).round() / 100.0
+        } else {
+            (at * 10.0).round() / 10.0
+        };
         event = SliderEvent::Committed(v);
     }
     let (event, shown, active) = slider_keys(
@@ -5115,7 +5129,7 @@ mod tests {
     }
 
     #[test]
-    fn the_volume_triangle_settles_on_tens_and_moves_only_when_moved() {
+    fn the_volume_triangle_settles_on_tens_where_clicked_and_as_dragged() {
         // Up from 64 %: nothing until the pointer reaches 70 %, then tens.
         assert_eq!(triangle_value(0.64, 0.03, false), 0.64);
         assert!((triangle_value(0.64, 0.06, false) - 0.7).abs() < 1e-6);
@@ -5132,6 +5146,7 @@ mod tests {
         let id = egui::Id::new("volume-triangle");
         let size = vec2(400.0, 100.0);
         let clip = Rect::from_min_size(pos2(0.0, 0.0), size);
+        let snap = std::cell::Cell::new(true);
         let frame = |events| {
             let mut event = SliderEvent::None;
             run_on(&ctx, size, clip, events, |ui| {
@@ -5143,6 +5158,7 @@ mod tests {
                     0.4,
                     vec2(200.0, 28.0),
                     Some(0.05),
+                    snap.get(),
                 );
             });
             event
@@ -5157,17 +5173,28 @@ mod tests {
             modifiers,
         };
         let none = egui::Modifiers::NONE;
-        // A press, or a click, far along it changes nothing.
+        // A press changes nothing; the click it ends sets the volume where it
+        // landed, to the nearest ten, or any percent without snapping.
         let pressed = frame(vec![
-            egui::Event::PointerMoved(at(0.9)),
-            button(at(0.9), true, none),
+            egui::Event::PointerMoved(at(0.88)),
+            button(at(0.88), true, none),
         ]);
         assert!(matches!(pressed, SliderEvent::None));
-        let released = frame(vec![button(at(0.9), false, none)]);
+        let released = frame(vec![button(at(0.88), false, none)]);
         assert!(
-            matches!(released, SliderEvent::None),
-            "a click keeps the volume"
+            matches!(released, SliderEvent::Committed(v) if (v - 0.9).abs() < 1e-4),
+            "a click sets the volume, snapped"
         );
+        snap.set(false);
+        let clicked = frame(vec![
+            button(at(0.88), true, none),
+            button(at(0.88), false, none),
+        ]);
+        assert!(
+            matches!(clicked, SliderEvent::Committed(v) if (v - 0.88).abs() < 1e-4),
+            "without snapping, any percent"
+        );
+        snap.set(true);
         // A drag a quarter along, from anywhere, takes 40 % to 60 %.
         frame(vec![
             egui::Event::PointerMoved(at(0.1)),

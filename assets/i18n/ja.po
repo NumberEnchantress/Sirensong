@@ -6184,3 +6184,31 @@ msgstr "{size} の波形を消去しました"
 #: src/app.rs
 msgid "Couldn't clear waveforms: {error}"
 msgstr "波形を消去できませんでした: {error}"
+
+#. Translators: A setting: clicking or dragging the player bar's volume settles on 10 %, 20 %, 30 % and so on.
+#: src/ui/settings.rs
+msgid "Snap the volume to tens"
+msgstr "音量を 10 % 単位に合わせる"
+
+#. Translators: A setting: a small box beside the player bar's volume shows its percent and takes a typed one.
+#: src/ui/settings.rs
+msgid "Volume percent box"
+msgstr "音量のパーセント欄"
+
+#. Translators: Explains the setting Snap the volume to tens.
+#: src/ui/settings.rs
+msgid "Clicking or dragging the volume triangle settles on 10 %, 20 %, 30 % and so on; a drag moves only once it reaches the next ten. Hold Shift for any percent."
+msgstr "音量の三角形をクリックまたはドラッグすると、10 %、20 %、30 % のように合わせます。ドラッグは次の 10 % に届いたときだけ動きます。Shift を押すと任意の値にできます。"
+
+#. Translators: Explains the setting Volume percent box.
+#: src/ui/settings.rs
+msgid "A box beside the volume shows its percent. Type any number from 0 to 100 and press Enter, or scroll over it. It stays when a narrow window has no room for the triangle."
+msgstr "音量の横の欄にそのパーセントを表示します。0 から 100 の数を入力して Enter を押すか、その上でスクロールします。狭いウィンドウで三角形の場所がなくても残ります。"
+
+#: src/ui/player_bar.rs
+msgid "Type a volume (%)"
+msgstr "音量を入力 (%)"
+
+#: src/ui/player_bar.rs
+msgid "Type a volume from 0 to 100 and press Enter, or scroll over it"
+msgstr "0 から 100 の音量を入力して Enter を押すか、上でスクロールします"

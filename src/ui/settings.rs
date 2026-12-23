@@ -1181,6 +1181,10 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let waveform_rainbow = gettext(locale, "Waveform in rainbow colours");
     // Translators: A setting: which end of the player bar the play, pause, previous and next buttons sit at.
     let play_buttons = gettext(locale, "Play buttons");
+    // Translators: A setting: clicking or dragging the player bar's volume settles on 10 %, 20 %, 30 % and so on.
+    let volume_snap = gettext(locale, "Snap the volume to tens");
+    // Translators: A setting: a small box beside the player bar's volume shows its percent and takes a typed one.
+    let volume_box = gettext(locale, "Volume percent box");
     // Translators: A setting: the visualizers keep their full frame rate while another window has focus.
     let full_rate_unfocused = gettext(locale, "Full frame rate when unfocused");
     // Follow system's own light and dark palettes. Omarchy's palette already
@@ -2168,6 +2172,22 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 locale,
                 // Translators: Explains the Saved waveforms row and its Clear waveforms button.
                 "A song heard here shows its shape again whenever it plays, from any album, until you clear them. At most 200 MB is kept; past that, the longest unused go first.",
+            ),
+        ),
+        RowText::new(
+            volume_snap.clone(),
+            gettext(
+                locale,
+                // Translators: Explains the setting Snap the volume to tens.
+                "Clicking or dragging the volume triangle settles on 10 %, 20 %, 30 % and so on; a drag moves only once it reaches the next ten. Hold Shift for any percent.",
+            ),
+        ),
+        RowText::new(
+            volume_box.clone(),
+            gettext(
+                locale,
+                // Translators: Explains the setting Volume percent box.
+                "A box beside the volume shows its percent. Type any number from 0 to 100 and press Enter, or scroll over it. It stays when a narrow window has no room for the triangle.",
             ),
         ),
     ];
@@ -3855,6 +3875,16 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                         });
                     },
                 );
+            }
+            for (row, label, value) in [
+                (&visualizer_rows[8], &volume_snap, &mut app.settings.volume_snap),
+                (&visualizer_rows[9], &volume_box, &mut app.settings.volume_box),
+            ] {
+                filtered_row(ui, &palette, &needle, &visualizers_title, row, |ui| {
+                    if widgets::switch(ui, &palette, label, value).changed() {
+                        changed = true;
+                    }
+                });
             }
             filtered_row(
                 ui,

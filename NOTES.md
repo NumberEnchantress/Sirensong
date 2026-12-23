@@ -1430,6 +1430,11 @@ Installed at once at the user's word: from now on a tested round is installed an
 
 - **The volume is a triangle on a computer's bar**, rising to the right and filled in the accent as far as the volume goes, as drawn. Pressing or clicking it changes nothing; dragging moves the volume from where it was by as far as the pointer goes, settling on tens of percent (64 % stays until you reach 70 %), or on any percent with Shift held. The wheel still moves it by 5 %, the arrow keys by 1 %, and screen readers see the same "Volume (%)" slider. In a narrow window it gives way first, as the slider did. A phone's bar keeps its thin slider.
 
+### The volume's percent box, and clicks that set it, 23 December 2026 (round 117)
+
+- **A percent box beside the volume** shows it and takes any whole percent typed into it, kept on Enter or on leaving the box and dropped on Escape; the wheel over it moves the volume by 5 %. In a narrow window the triangle gives way and the box stays. Settings > Visualizers > Volume percent box, on by default.
+- **A click on the triangle sets the volume where it lands**, to the nearest ten; a drag still moves it from where it was. Snapping is now a setting, Snap the volume to tens, on by default; off, a click or drag gives any percent. Shift gives any percent either way.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

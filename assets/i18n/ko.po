@@ -6134,3 +6134,31 @@ msgstr "파형 {size}를 지웠습니다"
 #: src/app.rs
 msgid "Couldn't clear waveforms: {error}"
 msgstr "파형을 지울 수 없습니다: {error}"
+
+#. Translators: A setting: clicking or dragging the player bar's volume settles on 10 %, 20 %, 30 % and so on.
+#: src/ui/settings.rs
+msgid "Snap the volume to tens"
+msgstr "음량을 10% 단위로 맞추기"
+
+#. Translators: A setting: a small box beside the player bar's volume shows its percent and takes a typed one.
+#: src/ui/settings.rs
+msgid "Volume percent box"
+msgstr "음량 퍼센트 상자"
+
+#. Translators: Explains the setting Snap the volume to tens.
+#: src/ui/settings.rs
+msgid "Clicking or dragging the volume triangle settles on 10 %, 20 %, 30 % and so on; a drag moves only once it reaches the next ten. Hold Shift for any percent."
+msgstr "음량 삼각형을 클릭하거나 끌면 10%, 20%, 30%처럼 맞춰집니다. 끌 때는 다음 10% 단위에 닿아야 움직입니다. 아무 값이나 원하면 Shift를 누르세요."
+
+#. Translators: Explains the setting Volume percent box.
+#: src/ui/settings.rs
+msgid "A box beside the volume shows its percent. Type any number from 0 to 100 and press Enter, or scroll over it. It stays when a narrow window has no room for the triangle."
+msgstr "음량 옆 상자에 퍼센트가 표시됩니다. 0에서 100 사이의 숫자를 입력하고 Enter를 누르거나 그 위에서 스크롤하세요. 좁은 창에서 삼각형이 들어갈 자리가 없어도 남아 있습니다."
+
+#: src/ui/player_bar.rs
+msgid "Type a volume (%)"
+msgstr "음량 입력 (%)"
+
+#: src/ui/player_bar.rs
+msgid "Type a volume from 0 to 100 and press Enter, or scroll over it"
+msgstr "0에서 100 사이의 음량을 입력하고 Enter를 누르거나 위에서 스크롤하세요"
