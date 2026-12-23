@@ -5501,12 +5501,12 @@ msgstr "Altを押している間だけポインター中心で回転"
 msgid "Alt changes what the map turns about only while held. Off, each press of Alt over the map switches between the centre and the pointer, and the map's corner says which."
 msgstr "Altを押している間だけ、マップの回転の中心が変わります。オフにすると、マップ上でAltを押すたびに中央とポインターが切り替わり、マップの隅にどちらかが表示されます。"
 
-#. Translators: A small note in the corner of the playlist map: turning it now turns about the mouse pointer.
+#. Translators: A small mark on the playlist map's bar of view choices: turning the map now turns about the mouse pointer.
 #: src/ui/playlist_map.rs
 msgid "Turns about the pointer"
 msgstr "ポインター中心で回転"
 
-#. Translators: A small note in the corner of the playlist map: turning it now turns about the node at its centre.
+#. Translators: A small mark on the playlist map's bar of view choices: turning the map now turns about the node at its centre.
 #: src/ui/playlist_map.rs
 msgid "Turns about the centre"
 msgstr "中央を中心に回転"

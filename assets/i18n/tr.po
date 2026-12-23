@@ -5521,12 +5521,12 @@ msgstr "İşaretçinin çevresinde döndürmek için Alt'ı basılı tut"
 msgid "Alt changes what the map turns about only while held. Off, each press of Alt over the map switches between the centre and the pointer, and the map's corner says which."
 msgstr "Alt, haritanın neyin çevresinde döndüğünü yalnızca basılı tutulurken değiştirir. Kapalıyken haritanın üzerinde her Alt basışı merkez ile işaretçi arasında geçiş yapar ve haritanın köşesi hangisi olduğunu gösterir."
 
-#. Translators: A small note in the corner of the playlist map: turning it now turns about the mouse pointer.
+#. Translators: A small mark on the playlist map's bar of view choices: turning the map now turns about the mouse pointer.
 #: src/ui/playlist_map.rs
 msgid "Turns about the pointer"
 msgstr "İşaretçinin çevresinde döner"
 
-#. Translators: A small note in the corner of the playlist map: turning it now turns about the node at its centre.
+#. Translators: A small mark on the playlist map's bar of view choices: turning the map now turns about the node at its centre.
 #: src/ui/playlist_map.rs
 msgid "Turns about the centre"
 msgstr "Merkezin çevresinde döner"

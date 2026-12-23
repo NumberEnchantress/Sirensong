@@ -5498,12 +5498,12 @@ msgstr "Håll in Alt för att vrida runt pekaren"
 msgid "Alt changes what the map turns about only while held. Off, each press of Alt over the map switches between the centre and the pointer, and the map's corner says which."
 msgstr "Alt ändrar vad kartan vrids runt bara så länge den hålls in. När den är av växlar varje tryck på Alt över kartan mellan mitten och pekaren, och kartans hörn visar vilket."
 
-#. Translators: A small note in the corner of the playlist map: turning it now turns about the mouse pointer.
+#. Translators: A small mark on the playlist map's bar of view choices: turning the map now turns about the mouse pointer.
 #: src/ui/playlist_map.rs
 msgid "Turns about the pointer"
 msgstr "Vrids runt pekaren"
 
-#. Translators: A small note in the corner of the playlist map: turning it now turns about the node at its centre.
+#. Translators: A small mark on the playlist map's bar of view choices: turning the map now turns about the node at its centre.
 #: src/ui/playlist_map.rs
 msgid "Turns about the centre"
 msgstr "Vrids runt mitten"

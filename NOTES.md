@@ -494,7 +494,8 @@ record its own decisions and three rounds of adversarial grading.
   switches to turning about the pointer and back, kept for the session in
   egui's temporary data for both maps; `HomeSettings::map_alt_hold` makes
   it work only while held. A dim note in the map's bottom-left corner says
-  which ("Turns about the pointer" or "Turns about the centre").
+  which ("Turns about the pointer" or "Turns about the centre"); from
+  round 120 it sits on the map's bar of view choices.
 - **The Queue's column of covers:** the panel could not be dragged below
   `SIDE_PANEL_MIN_WIDTH` (280), so mod 42's covers-only rows (below 150)
   never showed there. It now narrows to `QUEUE_NARROWEST` (88); below
@@ -1444,6 +1445,10 @@ Installed at once at the user's word: from now on a tested round is installed an
 
 - **A setting, Player bar in the song's colours**, under Settings > Visualizers and off by default, gives the bar's buttons, waveform and volume the playing cover's colour in place of the theme's accent. The colour is the cover's strongest with a hue, made lighter on a dark bar or deeper on a light one until it stands out at least 3 to 1, and what is drawn on it is black or white, whichever reads better. A cover of greys, or Vacuum, leaves the theme's. It works whether or not Colour from album art is on.
 - **A phone's Settings no longer shows** Snap the volume to tens or Volume percent box, which only a computer's triangle uses.
+
+### The map's turn indicator on its bar, 23 December 2026 (round 120)
+
+- **What the map turns about** (the centre node, or the pointer with Alt) now shows at the right-hand end of the map's bar of view choices, as a button-sized chip in the bar's own colours, in place of a faint mark in the map's corner. In the Library pane it is on the bar under the map; on Home, on the bar above it. A picker's map, which has no bar, keeps it in its corner, drawn the same way.
 
 ### Still open
 

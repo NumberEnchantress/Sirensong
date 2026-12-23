@@ -164,13 +164,64 @@ struct Camera {
 /// of a mouse wheel turns it about ten degrees.
 const TURN_PER_POINT: f32 = 0.0035;
 
-/// How far the turn icon's middle sits from the map's bottom-right corner.
-const TURN_ICON_INSET: f32 = 16.0;
+/// How far the turn indicator sits in from a picker map's bottom-right
+/// corner, which has no bar to hold it.
+const TURN_ICON_INSET: f32 = 8.0;
+
+/// The turn indicator's size: that of an icon button on the map's bar.
+fn turn_indicator_size(ui: &egui::Ui) -> Vec2 {
+    let edge = theme::soft_icon_button_width(ui);
+    vec2(edge, edge - 8.0)
+}
+
+/// What the map turns about now, shown at `rect` as a chip like the bar's
+/// own buttons, so the Alt choice shows without trying it: a dot in a
+/// circle for the centre node, a pointer for the pointer. Its name is its
+/// tooltip and what screen readers say.
+fn turn_indicator(
+    ui: &mut egui::Ui,
+    palette: &theme::Palette,
+    locale: crate::i18n::Locale,
+    rect: Rect,
+    id: egui::Id,
+    about_pointer: bool,
+) {
+    let note = if about_pointer {
+        // Translators: A small mark on the playlist map's bar of view choices: turning the map now turns about the mouse pointer.
+        gettext(locale, "Turns about the pointer")
+    } else {
+        // Translators: A small mark on the playlist map's bar of view choices: turning the map now turns about the node at its centre.
+        gettext(locale, "Turns about the centre")
+    };
+    let response = ui.interact(rect, id, Sense::hover());
+    if ui.is_rect_visible(rect) {
+        let fill = if response.hovered() {
+            palette.surface_hover
+        } else {
+            palette.surface
+        };
+        let painter = ui.painter();
+        painter.rect_filled(rect, rect.height() / 2.0, fill);
+        paint_pivot_icon(
+            painter,
+            Rect::from_center_size(rect.center(), Vec2::splat(15.0)),
+            about_pointer,
+            palette.text,
+        );
+    }
+    {
+        let note = note.clone();
+        response.widget_info(move || {
+            egui::WidgetInfo::labeled(egui::WidgetType::Label, true, note.clone())
+        });
+    }
+    response.on_hover_text(note);
+}
 
 /// The turn icon in `rect`: a dot in a circle while the map turns about
 /// its centre node, an arrow pointer while it turns about the pointer.
 fn paint_pivot_icon(painter: &egui::Painter, rect: Rect, about_pointer: bool, colour: Color32) {
-    let stroke = Stroke::new(1.2, colour);
+    let stroke = Stroke::new(1.5, colour);
     if about_pointer {
         // An arrow pointer, its tip at the top left, in outline.
         let scale = rect.height() / 14.0;
@@ -1809,11 +1860,17 @@ fn fit(
     (-bounds.center().to_vec2() * zoom, zoom)
 }
 
-/// The choices above the map: its layout, and what to do with what lies
-/// outside an open folder or the Library's filters. In the sidebar the
-/// layout is chosen with the Library's other views, in its header.
-/// The map's search box, with `search`, and its choices, with `choices`.
-fn toolbar(app: &mut App, ui: &mut egui::Ui, side: bool, search: bool, choices: bool) {
+/// The map's search box, with `search`, and its view choices, with
+/// `choices`. With the choices, the slot kept for the turn indicator at the
+/// right-hand end of their bar, which the map paints once it knows what it
+/// turns about.
+fn toolbar(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    side: bool,
+    search: bool,
+    choices: bool,
+) -> Option<Rect> {
     let palette = app.palette;
     let locale = app.locale;
     let home = app.settings.home;
@@ -1835,8 +1892,34 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui, side: bool, search: bool, choices: 
         ui.add_space(6.0);
     }
     if !choices {
-        return;
+        return None;
     }
+    // The bar keeps room at its right-hand end for the turn indicator, the
+    // height of one of its buttons, level with its first line.
+    let slot_size = turn_indicator_size(ui);
+    let mut slot = None;
+    ui.horizontal_top(|ui| {
+        let width = (ui.available_width() - slot_size.x - 10.0).max(0.0);
+        ui.allocate_ui_with_layout(
+            vec2(width, 0.0),
+            egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true),
+            |ui| choices_bar(app, ui, side),
+        );
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+            slot = Some(ui.allocate_exact_size(slot_size, Sense::hover()).0);
+        });
+    });
+    slot
+}
+
+/// The map's view choices: its layout, and what to do with what lies
+/// outside an open folder or the Library's filters, wrapped onto more
+/// lines where they need them. In the sidebar the layout is chosen with
+/// the Library's other views, in its header.
+fn choices_bar(app: &mut App, ui: &mut egui::Ui, side: bool) {
+    let palette = app.palette;
+    let locale = app.locale;
+    let home = app.settings.home;
     // Translators: Home map layout: a round tree, each level of folders a ring further out.
     let tree = gettext(locale, "Tree");
     // Translators: Home map layout: each folder a circle around what it holds.
@@ -2139,8 +2222,9 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
     // In the sidebar the map's choices sit under it, out of the way of the
     // Library's own controls above; on Home, above it with the search box.
     // A picker has its own search box and choices around the map.
+    let mut bar_slot = None;
     if !picking {
-        toolbar(app, ui, side, true, !side);
+        bar_slot = toolbar(app, ui, side, true, !side);
         ui.add_space(4.0);
     }
     if !side && !picking {
@@ -3374,49 +3458,19 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
     } else if escaped || released || ui.input(|input| !input.pointer.primary_down()) {
         state.moving = None;
     }
-    // A quiet icon in the map's bottom-right corner of what it turns about
-    // now, so the Alt choice shows without trying it: a dot in a circle for
-    // the centre node, a pointer for the pointer. Its name is its tooltip
-    // and what screen readers say.
-    let note = if about_pointer {
-        // Translators: A small note in the corner of the playlist map: turning it now turns about the mouse pointer.
-        gettext(locale, "Turns about the pointer")
-    } else {
-        // Translators: A small note in the corner of the playlist map: turning it now turns about the node at its centre.
-        gettext(locale, "Turns about the centre")
-    };
-    let corner = Rect::from_center_size(
-        rect.right_bottom() - vec2(TURN_ICON_INSET, TURN_ICON_INSET),
-        Vec2::splat(16.0),
-    );
-    let pivot_icon = ui.interact(
-        corner,
-        ui.id().with(("map-turn-icon", side, picking)),
-        Sense::hover(),
-    );
-    let colour = if pivot_icon.hovered() {
-        palette.secondary
-    } else {
-        palette.dim.gamma_multiply(0.8)
-    };
-    paint_pivot_icon(
-        &ui.painter().with_clip_rect(rect),
-        corner,
-        about_pointer,
-        colour,
-    );
-    {
-        let note = note.clone();
-        pivot_icon.widget_info(move || {
-            egui::WidgetInfo::labeled(egui::WidgetType::Label, true, note.clone())
-        });
-    }
-    pivot_icon.on_hover_text(note);
     if moving {
         ui.ctx().request_repaint();
     }
+    let turn_id = ui.id().with(("map-turn-icon", side, picking));
     if picking {
         app.picker_map = state;
+        // A picker has no bar: the indicator keeps the map's corner.
+        let size = turn_indicator_size(ui);
+        let corner = Rect::from_center_size(
+            rect.right_bottom() - size / 2.0 - Vec2::splat(TURN_ICON_INSET),
+            size,
+        );
+        turn_indicator(ui, &palette, locale, corner, turn_id, about_pointer);
     } else if side {
         app.sidebar_map = state;
         ui.add_space(6.0);
@@ -3425,7 +3479,10 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
         // (after the cover folded away, its choices slid slowly down).
         let drawn = ui
             .vertical(|ui| {
-                toolbar(app, ui, side, false, true);
+                let slot = toolbar(app, ui, side, false, true);
+                if let Some(slot) = slot {
+                    turn_indicator(ui, &palette, locale, slot, turn_id, about_pointer);
+                }
                 if relating {
                     relation_bar(app, ui, &wanted);
                 }
@@ -3435,6 +3492,9 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
             .height();
         ui.data_mut(|data| data.insert_temp(choices_id, drawn.max(0.0)));
     } else {
+        if let Some(slot) = bar_slot {
+            turn_indicator(ui, &palette, locale, slot, turn_id, about_pointer);
+        }
         app.playlist_map = state;
         if relating {
             ui.add_space(6.0);

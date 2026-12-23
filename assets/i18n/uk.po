@@ -5566,12 +5566,12 @@ msgstr "Утримувати Alt для повороту навколо вказ
 msgid "Alt changes what the map turns about only while held. Off, each press of Alt over the map switches between the centre and the pointer, and the map's corner says which."
 msgstr "Alt змінює центр повороту мапи, лише поки його утримують. Якщо вимкнено, кожне натискання Alt над мапою перемикає між центром і вказівником, а в куті мапи видно, що вибрано."
 
-#. Translators: A small note in the corner of the playlist map: turning it now turns about the mouse pointer.
+#. Translators: A small mark on the playlist map's bar of view choices: turning the map now turns about the mouse pointer.
 #: src/ui/playlist_map.rs
 msgid "Turns about the pointer"
 msgstr "Поворот навколо вказівника"
 
-#. Translators: A small note in the corner of the playlist map: turning it now turns about the node at its centre.
+#. Translators: A small mark on the playlist map's bar of view choices: turning the map now turns about the node at its centre.
 #: src/ui/playlist_map.rs
 msgid "Turns about the centre"
 msgstr "Поворот навколо центру"

@@ -5537,12 +5537,12 @@ msgstr "Mantener Alt para girar alrededor del puntero"
 msgid "Alt changes what the map turns about only while held. Off, each press of Alt over the map switches between the centre and the pointer, and the map's corner says which."
 msgstr "Alt cambia alrededor de qué gira el mapa solo mientras se mantiene pulsada. Desactivado, cada pulsación de Alt sobre el mapa alterna entre el centro y el puntero, y la esquina del mapa indica cuál."
 
-#. Translators: A small note in the corner of the playlist map: turning it now turns about the mouse pointer.
+#. Translators: A small mark on the playlist map's bar of view choices: turning the map now turns about the mouse pointer.
 #: src/ui/playlist_map.rs
 msgid "Turns about the pointer"
 msgstr "Gira alrededor del puntero"
 
-#. Translators: A small note in the corner of the playlist map: turning it now turns about the node at its centre.
+#. Translators: A small mark on the playlist map's bar of view choices: turning the map now turns about the node at its centre.
 #: src/ui/playlist_map.rs
 msgid "Turns about the centre"
 msgstr "Gira alrededor del centro"

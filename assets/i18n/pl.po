@@ -5558,12 +5558,12 @@ msgstr "Przytrzymaj Alt, aby obracać wokół wskaźnika"
 msgid "Alt changes what the map turns about only while held. Off, each press of Alt over the map switches between the centre and the pointer, and the map's corner says which."
 msgstr "Alt zmienia, wokół czego obraca się mapa, tylko gdy jest przytrzymany. Wyłączone: każde naciśnięcie Alt nad mapą przełącza między środkiem a wskaźnikiem, a róg mapy pokazuje, które jest aktywne."
 
-#. Translators: A small note in the corner of the playlist map: turning it now turns about the mouse pointer.
+#. Translators: A small mark on the playlist map's bar of view choices: turning the map now turns about the mouse pointer.
 #: src/ui/playlist_map.rs
 msgid "Turns about the pointer"
 msgstr "Obrót wokół wskaźnika"
 
-#. Translators: A small note in the corner of the playlist map: turning it now turns about the node at its centre.
+#. Translators: A small mark on the playlist map's bar of view choices: turning the map now turns about the node at its centre.
 #: src/ui/playlist_map.rs
 msgid "Turns about the centre"
 msgstr "Obrót wokół środka"

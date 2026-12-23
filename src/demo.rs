@@ -11631,12 +11631,12 @@ mod tests {
         app.backend.shutdown();
     }
 
-    /// The map's corner shows what it turns about, named for screen
+    /// The map's bar shows what it turns about, named for screen
     /// readers and in its tooltip: the centre, then, after Alt is pressed
     /// over the map, the pointer.
     #[cfg(feature = "demo")]
     #[test]
-    fn the_maps_corner_shows_what_it_turns_about() {
+    fn the_maps_bar_shows_what_it_turns_about() {
         let (ctx, mut app) = accessible_app("map-turn-icon");
         apply_flags(&mut app, None, Some("playlist-map,folders"));
         let named = |tree: &egui::accesskit::TreeUpdate, label: &str| {
@@ -11645,9 +11645,38 @@ mod tests {
                     || node.value().is_some_and(|text| text == label)
             })
         };
+        let bounds = |tree: &egui::accesskit::TreeUpdate, label: &str| {
+            tree.nodes.iter().find_map(|(_, node)| {
+                let bounds = node.bounds()?;
+                (node.label().is_some_and(|text| text == label)
+                    || node.value().is_some_and(|text| text == label))
+                .then(|| {
+                    egui::Rect::from_min_max(
+                        egui::pos2(bounds.x0 as f32, bounds.y0 as f32),
+                        egui::pos2(bounds.x1 as f32, bounds.y1 as f32),
+                    )
+                })
+            })
+        };
         let tree = settled_map(&ctx, &mut app, vec![]);
         assert!(named(&tree, "Turns about the centre"));
         assert!(!named(&tree, "Turns about the pointer"));
+        // It sits on the bar with the view choices, at its right-hand end,
+        // level with the first of them and as tall, not in the map itself.
+        let indicator = bounds(&tree, "Turns about the centre").unwrap();
+        let first = bounds(&tree, "Tree").unwrap();
+        assert!(
+            (indicator.center().y - first.center().y).abs() < 1.0,
+            "level with the choices: {indicator:?} {first:?}"
+        );
+        assert!((indicator.height() - first.height()).abs() < 1.0);
+        assert!(indicator.left() > first.right() + 200.0, "{indicator:?}");
+        let map = map_nodes(&tree)
+            .into_iter()
+            .map(|(_, rect)| rect)
+            .reduce(|a, b| a.union(b))
+            .unwrap();
+        assert!(!indicator.intersects(map), "{indicator:?} {map:?}");
         let over = map_node(&tree, "Late night focus").unwrap().center();
         accessible_frame(
             &ctx,
