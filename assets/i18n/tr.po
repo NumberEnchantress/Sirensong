@@ -6308,3 +6308,16 @@ msgstr "İki parmakla çevirmek haritayı parmaklarınızın çevresinde döndü
 #: src/ui/player_bar.rs
 msgid "Tap to change the visualizer"
 msgstr "Görselleştiriciyi değiştirmek için dokunun"
+
+#: src/ui/settings.rs
+msgid "Tap player bar to change visualizer"
+msgstr "Görselleştiriciyi değiştirmek için oynatma çubuğuna dokun"
+
+#. Translators: Explains the setting Vacuum, on a phone.
+#: src/ui/settings.rs
+msgid "Every song, album, artist, playlist and person gets a stand-in name and picture, the same everywhere, and what centres on people and popularity is hidden."
+msgstr "Her şarkı, albüm, sanatçı, çalma listesi ve kişi her yerde aynı olan bir yedek ad ve resim alır; kişiler ve popülerlik etrafında dönenler gizlenir."
+
+#: src/ui/settings.rs
+msgid "In Tree and Circles, each folder is a coloured band with its name, and a tap on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one."
+msgstr "Ağaç ve Daireler görünümünde her klasör adıyla birlikte renkli bir şerittir; şeride dokunmak onu açar. Açık klasördeki klasörler gökkuşağını aralarında paylaşır ve her biri kendi payını içindeki klasörlerle yeniden paylaşır; hiçbir klasörde olmayanlar koyu temada beyaz, açık temada siyahtır."

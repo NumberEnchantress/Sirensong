@@ -6154,3 +6154,16 @@ msgstr "雙指轉動時，地圖繞手指旋轉。關閉時繞中心節點旋轉
 #: src/ui/player_bar.rs
 msgid "Tap to change the visualizer"
 msgstr "輕點以切換視覺效果"
+
+#: src/ui/settings.rs
+msgid "Tap player bar to change visualizer"
+msgstr "輕點播放列切換視覺化效果"
+
+#. Translators: Explains the setting Vacuum, on a phone.
+#: src/ui/settings.rs
+msgid "Every song, album, artist, playlist and person gets a stand-in name and picture, the same everywhere, and what centres on people and popularity is hidden."
+msgstr "每首歌、專輯、藝人、播放清單和人物都換成到處一致的替代名稱和圖片，以人物和熱門程度為中心的內容會被隱藏。"
+
+#: src/ui/settings.rs
+msgid "In Tree and Circles, each folder is a coloured band with its name, and a tap on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one."
+msgstr "在樹狀和圓圈視圖中，每個資料夾是一條帶名稱的彩色色帶，輕點色帶即可開啟。開啟的資料夾中的各資料夾平分彩虹，每個資料夾再把自己的部分分給其中的資料夾；不在任何資料夾中的項目在深色主題下為白色，在淺色主題下為黑色。"

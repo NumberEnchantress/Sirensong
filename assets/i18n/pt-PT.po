@@ -6324,3 +6324,16 @@ msgstr "Rodar com dois dedos roda o mapa em torno dos seus dedos. Desativado, em
 #: src/ui/player_bar.rs
 msgid "Tap to change the visualizer"
 msgstr "Toque para mudar o visualizador"
+
+#: src/ui/settings.rs
+msgid "Tap player bar to change visualizer"
+msgstr "Tocar na barra de reprodução para mudar o visualizador"
+
+#. Translators: Explains the setting Vacuum, on a phone.
+#: src/ui/settings.rs
+msgid "Every song, album, artist, playlist and person gets a stand-in name and picture, the same everywhere, and what centres on people and popularity is hidden."
+msgstr "Cada música, álbum, artista, playlist e pessoa recebe um nome e uma imagem substitutos, iguais em todo o lado, e o que gira em torno de pessoas e popularidade fica oculto."
+
+#: src/ui/settings.rs
+msgid "In Tree and Circles, each folder is a coloured band with its name, and a tap on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one."
+msgstr "Em Árvore e Círculos, cada pasta é uma faixa colorida com o seu nome, e um toque na faixa abre-a. As pastas da pasta aberta dividem o arco-íris entre si, e cada uma volta a dividir a sua parte pelas pastas que contém; o que está solto fica branco no tema escuro e preto no claro."

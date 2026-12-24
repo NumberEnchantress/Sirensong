@@ -6355,3 +6355,16 @@ msgstr "Поворот двома пальцями повертає мапу н�
 #: src/ui/player_bar.rs
 msgid "Tap to change the visualizer"
 msgstr "Торкніться, щоб змінити візуалізатор"
+
+#: src/ui/settings.rs
+msgid "Tap player bar to change visualizer"
+msgstr "Дотик до панелі відтворення змінює візуалізацію"
+
+#. Translators: Explains the setting Vacuum, on a phone.
+#: src/ui/settings.rs
+msgid "Every song, album, artist, playlist and person gets a stand-in name and picture, the same everywhere, and what centres on people and popularity is hidden."
+msgstr "Кожна пісня, альбом, виконавець, плейлист і людина отримують замінну назву та зображення, однакові скрізь, а все, що стосується людей і популярності, приховано."
+
+#: src/ui/settings.rs
+msgid "In Tree and Circles, each folder is a coloured band with its name, and a tap on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one."
+msgstr "У видах «Дерево» й «Кола» кожна тека — кольорова смуга зі своєю назвою; дотик до смуги відкриває її. Теки у відкритій теці ділять між собою веселку, а кожна знову ділить свою частину між вкладеними теками; те, що лежить окремо, біле в темній темі й чорне у світлій."

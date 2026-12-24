@@ -6347,3 +6347,16 @@ msgstr "Obrót dwoma palcami obraca mapę wokół palców. Wyłączone: wokół 
 #: src/ui/player_bar.rs
 msgid "Tap to change the visualizer"
 msgstr "Dotknij, aby zmienić wizualizację"
+
+#: src/ui/settings.rs
+msgid "Tap player bar to change visualizer"
+msgstr "Dotknij paska odtwarzania, aby zmienić wizualizację"
+
+#. Translators: Explains the setting Vacuum, on a phone.
+#: src/ui/settings.rs
+msgid "Every song, album, artist, playlist and person gets a stand-in name and picture, the same everywhere, and what centres on people and popularity is hidden."
+msgstr "Każdy utwór, album, wykonawca, playlista i osoba dostaje zastępczą nazwę i obraz, wszędzie te same, a to, co skupia się na ludziach i popularności, jest ukryte."
+
+#: src/ui/settings.rs
+msgid "In Tree and Circles, each folder is a coloured band with its name, and a tap on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one."
+msgstr "W widokach Drzewo i Okręgi każdy folder jest kolorowym pasem z nazwą, a dotknięcie pasa go otwiera. Foldery w otwartym folderze dzielą między siebie tęczę, a każdy dzieli swoją część między foldery w nim; to, co leży luzem, jest białe w ciemnym motywie i czarne w jasnym."

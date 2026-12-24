@@ -6113,3 +6113,16 @@ msgstr ""
 #: src/ui/player_bar.rs
 msgid "Tap to change the visualizer"
 msgstr ""
+
+#: src/ui/settings.rs
+msgid "Tap player bar to change visualizer"
+msgstr ""
+
+#. Translators: Explains the setting Vacuum, on a phone.
+#: src/ui/settings.rs
+msgid "Every song, album, artist, playlist and person gets a stand-in name and picture, the same everywhere, and what centres on people and popularity is hidden."
+msgstr ""
+
+#: src/ui/settings.rs
+msgid "In Tree and Circles, each folder is a coloured band with its name, and a tap on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one."
+msgstr ""

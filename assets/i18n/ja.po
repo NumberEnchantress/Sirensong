@@ -6286,3 +6286,16 @@ msgstr "2本指でひねると、マップは指を中心に回転します。�
 #: src/ui/player_bar.rs
 msgid "Tap to change the visualizer"
 msgstr "タップでビジュアライザーを切り替え"
+
+#: src/ui/settings.rs
+msgid "Tap player bar to change visualizer"
+msgstr "再生バーのタップでビジュアライザーを切り替える"
+
+#. Translators: Explains the setting Vacuum, on a phone.
+#: src/ui/settings.rs
+msgid "Every song, album, artist, playlist and person gets a stand-in name and picture, the same everywhere, and what centres on people and popularity is hidden."
+msgstr "すべての曲、アルバム、アーティスト、プレイリスト、人物が、どこでも同じ代わりの名前と画像になり、人物や人気を中心にしたものは隠れます。"
+
+#: src/ui/settings.rs
+msgid "In Tree and Circles, each folder is a coloured band with its name, and a tap on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one."
+msgstr "ツリーとサークルでは、各フォルダーが名前付きの色の帯になり、帯をタップすると開きます。開いているフォルダー内のフォルダーが虹色を分け合い、それぞれが自分の範囲を中のフォルダーでさらに分け合います。どのフォルダーにも入っていないものは、ダークテーマでは白、ライトテーマでは黒になります。"

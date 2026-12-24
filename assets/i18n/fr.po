@@ -6358,3 +6358,16 @@ msgstr "Une rotation à deux doigts fait pivoter la carte autour de vos doigts. 
 #: src/ui/player_bar.rs
 msgid "Tap to change the visualizer"
 msgstr "Appuyez pour changer de visualiseur"
+
+#: src/ui/settings.rs
+msgid "Tap player bar to change visualizer"
+msgstr "Appuyer sur la barre de lecture pour changer de visualiseur"
+
+#. Translators: Explains the setting Vacuum, on a phone.
+#: src/ui/settings.rs
+msgid "Every song, album, artist, playlist and person gets a stand-in name and picture, the same everywhere, and what centres on people and popularity is hidden."
+msgstr "Chaque titre, album, artiste, playlist et personne reçoit un nom et une image de substitution, partout les mêmes, et ce qui tourne autour des personnes et de la popularité est masqué."
+
+#: src/ui/settings.rs
+msgid "In Tree and Circles, each folder is a coloured band with its name, and a tap on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one."
+msgstr "En Arbre et Cercles, chaque dossier est une bande colorée portant son nom, et un appui sur la bande l’ouvre. Les dossiers du dossier ouvert se partagent l’arc-en-ciel, et chacun partage à nouveau sa part entre les dossiers qu’il contient ; ce qui est en vrac est blanc avec un thème sombre et noir avec un thème clair."

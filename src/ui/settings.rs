@@ -999,9 +999,11 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         start_choice,
         app.settings.keep_playing_in_background,
     );
-    let start_available = app
-        .autostart
-        .is_some_and(|state| state != fastframe_autostart::State::Unsupported);
+    // A phone app has no login to start with: Android never opens it at start.
+    let start_available = !cfg!(target_os = "android")
+        && app
+            .autostart
+            .is_some_and(|state| state != fastframe_autostart::State::Unsupported);
     let mut playback_rows = [
         RowText::new(
             // Translators: {status} is a playback state such as Ready or Not set up.
@@ -1179,7 +1181,11 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let map_leaves = gettext(locale, "Playlists in a folder on the map");
     // Translators: A setting: folders in the Library list are marked in the same colours as on the playlist map.
     let sidebar_colours = gettext(locale, "Folder colours in the Library");
-    let player_bar_vis_click = gettext(locale, "Click player bar to change visualizer");
+    let player_bar_vis_click = if cfg!(target_os = "android") {
+        gettext(locale, "Tap player bar to change visualizer")
+    } else {
+        gettext(locale, "Click player bar to change visualizer")
+    };
     // Translators: A setting: the seek bar under the player's buttons is drawn as the song's waveform, like SoundCloud's.
     let waveform_seek = gettext(locale, "Waveform seek bar");
     // Translators: A setting: the waveform seek bar is drawn in rainbow colours instead of the visualizers' colours.
@@ -1752,10 +1758,18 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let mut vacuum_rows = [
         RowText::new(
             vacuum_on.clone(),
-            gettext(
-                locale,
-                "Every song, album, artist, playlist and person gets a stand-in name and picture, the same everywhere, and what centres on people and popularity is hidden. Alt+Shift+D switches it.",
-            ),
+            if cfg!(target_os = "android") {
+                // Translators: Explains the setting Vacuum, on a phone.
+                gettext(
+                    locale,
+                    "Every song, album, artist, playlist and person gets a stand-in name and picture, the same everywhere, and what centres on people and popularity is hidden.",
+                )
+            } else {
+                gettext(
+                    locale,
+                    "Every song, album, artist, playlist and person gets a stand-in name and picture, the same everywhere, and what centres on people and popularity is hidden. Alt+Shift+D switches it.",
+                )
+            },
         ),
         RowText::new(
             hide_artist.clone(),
@@ -2091,10 +2105,17 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         ),
         RowText::new(
             folder_bands.clone(),
-            gettext(
-                locale,
-                "In Tree and Circles, each folder is a coloured band with its name, and a click on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one.",
-            ),
+            if cfg!(target_os = "android") {
+                gettext(
+                    locale,
+                    "In Tree and Circles, each folder is a coloured band with its name, and a tap on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one.",
+                )
+            } else {
+                gettext(
+                    locale,
+                    "In Tree and Circles, each folder is a coloured band with its name, and a click on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one.",
+                )
+            },
         ),
         RowText::new(
             absolute_colours.clone(),

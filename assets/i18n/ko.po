@@ -6236,3 +6236,16 @@ msgstr "두 손가락으로 비틀면 지도가 손가락을 중심으로 회전
 #: src/ui/player_bar.rs
 msgid "Tap to change the visualizer"
 msgstr "탭하여 시각화 변경"
+
+#: src/ui/settings.rs
+msgid "Tap player bar to change visualizer"
+msgstr "플레이어 바를 탭하여 시각화 변경"
+
+#. Translators: Explains the setting Vacuum, on a phone.
+#: src/ui/settings.rs
+msgid "Every song, album, artist, playlist and person gets a stand-in name and picture, the same everywhere, and what centres on people and popularity is hidden."
+msgstr "모든 곡, 앨범, 아티스트, 플레이리스트, 사람이 어디서나 같은 대체 이름과 그림을 갖고, 사람과 인기에 관한 것은 숨겨집니다."
+
+#: src/ui/settings.rs
+msgid "In Tree and Circles, each folder is a coloured band with its name, and a tap on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one."
+msgstr "트리와 원에서 각 폴더는 이름이 있는 색 띠가 되고, 띠를 탭하면 열립니다. 열린 폴더 안의 폴더들이 무지개를 나눠 갖고, 각 폴더는 자기 몫을 그 안의 폴더들과 다시 나눕니다. 어느 폴더에도 없는 항목은 어두운 테마에서 흰색, 밝은 테마에서 검은색입니다."
