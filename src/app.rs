@@ -18792,7 +18792,12 @@ impl App {
                 "The update is installed. Restart your computer to finish it.",
             ));
         } else {
-            self.toast_error(error);
+            let folder = crate::paths::executable_folder();
+            self.toast_error(crate::ui::update::failure_words(
+                self.locale,
+                &error,
+                folder.as_deref(),
+            ));
         }
     }
 
@@ -20839,7 +20844,7 @@ fn unix_now() -> u64 {
 /// This fork's own version: `v` and the round of changes it ships. A test
 /// holds it to the newest round in NOTES.md. Spotifast's version, which it
 /// is built on, shows beside it only in Settings.
-pub const FORK_VERSION: &str = "v120";
+pub const FORK_VERSION: &str = "v121";
 
 #[cfg(test)]
 #[test]
@@ -37352,8 +37357,38 @@ mod tests {
 
         app.report_update_failure(fastframe_update::Launch::RESTORED.into());
         let toast = app.toasts.last().unwrap();
-        assert_eq!(toast.message, fastframe_update::Launch::RESTORED);
+        assert!(
+            toast
+                .message
+                .starts_with("The update didn't finish, so nothing changed. If Sirensong's folder, "),
+            "{}",
+            toast.message
+        );
         assert_eq!(toast.kind, ToastKind::Error);
+    }
+
+    /// The updater's failures a user can act on read in our own words,
+    /// naming the folder and what to do; any other stays as it was.
+    #[test]
+    fn update_failures_say_which_folder_and_what_to_do() {
+        use crate::ui::update::failure_words;
+        let locale = crate::i18n::Locale::default();
+        let folder = std::path::Path::new(r"C:\Downloads");
+        let unwritable = failure_words(
+            locale,
+            "Cannot write to the installation directory: Access is denied. (os error 5)",
+            Some(folder),
+        );
+        assert_eq!(
+            unwritable,
+            r"Sirensong can't write to its folder, C:\Downloads, so it can't update itself there. Move it to a folder of your own, such as Documents\Sirensong, and start it from there."
+        );
+        let helper = failure_words(locale, "Could not prepare the update helper: in use", Some(folder));
+        assert!(helper.contains(r"in C:\Downloads. If it sits among other downloads"), "{helper}");
+        let restored = failure_words(locale, fastframe_update::Launch::RESTORED, Some(folder));
+        assert!(restored.contains(r"folder, C:\Downloads, can't be written"), "{restored}");
+        let other = "The download couldn't be verified. Try downloading it again.";
+        assert_eq!(failure_words(locale, other, Some(folder)), other);
     }
 
     #[test]

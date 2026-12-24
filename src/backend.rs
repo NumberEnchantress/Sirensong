@@ -3339,8 +3339,7 @@ impl Worker {
                     let events = self.events.clone();
                     let waker = self.waker.clone();
                     tokio::task::spawn_blocking(move || {
-                        let result = crate::updates::updater(&proxy).and_then(|updater| {
-                            let updater = updater.with_source(source);
+                        let result = crate::updates::updater_from(&proxy, source).and_then(|updater| {
                             let result = updater.download(&release, |received, total| {
                                 let _ = events.send(Event::UpdateProgress { received, total });
                                 waker.wake();
@@ -5158,7 +5157,7 @@ impl Worker {
         tokio::task::spawn_blocking(move || {
             let result = usable.and_then(|()| {
                 (|| {
-                    let updater = crate::updates::updater(&proxy)?.with_source(source);
+                    let updater = crate::updates::updater_from(&proxy, source)?;
                     // Only a release whose signed checksums verify is
                     // announced, whether or not this copy can install it.
                     let Some(release) = updater.check()? else {

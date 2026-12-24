@@ -29,7 +29,7 @@ pub mod skin_cards;
 mod soloist;
 pub mod theme_editor;
 pub mod topbar;
-mod update;
+pub(crate) mod update;
 pub mod widgets;
 pub mod winamp;
 

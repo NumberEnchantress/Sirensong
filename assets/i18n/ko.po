@@ -6186,3 +6186,18 @@ msgstr "플레이어 바를 곡의 색으로"
 #: src/ui/settings.rs
 msgid "The player bar's buttons, waveform and volume take the colour of the playing cover instead of your theme's, made lighter or deeper as needed to stay readable. A cover with no colour leaves the theme's."
 msgstr "플레이어 바의 버튼, 파형, 볼륨이 테마 색 대신 재생 중인 커버의 색을 따릅니다. 읽기 쉽도록 필요하면 더 밝게 또는 더 진하게 바꿉니다. 색이 없는 커버는 테마 색을 그대로 둡니다."
+
+#. Translators: {folder} is the folder the app is in, such as the Downloads folder. Documents\Sirensong is an example of a folder the user owns; keep the backslash.
+#: src/ui/update.rs
+msgid "Sirensong can't write to its folder, {folder}, so it can't update itself there. Move it to a folder of your own, such as Documents\\Sirensong, and start it from there."
+msgstr "Sirensong이 폴더 {folder}에 쓸 수 없어 그곳에서는 스스로 업데이트할 수 없습니다. Documents\\Sirensong 같은 내 폴더로 옮긴 뒤 거기서 실행하세요."
+
+#. Translators: {folder} is the folder the app is in, such as the Downloads folder. The update helper is a copy of the app that replaces it while it is closed.
+#: src/ui/update.rs
+msgid "Sirensong couldn't set up its update helper in {folder}. If it sits among other downloads, move it to a folder of its own and try again."
+msgstr "Sirensong이 {folder}에 업데이트 도우미를 준비하지 못했습니다. 다른 다운로드 파일과 함께 있다면 전용 폴더로 옮긴 뒤 다시 시도하세요."
+
+#. Translators: shown after a restart, when an update failed and the previous version was put back. {folder} is the app's folder.
+#: src/ui/update.rs
+msgid "The update didn't finish, so nothing changed. If Sirensong's folder, {folder}, can't be written, move it to a folder of your own; otherwise restart it to try again."
+msgstr "업데이트가 끝나지 않아 아무것도 바뀌지 않았습니다. Sirensong 폴더 {folder}에 쓸 수 없다면 내 폴더로 옮기세요. 그렇지 않다면 다시 시작해 다시 시도하세요."

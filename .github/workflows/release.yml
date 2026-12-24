@@ -1,9 +1,9 @@
 name: Release
 
-# Sirensong's own releases: a v0.<round>.<patch> tag builds the Windows app
-# (a zip and a Windows Installer package) and the phone app (an APK for
-# arm64 phones on Android 14 or newer), writes checksums.txt and signs it
-# with the fork's update key. Copies of Sirensong check that signature
+# Sirensong's own releases: a v0.<round>.<patch> tag builds one plain file
+# per device, Sirensong-windows-x64.exe and Sirensong-android-arm64.apk (for
+# arm64 phones on Android 14 or newer), plus the zip the Windows updater
+# downloads, writes checksums.txt and signs it with the fork's update key. Copies of Sirensong check that signature
 # before they download an update (src/updates.rs). Upstream Spotifast's
 # release jobs (Linux, macOS, Flatpak, Azure code signing, its website and
 # package publishers) are not run here.
@@ -65,7 +65,7 @@ jobs:
       # restored from an Actions cache. The release profile links with LTO.
       - run: cargo build --release --locked --target ${{ env.TARGET }}
 
-      # The zip and installer must run on a clean Windows machine without a
+      # The exe and the zip must run on a clean Windows machine without a
       # separately installed Visual C++ redistributable, and the binary must
       # report the tag's version.
       - name: Check the binary
@@ -81,6 +81,18 @@ jobs:
           $tag = $env:GITHUB_REF_NAME.TrimStart("v")
           if ($version -ne "sirensong $tag") { throw "The binary reports $version, but the tag names $tag" }
 
+      # The download for people: the exe alone. At its first start it marks
+      # its folder so that it updates itself, and keeps its settings in the
+      # per-user folders (src/paths.rs).
+      - name: Plain exe
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp "target/${TARGET}/release/sirensong.exe" dist/Sirensong-windows-x64.exe
+
+      # The download the updater fetches. fastframe-update fixes its name
+      # and the folder inside, so it stays as it was; with the portable
+      # marker in it, an unpacked zip still keeps its settings beside it.
       - name: Zip
         shell: bash
         run: |
@@ -92,32 +104,12 @@ jobs:
           7z a "$name.zip" "$name"
           rm -r "$name"
 
-      # Sirensong's own package identity, so it never upgrades, replaces or
-      # removes an installed Spotifast, and it leaves spotify: links to
-      # whatever opens them now. These GUIDs stay the same for every release.
-      - name: Windows Installer package
-        shell: pwsh
-        run: |
-          dotnet tool install wix --version 5.0.2 --tool-path "$env:RUNNER_TEMP\wix"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $env:PATH = "$env:RUNNER_TEMP\wix;$env:PATH"
-          $version = $env:GITHUB_REF_NAME.TrimStart("v")
-          $payload = "$env:RUNNER_TEMP\msi-input"
-          New-Item -ItemType Directory -Force $payload | Out-Null
-          Copy-Item "target\$env:TARGET\release\sirensong.exe", README.md, LICENSE, packaging\windows\sirensong-installer.txt $payload
-          python packaging/windows/build-msi.py $payload "dist\sirensong-$env:GITHUB_REF_NAME-$env:TARGET.msi" $version amd64 `
-            Identity=Sirensong Shown=Sirensong Links=no `
-            "UpgradeCode={96CF06E1-C7F1-43BF-B6F7-578FCB162087}" `
-            "ProgramComponent={E23D6C00-B274-4DF3-A08B-A2366CD95FDD}" `
-            "InnoAppId={70D069A4-FF5E-4858-BEA9-1B09A12537C7}"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
       - uses: actions/upload-artifact@v7
         with:
           name: windows
           path: |
+            dist/*.exe
             dist/*.zip
-            dist/*.msi
           if-no-files-found: error
 
   android:
@@ -259,14 +251,14 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;${BUILD_TOOLS}" > /dev/null
           name="sirensong-${GITHUB_REF_NAME}-android-arm64.apk"
           ANDROID_BUILD_TOOLS="$ANDROID_HOME/build-tools/${BUILD_TOOLS}" \
-            bash packaging/android/sign-apk.sh "unsigned/$name" "dist/$name" packaging/android/release-certificate.sha256
+            bash packaging/android/sign-apk.sh "unsigned/$name" dist/Sirensong-android-arm64.apk packaging/android/release-certificate.sha256
           rm -r unsigned
 
       - name: Checksums
         run: |
           cd dist
-          ls sirensong-"${GITHUB_REF_NAME}"-* > /dev/null
-          sha256sum sirensong-"${GITHUB_REF_NAME}"-* | sort -k 2 > checksums.txt
+          ls Sirensong-windows-x64.exe Sirensong-android-arm64.apk "sirensong-${GITHUB_REF_NAME}-x86_64-pc-windows-msvc.zip" > /dev/null
+          sha256sum Sirensong-windows-x64.exe Sirensong-android-arm64.apk sirensong-"${GITHUB_REF_NAME}"-* | sort -k 2 > checksums.txt
           cat checksums.txt
 
       # The secret is the update key's private half (PKCS#8 PEM). Its public
@@ -282,17 +274,21 @@ jobs:
           files: dist/*
           name: Sirensong ${{ github.ref_name }}
           body: |
+            **Which one do I need?** On a Windows PC, `Sirensong-windows-x64.exe`. On an Android phone, `Sirensong-android-arm64.apk`. You don't need anything else.
+
             Sirensong ${{ github.ref_name }}. What changed is in NOTES.md.
 
-            **Installing on Windows**
+            **On Windows**
 
-            1. Download `sirensong-${{ github.ref_name }}-x86_64-pc-windows-msvc.msi` and open it. It installs Sirensong for your user only, with no administrator prompt, and Sirensong keeps itself up to date from then on. The `.zip` instead runs from any folder you unpack it to, and keeps its settings in that folder.
-            2. Sirensong's installer isn't code-signed yet, so Windows may show a blue box, **Windows protected your PC**, naming an unrecognized app and **Unknown publisher**. Choose **More info**, check the file is the one named above, then choose **Run anyway**. This happens once, for the downloaded file; updates install by themselves without it.
-            3. The installer's last page offers to open Sirensong; after that it is in the Start menu.
+            1. Download `Sirensong-windows-x64.exe`, put it in a folder of your own (such as Documents\Sirensong, or leave it in Downloads), and open it. There is nothing to install. It keeps itself up to date from then on, and keeps its settings with your Windows user, so moving or deleting the exe doesn't lose them.
+            2. Sirensong isn't code-signed yet, so Windows may show a blue box, **Windows protected your PC**, naming an unrecognized app and **Unknown publisher**. Choose **More info**, check the file is the one named above, then choose **Run anyway**. This happens once, for the downloaded file; updates install by themselves without it.
+            3. At its first start it writes two small text files beside itself, `sirensong-plain.txt` and `sirensong-portable.txt`, which let it update itself. Leave them there.
 
-            **Installing on an Android phone**
+            The `.zip` is the file Sirensong's updates download; you don't need it. Unpacked by hand, it keeps its settings in its own folder instead.
 
-            1. On the phone, download `sirensong-${{ github.ref_name }}-android-arm64.apk` and open it. It needs Android 14 or newer.
+            **On an Android phone**
+
+            1. On the phone, download `Sirensong-android-arm64.apk` and open it. It needs Android 14 or newer.
             2. Android asks once whether your browser or file manager may install apps. Allow it, then choose **Install**.
             3. To update, install the next release's APK the same way. Your settings and sign-in stay.
 

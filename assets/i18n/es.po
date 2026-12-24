@@ -6274,3 +6274,18 @@ msgstr "Barra de reproducción con los colores de la canción"
 #: src/ui/settings.rs
 msgid "The player bar's buttons, waveform and volume take the colour of the playing cover instead of your theme's, made lighter or deeper as needed to stay readable. A cover with no colour leaves the theme's."
 msgstr "Los botones, la forma de onda y el volumen de la barra de reproducción toman el color de la portada que suena en lugar del de tu tema, más claro o más oscuro si hace falta para que se lean bien. Una portada sin color deja el del tema."
+
+#. Translators: {folder} is the folder the app is in, such as the Downloads folder. Documents\Sirensong is an example of a folder the user owns; keep the backslash.
+#: src/ui/update.rs
+msgid "Sirensong can't write to its folder, {folder}, so it can't update itself there. Move it to a folder of your own, such as Documents\\Sirensong, and start it from there."
+msgstr "Sirensong no puede escribir en su carpeta, {folder}, así que no puede actualizarse ahí. Muévelo a una carpeta tuya, como Documents\\Sirensong, y ábrelo desde allí."
+
+#. Translators: {folder} is the folder the app is in, such as the Downloads folder. The update helper is a copy of the app that replaces it while it is closed.
+#: src/ui/update.rs
+msgid "Sirensong couldn't set up its update helper in {folder}. If it sits among other downloads, move it to a folder of its own and try again."
+msgstr "Sirensong no pudo preparar su asistente de actualización en {folder}. Si está entre otras descargas, muévelo a una carpeta propia y vuelve a intentarlo."
+
+#. Translators: shown after a restart, when an update failed and the previous version was put back. {folder} is the app's folder.
+#: src/ui/update.rs
+msgid "The update didn't finish, so nothing changed. If Sirensong's folder, {folder}, can't be written, move it to a folder of your own; otherwise restart it to try again."
+msgstr "La actualización no terminó, así que no cambió nada. Si no se puede escribir en la carpeta de Sirensong, {folder}, muévelo a una carpeta tuya; si no, reinícialo para volver a intentarlo."

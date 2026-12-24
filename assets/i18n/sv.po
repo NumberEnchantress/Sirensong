@@ -6235,3 +6235,18 @@ msgstr "Spelarfältet i låtens färger"
 #: src/ui/settings.rs
 msgid "The player bar's buttons, waveform and volume take the colour of the playing cover instead of your theme's, made lighter or deeper as needed to stay readable. A cover with no colour leaves the theme's."
 msgstr "Spelarfältets knappar, vågform och volym får färgen från omslaget som spelas i stället för temats, ljusare eller mörkare vid behov så att de förblir läsbara. Ett omslag utan färg lämnar temats."
+
+#. Translators: {folder} is the folder the app is in, such as the Downloads folder. Documents\Sirensong is an example of a folder the user owns; keep the backslash.
+#: src/ui/update.rs
+msgid "Sirensong can't write to its folder, {folder}, so it can't update itself there. Move it to a folder of your own, such as Documents\\Sirensong, and start it from there."
+msgstr "Sirensong kan inte skriva i sin mapp, {folder}, så det kan inte uppdatera sig där. Flytta det till en egen mapp, till exempel Documents\\Sirensong, och starta det därifrån."
+
+#. Translators: {folder} is the folder the app is in, such as the Downloads folder. The update helper is a copy of the app that replaces it while it is closed.
+#: src/ui/update.rs
+msgid "Sirensong couldn't set up its update helper in {folder}. If it sits among other downloads, move it to a folder of its own and try again."
+msgstr "Sirensong kunde inte förbereda sin uppdateringshjälp i {folder}. Om det ligger bland andra nedladdningar, flytta det till en egen mapp och försök igen."
+
+#. Translators: shown after a restart, when an update failed and the previous version was put back. {folder} is the app's folder.
+#: src/ui/update.rs
+msgid "The update didn't finish, so nothing changed. If Sirensong's folder, {folder}, can't be written, move it to a folder of your own; otherwise restart it to try again."
+msgstr "Uppdateringen blev inte klar, så inget ändrades. Om det inte går att skriva i Sirensongs mapp, {folder}, flytta det till en egen mapp; annars starta om det för att försöka igen."

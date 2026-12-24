@@ -23,8 +23,9 @@
 //!
 //! Sirensong's releases are its own: `NumberEnchantress/sirensong`, tagged
 //! `v0.<round>.0`, with `checksums.txt` signed by the fork's release key.
-//! Until that key exists, `assets/update-public-key.hex` holds a
-//! placeholder and nothing is checked or downloaded ([`OFFERS_UPDATES`]).
+//! `assets/update-public-key.hex` holds that key's public half; while it
+//! held a placeholder, nothing was checked or downloaded
+//! ([`OFFERS_UPDATES`]). Tests and demo builds never ask GitHub.
 
 pub use fastframe_update::policy::{self, Offer};
 pub use fastframe_update::{
@@ -39,7 +40,7 @@ use std::sync::Mutex;
 /// [`crate::app::FORK_VERSION`]. `--version` prints it, which the updater
 /// checks in a download before installing it. Cargo's version stays
 /// Spotifast's, which the user agent carries.
-pub const VERSION: &str = "0.120.0";
+pub const VERSION: &str = "0.121.0";
 
 /// Where Sirensong's source and releases are.
 pub const REPOSITORY: &str = "https://github.com/NumberEnchantress/sirensong";
@@ -106,8 +107,9 @@ pub const OFFERS_UPDATES: bool = !placeholder(PUBLIC_KEY);
 
 /// An updater on Spotifast's HTTP client, through the configured proxy.
 ///
-/// None in Sirensong ([`OFFERS_UPDATES`]), and on Android, where an APK is
-/// updated by installing a new one: the app does not ask GitHub at all.
+/// None without the release key ([`OFFERS_UPDATES`]), and on Android, where
+/// an APK is updated by installing a new one: the app does not ask GitHub
+/// at all then.
 pub fn updater(proxy: &crate::settings::ProxyConfig) -> anyhow::Result<Updater> {
     if !OFFERS_UPDATES || cfg!(target_os = "android") {
         anyhow::bail!("Sirensong's releases are not signed yet");
@@ -119,6 +121,18 @@ pub fn updater(proxy: &crate::settings::ProxyConfig) -> anyhow::Result<Updater> 
             AsSirensong(ReqwestTransport::new(builder)?),
         ))
     })
+}
+
+/// The updater reading `source`. Tests and demo builds read only a local
+/// feed: they never ask GitHub, now that the release key is built in.
+pub fn updater_from(
+    proxy: &crate::settings::ProxyConfig,
+    source: Source,
+) -> anyhow::Result<Updater> {
+    if source.is_github() && (cfg!(test) || cfg!(feature = "demo")) {
+        anyhow::bail!("tests and demo builds never ask GitHub for updates");
+    }
+    Ok(updater(proxy)?.with_source(source))
 }
 
 /// Rebuilds the updater on its next use after proxy settings are reapplied.
@@ -283,6 +297,10 @@ pub enum Route {
     /// The release's Flatpak bundle: no Flatpak remote publishes Spotifast
     /// yet, so `flatpak update` would find nothing.
     FlatpakBundle { download: String, command: String },
+    /// A Windows copy with no marker beside it: a plain download whose
+    /// folder could not be written at its first start. It updates itself
+    /// once it is moved to a folder of its own.
+    OwnFolder { folder: String },
 }
 
 impl Route {
@@ -290,6 +308,7 @@ impl Route {
     pub fn command(&self) -> Option<&str> {
         match self {
             Self::Managed { command, .. } | Self::Copr { command } => command.as_deref(),
+            Self::OwnFolder { .. } => None,
             Self::Deb { command, .. }
             | Self::Rpm { command }
             | Self::FlatpakBundle { command, .. } => Some(command),
@@ -300,7 +319,9 @@ impl Route {
     pub fn download(&self) -> Option<&str> {
         match self {
             Self::Deb { download, .. } | Self::FlatpakBundle { download, .. } => Some(download),
-            Self::Managed { .. } | Self::Copr { .. } | Self::Rpm { .. } => None,
+            Self::Managed { .. } | Self::Copr { .. } | Self::Rpm { .. } | Self::OwnFolder { .. } => {
+                None
+            }
         }
     }
 }
@@ -328,9 +349,15 @@ pub fn notice(updater: &Updater, reason: &Unsupported, version: &str) -> Notice 
             None => format!("~/Downloads/{name}"),
         }
     };
+    let route = match (reason, crate::paths::executable_folder()) {
+        (Unsupported::NotPortable, Some(folder)) if cfg!(windows) => Some(Route::OwnFolder {
+            folder: folder.display().to_string(),
+        }),
+        _ => route(managed, version, std::env::consts::ARCH, rpm_vendor, saved),
+    };
     Notice {
         reason: reason.to_string(),
-        route: route(managed, version, std::env::consts::ARCH, rpm_vendor, saved),
+        route,
     }
 }
 
@@ -600,6 +627,53 @@ mod tests {
             "the same policy must resolve the system proxy again"
         );
         cached_updater(&cache, &proxy, || panic!("replacement was not cached")).unwrap();
+    }
+
+    /// The release key's public half is the one made for Sirensong's
+    /// releases, and turns updates on; a test still never reaches GitHub.
+    #[test]
+    fn the_release_key_is_built_in_and_tests_stay_offline() {
+        assert_eq!(
+            super::PUBLIC_KEY.trim(),
+            "33f1096d5229dc3c600655d2337e428b5332dcba29b09253ee0da99970655151"
+        );
+        const { assert!(super::OFFERS_UPDATES) };
+        let proxy = crate::settings::ProxyConfig::default();
+        assert!(super::updater_from(&proxy, super::Source::default()).is_err());
+    }
+
+    /// An update only ever installs a round newer than the one running:
+    /// never an older round over a newer one installed by hand, never the
+    /// same round again, and nothing when either version can't be read.
+    /// The check, the swap and the install at start all hold to it.
+    #[test]
+    fn an_update_installs_only_a_newer_round() {
+        use fastframe_update::is_newer;
+        let running = super::VERSION;
+        let (round, _) = running
+            .strip_prefix("0.")
+            .and_then(|rest| rest.split_once('.'))
+            .unwrap();
+        let round: u32 = round.parse().unwrap();
+        let newer = format!("0.{}.0", round + 1);
+        let older = format!("0.{}.0", round - 1);
+        // What a release check offers.
+        assert!(is_newer(&newer, running));
+        assert!(!is_newer(running, running), "the same round again");
+        assert!(!is_newer(&older, running), "an older round");
+        assert!(!is_newer("0.121.0", "0.123.0"), "v121 over a local v123");
+        for unreadable in ["", "nightly", "0.122", "v0.122.0", "0.122.0.1", "0.122.0-rc1"] {
+            assert!(!is_newer(unreadable, running), "{unreadable:?}");
+        }
+        assert!(!is_newer(&newer, "unreadable"));
+        // What a download kept from an earlier run installs at a start.
+        let at_start = |kept: &str| super::policy::installs_at_start(running, kept, true, None, true);
+        assert!(at_start(&newer));
+        assert!(!at_start(running));
+        assert!(!at_start(&older));
+        assert!(!at_start("nightly"));
+        // An older round that ran before is not remembered as the newest.
+        assert_eq!(super::policy::newest_run(running, Some(&older)), running);
     }
 
     #[test]

@@ -6275,3 +6275,18 @@ msgstr "Barra di riproduzione nei colori del brano"
 #: src/ui/settings.rs
 msgid "The player bar's buttons, waveform and volume take the colour of the playing cover instead of your theme's, made lighter or deeper as needed to stay readable. A cover with no colour leaves the theme's."
 msgstr "I pulsanti, la forma d'onda e il volume della barra di riproduzione prendono il colore della copertina in riproduzione invece di quello del tema, schiarito o scurito quanto serve per restare leggibili. Una copertina senza colore lascia quello del tema."
+
+#. Translators: {folder} is the folder the app is in, such as the Downloads folder. Documents\Sirensong is an example of a folder the user owns; keep the backslash.
+#: src/ui/update.rs
+msgid "Sirensong can't write to its folder, {folder}, so it can't update itself there. Move it to a folder of your own, such as Documents\\Sirensong, and start it from there."
+msgstr "Sirensong non può scrivere nella sua cartella, {folder}, quindi lì non può aggiornarsi. Spostalo in una cartella tua, come Documents\\Sirensong, e avvialo da lì."
+
+#. Translators: {folder} is the folder the app is in, such as the Downloads folder. The update helper is a copy of the app that replaces it while it is closed.
+#: src/ui/update.rs
+msgid "Sirensong couldn't set up its update helper in {folder}. If it sits among other downloads, move it to a folder of its own and try again."
+msgstr "Sirensong non è riuscito a preparare il suo assistente di aggiornamento in {folder}. Se si trova tra altri download, spostalo in una cartella tutta sua e riprova."
+
+#. Translators: shown after a restart, when an update failed and the previous version was put back. {folder} is the app's folder.
+#: src/ui/update.rs
+msgid "The update didn't finish, so nothing changed. If Sirensong's folder, {folder}, can't be written, move it to a folder of your own; otherwise restart it to try again."
+msgstr "L'aggiornamento non è terminato, quindi non è cambiato nulla. Se nella cartella di Sirensong, {folder}, non si può scrivere, spostalo in una cartella tua; altrimenti riavvialo per riprovare."

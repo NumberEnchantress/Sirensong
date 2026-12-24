@@ -1450,6 +1450,13 @@ Installed at once at the user's word: from now on a tested round is installed an
 
 - **What the map turns about** (the centre node, or the pointer with Alt) now shows at the right-hand end of the map's bar of view choices, as a button-sized chip in the bar's own colours, in place of a faint mark in the map's corner. In the Library pane it is on the bar under the map; on Home, on the bar above it. A picker's map, which has no bar, keeps it in its corner, drawn the same way.
 
+### One plain file per device, 23 December 2026 (round 121)
+
+- **Windows releases are one file, `Sirensong-windows-x64.exe`,** in place of the installer. At its first start it writes two small notes beside itself: `sirensong-portable.txt`, which lets fastframe-update replace it in place, and our own `sirensong-plain.txt`, which keeps its settings and sign-in in the per-user folders, where an installed copy keeps them. So it shares one running instance and one set of settings with an installed copy, and cleaning out Downloads loses only the exe. It writes them only when nothing else is beside it: the zip's portable copy, an installer's copy and a folder with `sirensong-data` stay as they were. Our note is written first, so a start cut short between the two never leaves the marker alone, which would move the settings beside the exe.
+- **The zip stays, under the name the updater fixes** (`sirensong-v<version>-x86_64-pc-windows-msvc.zip`), as the file updates download; unpacked by hand it is the portable copy it always was. The msi is no longer built; copies installed from one keep their installer marker. The phone's file is `Sirensong-android-arm64.apk`, and the release notes open with which one you need.
+- **Updates are on:** the release key's public half is built in. An update installs only a round newer than the one running (the check, the swap and the install at start all hold to it, and a test pins it), and tests and demo builds never ask GitHub.
+- **In our own words:** a copy whose folder can't be written, a helper that can't be set up beside it, and an update put back after a restart now say which folder and what to do, in every language.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

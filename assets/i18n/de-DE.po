@@ -6294,3 +6294,18 @@ msgstr "Wiedergabeleiste in den Farben des Songs"
 #: src/ui/settings.rs
 msgid "The player bar's buttons, waveform and volume take the colour of the playing cover instead of your theme's, made lighter or deeper as needed to stay readable. A cover with no colour leaves the theme's."
 msgstr "Die Tasten, die Wellenform und die Lautstärke der Wiedergabeleiste nehmen die Farbe des laufenden Covers statt der deines Themes an, heller oder dunkler, wo nötig, damit sie lesbar bleiben. Ein Cover ohne Farbe lässt die des Themes."
+
+#. Translators: {folder} is the folder the app is in, such as the Downloads folder. Documents\Sirensong is an example of a folder the user owns; keep the backslash.
+#: src/ui/update.rs
+msgid "Sirensong can't write to its folder, {folder}, so it can't update itself there. Move it to a folder of your own, such as Documents\\Sirensong, and start it from there."
+msgstr "Sirensong kann nicht in seinen Ordner {folder} schreiben und sich dort daher nicht aktualisieren. Verschiebe es in einen eigenen Ordner, etwa Documents\\Sirensong, und starte es von dort."
+
+#. Translators: {folder} is the folder the app is in, such as the Downloads folder. The update helper is a copy of the app that replaces it while it is closed.
+#: src/ui/update.rs
+msgid "Sirensong couldn't set up its update helper in {folder}. If it sits among other downloads, move it to a folder of its own and try again."
+msgstr "Sirensong konnte seinen Update-Helfer in {folder} nicht einrichten. Liegt es zwischen anderen Downloads, verschiebe es in einen eigenen Ordner und versuche es erneut."
+
+#. Translators: shown after a restart, when an update failed and the previous version was put back. {folder} is the app's folder.
+#: src/ui/update.rs
+msgid "The update didn't finish, so nothing changed. If Sirensong's folder, {folder}, can't be written, move it to a folder of your own; otherwise restart it to try again."
+msgstr "Das Update wurde nicht abgeschlossen, es hat sich also nichts geändert. Kann der Ordner von Sirensong, {folder}, nicht beschrieben werden, verschiebe es in einen eigenen Ordner; sonst starte es neu, um es erneut zu versuchen."

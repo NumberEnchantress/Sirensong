@@ -6259,3 +6259,18 @@ msgstr "Barra do player nas cores da música"
 #: src/ui/settings.rs
 msgid "The player bar's buttons, waveform and volume take the colour of the playing cover instead of your theme's, made lighter or deeper as needed to stay readable. A cover with no colour leaves the theme's."
 msgstr "Os botões, a forma de onda e o volume da barra do player ficam com a cor da capa que está tocando em vez da do seu tema, mais clara ou mais escura quando preciso para continuar legível. Uma capa sem cor mantém a do tema."
+
+#. Translators: {folder} is the folder the app is in, such as the Downloads folder. Documents\Sirensong is an example of a folder the user owns; keep the backslash.
+#: src/ui/update.rs
+msgid "Sirensong can't write to its folder, {folder}, so it can't update itself there. Move it to a folder of your own, such as Documents\\Sirensong, and start it from there."
+msgstr "O Sirensong não consegue gravar na própria pasta, {folder}, então não consegue se atualizar ali. Mova-o para uma pasta sua, como Documents\\Sirensong, e abra-o de lá."
+
+#. Translators: {folder} is the folder the app is in, such as the Downloads folder. The update helper is a copy of the app that replaces it while it is closed.
+#: src/ui/update.rs
+msgid "Sirensong couldn't set up its update helper in {folder}. If it sits among other downloads, move it to a folder of its own and try again."
+msgstr "O Sirensong não conseguiu preparar o assistente de atualização em {folder}. Se ele estiver no meio de outros downloads, mova-o para uma pasta só dele e tente de novo."
+
+#. Translators: shown after a restart, when an update failed and the previous version was put back. {folder} is the app's folder.
+#: src/ui/update.rs
+msgid "The update didn't finish, so nothing changed. If Sirensong's folder, {folder}, can't be written, move it to a folder of your own; otherwise restart it to try again."
+msgstr "A atualização não terminou, então nada mudou. Se não for possível gravar na pasta do Sirensong, {folder}, mova-o para uma pasta sua; caso contrário, reinicie-o para tentar de novo."

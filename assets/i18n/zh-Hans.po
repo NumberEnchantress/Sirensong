@@ -6098,3 +6098,18 @@ msgstr "播放栏使用歌曲的颜色"
 #: src/ui/settings.rs
 msgid "The player bar's buttons, waveform and volume take the colour of the playing cover instead of your theme's, made lighter or deeper as needed to stay readable. A cover with no colour leaves the theme's."
 msgstr "播放栏的按钮、波形和音量使用正在播放的封面颜色，而不是主题颜色，并在需要时调亮或调深以保持清晰可读。没有颜色的封面会保留主题颜色。"
+
+#. Translators: {folder} is the folder the app is in, such as the Downloads folder. Documents\Sirensong is an example of a folder the user owns; keep the backslash.
+#: src/ui/update.rs
+msgid "Sirensong can't write to its folder, {folder}, so it can't update itself there. Move it to a folder of your own, such as Documents\\Sirensong, and start it from there."
+msgstr "Sirensong 无法写入其所在文件夹 {folder}，因此无法在那里自动更新。请将它移到你自己的文件夹（例如 Documents\\Sirensong），然后从那里启动。"
+
+#. Translators: {folder} is the folder the app is in, such as the Downloads folder. The update helper is a copy of the app that replaces it while it is closed.
+#: src/ui/update.rs
+msgid "Sirensong couldn't set up its update helper in {folder}. If it sits among other downloads, move it to a folder of its own and try again."
+msgstr "Sirensong 无法在 {folder} 中准备更新助手。如果它和其他下载文件放在一起，请将它移到单独的文件夹后重试。"
+
+#. Translators: shown after a restart, when an update failed and the previous version was put back. {folder} is the app's folder.
+#: src/ui/update.rs
+msgid "The update didn't finish, so nothing changed. If Sirensong's folder, {folder}, can't be written, move it to a folder of your own; otherwise restart it to try again."
+msgstr "更新未完成，因此没有任何更改。如果 Sirensong 的文件夹 {folder} 无法写入，请将它移到你自己的文件夹；否则请重新启动它再试一次。"

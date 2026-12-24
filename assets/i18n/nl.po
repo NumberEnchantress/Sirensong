@@ -6268,3 +6268,18 @@ msgstr "Spelerbalk in de kleuren van het nummer"
 #: src/ui/settings.rs
 msgid "The player bar's buttons, waveform and volume take the colour of the playing cover instead of your theme's, made lighter or deeper as needed to stay readable. A cover with no colour leaves the theme's."
 msgstr "De knoppen, de golfvorm en het volume van de spelerbalk nemen de kleur van de spelende hoes aan in plaats van die van je thema, lichter of donkerder waar nodig om leesbaar te blijven. Een hoes zonder kleur laat die van het thema."
+
+#. Translators: {folder} is the folder the app is in, such as the Downloads folder. Documents\Sirensong is an example of a folder the user owns; keep the backslash.
+#: src/ui/update.rs
+msgid "Sirensong can't write to its folder, {folder}, so it can't update itself there. Move it to a folder of your own, such as Documents\\Sirensong, and start it from there."
+msgstr "Sirensong kan niet schrijven in zijn map, {folder}, en kan zich daar dus niet bijwerken. Verplaats het naar een eigen map, zoals Documents\\Sirensong, en start het vanaf daar."
+
+#. Translators: {folder} is the folder the app is in, such as the Downloads folder. The update helper is a copy of the app that replaces it while it is closed.
+#: src/ui/update.rs
+msgid "Sirensong couldn't set up its update helper in {folder}. If it sits among other downloads, move it to a folder of its own and try again."
+msgstr "Sirensong kon zijn updatehulp niet klaarzetten in {folder}. Staat het tussen andere downloads, verplaats het dan naar een eigen map en probeer het opnieuw."
+
+#. Translators: shown after a restart, when an update failed and the previous version was put back. {folder} is the app's folder.
+#: src/ui/update.rs
+msgid "The update didn't finish, so nothing changed. If Sirensong's folder, {folder}, can't be written, move it to a folder of your own; otherwise restart it to try again."
+msgstr "De update is niet afgerond, dus er is niets veranderd. Als de map van Sirensong, {folder}, niet beschrijfbaar is, verplaats het dan naar een eigen map; start het anders opnieuw om het nog eens te proberen."

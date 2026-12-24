@@ -155,9 +155,11 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 }
                 DownloadState::Idle | DownloadState::Failed(_) => {
                     if let DownloadState::Failed(error) = &app.update_download {
+                        let folder = crate::paths::executable_folder();
+                        let words = failure_words(locale, error, folder.as_deref());
                         ui.add(
                             egui::Label::new(
-                                RichText::new(error)
+                                RichText::new(words)
                                     .font(theme::regular(14.0))
                                     .color(palette.danger),
                             )
@@ -309,5 +311,41 @@ fn how(route: &Route, locale: Locale) -> Option<Cow<'static, str>> {
             // Translators: a command to copy follows.
             "Installed from a Flatpak bundle. Download the new one, then install it with this command:",
         ),
+        Route::OwnFolder { folder } => cant_write(locale, folder).into(),
     })
+}
+
+/// Why a Windows copy can't update itself in `folder`, and what to do.
+pub fn cant_write(locale: Locale, folder: &str) -> String {
+    gettext(
+        locale,
+        // Translators: {folder} is the folder the app is in, such as the Downloads folder. Documents\Sirensong is an example of a folder the user owns; keep the backslash.
+        "Sirensong can't write to its folder, {folder}, so it can't update itself there. Move it to a folder of your own, such as Documents\\Sirensong, and start it from there.",
+    )
+    .replace("{folder}", folder)
+}
+
+/// A failed download or handoff in our own words where we know what the
+/// user can do about it, else fastframe-update's own.
+pub fn failure_words(locale: Locale, error: &str, folder: Option<&std::path::Path>) -> String {
+    let folder = folder.map_or_else(String::new, |folder| folder.display().to_string());
+    if error.starts_with("Cannot write to the installation directory") {
+        cant_write(locale, &folder)
+    } else if error.starts_with("Could not prepare the update helper") {
+        gettext(
+            locale,
+            // Translators: {folder} is the folder the app is in, such as the Downloads folder. The update helper is a copy of the app that replaces it while it is closed.
+            "Sirensong couldn't set up its update helper in {folder}. If it sits among other downloads, move it to a folder of its own and try again.",
+        )
+        .replace("{folder}", &folder)
+    } else if error == fastframe_update::Launch::RESTORED {
+        gettext(
+            locale,
+            // Translators: shown after a restart, when an update failed and the previous version was put back. {folder} is the app's folder.
+            "The update didn't finish, so nothing changed. If Sirensong's folder, {folder}, can't be written, move it to a folder of your own; otherwise restart it to try again.",
+        )
+        .replace("{folder}", &folder)
+    } else {
+        error.to_owned()
+    }
 }

@@ -3,6 +3,9 @@
 //! Configuration, durable non-secret state, and disposable caches live in the
 //! platform's conventional directories, or, for a copy started from the
 //! portable Windows zip, in `sirensong-data` next to the executable (#703).
+//! The plain download, `Sirensong-windows-x64.exe`, marks its folder at its
+//! first start so that it can update itself, and keeps its files in the
+//! per-user folders all the same ([`PLAIN_FILE`]).
 //! The first start under the name Sirensong brings over the folders kept
 //! under the old name, Spotifast.
 //! Spotify grants use the platform store; the token paths below are retained
@@ -101,14 +104,25 @@ impl AppDirs {
     /// time from the per-user ones, or the per-user ones. Call it once this
     /// process is the running copy, before the window opens.
     pub fn discover() -> Found {
+        let plain = mark_plain_download();
         let migrated = migrate_from_spotifast();
-        let found = FOLDERS.discover(|copy, from| {
-            // The copy starts with the sign-in it was made from, under
-            // credential entries of its own.
-            crate::credentials::adopt_profile(&copy.state, &from.state)
-        });
+        let found = if is_plain_download() {
+            // A plain download keeps its settings where an installed copy
+            // does: its portable marker is only for the updater.
+            fastframe_dirs::Discovery {
+                dirs: FOLDERS.installed(),
+                mode: fastframe_dirs::Mode::Installed,
+            }
+        } else {
+            FOLDERS.discover(|copy, from| {
+                // The copy starts with the sign-in it was made from, under
+                // credential entries of its own.
+                crate::credentials::adopt_profile(&copy.state, &from.state)
+            })
+        };
         let dirs = found.dirs.map_or_else(Self::fallback, Self::from);
-        let mut lines: Vec<_> = describe(&dirs, &found.mode).into_iter().collect();
+        let mut lines: Vec<_> = plain.into_iter().collect();
+        lines.extend(describe(&dirs, &found.mode));
         lines.extend(migrated);
         let portable = matches!(found.mode, fastframe_dirs::Mode::Portable { .. });
         if portable {
@@ -146,6 +160,10 @@ impl AppDirs {
     /// hands its launches to an installed copy, or to a portable copy in
     /// another folder, which keep other settings.
     pub fn instance_scope() -> Option<String> {
+        if is_plain_download() {
+            // Same settings as an installed copy, so the same instance.
+            return None;
+        }
         FOLDERS.portable().instance_scope()
     }
 
@@ -370,7 +388,7 @@ fn account_file_name(account_id: &str) -> String {
 /// is moved. The window's place and the start at login follow. Runs before
 /// the window opens.
 fn migrate_from_spotifast() -> Vec<(log::Level, String)> {
-    if FOLDERS.portable().folder().is_some() {
+    if !is_plain_download() && FOLDERS.portable().folder().is_some() {
         return Vec::new();
     }
     let (Some(old), Some(new)) = (SPOTIFAST.installed(), FOLDERS.installed()) else {
@@ -683,6 +701,102 @@ fn adopt_window_file(from: &Path, to: &Path) -> std::io::Result<()> {
     }
 }
 
+/// Our own note beside a plain download, `Sirensong-windows-x64.exe`: keep
+/// the settings in the per-user folders. The updater's portable marker
+/// beside it is what lets the download update itself in place.
+pub const PLAIN_FILE: &str = "sirensong-plain.txt";
+const PLAIN_TEXT: &str = "sirensong-plain-v1";
+/// fastframe-update's marker: a portable copy, which updates itself.
+const PORTABLE_FILE: &str = "sirensong-portable.txt";
+const PORTABLE_TEXT: &str = "sirensong-portable-v1";
+/// What stands beside a copy that is not a plain download: the zip's
+/// portable marker and data folder, or an installer's marker and uninstaller.
+const NOT_PLAIN: &[&str] = &[
+    PORTABLE_FILE,
+    "sirensong-data",
+    "sirensong-installer.txt",
+    "unins000.exe",
+];
+
+/// The folder the running executable is in.
+pub fn executable_folder() -> Option<PathBuf> {
+    std::env::current_exe().ok()?.parent().map(Path::to_path_buf)
+}
+
+/// Whether the running copy is a plain download: our note beside it.
+fn is_plain_download() -> bool {
+    cfg!(windows) && executable_folder().is_some_and(|folder| plain(&folder))
+}
+
+fn plain(folder: &Path) -> bool {
+    fastframe_dirs::marker(folder, "sirensong", "plain", |file| {
+        std::fs::read_to_string(file).ok()
+    })
+}
+
+/// What a start found beside a plain download.
+#[derive(Debug, PartialEq, Eq)]
+enum Plain {
+    /// Our note was there already.
+    Known,
+    /// Both notes were written just now.
+    Marked,
+    /// A zip's portable copy, an installed one, or a copy kept by hand.
+    Other,
+    /// Nothing could be written there: the copy uses the per-user folders
+    /// and can't update itself, as before.
+    Unwritable(String),
+}
+
+/// On a release build for Windows, a copy started with nothing beside it
+/// writes the two notes that make it a plain download: one that updates
+/// itself and keeps its settings with an installed copy's.
+fn mark_plain_download() -> Option<(log::Level, String)> {
+    if !cfg!(windows) || cfg!(debug_assertions) || cfg!(feature = "demo") {
+        return None;
+    }
+    let folder = executable_folder()?;
+    match mark_plain(&folder) {
+        Plain::Known | Plain::Other => None,
+        Plain::Marked => Some((
+            log::Level::Info,
+            format!(
+                "plain download: updates itself in {}, keeps its files in the per-user folders",
+                folder.display()
+            ),
+        )),
+        Plain::Unwritable(error) => Some((
+            log::Level::Warn,
+            format!(
+                "plain download, but {} can't be written ({error}); it can't update itself there",
+                folder.display()
+            ),
+        )),
+    }
+}
+
+/// Writes our note before the portable marker: a start that stops between
+/// the two leaves a note alone, which keeps the settings where they were,
+/// never a marker alone, which would move them beside the executable.
+fn mark_plain(folder: &Path) -> Plain {
+    if plain(folder) {
+        return Plain::Known;
+    }
+    let taken = |name: &&str| std::fs::symlink_metadata(folder.join(name)).is_ok();
+    if NOT_PLAIN.iter().any(taken) || taken(&PLAIN_FILE) {
+        return Plain::Other;
+    }
+    let note = folder.join(PLAIN_FILE);
+    if let Err(error) = std::fs::write(&note, format!("{PLAIN_TEXT}\n")) {
+        return Plain::Unwritable(error.to_string());
+    }
+    if let Err(error) = std::fs::write(folder.join(PORTABLE_FILE), format!("{PORTABLE_TEXT}\n")) {
+        let _ = std::fs::remove_file(&note);
+        return Plain::Unwritable(error.to_string());
+    }
+    Plain::Marked
+}
+
 /// The log line for the folders a copy uses, `dirs`, chosen for `mode`. An
 /// installed copy says nothing.
 fn describe(dirs: &AppDirs, mode: &fastframe_dirs::Mode) -> Option<(log::Level, String)> {
@@ -728,6 +842,71 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    fn portable_marker(folder: &Path) -> bool {
+        fastframe_dirs::marker(folder, "sirensong", "portable", |file| {
+            std::fs::read_to_string(file).ok()
+        })
+    }
+
+    /// A plain download started with nothing beside it writes our note and
+    /// the updater's marker, which fastframe reads as an updatable portable
+    /// copy; from then on it is known as plain, and keeps its settings in
+    /// the per-user folders.
+    #[test]
+    fn a_plain_download_marks_its_folder_once() {
+        let downloads = folder("plain-download");
+        std::fs::write(downloads.join("Sirensong-windows-x64.exe"), b"").unwrap();
+        assert_eq!(mark_plain(&downloads), Plain::Marked);
+        assert!(plain(&downloads));
+        assert!(portable_marker(&downloads));
+        assert!(!downloads.join("sirensong-data").exists());
+        assert_eq!(mark_plain(&downloads), Plain::Known);
+        let _ = std::fs::remove_dir_all(downloads);
+    }
+
+    /// The zip's portable copy, a copy an installer put in place, and a
+    /// note left alone by an interrupted start are left as they are: the
+    /// zip keeps its files beside it, an installer updates its own way.
+    #[test]
+    fn only_a_folder_with_nothing_beside_it_becomes_a_plain_download() {
+        let zip = folder("plain-zip");
+        std::fs::write(zip.join(PORTABLE_FILE), "sirensong-portable-v1\r\n").unwrap();
+        assert_eq!(mark_plain(&zip), Plain::Other);
+        assert!(!zip.join(PLAIN_FILE).exists());
+
+        let used = folder("plain-zip-data");
+        std::fs::create_dir(used.join("sirensong-data")).unwrap();
+        assert_eq!(mark_plain(&used), Plain::Other);
+
+        let installed = folder("plain-installed");
+        std::fs::write(installed.join("unins000.exe"), b"").unwrap();
+        assert_eq!(mark_plain(&installed), Plain::Other);
+        assert!(!portable_marker(&installed));
+
+        let interrupted = folder("plain-note-only");
+        std::fs::write(interrupted.join(PLAIN_FILE), "something else").unwrap();
+        assert_eq!(mark_plain(&interrupted), Plain::Other);
+        assert!(!portable_marker(&interrupted));
+
+        for dir in [zip, used, installed, interrupted] {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+
+    /// A folder that can't be written gets nothing, so the copy runs as
+    /// before and Settings says why it can't update itself there.
+    #[test]
+    fn an_unwritable_folder_gets_no_notes() {
+        let base = folder("plain-unwritable");
+        let file = base.join("a file");
+        std::fs::write(&file, b"").unwrap();
+        let inside = file.join("folder");
+        assert!(matches!(mark_plain(&inside), Plain::Unwritable(_)));
+        assert!(!plain(&inside));
+        assert!(!portable_marker(&inside));
+        let _ = std::fs::remove_dir_all(base);
     }
 
     /// #1233: a username Windows refuses as a folder name gets a name it

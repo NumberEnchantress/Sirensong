@@ -6236,3 +6236,18 @@ msgstr "プレーヤーバーを曲の色にする"
 #: src/ui/settings.rs
 msgid "The player bar's buttons, waveform and volume take the colour of the playing cover instead of your theme's, made lighter or deeper as needed to stay readable. A cover with no colour leaves the theme's."
 msgstr "プレーヤーバーのボタン、波形、音量が、テーマの色ではなく再生中のジャケットの色になります。読みやすさを保つため、必要に応じて明るくまたは濃くします。色のないジャケットではテーマの色のままです。"
+
+#. Translators: {folder} is the folder the app is in, such as the Downloads folder. Documents\Sirensong is an example of a folder the user owns; keep the backslash.
+#: src/ui/update.rs
+msgid "Sirensong can't write to its folder, {folder}, so it can't update itself there. Move it to a folder of your own, such as Documents\\Sirensong, and start it from there."
+msgstr "Sirensong はフォルダー {folder} に書き込めないため、そこでは自身を更新できません。Documents\\Sirensong など自分のフォルダーに移動して、そこから起動してください。"
+
+#. Translators: {folder} is the folder the app is in, such as the Downloads folder. The update helper is a copy of the app that replaces it while it is closed.
+#: src/ui/update.rs
+msgid "Sirensong couldn't set up its update helper in {folder}. If it sits among other downloads, move it to a folder of its own and try again."
+msgstr "Sirensong は {folder} に更新ヘルパーを用意できませんでした。ほかのダウンロードと同じ場所にある場合は、専用のフォルダーに移動してもう一度お試しください。"
+
+#. Translators: shown after a restart, when an update failed and the previous version was put back. {folder} is the app's folder.
+#: src/ui/update.rs
+msgid "The update didn't finish, so nothing changed. If Sirensong's folder, {folder}, can't be written, move it to a folder of your own; otherwise restart it to try again."
+msgstr "更新は完了しなかったため、何も変わっていません。Sirensong のフォルダー {folder} に書き込めない場合は、自分のフォルダーに移動してください。そうでなければ、再起動してもう一度お試しください。"
