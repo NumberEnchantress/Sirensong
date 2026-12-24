@@ -42,7 +42,7 @@ work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/apk.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 umask 077
 printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d ' \r\n' | base64 -d > "$work/release.p12"
-"$apksigner" sign --ks "$work/release.p12" --ks-type PKCS12 \
+"$apksigner" sign --ks "$work/release.p12" --ks-type PKCS12 --ks-key-alias sirensong \
   --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEYSTORE_PASSWORD \
   --out "$work/signed.apk" "$unsigned"
 rm -f "$work/release.p12"
