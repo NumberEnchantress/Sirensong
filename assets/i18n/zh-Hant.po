@@ -6119,3 +6119,38 @@ msgstr "Sirensong 無法在 {folder} 中準備更新小幫手。如果它和其�
 #: src/ui/update.rs
 msgid "The update didn't finish, so nothing changed. If Sirensong's folder, {folder}, can't be written, move it to a folder of your own; otherwise restart it to try again."
 msgstr "更新未完成，因此沒有任何變更。如果 Sirensong 的資料夾 {folder} 無法寫入，請將它移到你自己的資料夾；否則請重新啟動它再試一次。"
+
+#: src/ui/settings.rs
+msgid "Allow taps on empty player bar space to cycle the visualizer."
+msgstr "允許輕點播放列的空白區域來切換視覺化效果。"
+
+#: src/ui/settings.rs
+msgid "Show your playlists on Home as a map: each sized by its songs, linked by folder, opened with a tap."
+msgstr "在首頁以地圖顯示你的播放清單：大小取決於歌曲數，依資料夾相連，輕點即可開啟。"
+
+#: src/ui/devices.rs
+msgid "On your network, tap to connect"
+msgstr "在你的網路上，輕點即可連線"
+
+#: src/ui/lyrics.rs
+msgid "Leave full screen"
+msgstr "退出全螢幕"
+
+#. Translators: Help under the playlist map, on a phone.
+#: src/ui/playlist_map.rs
+msgid "Pinch to zoom, twist with two fingers to turn, drag the background to pan, double-tap for everything. Tap to open, touch and hold for more, drag playlists, folders or songs to where they go."
+msgstr "雙指捏合縮放，雙指轉動旋轉，拖曳背景平移，輕點兩下查看全部。輕點開啟，長按查看更多，把播放清單、資料夾或歌曲拖到要去的地方。"
+
+#. Translators: Explains the setting Play buttons, on a phone. Drag the player bar's top edge to change its height.
+#: src/ui/settings.rs
+msgid "Which end of the player bar the play buttons sit at, beside the song on the left or on their own at the right. Drag the bar's top edge to make it taller or shorter; a double tap puts it back."
+msgstr "播放按鈕位於播放列的哪一端：左側歌曲旁邊，或單獨在右側。拖曳播放列的上緣可調高或調低；輕點兩下可還原。"
+
+#. Translators: Explains the setting Turn the map about the pointer, on a phone.
+#: src/ui/settings.rs
+msgid "A two-finger twist turns the map about your fingers. Off, about the centre node."
+msgstr "雙指轉動時，地圖繞手指旋轉。關閉時繞中心節點旋轉。"
+
+#: src/ui/player_bar.rs
+msgid "Tap to change the visualizer"
+msgstr "輕點以切換視覺效果"

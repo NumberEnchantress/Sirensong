@@ -1050,7 +1050,11 @@ fn fullscreen_header(app: &mut App, ui: &mut egui::Ui) {
                 18.0,
                 palette.text,
                 palette.text,
-                &gettext(app.locale, "Leave full screen (Esc)"),
+                &if cfg!(target_os = "android") {
+                    gettext(app.locale, "Leave full screen")
+                } else {
+                    gettext(app.locale, "Leave full screen (Esc)")
+                },
             )
             .clicked()
             {

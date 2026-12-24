@@ -6309,3 +6309,38 @@ msgstr "Sirensong konnte seinen Update-Helfer in {folder} nicht einrichten. Lieg
 #: src/ui/update.rs
 msgid "The update didn't finish, so nothing changed. If Sirensong's folder, {folder}, can't be written, move it to a folder of your own; otherwise restart it to try again."
 msgstr "Das Update wurde nicht abgeschlossen, es hat sich also nichts geändert. Kann der Ordner von Sirensong, {folder}, nicht beschrieben werden, verschiebe es in einen eigenen Ordner; sonst starte es neu, um es erneut zu versuchen."
+
+#: src/ui/settings.rs
+msgid "Allow taps on empty player bar space to cycle the visualizer."
+msgstr "Tippen auf freie Bereiche der Wiedergabeleiste wechselt die Visualisierung."
+
+#: src/ui/settings.rs
+msgid "Show your playlists on Home as a map: each sized by its songs, linked by folder, opened with a tap."
+msgstr "Zeige deine Playlists auf der Startseite als Karte: jede so groß wie ihre Songs, nach Ordnern verbunden, per Tippen geöffnet."
+
+#: src/ui/devices.rs
+msgid "On your network, tap to connect"
+msgstr "In deinem Netzwerk, zum Verbinden tippen"
+
+#: src/ui/lyrics.rs
+msgid "Leave full screen"
+msgstr "Vollbild verlassen"
+
+#. Translators: Help under the playlist map, on a phone.
+#: src/ui/playlist_map.rs
+msgid "Pinch to zoom, twist with two fingers to turn, drag the background to pan, double-tap for everything. Tap to open, touch and hold for more, drag playlists, folders or songs to where they go."
+msgstr "Zum Zoomen die Finger zusammen- oder auseinanderziehen, mit zwei Fingern drehen, Hintergrund ziehen zum Verschieben, doppelt tippen zeigt alles. Tippen zum Öffnen, gedrückt halten für mehr, Playlists, Ordner oder Songs dorthin ziehen, wo sie hingehören."
+
+#. Translators: Explains the setting Play buttons, on a phone. Drag the player bar's top edge to change its height.
+#: src/ui/settings.rs
+msgid "Which end of the player bar the play buttons sit at, beside the song on the left or on their own at the right. Drag the bar's top edge to make it taller or shorter; a double tap puts it back."
+msgstr "An welchem Ende der Wiedergabeleiste die Wiedergabetasten sitzen: links neben dem Titel oder für sich rechts. Ziehe die Oberkante der Leiste, um sie höher oder niedriger zu machen; doppeltes Tippen stellt sie zurück."
+
+#. Translators: Explains the setting Turn the map about the pointer, on a phone.
+#: src/ui/settings.rs
+msgid "A two-finger twist turns the map about your fingers. Off, about the centre node."
+msgstr "Eine Drehung mit zwei Fingern dreht die Karte um deine Finger. Ist es aus, um den mittleren Knoten."
+
+#: src/ui/player_bar.rs
+msgid "Tap to change the visualizer"
+msgstr "Tippen, um den Visualizer zu wechseln"

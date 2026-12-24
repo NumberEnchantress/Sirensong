@@ -2230,10 +2230,18 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
     if !side && !picking {
         theme::text(
             ui,
-            gettext(
-                locale,
-                "Scroll to zoom, scroll with Shift or Ctrl held to turn (with Alt, about the pointer), drag the background to pan, double-click for everything. Click to open, right-click for more, drag playlists, folders or songs to where they go.",
-            ),
+            if cfg!(target_os = "android") {
+                gettext(
+                    locale,
+                    // Translators: Help under the playlist map, on a phone.
+                    "Pinch to zoom, twist with two fingers to turn, drag the background to pan, double-tap for everything. Tap to open, touch and hold for more, drag playlists, folders or songs to where they go.",
+                )
+            } else {
+                gettext(
+                    locale,
+                    "Scroll to zoom, scroll with Shift or Ctrl held to turn (with Alt, about the pointer), drag the background to pan, double-click for everything. Click to open, right-click for more, drag playlists, folders or songs to where they go.",
+                )
+            },
             theme::regular(12.5),
             palette.dim,
         );

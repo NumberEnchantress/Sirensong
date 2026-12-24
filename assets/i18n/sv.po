@@ -6250,3 +6250,38 @@ msgstr "Sirensong kunde inte förbereda sin uppdateringshjälp i {folder}. Om de
 #: src/ui/update.rs
 msgid "The update didn't finish, so nothing changed. If Sirensong's folder, {folder}, can't be written, move it to a folder of your own; otherwise restart it to try again."
 msgstr "Uppdateringen blev inte klar, så inget ändrades. Om det inte går att skriva i Sirensongs mapp, {folder}, flytta det till en egen mapp; annars starta om det för att försöka igen."
+
+#: src/ui/settings.rs
+msgid "Allow taps on empty player bar space to cycle the visualizer."
+msgstr "Tillåt tryck på tomma ytor i uppspelningsfältet för att växla visualisering."
+
+#: src/ui/settings.rs
+msgid "Show your playlists on Home as a map: each sized by its songs, linked by folder, opened with a tap."
+msgstr "Visa dina spellistor på Hem som en karta: var och en efter antal låtar, kopplade per mapp, öppnade med ett tryck."
+
+#: src/ui/devices.rs
+msgid "On your network, tap to connect"
+msgstr "I ditt nätverk, tryck för att ansluta"
+
+#: src/ui/lyrics.rs
+msgid "Leave full screen"
+msgstr "Lämna helskärm"
+
+#. Translators: Help under the playlist map, on a phone.
+#: src/ui/playlist_map.rs
+msgid "Pinch to zoom, twist with two fingers to turn, drag the background to pan, double-tap for everything. Tap to open, touch and hold for more, drag playlists, folders or songs to where they go."
+msgstr "Nyp för att zooma, vrid med två fingrar, dra i bakgrunden för att flytta, dubbeltryck för att se allt. Tryck för att öppna, tryck och håll för mer, dra spellistor, mappar eller låtar dit de ska."
+
+#. Translators: Explains the setting Play buttons, on a phone. Drag the player bar's top edge to change its height.
+#: src/ui/settings.rs
+msgid "Which end of the player bar the play buttons sit at, beside the song on the left or on their own at the right. Drag the bar's top edge to make it taller or shorter; a double tap puts it back."
+msgstr "Vilken ände av uppspelningsfältet knapparna sitter i: till vänster bredvid låten eller för sig själva till höger. Dra fältets överkant för att göra det högre eller lägre; ett dubbeltryck återställer det."
+
+#. Translators: Explains the setting Turn the map about the pointer, on a phone.
+#: src/ui/settings.rs
+msgid "A two-finger twist turns the map about your fingers. Off, about the centre node."
+msgstr "En vridning med två fingrar vrider kartan runt fingrarna. När den är av, runt mittnoden."
+
+#: src/ui/player_bar.rs
+msgid "Tap to change the visualizer"
+msgstr "Tryck för att byta visualisering"

@@ -300,7 +300,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             {
                 app.actions.push(Action::Forward);
             }
-            if !app.settings.sidebar_visible
+            // A phone's Library is a pane of its own, never hidden.
+            if !cfg!(target_os = "android")
+                && !app.settings.sidebar_visible
                 && nav_button(
                     ui,
                     &palette,
@@ -677,20 +679,24 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                             ui,
                             &palette,
                             Some(if vacuum { Icon::EyeOff } else { Icon::Eye }),
-                            &if vacuum {
-                                gettext(locale, "Vacuum is on (Alt+Shift+D)")
-                            } else {
-                                gettext(locale, "Vacuum is off (Alt+Shift+D)")
+                            // A phone has no keys to name.
+                            &match (vacuum, cfg!(target_os = "android")) {
+                                (true, false) => gettext(locale, "Vacuum is on (Alt+Shift+D)"),
+                                (false, false) => gettext(locale, "Vacuum is off (Alt+Shift+D)"),
+                                (true, true) => gettext(locale, "Vacuum is on"),
+                                (false, true) => gettext(locale, "Vacuum is off"),
                             },
                         ) {
                             app.actions.push(Action::SetVacuum(!vacuum));
                         }
-                        if super::widgets::menu_item(
-                            ui,
-                            &palette,
-                            Some(Icon::Info),
-                            &gettext(locale, "Keyboard shortcuts"),
-                        ) {
+                        if !cfg!(target_os = "android")
+                            && super::widgets::menu_item(
+                                ui,
+                                &palette,
+                                Some(Icon::Info),
+                                &gettext(locale, "Keyboard shortcuts"),
+                            )
+                        {
                             app.actions
                                 .push(Action::ShowDialog(crate::model::Dialog::Shortcuts));
                         }

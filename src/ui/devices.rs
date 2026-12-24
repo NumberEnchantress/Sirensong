@@ -248,6 +248,8 @@ fn receiver_row(app: &mut App, ui: &mut egui::Ui, receiver: &crate::zeroconf::Re
         egui::Align2::LEFT_CENTER,
         if activating {
             gettext(app.locale, "Connecting…")
+        } else if cfg!(target_os = "android") {
+            gettext(app.locale, "On your network, tap to connect")
         } else {
             gettext(app.locale, "On your network, click to connect")
         },

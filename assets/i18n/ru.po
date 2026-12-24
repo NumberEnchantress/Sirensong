@@ -6309,3 +6309,38 @@ msgstr "Sirensong не смог подготовить помощник обно
 #: src/ui/update.rs
 msgid "The update didn't finish, so nothing changed. If Sirensong's folder, {folder}, can't be written, move it to a folder of your own; otherwise restart it to try again."
 msgstr "Обновление не завершилось, поэтому ничего не изменилось. Если в папку Sirensong {folder} нельзя записывать, переместите его в свою папку; иначе перезапустите его, чтобы попробовать снова."
+
+#: src/ui/settings.rs
+msgid "Allow taps on empty player bar space to cycle the visualizer."
+msgstr "Разрешить переключение визуализации касанием пустого места панели воспроизведения."
+
+#: src/ui/settings.rs
+msgid "Show your playlists on Home as a map: each sized by its songs, linked by folder, opened with a tap."
+msgstr "Показывать плейлисты на главной в виде карты: размер по числу треков, связи по папкам, открытие касанием."
+
+#: src/ui/devices.rs
+msgid "On your network, tap to connect"
+msgstr "В твоей сети, коснись для подключения"
+
+#: src/ui/lyrics.rs
+msgid "Leave full screen"
+msgstr "Выйти из полноэкранного режима"
+
+#. Translators: Help under the playlist map, on a phone.
+#: src/ui/playlist_map.rs
+msgid "Pinch to zoom, twist with two fingers to turn, drag the background to pan, double-tap for everything. Tap to open, touch and hold for more, drag playlists, folders or songs to where they go."
+msgstr "Сведение и разведение пальцев меняет масштаб, поворот двумя пальцами поворачивает, перетаскивание фона сдвигает, двойное касание показывает всё. Касание открывает, долгое нажатие даёт больше, плейлисты, папки и треки перетаскивайте туда, где им место."
+
+#. Translators: Explains the setting Play buttons, on a phone. Drag the player bar's top edge to change its height.
+#: src/ui/settings.rs
+msgid "Which end of the player bar the play buttons sit at, beside the song on the left or on their own at the right. Drag the bar's top edge to make it taller or shorter; a double tap puts it back."
+msgstr "С какой стороны панели воспроизведения стоят кнопки: слева рядом с треком или отдельно справа. Потяните верхний край панели, чтобы сделать её выше или ниже; двойное касание возвращает её."
+
+#. Translators: Explains the setting Turn the map about the pointer, on a phone.
+#: src/ui/settings.rs
+msgid "A two-finger twist turns the map about your fingers. Off, about the centre node."
+msgstr "Поворот двумя пальцами поворачивает карту вокруг пальцев. Если выключено, вокруг центрального узла."
+
+#: src/ui/player_bar.rs
+msgid "Tap to change the visualizer"
+msgstr "Коснитесь, чтобы сменить визуализатор"

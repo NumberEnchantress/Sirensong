@@ -6274,3 +6274,38 @@ msgstr "O Sirensong não conseguiu preparar o assistente de atualização em {fo
 #: src/ui/update.rs
 msgid "The update didn't finish, so nothing changed. If Sirensong's folder, {folder}, can't be written, move it to a folder of your own; otherwise restart it to try again."
 msgstr "A atualização não terminou, então nada mudou. Se não for possível gravar na pasta do Sirensong, {folder}, mova-o para uma pasta sua; caso contrário, reinicie-o para tentar de novo."
+
+#: src/ui/settings.rs
+msgid "Allow taps on empty player bar space to cycle the visualizer."
+msgstr "Permitir que toques no espaço vazio da barra de reprodução alternem o visualizador."
+
+#: src/ui/settings.rs
+msgid "Show your playlists on Home as a map: each sized by its songs, linked by folder, opened with a tap."
+msgstr "Mostre suas playlists no Início como um mapa: cada uma do tamanho das suas músicas, ligadas por pasta, abertas com um toque."
+
+#: src/ui/devices.rs
+msgid "On your network, tap to connect"
+msgstr "Na sua rede, toque para conectar"
+
+#: src/ui/lyrics.rs
+msgid "Leave full screen"
+msgstr "Sair da tela cheia"
+
+#. Translators: Help under the playlist map, on a phone.
+#: src/ui/playlist_map.rs
+msgid "Pinch to zoom, twist with two fingers to turn, drag the background to pan, double-tap for everything. Tap to open, touch and hold for more, drag playlists, folders or songs to where they go."
+msgstr "Use o gesto de pinça para dar zoom, gire com dois dedos, arraste o fundo para mover, toque duas vezes para ver tudo. Toque para abrir, toque e segure para mais, arraste playlists, pastas ou músicas para onde vão."
+
+#. Translators: Explains the setting Play buttons, on a phone. Drag the player bar's top edge to change its height.
+#: src/ui/settings.rs
+msgid "Which end of the player bar the play buttons sit at, beside the song on the left or on their own at the right. Drag the bar's top edge to make it taller or shorter; a double tap puts it back."
+msgstr "Em qual ponta da barra de reprodução ficam os botões: à esquerda, ao lado da música, ou sozinhos à direita. Arraste a borda superior da barra para deixá-la mais alta ou mais baixa; um toque duplo a restaura."
+
+#. Translators: Explains the setting Turn the map about the pointer, on a phone.
+#: src/ui/settings.rs
+msgid "A two-finger twist turns the map about your fingers. Off, about the centre node."
+msgstr "Girar com dois dedos gira o mapa em torno dos seus dedos. Desativado, em torno do nó central."
+
+#: src/ui/player_bar.rs
+msgid "Tap to change the visualizer"
+msgstr "Toque para trocar o visualizador"

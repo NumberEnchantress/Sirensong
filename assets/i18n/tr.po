@@ -6273,3 +6273,38 @@ msgstr "Sirensong, güncelleme yardımcısını {folder} içinde hazırlayamadı
 #: src/ui/update.rs
 msgid "The update didn't finish, so nothing changed. If Sirensong's folder, {folder}, can't be written, move it to a folder of your own; otherwise restart it to try again."
 msgstr "Güncelleme tamamlanmadı, bu yüzden hiçbir şey değişmedi. Sirensong'un klasörüne, {folder}, yazılamıyorsa onu size ait bir klasöre taşıyın; değilse yeniden denemek için yeniden başlatın."
+
+#: src/ui/settings.rs
+msgid "Allow taps on empty player bar space to cycle the visualizer."
+msgstr "Oynatma çubuğundaki boş alana dokunarak görselleştiriciyi değiştirmeye izin ver."
+
+#: src/ui/settings.rs
+msgid "Show your playlists on Home as a map: each sized by its songs, linked by folder, opened with a tap."
+msgstr "Çalma listelerini ana sayfada harita olarak göster: şarkı sayısına göre boyutlu, klasörlerle bağlı, dokununca açılır."
+
+#: src/ui/devices.rs
+msgid "On your network, tap to connect"
+msgstr "Ağınızda, bağlanmak için dokunun"
+
+#: src/ui/lyrics.rs
+msgid "Leave full screen"
+msgstr "Tam ekrandan çık"
+
+#. Translators: Help under the playlist map, on a phone.
+#: src/ui/playlist_map.rs
+msgid "Pinch to zoom, twist with two fingers to turn, drag the background to pan, double-tap for everything. Tap to open, touch and hold for more, drag playlists, folders or songs to where they go."
+msgstr "Yakınlaştırmak için iki parmağınızı açıp kapatın, döndürmek için iki parmakla çevirin, kaydırmak için arka planı sürükleyin, her şeyi görmek için iki kez dokunun. Açmak için dokunun, daha fazlası için basılı tutun, çalma listelerini, klasörleri veya şarkıları gidecekleri yere sürükleyin."
+
+#. Translators: Explains the setting Play buttons, on a phone. Drag the player bar's top edge to change its height.
+#: src/ui/settings.rs
+msgid "Which end of the player bar the play buttons sit at, beside the song on the left or on their own at the right. Drag the bar's top edge to make it taller or shorter; a double tap puts it back."
+msgstr "Oynatma düğmelerinin oynatma çubuğunun hangi ucunda durduğu: solda şarkının yanında ya da sağda tek başına. Çubuğu uzatmak ya da kısaltmak için üst kenarını sürükle; çift dokunma eski haline getirir."
+
+#. Translators: Explains the setting Turn the map about the pointer, on a phone.
+#: src/ui/settings.rs
+msgid "A two-finger twist turns the map about your fingers. Off, about the centre node."
+msgstr "İki parmakla çevirmek haritayı parmaklarınızın çevresinde döndürür. Kapalıyken merkezdeki düğümün çevresinde."
+
+#: src/ui/player_bar.rs
+msgid "Tap to change the visualizer"
+msgstr "Görselleştiriciyi değiştirmek için dokunun"

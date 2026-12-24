@@ -1826,15 +1826,18 @@ fn held_page(app: &mut App, ui: &mut egui::Ui) {
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
-            if button(
-                ui,
-                Icon::PanelLeft,
-                true,
-                super::keys::platform_shortcut(
-                    &gettext(locale, "Hide sidebar (Ctrl+B)"),
-                    &gettext(locale, "Hide sidebar (Cmd+B)"),
-                ),
-            ) {
+            // A phone's Library is a pane of its own, never hidden.
+            if !cfg!(target_os = "android")
+                && button(
+                    ui,
+                    Icon::PanelLeft,
+                    true,
+                    super::keys::platform_shortcut(
+                        &gettext(locale, "Hide sidebar (Ctrl+B)"),
+                        &gettext(locale, "Hide sidebar (Cmd+B)"),
+                    ),
+                )
+            {
                 app.actions.push(Action::ToggleSidebar);
             }
             if button(
@@ -2662,18 +2665,19 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                 {
                     app.actions.push(Action::SwapLibraryPage);
                 }
-            } else if theme::icon_button(
-                ui,
-                Icon::PanelLeft,
-                HEADER_ICON,
-                palette.secondary,
-                palette.text,
-                super::keys::platform_shortcut(
-                    &gettext(locale, "Hide sidebar (Ctrl+B)"),
-                    &gettext(locale, "Hide sidebar (Cmd+B)"),
-                ),
-            )
-            .clicked()
+            } else if !cfg!(target_os = "android")
+                && theme::icon_button(
+                    ui,
+                    Icon::PanelLeft,
+                    HEADER_ICON,
+                    palette.secondary,
+                    palette.text,
+                    super::keys::platform_shortcut(
+                        &gettext(locale, "Hide sidebar (Ctrl+B)"),
+                        &gettext(locale, "Hide sidebar (Cmd+B)"),
+                    ),
+                )
+                .clicked()
             {
                 app.actions.push(Action::ToggleSidebar);
             }

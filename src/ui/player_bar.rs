@@ -260,10 +260,11 @@ fn show_bar(app: &mut App, ui: &mut egui::Ui, fill: Color32) {
                 // rect, and this one spans the bar: offer it only while the empty
                 // space itself is hovered, not the controls over it.
                 let empty = if empty.hovered() {
-                    empty.on_hover_text_at_pointer(gettext(
-                        app.locale,
-                        "Click to change the visualizer",
-                    ))
+                    empty.on_hover_text_at_pointer(if cfg!(target_os = "android") {
+                        gettext(app.locale, "Tap to change the visualizer")
+                    } else {
+                        gettext(app.locale, "Click to change the visualizer")
+                    })
                 } else {
                     empty
                 };

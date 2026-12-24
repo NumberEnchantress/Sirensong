@@ -6312,3 +6312,38 @@ msgstr "Sirensong nie mógł przygotować pomocnika aktualizacji w {folder}. Je�
 #: src/ui/update.rs
 msgid "The update didn't finish, so nothing changed. If Sirensong's folder, {folder}, can't be written, move it to a folder of your own; otherwise restart it to try again."
 msgstr "Aktualizacja się nie zakończyła, więc nic się nie zmieniło. Jeśli w folderze Sirensong, {folder}, nie można zapisywać, przenieś go do własnego folderu; w przeciwnym razie uruchom go ponownie, aby spróbować jeszcze raz."
+
+#: src/ui/settings.rs
+msgid "Allow taps on empty player bar space to cycle the visualizer."
+msgstr "Zezwalaj na przełączanie wizualizacji dotknięciem pustego miejsca na pasku odtwarzania."
+
+#: src/ui/settings.rs
+msgid "Show your playlists on Home as a map: each sized by its songs, linked by folder, opened with a tap."
+msgstr "Pokaż playlisty na stronie głównej jako mapę: każda wielkości swoich utworów, połączone folderami, otwierane dotknięciem."
+
+#: src/ui/devices.rs
+msgid "On your network, tap to connect"
+msgstr "W Twojej sieci, dotknij, aby połączyć"
+
+#: src/ui/lyrics.rs
+msgid "Leave full screen"
+msgstr "Wyjdź z pełnego ekranu"
+
+#. Translators: Help under the playlist map, on a phone.
+#: src/ui/playlist_map.rs
+msgid "Pinch to zoom, twist with two fingers to turn, drag the background to pan, double-tap for everything. Tap to open, touch and hold for more, drag playlists, folders or songs to where they go."
+msgstr "Rozsuń lub zsuń palce, aby powiększyć, obróć dwoma palcami, przeciągnij tło, aby przesunąć, dotknij dwukrotnie, aby zobaczyć wszystko. Dotknij, aby otworzyć, przytrzymaj, aby zobaczyć więcej, przeciągaj playlisty, foldery lub utwory tam, gdzie mają trafić."
+
+#. Translators: Explains the setting Play buttons, on a phone. Drag the player bar's top edge to change its height.
+#: src/ui/settings.rs
+msgid "Which end of the player bar the play buttons sit at, beside the song on the left or on their own at the right. Drag the bar's top edge to make it taller or shorter; a double tap puts it back."
+msgstr "Po której stronie paska odtwarzania są przyciski: po lewej obok utworu albo osobno po prawej. Przeciągnij górną krawędź paska, aby go podwyższyć lub obniżyć; dwukrotne dotknięcie przywraca go."
+
+#. Translators: Explains the setting Turn the map about the pointer, on a phone.
+#: src/ui/settings.rs
+msgid "A two-finger twist turns the map about your fingers. Off, about the centre node."
+msgstr "Obrót dwoma palcami obraca mapę wokół palców. Wyłączone: wokół środkowego węzła."
+
+#: src/ui/player_bar.rs
+msgid "Tap to change the visualizer"
+msgstr "Dotknij, aby zmienić wizualizację"
