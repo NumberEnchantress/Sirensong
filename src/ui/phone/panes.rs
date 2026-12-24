@@ -6,7 +6,9 @@
 //! A swipe starts on the row of dots above the player bar, or sideways in
 //! a band just inside either edge of the screen. The middle of a pane keeps
 //! its own drags, and Android keeps the very edge for its Back gesture.
-//! Back goes to the page first, then to the system. On the Library pane
+//! Back first closes what is open over the panes (a menu, a dialog, the
+//! devices list, full-screen lyrics), the way Escape does on a computer.
+//! Then it goes to the page, then to the system. On the Library pane
 //! with a page in it, Back first goes back through that page's history,
 //! then shows the Library again.
 //!
@@ -59,6 +61,7 @@ const DECIDE_DISTANCE: f32 = 10.0;
 const STATE: &str = "phone-panes";
 const PANE_WIDTH: &str = "phone-pane-width";
 const EDGE: &str = "phone-pane-edge";
+const OVERLAY: &str = "phone-overlay";
 
 /// Whether this build lays the app out as panes.
 pub(crate) fn enabled() -> bool {
@@ -362,20 +365,94 @@ pub(crate) fn pane_width(ctx: &Context) -> Option<f32> {
     ctx.data(|data| data.get_temp::<f32>(Id::new(PANE_WIDTH)))
 }
 
+/// Something open over the panes, which Back closes before anything else.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Overlay {
+    /// A menu or other popup.
+    Popup,
+    Dialog,
+    Picker,
+    Devices,
+    FullScreenLyrics,
+}
+
+/// What Back closes first, of what is open: the one drawn on top.
+fn overlay_on_top(
+    popup: bool,
+    dialog: bool,
+    picker: bool,
+    devices: bool,
+    lyrics: bool,
+) -> Option<Overlay> {
+    [
+        (popup, Overlay::Popup),
+        (dialog, Overlay::Dialog),
+        (picker, Overlay::Picker),
+        (devices, Overlay::Devices),
+        (lyrics, Overlay::FullScreenLyrics),
+    ]
+    .into_iter()
+    .find_map(|(open, overlay)| open.then_some(overlay))
+}
+
+fn overlay(app: &App, ctx: &Context) -> Option<Overlay> {
+    overlay_on_top(
+        egui::Popup::is_any_open(ctx),
+        app.dialog.is_some(),
+        app.picker.is_some(),
+        app.show_devices,
+        app.lyrics_fullscreen.is_some(),
+    )
+}
+
+/// Before anything is drawn: Back closes what is open over the panes, and
+/// the activity hears whether something is.
+pub(crate) fn close_overlay(app: &mut App, ctx: &Context) {
+    if !enabled() {
+        return;
+    }
+    let open = overlay(app, ctx);
+    ctx.data_mut(|data| {
+        data.insert_temp(Id::new(OVERLAY), (ctx.cumulative_pass_nr(), open.is_some()))
+    });
+    let Some(open) = open else {
+        return;
+    };
+    if !ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::BrowserBack)) {
+        return;
+    }
+    match open {
+        Overlay::Popup => egui::Popup::close_all(ctx),
+        Overlay::Dialog => app.actions.push(Action::CloseDialog),
+        Overlay::Picker => app.actions.push(Action::ClosePicker),
+        Overlay::Devices => app.show_devices = false,
+        Overlay::FullScreenLyrics => app.actions.push(Action::SetLyricsFullscreen(false)),
+    }
+    // The next frame tells the activity whether anything is left open.
+    ctx.request_repaint();
+}
+
 /// Whether Back should come to the app rather than the system this frame:
-/// the panes are on screen and Back has somewhere to go in them.
+/// something is open over the panes, or the panes are on screen and Back
+/// has somewhere to go in them.
 pub fn back_stays_in_app(ctx: &Context) -> bool {
-    ctx.data(|data| data.get_temp::<State>(Id::new(STATE)))
-        .is_some_and(|state| {
-            state.drawn == ctx.cumulative_pass_nr()
-                && back_step(
-                    state.pager.pane() == HOME,
-                    state.picking,
-                    state.history,
-                    state.held,
-                )
-                .is_some()
-        })
+    let pass = ctx.cumulative_pass_nr();
+    let covered = ctx
+        .data(|data| data.get_temp::<(u64, bool)>(Id::new(OVERLAY)))
+        .is_some_and(|(seen, open)| seen == pass && open);
+    covered
+        || ctx
+            .data(|data| data.get_temp::<State>(Id::new(STATE)))
+            .is_some_and(|state| {
+                state.drawn == ctx.cumulative_pass_nr()
+                    && back_step(
+                        state.pager.pane() == HOME,
+                        state.picking,
+                        state.history,
+                        state.held,
+                    )
+                    .is_some()
+            })
 }
 
 /// A sideways drag that started in a band inside either edge moves the
@@ -497,6 +574,33 @@ mod tests {
         assert_eq!(back_step(true, false, true, None), Some(BackStep::Page));
         // On the first page it leaves the app.
         assert_eq!(back_step(true, false, false, None), None);
+    }
+
+    #[test]
+    fn back_closes_what_is_on_top_first() {
+        assert_eq!(overlay_on_top(false, false, false, false, false), None);
+        // A menu opened over a dialog, over the full-screen lyrics, goes
+        // first; then the dialog; and so on down.
+        assert_eq!(
+            overlay_on_top(true, true, true, true, true),
+            Some(Overlay::Popup)
+        );
+        assert_eq!(
+            overlay_on_top(false, true, true, true, true),
+            Some(Overlay::Dialog)
+        );
+        assert_eq!(
+            overlay_on_top(false, false, true, true, true),
+            Some(Overlay::Picker)
+        );
+        assert_eq!(
+            overlay_on_top(false, false, false, true, true),
+            Some(Overlay::Devices)
+        );
+        assert_eq!(
+            overlay_on_top(false, false, false, false, true),
+            Some(Overlay::FullScreenLyrics)
+        );
     }
 
     #[test]
