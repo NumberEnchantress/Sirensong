@@ -408,13 +408,16 @@ fn overlay(app: &App, ctx: &Context) -> Option<Overlay> {
 /// Before anything is drawn: Back closes what is open over the panes, and
 /// the activity hears whether something is.
 pub(crate) fn close_overlay(app: &mut App, ctx: &Context) {
-    if !enabled() {
-        return;
+    if enabled() {
+        close_overlay_now(app, ctx);
     }
+}
+
+fn close_overlay_now(app: &mut App, ctx: &Context) {
     let open = overlay(app, ctx);
-    ctx.data_mut(|data| {
-        data.insert_temp(Id::new(OVERLAY), (ctx.cumulative_pass_nr(), open.is_some()))
-    });
+    // Read before `data_mut`: the context is locked inside it.
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data_mut(|data| data.insert_temp(Id::new(OVERLAY), (pass, open.is_some())));
     let Some(open) = open else {
         return;
     };
@@ -574,6 +577,84 @@ mod tests {
         assert_eq!(back_step(true, false, true, None), Some(BackStep::Page));
         // On the first page it leaves the app.
         assert_eq!(back_step(true, false, false, None), None);
+    }
+
+    fn test_app() -> App {
+        let root = std::env::temp_dir().join(format!(
+            "spotifast-panes-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        App::new(
+            &crate::backend::Waker::default(),
+            crate::paths::AppDirs {
+                config: root.join("config"),
+                state: root.join("state"),
+                cache: root.join("cache"),
+            },
+            crate::settings::Settings::default(),
+            crate::app::AppOptions {
+                media_controls: false,
+                restore_sign_in: false,
+                tray: false,
+                autostart: false,
+            },
+        )
+    }
+
+    fn back_pressed() -> egui::RawInput {
+        egui::RawInput {
+            events: vec![egui::Event::Key {
+                key: Key::BrowserBack,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            }],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn back_with_a_dialog_open_closes_it_and_stays_in_the_app() {
+        let mut app = test_app();
+        app.dialog = Some(crate::model::Dialog::Shortcuts);
+        let ctx = Context::default();
+        let mut kept = false;
+        let mut left = true;
+        let mut output = ctx.run_ui(back_pressed(), |ui| {
+            close_overlay_now(&mut app, ui.ctx());
+            kept = back_stays_in_app(ui.ctx());
+            left = ui.input(|input| input.key_pressed(Key::BrowserBack));
+        });
+        output.textures_delta.clear();
+        assert!(kept, "Back stays the app's while the dialog is open");
+        assert!(!left, "the press is used up closing the dialog");
+        assert!(
+            app.actions
+                .iter()
+                .any(|action| matches!(action, Action::CloseDialog))
+        );
+    }
+
+    #[test]
+    fn back_with_nothing_open_is_left_for_the_panes() {
+        let mut app = test_app();
+        let ctx = Context::default();
+        let mut kept = true;
+        let mut left = false;
+        let mut output = ctx.run_ui(back_pressed(), |ui| {
+            close_overlay_now(&mut app, ui.ctx());
+            kept = back_stays_in_app(ui.ctx());
+            left = ui.input(|input| input.key_pressed(Key::BrowserBack));
+        });
+        output.textures_delta.clear();
+        assert!(!kept);
+        assert!(left);
+        assert!(app.actions.is_empty());
     }
 
     #[test]
