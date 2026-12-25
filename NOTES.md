@@ -1457,6 +1457,11 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **Updates are on:** the release key's public half is built in. An update installs only a round newer than the one running (the check, the swap and the install at start all hold to it, and a test pins it), and tests and demo builds never ask GitHub.
 - **In our own words:** a copy whose folder can't be written, a helper that can't be set up beside it, and an update put back after a restart now say which folder and what to do, in every language.
 
+### Playback setup that holds on a phone, 25 December 2026 (round 124)
+
+- **An approval for playback is kept the moment it arrives,** before the player has connected. On a phone the app is often frozen in the background while the player connects, so the connect used to run out of time, the approval was dropped with it, and Play opened the browser setup again. Now the approval stays, and the account is still checked when the player connects: one that turns out to belong to another account is dropped and forgotten as before.
+- **A connect that failed is tried again when the app is back in front** (the window has focus again, or the phone app is reopened), and nothing new starts if nothing failed. A failure that has nothing to do with the approval shows its own error, in place of the setup prompt.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the
