@@ -902,6 +902,9 @@ pub struct Settings {
     /// The phone's panes left to right, by name; one left out is hidden.
     /// Empty for the default order with every pane.
     pub phone_panes: Vec<String>,
+    /// Two neighbouring panes side by side on a screen wide enough for
+    /// them, such as a tablet's or an unfolded phone's.
+    pub phone_two_panes: bool,
     /// The playing album's art docked large at the sidebar's bottom.
     pub art_expanded: bool,
     /// Use compact single-line rows without cover art in the sidebar.
@@ -1221,6 +1224,7 @@ impl Default for Settings {
             volume: (u16::MAX as u32 * 70 / 100) as u16,
             sidebar_visible: true,
             phone_panes: Vec::new(),
+            phone_two_panes: false,
             art_expanded: false,
             sidebar_compact: false,
             sidebar_grid: false,
