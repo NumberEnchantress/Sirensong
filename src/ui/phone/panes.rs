@@ -5,10 +5,11 @@
 //! are equals: either shows any page, and what one opens stays in it. The player bar stays under every pane, so it
 //! is the phone's mini player.
 //!
-//! A swipe starts on the row of pane icons above the player bar, or
-//! sideways in a band just inside either edge of the screen. The middle of
-//! a pane keeps its own drags, and Android keeps the very edge for its Back
-//! gesture.
+//! A swipe starts anywhere on the panes, or on the row of pane icons above
+//! the player bar, once the finger goes sideways; the pane follows the
+//! finger. What scrolls sideways itself (a shelf of cards, a row of chips,
+//! a slider, the map) keeps its own drags ([`keeps_sideways`]), and so does
+//! what moves up and down. Android keeps the very edge for its Back gesture.
 //! Back first closes what is open over the panes (a menu, a dialog, the
 //! devices list, full-screen lyrics), the way Escape does on a computer.
 //! Then it goes to the page, then to the system. On the Library pane
@@ -250,12 +251,11 @@ const DOTS_HEIGHT: f32 = 40.0;
 const DOT_SPACING: f32 = 48.0;
 const ICON_SIZE: f32 = 20.0;
 
-/// The band inside each edge where a sideways drag moves between panes.
-/// Android's Back gesture takes about the outer 24 of these points.
-const EDGE_BAND: f32 = 48.0;
+/// How far a finger moves before its way counts.
+const DECIDE_DISTANCE: f32 = 8.0;
 
-/// How far a finger in the band moves before its way counts.
-const DECIDE_DISTANCE: f32 = 10.0;
+/// Where widgets that take sideways drags themselves were this pass.
+const KEEPS_SIDEWAYS: &str = "phone-keeps-sideways";
 
 const STATE: &str = "phone-panes";
 const PANE_WIDTH: &str = "phone-pane-width";
@@ -361,11 +361,21 @@ enum EdgeTouch {
     Leave,
 }
 
-/// A finger that went down at `origin` in `panes` and has `moved` since.
-fn edge_touch(panes: Rect, origin: Pos2, moved: Vec2) -> EdgeTouch {
-    let in_band = panes.contains(origin)
-        && (origin.x < panes.left() + EDGE_BAND || origin.x > panes.right() - EDGE_BAND);
-    if !in_band {
+/// A widget at `rect` scrolls or slides sideways itself: a sideways drag
+/// that starts on it is its own, not the panes'. Called as it is drawn,
+/// each pass.
+pub(crate) fn keeps_sideways(ctx: &Context, rect: Rect) {
+    ctx.data_mut(|data| {
+        data.get_temp_mut_or_default::<Vec<Rect>>(Id::new(KEEPS_SIDEWAYS))
+            .push(rect);
+    });
+}
+
+/// A finger that went down at `origin` in `panes`, not on any of `kept`,
+/// and has `moved` since.
+fn edge_touch(panes: Rect, kept: &[Rect], origin: Pos2, moved: Vec2) -> EdgeTouch {
+    let free = panes.contains(origin) && !kept.iter().any(|rect| rect.contains(origin));
+    if !free {
         EdgeTouch::Leave
     } else if moved.length() < DECIDE_DISTANCE {
         EdgeTouch::Wait
@@ -829,12 +839,16 @@ pub fn back_stays_in_app(ctx: &Context) -> bool {
             })
 }
 
-/// A sideways drag that started in a band inside either edge moves the
-/// panes. Up to `DECIDE_DISTANCE` it is nobody's in particular; once it
-/// goes sideways the panes take it from whatever had it, such as a list
-/// scrolling.
+/// A sideways drag that started on the panes, off anything that keeps its
+/// sideways drags, moves the panes. Up to `DECIDE_DISTANCE` it is nobody's
+/// in particular; once it goes sideways the panes take it from whatever had
+/// it, such as a list scrolling or a song row about to be carried.
 fn edge_swipe(ctx: &Context, state: &mut State, panes: Rect, width: f32) {
     let id = Id::new(EDGE);
+    // Last pass's: this pass's panes are drawn after this.
+    let kept = ctx.data_mut(|data| {
+        std::mem::take(data.get_temp_mut_or_default::<Vec<Rect>>(Id::new(KEEPS_SIDEWAYS)))
+    });
     if ctx.is_being_dragged(id) && touch_cancelled(ctx) {
         // Android took the finger for its own gesture (Back, Home).
         ctx.stop_dragging();
@@ -867,11 +881,13 @@ fn edge_swipe(ctx: &Context, state: &mut State, panes: Rect, width: f32) {
     let (Some(origin), Some(latest), false) = (origin, latest, state.edge_left) else {
         return;
     };
-    match edge_touch(panes, origin, latest - origin) {
+    match edge_touch(panes, &kept, origin, latest - origin) {
         EdgeTouch::Wait => {}
         EdgeTouch::Leave => state.edge_left = true,
         EdgeTouch::Swipe => {
             ctx.set_dragged_id(id);
+            // A song or playlist picked up to be carried is put down.
+            egui::DragAndDrop::clear_payload(ctx);
             state.pager.drag(latest.x - origin.x, width);
         }
     }
@@ -1153,19 +1169,28 @@ mod tests {
     }
 
     #[test]
-    fn edge_band_takes_sideways_drags_only() {
+    fn the_whole_pane_takes_sideways_drags_only() {
         let panes = Rect::from_min_size(pos2(0.0, 100.0), vec2(400.0, 600.0));
         let left = pos2(20.0, 300.0);
         let right = pos2(380.0, 300.0);
         let middle = pos2(200.0, 300.0);
-        assert_eq!(edge_touch(panes, left, vec2(4.0, 1.0)), EdgeTouch::Wait);
-        assert_eq!(edge_touch(panes, left, vec2(30.0, 5.0)), EdgeTouch::Swipe);
-        assert_eq!(edge_touch(panes, right, vec2(-30.0, 5.0)), EdgeTouch::Swipe);
-        assert_eq!(edge_touch(panes, left, vec2(5.0, 30.0)), EdgeTouch::Leave);
-        assert_eq!(edge_touch(panes, middle, vec2(60.0, 0.0)), EdgeTouch::Leave);
-        // Above the panes (the top bar) is not the band.
+        assert_eq!(edge_touch(panes, &[], left, vec2(4.0, 1.0)), EdgeTouch::Wait);
+        assert_eq!(edge_touch(panes, &[], left, vec2(30.0, 5.0)), EdgeTouch::Swipe);
+        assert_eq!(edge_touch(panes, &[], right, vec2(-30.0, 5.0)), EdgeTouch::Swipe);
+        assert_eq!(edge_touch(panes, &[], left, vec2(5.0, 30.0)), EdgeTouch::Leave);
+        // The middle too, and a short move is enough.
+        assert_eq!(edge_touch(panes, &[], middle, vec2(-9.0, 2.0)), EdgeTouch::Swipe);
+        assert_eq!(edge_touch(panes, &[], middle, vec2(3.0, 20.0)), EdgeTouch::Leave);
+        // A shelf that scrolls sideways keeps its drags; beside it is free.
+        let shelf = Rect::from_min_size(pos2(0.0, 280.0), vec2(400.0, 60.0));
+        assert_eq!(edge_touch(panes, &[shelf], middle, vec2(60.0, 0.0)), EdgeTouch::Leave);
         assert_eq!(
-            edge_touch(panes, pos2(20.0, 50.0), vec2(60.0, 0.0)),
+            edge_touch(panes, &[shelf], pos2(200.0, 400.0), vec2(60.0, 0.0)),
+            EdgeTouch::Swipe
+        );
+        // Above the panes (the top bar) is not theirs.
+        assert_eq!(
+            edge_touch(panes, &[], pos2(20.0, 50.0), vec2(60.0, 0.0)),
             EdgeTouch::Leave
         );
     }

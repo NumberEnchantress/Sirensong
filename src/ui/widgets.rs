@@ -3378,17 +3378,21 @@ pub fn linked_shelf(
 
 fn shelf_cards(ui: &mut Ui, id: &str, add_contents: impl FnOnce(&mut Ui)) {
     ui.add_space(4.0);
-    crate::autoscroll::show(
-        ui,
-        egui::ScrollArea::horizontal().id_salt(id),
-        egui::Vec2b::new(true, false),
-        |ui| {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = CARD_GAP / 2.0;
-                add_contents(ui);
-            });
-        },
-    );
+    let shelf = ui.scope(|ui| {
+        crate::autoscroll::show(
+            ui,
+            egui::ScrollArea::horizontal().id_salt(id),
+            egui::Vec2b::new(true, false),
+            |ui| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = CARD_GAP / 2.0;
+                    add_contents(ui);
+                });
+            },
+        );
+    });
+    // A sideways drag on the shelf scrolls it, not the phone's panes.
+    crate::ui::phone::panes::keeps_sideways(ui.ctx(), shelf.response.rect);
     ui.add_space(12.0);
 }
 
@@ -4129,6 +4133,10 @@ pub fn chip_row(
         })
         .inner;
     let rect = row.inner_rect;
+    if row.content_size.x > rect.width() + 0.5 {
+        // It scrolls: a sideways drag on it is its own, not the panes'.
+        crate::ui::phone::panes::keeps_sideways(ui.ctx(), rect);
+    }
     let hidden = row.content_size.x - row.state.offset.x - rect.width();
     if hidden > 0.5 {
         let fade = Rect::from_min_max(pos2(rect.right() - CHIP_FADE, rect.top()), rect.max);

@@ -14,7 +14,11 @@
 
 /// How fast a release must be, in points per second, to count as a flick
 /// to the next pane however short the drag was.
-const FLICK_SPEED: f32 = 400.0;
+const FLICK_SPEED: f32 = 250.0;
+
+/// How much of the next pane a slow drag must show for the release to go
+/// on to it.
+const GO_ON: f32 = 0.3;
 
 /// The settling spring's angular frequency, per second. Critically damped,
 /// it covers almost all of a pane in about a quarter of a second.
@@ -121,7 +125,15 @@ impl Pager {
         } else if velocity >= FLICK_SPEED {
             at.ceil() - 1.0
         } else {
-            at.round()
+            // A drag shows at most the next pane either way.
+            let from = self.pane as f32;
+            if at >= from + GO_ON {
+                from + 1.0
+            } else if at <= from - GO_ON {
+                from - 1.0
+            } else {
+                from
+            }
         };
         let target = target.clamp(0.0, (self.count - 1) as f32) as usize;
         self.settle_on(target, width);
