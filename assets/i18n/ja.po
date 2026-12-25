@@ -1054,6 +1054,12 @@ msgstr "デバイスを選んでください。Spotify を開いているデバ�
 msgid "This phone (not set up)"
 msgstr "このスマートフォン（未設定）"
 
+#. Translators: {name} is the name this phone uses in Spotify Connect.
+#: src/ui/devices.rs
+#, rust-format
+msgid "{name} (this phone)"
+msgstr "{name}（このスマートフォン）"
+
 #: src/ui/devices.rs
 msgid "Open Spotify"
 msgstr "Spotify を開く"

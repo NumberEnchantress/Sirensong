@@ -1063,6 +1063,12 @@ msgstr "Wähle ein Gerät. Eines, auf dem Spotify geöffnet ist, erscheint hier.
 msgid "This phone (not set up)"
 msgstr "Dieses Telefon (nicht eingerichtet)"
 
+#. Translators: {name} is the name this phone uses in Spotify Connect.
+#: src/ui/devices.rs
+#, rust-format
+msgid "{name} (this phone)"
+msgstr "{name} (dieses Telefon)"
+
 #: src/ui/devices.rs
 msgid "Open Spotify"
 msgstr "Spotify öffnen"

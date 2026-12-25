@@ -1044,6 +1044,12 @@ msgstr "選擇一個裝置。開啟了 Spotify 的裝置會顯示在這裡。"
 msgid "This phone (not set up)"
 msgstr "這支手機（未設定）"
 
+#. Translators: {name} is the name this phone uses in Spotify Connect.
+#: src/ui/devices.rs
+#, rust-format
+msgid "{name} (this phone)"
+msgstr "{name}（這支手機）"
+
 #: src/ui/devices.rs
 msgid "Open Spotify"
 msgstr "開啟 Spotify"

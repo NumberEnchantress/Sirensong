@@ -5,7 +5,7 @@ use fastframe_audio::DeviceInfo;
 
 use crate::api::models::Device;
 use crate::app::App;
-use crate::i18n::gettext;
+use crate::i18n::{Locale, gettext};
 use crate::model::Action;
 use crate::theme::{self, Icon};
 
@@ -599,8 +599,7 @@ pub fn list(app: &mut App, ui: &mut egui::Ui, max_height: f32) {
                     let name = if is_soloist {
                         gettext(locale, "This computer").into_owned()
                     } else if is_local {
-                        // Translators: {name} is the name this computer uses in Spotify Connect.
-                        gettext(locale, "{name} (this computer)").replace("{name}", &device.name)
+                        own_name(locale, app.phone, &device.name)
                     } else {
                         device.name.clone()
                     };
@@ -702,9 +701,37 @@ pub fn list(app: &mut App, ui: &mut egui::Ui, max_height: f32) {
     }
 }
 
+/// This device's row in the list: its Spotify Connect name, marked as this
+/// phone's or this computer's.
+fn own_name(locale: Locale, phone: bool, name: &str) -> String {
+    if phone {
+        // Translators: {name} is the name this phone uses in Spotify Connect.
+        gettext(locale, "{name} (this phone)").replace("{name}", name)
+    } else {
+        // Translators: {name} is the name this computer uses in Spotify Connect.
+        gettext(locale, "{name} (this computer)").replace("{name}", name)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_phone_calls_itself_a_phone() {
+        assert_eq!(
+            own_name(Locale::English, false, "Sirensong"),
+            "Sirensong (this computer)"
+        );
+        assert_eq!(
+            own_name(Locale::English, true, "Sirensong"),
+            "Sirensong (this phone)"
+        );
+        assert_eq!(
+            own_name(Locale::German, true, "Sirensong"),
+            "Sirensong (dieses Telefon)"
+        );
+    }
 
     #[test]
     fn active_then_frequent_outputs_rank_across_both_kinds_of_row() {
