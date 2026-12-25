@@ -899,6 +899,9 @@ pub struct Settings {
     pub volume: u16,
     /// Whether the library sidebar is visible.
     pub sidebar_visible: bool,
+    /// The phone's panes left to right, by name; one left out is hidden.
+    /// Empty for the default order with every pane.
+    pub phone_panes: Vec<String>,
     /// The playing album's art docked large at the sidebar's bottom.
     pub art_expanded: bool,
     /// Use compact single-line rows without cover art in the sidebar.
@@ -1217,6 +1220,7 @@ impl Default for Settings {
             keep_likes_on_refresh: false,
             volume: (u16::MAX as u32 * 70 / 100) as u16,
             sidebar_visible: true,
+            phone_panes: Vec::new(),
             art_expanded: false,
             sidebar_compact: false,
             sidebar_grid: false,

@@ -39,8 +39,8 @@ enum Pane {
     Devices,
 }
 
-/// Left to right: listening activity, devices, menu 1, menu 2, lyrics,
-/// the queue.
+/// Left to right by default: listening activity, devices, menu 1, menu 2,
+/// lyrics, the queue. Settings can change the order and hide any but menu 1.
 const PANES: [Pane; 6] = [
     Pane::Friends,
     Pane::Devices,
@@ -50,8 +50,145 @@ const PANES: [Pane; 6] = [
     Pane::Queue,
 ];
 
-/// Menu 1: where the layout starts and where Back goes.
+/// Menu 1 in the default order.
+#[cfg(test)]
 const HOME: usize = 2;
+
+impl Pane {
+    /// The pane's name in the settings file.
+    fn key(self) -> &'static str {
+        match self {
+            Pane::Friends => "activity",
+            Pane::Devices => "devices",
+            Pane::Page => "menu1",
+            Pane::Library => "menu2",
+            Pane::Lyrics => "lyrics",
+            Pane::Queue => "queue",
+        }
+    }
+
+    fn from_key(key: &str) -> Option<Self> {
+        PANES.into_iter().find(|pane| pane.key() == key)
+    }
+
+    /// The pane's name in Settings. In English only for now, as the rest of
+    /// the phone's own words.
+    fn name(self) -> &'static str {
+        match self {
+            Pane::Friends => "Listening activity",
+            Pane::Devices => "Devices",
+            Pane::Page => "Menu 1",
+            Pane::Library => "Menu 2",
+            Pane::Lyrics => "Lyrics",
+            Pane::Queue => "Queue",
+        }
+    }
+}
+
+/// The panes shown, left to right, from the setting: the default order when
+/// it names none. Names it doesn't know, and a second mention, are skipped;
+/// menu 1 is always shown, first if the setting leaves it out.
+fn order(setting: &[String]) -> Vec<Pane> {
+    let mut panes: Vec<Pane> = Vec::new();
+    for pane in setting.iter().filter_map(|key| Pane::from_key(key)) {
+        if !panes.contains(&pane) {
+            panes.push(pane);
+        }
+    }
+    if panes.is_empty() {
+        return PANES.to_vec();
+    }
+    if !panes.contains(&Pane::Page) {
+        panes.insert(0, Pane::Page);
+    }
+    panes
+}
+
+/// Where `pane` is in `order`.
+fn place(order: &[Pane], pane: Pane) -> Option<usize> {
+    order.iter().position(|&p| p == pane)
+}
+
+/// The rows in Settings that order the panes and show or hide them: the
+/// shown ones in their order, then the hidden ones. Returns whether the
+/// setting changed.
+pub(crate) fn order_editor(app: &mut App, ui: &mut Ui) -> bool {
+    use crate::theme::Icon;
+    let palette = app.palette;
+    let shown = order(&app.settings.phone_panes);
+    let hidden: Vec<Pane> = PANES
+        .into_iter()
+        .filter(|pane| !shown.contains(pane))
+        .collect();
+    let mut next = shown.clone();
+    for (row, &pane) in shown.iter().chain(&hidden).enumerate() {
+        let on = row < shown.len();
+        ui.horizontal(|ui| {
+            ui.set_min_height(36.0);
+            crate::theme::icon(
+                ui,
+                pane.icon(),
+                ICON_SIZE,
+                if on { palette.text } else { palette.dim },
+            );
+            ui.label(egui::RichText::new(pane.name()).color(if on {
+                palette.text
+            } else {
+                palette.dim
+            }));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if pane != Pane::Page {
+                    let mut showing = on;
+                    if crate::ui::widgets::switch(ui, &palette, pane.name(), &mut showing).changed()
+                    {
+                        if showing {
+                            next.push(pane);
+                        } else {
+                            next.retain(|&p| p != pane);
+                        }
+                    }
+                }
+                if on {
+                    if row + 1 < shown.len()
+                        && crate::theme::icon_button(
+                            ui,
+                            Icon::ChevronDown,
+                            22.0,
+                            palette.dim,
+                            palette.text,
+                            "Move right",
+                        )
+                        .clicked()
+                    {
+                        next.swap(row, row + 1);
+                    }
+                    if row > 0
+                        && crate::theme::icon_button(
+                            ui,
+                            Icon::ChevronUp,
+                            22.0,
+                            palette.dim,
+                            palette.text,
+                            "Move left",
+                        )
+                        .clicked()
+                    {
+                        next.swap(row - 1, row);
+                    }
+                }
+            });
+        });
+    }
+    if next == shown {
+        return false;
+    }
+    app.settings.phone_panes = if next == PANES {
+        Vec::new()
+    } else {
+        next.iter().map(|pane| pane.key().to_string()).collect()
+    };
+    true
+}
 
 /// The row of pane icons above the player bar.
 const DOTS_HEIGHT: f32 = 40.0;
@@ -168,14 +305,15 @@ fn edge_touch(panes: Rect, origin: Pos2, moved: Vec2) -> EdgeTouch {
 }
 
 /// The x of each pane's icon in a row centred on `center`.
-fn dot_x(center: f32, pane: f32) -> f32 {
-    center + (pane - (PANES.len() - 1) as f32 / 2.0) * DOT_SPACING
+fn dot_x(center: f32, pane: f32, count: usize) -> f32 {
+    center + (pane - (count.max(1) - 1) as f32 / 2.0) * DOT_SPACING
 }
 
 /// The pane whose icon is nearest `x`.
-fn nearest_dot(center: f32, x: f32) -> usize {
-    let at = (x - center) / DOT_SPACING + (PANES.len() - 1) as f32 / 2.0;
-    at.round().clamp(0.0, (PANES.len() - 1) as f32) as usize
+fn nearest_dot(center: f32, x: f32, count: usize) -> usize {
+    let last = (count.max(1) - 1) as f32;
+    let at = (x - center) / DOT_SPACING + last / 2.0;
+    at.round().clamp(0.0, last) as usize
 }
 
 /// What Back does in the app, before it leaves the app.
@@ -220,6 +358,9 @@ fn back_step(on_page: bool, picking: bool, history: bool, held: Option<bool>) ->
 #[derive(Clone, Debug)]
 struct State {
     pager: Pager,
+    /// The panes shown, left to right, and where menu 1 is among them.
+    order: Vec<Pane>,
+    home: usize,
     /// The panels' flags last frame, and the ones this layout flipped then.
     seen: Flags,
     flipped: Flags,
@@ -246,10 +387,14 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui) {
     let ctx = ui.ctx().clone();
     let id = Id::new(STATE);
     let now = Flags::of(app);
+    let shown = order(&app.settings.phone_panes);
+    let home = place(&shown, Pane::Page).unwrap_or(0);
     let mut state = ctx
         .data(|data| data.get_temp::<State>(id))
         .unwrap_or_else(|| State {
-            pager: Pager::new(PANES.len(), HOME),
+            pager: Pager::new(shown.len(), home),
+            order: shown.clone(),
+            home,
             seen: now,
             flipped: Flags::default(),
             page: app.page().clone(),
@@ -264,35 +409,52 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui) {
     let (panes, dots_rect) = region.split_top_bottom_at_y(region.bottom() - DOTS_HEIGHT);
     let width = panes.width().max(1.0);
 
-    let current = PANES[state.pager.pane()];
-    if let Some(pane) = wanted_pane(state.seen, state.flipped, now, current) {
-        state.pager.go_to(index(pane), width);
+    // Settings changed the panes: the one on screen stays, if still shown.
+    if state.order != shown {
+        let on = state.order.get(state.pager.pane()).copied();
+        state.pager = Pager::new(shown.len(), home);
+        if let Some(i) = on.and_then(|pane| place(&shown, pane)) {
+            state.pager.go_to(i, width);
+        }
+        state.order = shown;
+        state.home = home;
+    }
+    let current = state.order[state.pager.pane()];
+    if let Some(i) = wanted_pane(state.seen, state.flipped, now, current)
+        .and_then(|pane| place(&state.order, pane))
+    {
+        state.pager.go_to(i, width);
     }
     if *app.page() != state.page {
         state.page = app.page().clone();
-        state.pager.go_to(HOME, width);
+        state.pager.go_to(state.home, width);
     }
     // On a phone the devices list is a pane: what opens it brings the pane.
-    if app.show_devices {
+    // With that pane hidden, it opens over the panes as on a computer.
+    if app.show_devices
+        && let Some(i) = place(&state.order, Pane::Devices)
+    {
         app.show_devices = false;
-        state.pager.go_to(index(Pane::Devices), width);
+        state.pager.go_to(i, width);
     }
     if app.library_pane_page() != state.held_page.as_ref() {
         state.held_page = app.library_pane_page().cloned();
-        if state.held_page.is_some() {
-            state.pager.go_to(index(Pane::Library), width);
+        if state.held_page.is_some()
+            && let Some(i) = place(&state.order, Pane::Library)
+        {
+            state.pager.go_to(i, width);
         }
     }
     state.history = app.can_go_back();
     state.picking = app.picked_rows(app.page()).is_some();
-    state.held = if PANES[state.pager.pane()] == Pane::Library {
+    state.held = if state.order[state.pager.pane()] == Pane::Library {
         app.in_library_pane(|app| app.can_go_back())
     } else {
         None
     };
     if ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::BrowserBack)) {
         match back_step(
-            state.pager.pane() == HOME,
+            state.pager.pane() == state.home,
             state.picking,
             state.history,
             state.held,
@@ -319,7 +481,7 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui) {
     }
 
     let position = state.pager.position(width);
-    for (i, &pane) in PANES.iter().enumerate() {
+    for (i, &pane) in state.order.iter().enumerate() {
         let x = (i as f32 - position) * width;
         if x.abs() >= width {
             continue;
@@ -334,7 +496,7 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui) {
     ui.advance_cursor_after_rect(region);
 
     // The panels' flags follow the pane, the way their buttons set them.
-    let wanted = Flags::showing(PANES[state.pager.pane()]);
+    let wanted = Flags::showing(state.order[state.pager.pane()]);
     let mut flipped = Flags::default();
     for pane in flips(now, wanted) {
         app.actions.push(match pane {
@@ -352,10 +514,6 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui) {
     state.flipped = flipped;
     state.drawn = ctx.cumulative_pass_nr();
     ctx.data_mut(|data| data.insert_temp(id, state));
-}
-
-fn index(pane: Pane) -> usize {
-    PANES.iter().position(|&p| p == pane).unwrap_or(HOME)
 }
 
 fn draw(app: &mut App, ui: &mut Ui, pane: Pane) {
@@ -480,7 +638,7 @@ pub fn back_stays_in_app(ctx: &Context) -> bool {
             .is_some_and(|state| {
                 state.drawn == ctx.cumulative_pass_nr()
                     && back_step(
-                        state.pager.pane() == HOME,
+                        state.pager.pane() == state.home,
                         state.picking,
                         state.history,
                         state.held,
@@ -564,28 +722,27 @@ fn dots(app: &App, ui: &mut Ui, state: &mut State, rect: Rect, width: f32) {
     if response.clicked()
         && let Some(pos) = response.interact_pointer_pos()
     {
-        state
-            .pager
-            .go_to(nearest_dot(rect.center().x, pos.x), width);
+        state.pager.go_to(
+            nearest_dot(rect.center().x, pos.x, state.order.len()),
+            width,
+        );
     }
     let palette = app.palette;
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 0.0, palette.panel);
     let y = rect.center().y;
     let on = state.pager.pane();
-    for (i, pane) in PANES.iter().enumerate() {
-        let center = pos2(dot_x(rect.center().x, i as f32), y);
+    let count = state.order.len();
+    for (i, pane) in state.order.iter().enumerate() {
+        let center = pos2(dot_x(rect.center().x, i as f32, count), y);
         let color = if i == on { palette.accent } else { palette.dim };
         pane.icon()
             .image(color, ICON_SIZE)
             .paint_at(ui, Rect::from_center_size(center, Vec2::splat(ICON_SIZE)));
     }
     // A bar under the open pane's icon follows the panes as they move.
-    let at = state
-        .pager
-        .position(width)
-        .clamp(0.0, (PANES.len() - 1) as f32);
-    let x = dot_x(rect.center().x, at);
+    let at = state.pager.position(width).clamp(0.0, (count - 1) as f32);
+    let x = dot_x(rect.center().x, at, count);
     painter.rect_filled(
         Rect::from_center_size(pos2(x, rect.bottom() - 5.0), vec2(ICON_SIZE, 2.5)),
         1.0,
@@ -833,6 +990,8 @@ mod tests {
         let ctx = Context::default();
         let mut state = State {
             pager: Pager::new(PANES.len(), HOME),
+            order: PANES.to_vec(),
+            home: HOME,
             seen: NONE,
             flipped: NONE,
             page: Page::Home,
@@ -869,12 +1028,64 @@ mod tests {
     #[test]
     fn a_tap_goes_to_the_nearest_dot() {
         let center = 200.0;
-        for i in 0..PANES.len() {
-            assert_eq!(nearest_dot(center, dot_x(center, i as f32)), i);
+        for count in 1..=PANES.len() {
+            for i in 0..count {
+                assert_eq!(
+                    nearest_dot(center, dot_x(center, i as f32, count), count),
+                    i
+                );
+            }
+            assert_eq!(nearest_dot(center, 0.0, count), 0);
+            assert_eq!(nearest_dot(center, 400.0, count), count - 1);
         }
-        assert_eq!(nearest_dot(center, 0.0), 0);
-        assert_eq!(nearest_dot(center, 400.0), PANES.len() - 1);
         assert_eq!(PANES[HOME], Pane::Page);
+    }
+
+    fn keys(names: &[&str]) -> Vec<String> {
+        names.iter().map(|name| name.to_string()).collect()
+    }
+
+    /// Settings keeps the shown panes by name, in order; menu 1 can't go.
+    #[test]
+    fn the_settings_order_and_hide_the_panes() {
+        assert_eq!(order(&[]), PANES.to_vec());
+        assert_eq!(
+            order(&keys(&["queue", "menu1", "lyrics"])),
+            [Pane::Queue, Pane::Page, Pane::Lyrics]
+        );
+        assert_eq!(
+            order(&keys(&["lyrics", "nonsense", "lyrics"])),
+            [Pane::Page, Pane::Lyrics],
+            "menu 1 comes back, first"
+        );
+        assert_eq!(order(&keys(&["nonsense"])), PANES.to_vec());
+        for pane in PANES {
+            assert_eq!(Pane::from_key(pane.key()), Some(pane));
+        }
+        let shown = order(&keys(&["queue", "menu1"]));
+        assert_eq!(place(&shown, Pane::Page), Some(1));
+        assert_eq!(place(&shown, Pane::Devices), None);
+    }
+
+    /// A changed order keeps the pane on screen, and the layout follows it.
+    #[test]
+    fn a_new_order_keeps_the_pane_on_screen() {
+        let mut app = test_app();
+        let ctx = Context::default();
+        crate::theme::install(&ctx);
+        let pass = |app: &mut App| {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| show(app, ui));
+            output.textures_delta.clear();
+        };
+        pass(&mut app);
+        app.settings.phone_panes = keys(&["lyrics", "queue", "menu1"]);
+        pass(&mut app);
+        let state = ctx
+            .data(|data| data.get_temp::<State>(Id::new(STATE)))
+            .expect("the panes kept their state");
+        assert_eq!(state.order, [Pane::Lyrics, Pane::Queue, Pane::Page]);
+        assert_eq!(state.home, 2);
+        assert_eq!(state.order[state.pager.pane()], Pane::Page);
     }
 
     /// The order asked for, left to right, opening on menu 1; each pane its own
@@ -900,6 +1111,19 @@ mod tests {
         icons.sort();
         icons.dedup();
         assert_eq!(icons.len(), PANES.len(), "one icon a pane");
+    }
+
+    /// Drawing Settings' rows leaves the setting as it was.
+    #[test]
+    fn the_settings_rows_change_nothing_untouched() {
+        let mut app = test_app();
+        let ctx = Context::default();
+        crate::theme::install(&ctx);
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            assert!(!order_editor(&mut app, ui), "drawing alone changes nothing");
+        });
+        output.textures_delta.clear();
+        assert!(app.settings.phone_panes.is_empty());
     }
 
     /// What opens the devices list on a computer brings its pane on a

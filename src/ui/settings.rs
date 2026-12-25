@@ -1889,13 +1889,19 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             gettext(locale, "Nothing is deleted: everything is kept.").into_owned()
         } else if app.settings.keep_delete_unused {
             // Translators: Under Unused copies, once they are deleted by themselves. {count} is how many there are now and {size} their size, such as 12 MB.
-            filled(gettext(locale, "Deleted by themselves. {count} now, {size}."))
+            filled(gettext(
+                locale,
+                "Deleted by themselves. {count} now, {size}.",
+            ))
         } else if kept.unused == 0 {
             // Translators: Under Unused copies, when there are none.
             gettext(locale, "Nothing has gone unused that long.").into_owned()
         } else {
             // Translators: Under Unused copies. {count} is how many there are and {size} their size, such as 12 MB.
-            filled(gettext(locale, "{count} unused copies, {size}. Deleting them once lets Sirensong do it by itself from then on."))
+            filled(gettext(
+                locale,
+                "{count} unused copies, {size}. Deleting them once lets Sirensong do it by itself from then on.",
+            ))
         }
     };
     let mut keep_rows = [
@@ -3776,6 +3782,24 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                         }
                     },
                 );
+            }
+        });
+    }
+
+    // A phone lays the app out as panes: their order, and which show.
+    if crate::ui::phone::panes::enabled()
+        && shows(SettingsCategory::Look)
+        && section_matches(
+            &needle,
+            "Panes",
+            &[RowText::new("Panes", "The order of the panes, and which show")],
+        )
+    {
+        any_visible = true;
+        heading.show(ui, &palette, locale, SettingsCategory::Look);
+        section(ui, &palette, "Panes", |ui| {
+            if crate::ui::phone::panes::order_editor(app, ui) {
+                changed = true;
             }
         });
     }
