@@ -1460,7 +1460,9 @@ Installed at once at the user's word: from now on a tested round is installed an
 ### Playback setup that holds on a phone, 25 December 2026 (round 124)
 
 - **An approval for playback is kept the moment it arrives,** before the player has connected. On a phone the app is often frozen in the background while the player connects, so the connect used to run out of time, the approval was dropped with it, and Play opened the browser setup again. Now the approval stays, and the account is still checked when the player connects: one that turns out to belong to another account is dropped and forgotten as before.
-- **A connect that failed is tried again when the app is back in front** (the window has focus again, or the phone app is reopened), and nothing new starts if nothing failed. A failure that has nothing to do with the approval shows its own error, in place of the setup prompt.
+- **A connect that failed is tried again when the app is back in front** (the window has focus again, or the phone app is reopened), and nothing new starts if nothing failed. A connect still running when the app comes back may have been frozen past its deadline: if it then fails, it is tried again at once, still shown as connecting. Coming back starts at most one connect in 20 seconds, and those never lengthen the wait for the next background try. A failure that has nothing to do with the approval shows its own error, in place of the setup prompt.
+- **A network speaker is never handed the browser's approval:** its account has not been checked yet, and it is only a short-lived token. Speakers get the grant Spotify gives the player once it has connected, as before.
+- **An approval for another account is marked revoked before it is deleted,** so a delete that fails, or that the phone never lets run, cannot bring it back at the next start.
 
 ### Still open
 
