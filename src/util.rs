@@ -209,113 +209,66 @@ pub fn open_spotify_url(uri: &str) -> Option<String> {
     Some(format!("https://open.spotify.com/{kind}/{id}"))
 }
 
-/// The menu-bar shape for macOS: the circle with the play triangle punched
-/// out. macOS template images use only the alpha channel and paint the
-/// shape themselves, black in a light menu bar and white in a dark one.
-pub fn tray_template_rgba(size: usize) -> Vec<u8> {
-    let mut rgba = mark_rgba(size, false);
-    for pixel in rgba.as_chunks_mut::<4>().0 {
-        // The triangle is the dark colour; make it a hole instead.
-        if pixel[1] < 128 {
-            pixel[3] = 0;
-        }
-        pixel[0] = 0;
-        pixel[1] = 0;
-        pixel[2] = 0;
-    }
-    rgba
+/// The icon's drawings, the files the Windows `.ico` and the
+/// phone's icons are made from (`packaging/icon`). Each is drawn for its
+/// own sizes, so small icons stay clear instead of shrinking the big one.
+const ICON_FULL: &str = include_str!("../packaging/icon/sirensong.svg");
+const ICON_SMALL: &str = include_str!("../packaging/icon/sirensong-small.svg");
+
+/// The dark rounded tile behind every drawing, which the tray template
+/// leaves out.
+const ICON_TILE: &str = r##"<rect x="0" y="0" width="128" height="128" rx="28" fill="#0a0d0a"/>"##;
+
+/// The drawing made for `size` pixels: the small one, with a heavier band
+/// and plainer eyes, up to 32, and the full one above, as
+/// `packaging/icon/make.py` picks.
+fn icon_drawing(size: usize) -> &'static str {
+    if size <= 32 { ICON_SMALL } else { ICON_FULL }
 }
 
-/// The mark rasterised to pixels: the window icon, the trays and the logo
-/// drawn in the app (`theme::logo`) all use this one picture.
-///
-/// It is the polished disc of `packaging/icons` at every size: a darker rim
-/// around a lit face.
-pub fn app_icon_rgba(size: usize) -> Vec<u8> {
-    mark_rgba(size, true)
-}
-
-/// Mixes two colours, `t` of the way from `a` to `b`.
-fn mix(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
-    let t = t.clamp(0.0, 1.0);
-    [
-        a[0] + (b[0] - a[0]) * t,
-        a[1] + (b[1] - a[1]) * t,
-        a[2] + (b[2] - a[2]) * t,
-    ]
-}
-
-/// How far `p` is from the triangle `a`, `b`, `c`: zero inside it.
-fn triangle_distance(p: (f32, f32), a: (f32, f32), b: (f32, f32), c: (f32, f32)) -> f32 {
-    let edge = |a: (f32, f32), b: (f32, f32)| {
-        let (ex, ey) = (b.0 - a.0, b.1 - a.1);
-        let (px, py) = (p.0 - a.0, p.1 - a.1);
-        let along = ((px * ex + py * ey) / (ex * ex + ey * ey)).clamp(0.0, 1.0);
-        let (dx, dy) = (px - ex * along, py - ey * along);
-        ((dx * dx + dy * dy).sqrt(), ex * py - ey * px)
-    };
-    let (d1, s1) = edge(a, b);
-    let (d2, s2) = edge(b, c);
-    let (d3, s3) = edge(c, a);
-    let inside = (s1 >= 0.0 && s2 >= 0.0 && s3 >= 0.0) || (s1 <= 0.0 && s2 <= 0.0 && s3 <= 0.0);
-    if inside { 0.0 } else { d1.min(d2).min(d3) }
-}
-
-/// The mark on a 128-unit square, as `packaging/icons/spotifast.svg` draws
-/// it: a disc of radius 62 and a play triangle with corners rounded by 5,
-/// set a little left of its box so it looks centred. `polished` adds the
-/// darker rim, the lit face and the bright edge between them.
-fn mark_rgba(size: usize, polished: bool) -> Vec<u8> {
-    const GREEN: [f32; 3] = [30.0, 215.0, 96.0];
-    const INK: [f32; 3] = [11.0, 14.0, 12.0];
+/// Draws `svg` (128 units square) at `size` pixels, as straight RGBA.
+fn render_icon(svg: &str, size: usize) -> Vec<u8> {
     let mut rgba = vec![0u8; size * size * 4];
-    // The disc keeps two pixels of margin, so its edge is never clipped.
-    let unit = (size as f32 / 2.0 - 2.0) / 62.0;
-    let origin = size as f32 / 2.0 - 64.0 * unit;
-    for y in 0..size {
-        for x in 0..size {
-            // The pixel's centre in the mark's own units.
-            let u = (x as f32 + 0.5 - origin) / unit;
-            let v = (y as f32 + 0.5 - origin) / unit;
-            let distance = ((u - 64.0).powi(2) + (v - 64.0).powi(2)).sqrt();
-            let coverage = ((62.0 - distance) * unit + 0.5).clamp(0.0, 1.0);
-            if coverage <= 0.0 {
-                continue;
-            }
-            let mut colour = if polished {
-                let rim = mix([24.0, 192.0, 85.0], [12.0, 138.0, 58.0], (v - 2.0) / 124.0);
-                let lit = (v - 8.0) / 112.0;
-                let face = if lit < 0.55 {
-                    mix([92.0, 240.0, 149.0], GREEN, lit / 0.55)
-                } else {
-                    mix(GREEN, [21.0, 182.0, 80.0], (lit - 0.55) / 0.45)
-                };
-                let on_face = ((54.4 - distance) * unit + 0.5).clamp(0.0, 1.0);
-                let mut colour = mix(rim, face, on_face);
-                // The bright edge where the face meets the rim: light at
-                // the top, shaded at the bottom.
-                let edge = (1.0 - (distance - 55.0).abs() / 0.9).clamp(0.0, 1.0);
-                let (tone, strength) = if lit < 0.5 {
-                    ([217.0, 255.0, 232.0], 1.0 - 1.3 * lit)
-                } else {
-                    ([10.0, 110.0, 46.0], 0.35 + 1.1 * (lit - 0.5))
-                };
-                colour = mix(colour, tone, edge * strength.clamp(0.0, 1.0));
-                colour
-            } else {
-                GREEN
-            };
-            let triangle = triangle_distance((u, v), (49.2, 43.5), (49.2, 84.5), (86.1, 64.0));
-            let glyph = ((5.0 - triangle) * unit + 0.5).clamp(0.0, 1.0);
-            colour = mix(colour, INK, glyph);
-            let index = (y * size + x) * 4;
-            rgba[index] = colour[0].round() as u8;
-            rgba[index + 1] = colour[1].round() as u8;
-            rgba[index + 2] = colour[2].round() as u8;
-            rgba[index + 3] = (coverage * 255.0) as u8;
-        }
+    let Ok(tree) = resvg::usvg::Tree::from_str(svg, &resvg::usvg::Options::default()) else {
+        return rgba;
+    };
+    let Some(mut pixmap) = resvg::tiny_skia::Pixmap::new(size as u32, size as u32) else {
+        return rgba;
+    };
+    let scale = size as f32 / tree.size().width();
+    resvg::render(
+        &tree,
+        resvg::tiny_skia::Transform::from_scale(scale, scale),
+        &mut pixmap.as_mut(),
+    );
+    for (out, pixel) in rgba.as_chunks_mut::<4>().0.iter_mut().zip(pixmap.pixels()) {
+        let colour = pixel.demultiply();
+        *out = [colour.red(), colour.green(), colour.blue(), colour.alpha()];
     }
     rgba
+}
+
+/// The tray's one-colour shape: the icon without its tile, with the dark
+/// eyes and smile cut out. macOS template images, and the tray's White
+/// and Black settings, use only the alpha channel and paint the shape
+/// themselves.
+pub fn tray_template_rgba(size: usize) -> Vec<u8> {
+    let drawing = icon_drawing(size).replacen(ICON_TILE, "", 1);
+    let mut rgba = render_icon(&drawing, size);
+    for pixel in rgba.as_chunks_mut::<4>().0 {
+        // The dark parts are holes; the green and purple are the shape.
+        let light = f32::from(pixel[0].max(pixel[1]).max(pixel[2]));
+        let ink = ((light - 40.0) / 80.0).clamp(0.0, 1.0);
+        *pixel = [0, 0, 0, (f32::from(pixel[3]) * ink).round() as u8];
+    }
+    rgba
+}
+
+/// The icon as pixels: the window icon, the tray and the logo drawn in the
+/// app (`theme::logo`) all use it, the same pictures as the `.ico` in the
+/// exe, drawn at the size asked for.
+pub fn app_icon_rgba(size: usize) -> Vec<u8> {
+    render_icon(icon_drawing(size), size)
 }
 
 pub fn greeting(locale: Locale) -> Cow<'static, str> {
@@ -452,38 +405,58 @@ mod tests {
         ]
     }
 
-    /// The icon wears the polished disc at every size, and the tray
-    /// template keeps its punched-out triangle.
+    /// Each size wears the drawing made for it, as the `.ico` does.
     #[test]
-    fn the_icon_is_polished_at_every_size() {
-        // #given the icon at a dock size and at a tray size
-        let (large, small) = (app_icon_rgba(128), app_icon_rgba(32));
-
-        // #then both have a darker rim around a lighter face
-        let rim = pixel(&large, 128, 64, 6);
-        let face = pixel(&large, 128, 64, 20);
-        assert!(
-            face[1] > rim[1],
-            "face {face:?} should be lighter than rim {rim:?}"
-        );
-        assert!(pixel(&small, 32, 16, 6)[1] > pixel(&small, 32, 16, 2)[1]);
-        // #and a lit top fading to a deeper bottom
-        let low = pixel(&large, 128, 64, 108);
-        assert!(face[1] > low[1]);
-
-        // #and both carry the dark triangle, a little right of centre
-        for (icon, size) in [(&large, 128), (&small, 32)] {
-            let centre = pixel(icon, size, size / 2 + size / 16, size / 2);
-            assert!(centre[1] < 40, "triangle missing at {size}: {centre:?}");
+    fn each_icon_size_uses_its_own_drawing() {
+        for size in [16, 20, 24, 32] {
+            assert_eq!(icon_drawing(size), ICON_SMALL, "{size}");
         }
+        for size in [40, 48, 64, 96, 128, 256] {
+            assert_eq!(icon_drawing(size), ICON_FULL, "{size}");
+        }
+        // #and both drawings have the tile the tray template leaves out
+        for drawing in [ICON_SMALL, ICON_FULL] {
+            assert!(drawing.contains(ICON_TILE));
+        }
+    }
 
-        // #and the corners stay clear
-        assert_eq!(pixel(&large, 128, 1, 1)[3], 0);
+    /// The icon is the green head in purple headphones on a dark rounded
+    /// tile, and the tray template is that shape with the face cut out.
+    #[test]
+    fn the_icon_is_the_head_in_headphones() {
+        // #given the icon at a window size
+        let icon = app_icon_rgba(128);
 
-        // #and the menu-bar template is the disc with the triangle cut out
-        let template = tray_template_rgba(44);
-        assert_eq!(pixel(&template, 44, 24, 22)[3], 0);
-        assert_eq!(pixel(&template, 44, 8, 22), [0, 0, 0, 255]);
+        // #then it has the tile, the face, the eyes, the smile and the
+        // headphones
+        const TILE: [u8; 4] = [10, 13, 10, 255];
+        const GREEN: [u8; 4] = [10, 218, 0, 255];
+        const PURPLE: [u8; 4] = [174, 90, 218, 255];
+        assert_eq!(pixel(&icon, 128, 5, 64), TILE);
+        assert_eq!(pixel(&icon, 128, 64, 80), GREEN);
+        assert_eq!(pixel(&icon, 128, 38, 70), TILE, "an eye");
+        assert_eq!(pixel(&icon, 128, 64, 96), TILE, "the smile");
+        assert_eq!(pixel(&icon, 128, 21, 77), PURPLE, "an ear cup");
+        assert_eq!(pixel(&icon, 128, 64, 29), PURPLE, "the band");
+        // #and the tile's rounded corners stay clear
+        assert_eq!(pixel(&icon, 128, 1, 1)[3], 0);
+
+        // #and the small drawing keeps the face, eyes and headphones
+        let small = app_icon_rgba(32);
+        assert_eq!(pixel(&small, 32, 16, 20), GREEN);
+        assert_eq!(pixel(&small, 32, 9, 17), TILE, "an eye");
+        assert_eq!(pixel(&small, 32, 5, 19), PURPLE, "an ear cup");
+        let tiny = app_icon_rgba(16);
+        assert_eq!(pixel(&tiny, 16, 8, 10), GREEN);
+        assert_eq!(pixel(&tiny, 16, 1, 4), TILE);
+
+        // #and the template drops the tile and cuts out the eyes and smile
+        let template = tray_template_rgba(128);
+        assert_eq!(pixel(&template, 128, 5, 64), [0, 0, 0, 0], "no tile");
+        assert_eq!(pixel(&template, 128, 38, 70)[3], 0, "an eye");
+        assert_eq!(pixel(&template, 128, 64, 96)[3], 0, "the smile");
+        assert_eq!(pixel(&template, 128, 64, 80), [0, 0, 0, 255]);
+        assert_eq!(pixel(&template, 128, 21, 77), [0, 0, 0, 255]);
     }
 
     #[test]

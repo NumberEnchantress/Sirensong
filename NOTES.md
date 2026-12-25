@@ -1457,6 +1457,12 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **Updates are on:** the release key's public half is built in. An update installs only a round newer than the one running (the check, the swap and the install at start all hold to it, and a test pins it), and tests and demo builds never ask GitHub.
 - **In our own words:** a copy whose folder can't be written, a helper that can't be set up beside it, and an update put back after a restart now say which folder and what to do, in every language.
 
+### Sirensong's own icon on the desktop, 25 December 2026 (round 129)
+
+- **The icon is Sirensong's own:** a green head with spiral eyes and a smile in purple headphones, on a dark rounded tile, in place of the green disc with the play triangle. Its two drawings live in `packaging/icon` (the full one above 32 pixels, and from 32 down a small one with a heavier band and plainer eyes), the same drawing the phone's icons are made from.
+- **The exe's `.ico` has every size** from 16 to 256, each from the drawing made for it, written by `packaging/icon/windows_ico.py`. The window and the taskbar take theirs from the exe, so Windows picks the size for its scale instead of shrinking one picture.
+- **The tray, the window on other systems and the logo in the app** draw the same files as the app runs, at the size asked for. The tray's White and Black settings, and the macOS menu bar, show the head and headphones in one colour with the eyes and smile cut out.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

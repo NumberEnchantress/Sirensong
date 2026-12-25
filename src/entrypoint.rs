@@ -748,6 +748,12 @@ pub(crate) fn run() -> eframe::Result<()> {
                     // drop.
                     unsafe { toolbar.attach(window.hwnd.get(), move || wake.wake()) };
                 }
+                if let Ok(handle) = cc.window_handle()
+                    && let RawWindowHandle::Win32(window) = handle.as_raw()
+                {
+                    // The window is this thread's and outlives the call.
+                    unsafe { use_exe_icon(window.hwnd.get()) };
+                }
                 toolbar
             };
             Ok(Box::new(Shell {
@@ -1650,6 +1656,37 @@ impl eframe::App for Shell {
 impl Drop for Shell {
     fn drop(&mut self) {
         self.thumbbar.detach();
+    }
+}
+
+/// Gives the window the exe's own icon, so the title bar and the taskbar
+/// each take the `.ico`'s drawing made for their size at the window's
+/// scale, where the one picture handed to egui would be shrunk to fit.
+///
+/// # Safety
+///
+/// `hwnd` must be a live window owned by this thread.
+#[cfg(windows)]
+unsafe fn use_exe_icon(hwnd: isize) {
+    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows_sys::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        ICON_BIG, ICON_SMALL, IMAGE_ICON, LR_DEFAULTCOLOR, LoadImageW, SM_CXICON, SM_CXSMICON,
+        SendMessageW, WM_SETICON,
+    };
+    let hwnd = hwnd as windows_sys::Win32::Foundation::HWND;
+    let instance = unsafe { GetModuleHandleW(std::ptr::null()) };
+    let dpi = unsafe { GetDpiForWindow(hwnd) }.max(96);
+    for (which, metric) in [(ICON_SMALL, SM_CXSMICON), (ICON_BIG, SM_CXICON)] {
+        let side = unsafe { GetSystemMetricsForDpi(metric, dpi) };
+        // Resource 1 is the icon build.rs embeds. The icons live as long
+        // as the window, which lives as long as the app.
+        let icon = unsafe {
+            LoadImageW(instance, 1 as _, IMAGE_ICON, side, side, LR_DEFAULTCOLOR)
+        };
+        if !icon.is_null() {
+            unsafe { SendMessageW(hwnd, WM_SETICON, which as usize, icon as isize) };
+        }
     }
 }
 

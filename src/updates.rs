@@ -40,7 +40,7 @@ use std::sync::Mutex;
 /// [`crate::app::FORK_VERSION`]. `--version` prints it, which the updater
 /// checks in a download before installing it. Cargo's version stays
 /// Spotifast's, which the user agent carries.
-pub const VERSION: &str = "0.121.0";
+pub const VERSION: &str = "0.129.0";
 
 /// Where Sirensong's source and releases are.
 pub const REPOSITORY: &str = "https://github.com/NumberEnchantress/sirensong";
