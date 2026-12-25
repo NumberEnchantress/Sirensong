@@ -999,9 +999,11 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         start_choice,
         app.settings.keep_playing_in_background,
     );
-    let start_available = app
-        .autostart
-        .is_some_and(|state| state != fastframe_autostart::State::Unsupported);
+    // A phone app has no login to start with: Android never opens it at start.
+    let start_available = !cfg!(target_os = "android")
+        && app
+            .autostart
+            .is_some_and(|state| state != fastframe_autostart::State::Unsupported);
     let mut playback_rows = [
         RowText::new(
             // Translators: {status} is a playback state such as Ready or Not set up.
@@ -1042,7 +1044,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 ),
             )
             .to_owned(),
-        ),
+        )
+        // A phone has no tray and no window to close.
+        .when(!cfg!(target_os = "android")),
         RowText::new(
             update_checks.clone(),
             if crate::updates::OFFERS_UPDATES {
@@ -1050,7 +1054,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             } else {
                 gettext(locale, "Updates start once Sirensong's releases are signed.")
             },
-        ),
+        )
+        // An Android build can't install desktop releases.
+        .when(!cfg!(target_os = "android")),
         RowText::new(
             gettext(locale, "Output buffer"),
             gettext(
@@ -1071,7 +1077,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 locale,
                 "Downloads new releases in the background, then restarts Sirensong to install them at the moment you choose, or the next time it starts.",
             ),
-        ),
+        )
+        .when(!cfg!(target_os = "android")),
         RowText::new(
             gettext(locale, "MacBook notch widget"),
             gettext(
@@ -1094,7 +1101,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             gettext(locale, "Tray icon"),
             gettext(locale, "White or black can match your panel or taskbar."),
         )
-        .when(!cfg!(target_os = "macos")),
+        .when(!cfg!(target_os = "macos") && !cfg!(target_os = "android")),
         RowText::new(start_with_computer.clone(), start_detail).when(start_available),
     ];
     // The built-in player's own rows show only while it plays: Soloist
@@ -1174,7 +1181,11 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let map_leaves = gettext(locale, "Playlists in a folder on the map");
     // Translators: A setting: folders in the Library list are marked in the same colours as on the playlist map.
     let sidebar_colours = gettext(locale, "Folder colours in the Library");
-    let player_bar_vis_click = gettext(locale, "Click player bar to change visualizer");
+    let player_bar_vis_click = if cfg!(target_os = "android") {
+        gettext(locale, "Tap player bar to change visualizer")
+    } else {
+        gettext(locale, "Click player bar to change visualizer")
+    };
     // Translators: A setting: the seek bar under the player's buttons is drawn as the song's waveform, like SoundCloud's.
     let waveform_seek = gettext(locale, "Waveform seek bar");
     // Translators: A setting: the waveform seek bar is drawn in rainbow colours instead of the visualizers' colours.
@@ -1257,17 +1268,22 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         ),
         RowText::new(
             gettext(locale, "Interface zoom"),
-            super::keys::platform_shortcut(
-                &gettext(
-                    locale,
-                    "Ctrl+Plus and Ctrl+Minus work anywhere; Ctrl+0 resets.",
-                ),
-                &gettext(
-                    locale,
-                    "Cmd+Plus and Cmd+Minus work anywhere; Cmd+0 resets.",
-                ),
-            )
-            .to_owned(),
+            // A phone has no keys to zoom with.
+            if cfg!(target_os = "android") {
+                String::new()
+            } else {
+                super::keys::platform_shortcut(
+                    &gettext(
+                        locale,
+                        "Ctrl+Plus and Ctrl+Minus work anywhere; Ctrl+0 resets.",
+                    ),
+                    &gettext(
+                        locale,
+                        "Cmd+Plus and Cmd+Minus work anywhere; Cmd+0 resets.",
+                    ),
+                )
+                .to_owned()
+            },
         ),
         RowText::new(
             middle_click.clone(),
@@ -1294,7 +1310,11 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         ),
         RowText::new(
             player_bar_vis_click.clone(),
-            gettext(locale, "Allow clicks on empty player bar space to cycle the visualizer."),
+            if cfg!(target_os = "android") {
+                gettext(locale, "Allow taps on empty player bar space to cycle the visualizer.")
+            } else {
+                gettext(locale, "Allow clicks on empty player bar space to cycle the visualizer.")
+            },
         ),
         RowText::new(
             gettext(locale, "Frame rate"),
@@ -1329,10 +1349,17 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         ),
         RowText::new(
             playlist_map.clone(),
-            gettext(
-                locale,
-                "Show your playlists on Home as a map: each sized by its songs, linked by folder, opened with a click.",
-            ),
+            if cfg!(target_os = "android") {
+                gettext(
+                    locale,
+                    "Show your playlists on Home as a map: each sized by its songs, linked by folder, opened with a tap.",
+                )
+            } else {
+                gettext(
+                    locale,
+                    "Show your playlists on Home as a map: each sized by its songs, linked by folder, opened with a click.",
+                )
+            },
         ),
         RowText::new(
             show_version.clone(),
@@ -1383,7 +1410,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 locale,
                 "The Queue, Lyrics and Listening activity can stay open together. Drag a panel's grip to move it to the other side of the window or beside another. Off, opening one closes the others.",
             ),
-        ),
+        )
+        // A phone shows one pane at a time.
+        .when(!cfg!(target_os = "android")),
         RowText::new(
             menu_pin.clone(),
             gettext(locale, "Menus offer Pin to top and Unpin. Off, they leave them out."),
@@ -1729,10 +1758,18 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let mut vacuum_rows = [
         RowText::new(
             vacuum_on.clone(),
-            gettext(
-                locale,
-                "Every song, album, artist, playlist and person gets a stand-in name and picture, the same everywhere, and what centres on people and popularity is hidden. Alt+Shift+D switches it.",
-            ),
+            if cfg!(target_os = "android") {
+                // Translators: Explains the setting Vacuum, on a phone.
+                gettext(
+                    locale,
+                    "Every song, album, artist, playlist and person gets a stand-in name and picture, the same everywhere, and what centres on people and popularity is hidden.",
+                )
+            } else {
+                gettext(
+                    locale,
+                    "Every song, album, artist, playlist and person gets a stand-in name and picture, the same everywhere, and what centres on people and popularity is hidden. Alt+Shift+D switches it.",
+                )
+            },
         ),
         RowText::new(
             hide_artist.clone(),
@@ -1852,13 +1889,19 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             gettext(locale, "Nothing is deleted: everything is kept.").into_owned()
         } else if app.settings.keep_delete_unused {
             // Translators: Under Unused copies, once they are deleted by themselves. {count} is how many there are now and {size} their size, such as 12 MB.
-            filled(gettext(locale, "Deleted by themselves. {count} now, {size}."))
+            filled(gettext(
+                locale,
+                "Deleted by themselves. {count} now, {size}.",
+            ))
         } else if kept.unused == 0 {
             // Translators: Under Unused copies, when there are none.
             gettext(locale, "Nothing has gone unused that long.").into_owned()
         } else {
             // Translators: Under Unused copies. {count} is how many there are and {size} their size, such as 12 MB.
-            filled(gettext(locale, "{count} unused copies, {size}. Deleting them once lets Sirensong do it by itself from then on."))
+            filled(gettext(
+                locale,
+                "{count} unused copies, {size}. Deleting them once lets Sirensong do it by itself from then on.",
+            ))
         }
     };
     let mut keep_rows = [
@@ -2028,10 +2071,19 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         take(&mut appearance_rows, 21),
         RowText::new(
             turn_at_pointer.clone(),
-            gettext(
-                locale,
-                "The map turns about the pointer, and Alt switches it to the centre node. Off, the other way round.",
-            ),
+            // A phone has no Alt: only a twist of two fingers turns the map.
+            if cfg!(target_os = "android") {
+                gettext(
+                    locale,
+                    // Translators: Explains the setting Turn the map about the pointer, on a phone.
+                    "A two-finger twist turns the map about your fingers. Off, about the centre node.",
+                )
+            } else {
+                gettext(
+                    locale,
+                    "The map turns about the pointer, and Alt switches it to the centre node. Off, the other way round.",
+                )
+            },
         ),
         RowText::new(
             turn_reversed.clone(),
@@ -2039,14 +2091,17 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 locale,
                 "Ctrl and the wheel turn the map clockwise, and Shift counter-clockwise. Off, Shift turns it clockwise.",
             ),
-        ),
+        )
+        // A phone has no Ctrl, Shift or Alt to hold.
+        .when(!cfg!(target_os = "android")),
         RowText::new(
             alt_hold.clone(),
             gettext(
                 locale,
                 "Alt changes what the map turns about only while held. Off, each press of Alt over the map switches between the centre and the pointer, and the map's corner says which.",
             ),
-        ),
+        )
+        .when(!cfg!(target_os = "android")),
         RowText::new(
             bigger_centre.clone(),
             gettext(
@@ -2056,10 +2111,17 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         ),
         RowText::new(
             folder_bands.clone(),
-            gettext(
-                locale,
-                "In Tree and Circles, each folder is a coloured band with its name, and a click on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one.",
-            ),
+            if cfg!(target_os = "android") {
+                gettext(
+                    locale,
+                    "In Tree and Circles, each folder is a coloured band with its name, and a tap on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one.",
+                )
+            } else {
+                gettext(
+                    locale,
+                    "In Tree and Circles, each folder is a coloured band with its name, and a click on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one.",
+                )
+            },
         ),
         RowText::new(
             absolute_colours.clone(),
@@ -2170,11 +2232,19 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         ),
         RowText::new(
             play_buttons.clone(),
-            gettext(
-                locale,
-                // Translators: Explains the setting Play buttons. Drag the player bar's top edge to change its height.
-                "Which end of the player bar the play buttons sit at, beside the song on the left or on their own at the right. Drag the bar's top edge to make it taller or shorter; a double click puts it back.",
-            ),
+            if cfg!(target_os = "android") {
+                gettext(
+                    locale,
+                    // Translators: Explains the setting Play buttons, on a phone. Drag the player bar's top edge to change its height.
+                    "Which end of the player bar the play buttons sit at, beside the song on the left or on their own at the right. Drag the bar's top edge to make it taller or shorter; a double tap puts it back.",
+                )
+            } else {
+                gettext(
+                    locale,
+                    // Translators: Explains the setting Play buttons. Drag the player bar's top edge to change its height.
+                    "Which end of the player bar the play buttons sit at, beside the song on the left or on their own at the right. Drag the bar's top edge to make it taller or shorter; a double click puts it back.",
+                )
+            },
         ),
         RowText::new(
             gettext(locale, "Saved waveforms"),
@@ -3331,10 +3401,16 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         any_visible = true;
         heading.show(ui, &palette, locale, SettingsCategory::Look);
         section(ui, &palette, &appearance, |ui| {
+            // A phone's folders are private to the app: nothing can open
+            // the themes folder there.
+            let folder_button = !cfg!(target_os = "android");
             // Wide enough for the theme's two buttons side by side.
             let theme_buttons_width = theme::soft_button_width(ui, &theme_guide)
-                + theme::soft_button_width(ui, &themes_folder)
-                + 6.0;
+                + if folder_button {
+                    theme::soft_button_width(ui, &themes_folder) + 6.0
+                } else {
+                    0.0
+                };
             filtered_row_sized(
                 ui,
                 &palette,
@@ -3402,21 +3478,25 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                             {
                                 app.actions.push(Action::OpenUrl(THEMES_GUIDE_URL.into()));
                             }
-                            if theme::soft_button(
-                                ui,
-                                &palette,
-                                Some(Icon::ExternalLink),
-                                folder,
-                                false,
-                            )
-                            .clicked()
+                            if folder_button
+                                && theme::soft_button(
+                                    ui,
+                                    &palette,
+                                    Some(Icon::ExternalLink),
+                                    folder,
+                                    false,
+                                )
+                                .clicked()
                             {
                                 app.actions.push(Action::OpenThemesFolder);
                             }
                         };
                         let both = theme::soft_button_width(ui, guide)
-                            + theme::soft_button_width(ui, folder)
-                            + gap;
+                            + if folder_button {
+                                theme::soft_button_width(ui, folder) + gap
+                            } else {
+                                0.0
+                            };
                         if ui.available_width() >= both {
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = gap;
@@ -3702,6 +3782,24 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                         }
                     },
                 );
+            }
+        });
+    }
+
+    // A phone lays the app out as panes: their order, and which show.
+    if crate::ui::phone::panes::enabled()
+        && shows(SettingsCategory::Look)
+        && section_matches(
+            &needle,
+            "Panes",
+            &[RowText::new("Panes", "The order of the panes, and which show")],
+        )
+    {
+        any_visible = true;
+        heading.show(ui, &palette, locale, SettingsCategory::Look);
+        section(ui, &palette, "Panes", |ui| {
+            if crate::ui::phone::panes::order_editor(app, ui) {
+                changed = true;
             }
         });
     }

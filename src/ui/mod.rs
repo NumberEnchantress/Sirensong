@@ -46,6 +46,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let ctx = ui.ctx().clone();
     let ctx = &ctx;
     keys::handle(app, ctx);
+    phone::panes::close_overlay(app, ctx);
     for path in winamp::dropped_skins(ctx) {
         app.actions.push(Action::InstallSkin(path));
     }
@@ -106,7 +107,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     if app.lyrics_fullscreen.is_some() {
         lyrics::fullscreen(app, ui);
     } else if phone::panes::enabled() {
-        topbar::panel(app, ui);
+        phone::panes::top_bar(app, ui);
         app.lyrics_selected &= app.show_lyrics_panel;
         phone::panes::show(app, ui);
     } else {

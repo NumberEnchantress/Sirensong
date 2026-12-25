@@ -236,6 +236,10 @@ const NEW_RELEASES_PER_ARTIST: u32 = 10;
 /// back on its own at the cost of one connection attempt every ten minutes.
 const ENGINE_RETRY_DELAYS: [u64; 6] = [5, 15, 60, 120, 300, 600];
 
+/// Coming back in front starts at most one connect in this long, so
+/// switching windows back and forth is not a stream of attempts.
+const IN_FRONT_RETRY_GAP: Duration = Duration::from_secs(20);
+
 async fn connect_engine_with_deadline<F: std::future::Future>(
     connect: F,
 ) -> Result<F::Output, tokio::time::error::Elapsed> {
@@ -1065,6 +1069,8 @@ pub enum Command {
     /// Internal: the playback grant produced a streaming access token.
     PlaybackAuthorized {
         access_token: String,
+        /// When the token stops working, in Unix seconds.
+        expires_at: u64,
         lease: CredentialLease,
         attempt: u64,
     },
@@ -1091,6 +1097,8 @@ pub enum Command {
     RetryEngine {
         generation: u64,
     },
+    /// The window has focus again, or the phone app is back in front.
+    BackInFront,
     /// Look for Spotify Connect receivers on the local network.
     DiscoverReceivers,
     /// Send the account to a receiver so it joins Spotify Connect.
@@ -2441,6 +2449,17 @@ struct Worker {
     /// The engine connection in flight is a background retry: it does not
     /// announce itself, and its failure keeps the error already shown.
     engine_retry_quiet: bool,
+    /// The connect that was running when the app came back in front. A
+    /// phone may have frozen it past its deadline: if it then fails, it is
+    /// tried again at once, in place of showing its error.
+    in_front_watch: Option<u64>,
+    /// The connect started by coming back in front. Its failure does not
+    /// lengthen the wait for the next background retry.
+    in_front_retry: Option<u64>,
+    /// When coming back in front last started a connect.
+    last_in_front_retry: Option<Instant>,
+    /// When the kept browser approval stops working, in Unix seconds.
+    approval_expires_at: Option<u64>,
     /// The user asked to set up playback and the saved grant is being tried
     /// first. Only Spotify rejecting it opens the browser.
     authorize_if_rejected: bool,
@@ -2547,6 +2566,10 @@ impl Worker {
             engine_retries: 0,
             engine_retry_generation: 0,
             engine_retry_quiet: false,
+            in_front_watch: None,
+            in_front_retry: None,
+            last_in_front_retry: None,
+            approval_expires_at: None,
             authorize_if_rejected: false,
         }
     }
@@ -3265,11 +3288,12 @@ impl Worker {
                 }
                 Command::PlaybackAuthorized {
                     access_token,
+                    expires_at,
                     lease,
                     attempt,
                 } => {
                     if lease.current() {
-                        self.on_playback_authorized(access_token);
+                        self.on_playback_authorized(access_token, expires_at);
                     } else {
                         self.finish_playback_authorization(attempt);
                     }
@@ -3329,6 +3353,7 @@ impl Worker {
                 Command::PlaybackStalled => self.on_playback_stalled(),
                 Command::StalledSessionCheck { attempt } => self.check_stalled_session(attempt),
                 Command::RetryEngine { generation } => self.retry_engine(generation),
+                Command::BackInFront => self.back_in_front(),
                 Command::DiscoverReceivers => self.discover_receivers(),
                 Command::ActivateReceiver(receiver) => self.activate_receiver(*receiver),
                 Command::CheckForUpdates { manual, source } => {
@@ -3763,6 +3788,7 @@ impl Worker {
         match grant {
             Some(StoredGrant::Playback(grant)) => {
                 self.playback_grant = Some(grant);
+                self.approval_expires_at = read_approval_expiry(&self.dirs);
                 self.resume_engine();
             }
             Some(StoredGrant::Web(token)) => {
@@ -4260,6 +4286,8 @@ impl Worker {
         self.restore_pending = [false; 3];
         self.web_tokens = [None, None];
         self.playback_grant = None;
+        self.approval_expires_at = None;
+        write_approval_expiry(&self.dirs, None);
         self.pending_playback_grant = None;
         self.engine_busy = false;
         self.premium = None;
@@ -4296,7 +4324,7 @@ impl Worker {
 
     // ---- local playback engine -------------------------------------------
 
-    fn on_playback_authorized(&mut self, access_token: String) {
+    fn on_playback_authorized(&mut self, access_token: String, expires_at: u64) {
         let Some(credentials) = playback_credentials(self.api.account(), access_token) else {
             self.engine_busy = false;
             self.emit(Event::Playback(LocalPlayback::Failed(
@@ -4304,7 +4332,110 @@ impl Worker {
             )));
             return;
         };
+        // Kept now, not once the player has connected. A phone freezes an app
+        // that is out of sight, and may end it: the approval came back while
+        // the browser was in front, its connect ran out of time behind it,
+        // and an approval held only in memory was gone, so Play asked to set
+        // up again. Nothing is checked less: the account is checked when the
+        // player connects, as before, and the lasting grant Spotify gives the
+        // player then replaces this one.
+        self.save_playback_grant(credentials.clone());
+        // The approval is a token that stops working within the hour: its
+        // end is kept beside it, so one found past it is dropped, not tried.
+        self.approval_expires_at = Some(expires_at);
+        write_approval_expiry(&self.dirs, Some(expires_at));
         self.connect_engine(credentials);
+    }
+
+    /// The kept grant is the browser's approval, and it has stopped working
+    /// or is about to: it is forgotten, so Play opens the browser at once
+    /// in place of failing with it first. An approval whose end is unknown
+    /// counts as ended.
+    fn drop_ended_approval(&mut self) -> bool {
+        let ended = self.playback_grant.as_ref().is_some_and(is_browser_approval)
+            && self
+                .approval_expires_at
+                .is_none_or(|at| unix_now() + APPROVAL_END_MARGIN >= at);
+        if ended {
+            log::info!("the kept playback approval has ended; forgetting it");
+            self.pending_playback_grant = None;
+            self.forget_playback_grant();
+        }
+        ended
+    }
+
+    /// Keeps `grant` as this account's playback grant, in memory and in the
+    /// system's credential store.
+    fn save_playback_grant(&mut self, grant: Credentials) {
+        self.playback_grant = Some(grant.clone());
+        let lease = self.credentials.lease(CredentialSlot::Playback);
+        let notice = self.storage_notice(lease.clone());
+        let pending = lease.save(StoredGrant::Playback(grant));
+        tokio::spawn(async move {
+            if let Err(error) = pending.await {
+                notice(error);
+            }
+        });
+    }
+
+    /// The app is in front again. A connection waiting out its backoff
+    /// tries now, where it can be seen: a phone freezes an app that is out
+    /// of sight, so a connect started there may have run out of time with
+    /// nobody watching. A connect still running may be one of those, past
+    /// its deadline without having said so yet: it is watched, and tried
+    /// again at once if it fails.
+    fn back_in_front(&mut self) {
+        if self.engine_busy {
+            self.in_front_watch = Some(self.engine_attempt);
+            if std::mem::take(&mut self.engine_retry_quiet) {
+                self.emit(Event::Playback(LocalPlayback::Connecting));
+            }
+            return;
+        }
+        if self.engine_retries == 0 {
+            return;
+        }
+        let now = Instant::now();
+        if self
+            .last_in_front_retry
+            .is_some_and(|at| now.saturating_duration_since(at) < IN_FRONT_RETRY_GAP)
+        {
+            return;
+        }
+        self.retry_engine(self.engine_retry_generation);
+        if self.engine_busy {
+            self.last_in_front_retry = Some(now);
+            self.in_front_retry = Some(self.engine_attempt);
+            if std::mem::take(&mut self.engine_retry_quiet) {
+                self.emit(Event::Playback(LocalPlayback::Connecting));
+            }
+        }
+    }
+
+    /// Forgets this account's playback grant, in memory and in the store.
+    /// It is marked revoked first, so a delete that fails or never runs
+    /// cannot bring it back at the next start.
+    fn forget_playback_grant(&mut self) {
+        self.cancel_engine_retry();
+        self.playback_grant = None;
+        self.approval_expires_at = None;
+        write_approval_expiry(&self.dirs, None);
+        if let Err(error) = self.credentials.revoke(CredentialSlot::Playback) {
+            self.emit(Event::Error(error.to_string()));
+        }
+        self.delete_stored_grant(CredentialSlot::Playback);
+    }
+
+    /// The playback grant a network speaker may be handed: this account's,
+    /// and one Spotify gave the player. The browser's approval, kept before
+    /// the player has connected, is not: its account is not checked until
+    /// the player connects, and it is only a short-lived token.
+    fn grant_for_receiver(&self) -> Option<&Credentials> {
+        self.playback_grant.as_ref().filter(|grant| {
+            !is_browser_approval(grant)
+                && grant.username.as_deref()
+                    == self.api.account().as_ref().map(|account| account.as_str())
+        })
     }
 
     fn engine_notify(&self) -> crate::player::Notify {
@@ -4363,6 +4494,9 @@ impl Worker {
             || self.engine_busy
             || self.premium == Some(false)
         {
+            return;
+        }
+        if self.drop_ended_approval() {
             return;
         }
         let credentials = self
@@ -4551,9 +4685,13 @@ impl Worker {
 
     /// Try the saved grant again after a backoff. Each failure in a row
     /// waits longer, up to the last of `ENGINE_RETRY_DELAYS`.
-    fn schedule_engine_retry(&mut self) {
-        let delay = ENGINE_RETRY_DELAYS[self.engine_retries.min(ENGINE_RETRY_DELAYS.len() - 1)];
-        self.engine_retries += 1;
+    /// A failure that does not `advance` waits as long as the last one did.
+    fn schedule_engine_retry(&mut self, advance: bool) {
+        if advance || self.engine_retries == 0 {
+            self.engine_retries += 1;
+        }
+        let step = self.engine_retries - 1;
+        let delay = ENGINE_RETRY_DELAYS[step.min(ENGINE_RETRY_DELAYS.len() - 1)];
         self.engine_retry_generation += 1;
         let generation = self.engine_retry_generation;
         log::info!("local playback connection failed; trying again in {delay}s");
@@ -4663,6 +4801,7 @@ impl Worker {
             )));
             return;
         }
+        self.drop_ended_approval();
         let saved = self
             .playback_grant
             .as_ref()
@@ -4735,6 +4874,7 @@ impl Worker {
             match result {
                 Ok(token) => {
                     let _ = commands.send(Command::PlaybackAuthorized {
+                        expires_at: unix_now() + token.expires_in.unwrap_or(3600),
                         access_token: token.access_token,
                         lease: lease.clone(),
                         attempt,
@@ -4884,6 +5024,8 @@ impl Worker {
             return;
         }
         self.engine_busy = false;
+        let watched = self.in_front_watch.take() == Some(attempt);
+        let in_front_retry = self.in_front_retry.take() == Some(attempt);
         if std::mem::take(&mut self.engine_restart_pending) {
             if let Some(engine) = engine {
                 engine.shutdown();
@@ -4904,19 +5046,18 @@ impl Worker {
                 if let Some(grant) = engine.credentials() {
                     if !playback_account_matches(&grant, self.api.account()) {
                         engine.shutdown();
+                        // The approval kept before connecting was for that
+                        // other account too.
+                        self.forget_playback_grant();
                         self.fail_waiting_prerelease("Playback was authorized for another Spotify account. Enable playback again with the signed-in account.");
                         self.emit(Event::Playback(LocalPlayback::Failed("Playback was authorized for another Spotify account. Enable playback again with the signed-in account.".into())));
                         return;
                     }
-                    self.playback_grant = Some(grant.clone());
-                    let lease = self.credentials.lease(CredentialSlot::Playback);
-                    let notice = self.storage_notice(lease.clone());
-                    let pending = lease.save(StoredGrant::Playback(grant));
-                    tokio::spawn(async move {
-                        if let Err(error) = pending.await {
-                            notice(error);
-                        }
-                    });
+                    self.save_playback_grant(grant);
+                    if !self.playback_grant.as_ref().is_some_and(is_browser_approval) {
+                        self.approval_expires_at = None;
+                        write_approval_expiry(&self.dirs, None);
+                    }
                 }
                 let device_id = engine.device_id().to_string();
                 // The engine plays the kept song on now.
@@ -4972,13 +5113,25 @@ impl Worker {
                     self.waiting_for_network = false;
                     self.pending_playback_grant = None;
                     let message = error.unwrap_or_else(|| "Local playback is unavailable".into());
-                    self.fail_waiting_prerelease(&message);
                     // A dropped or reset connection is not a rejected grant:
                     // keep trying the saved one in the background (#818).
                     let retrying = self.playback_grant.is_some()
                         && !is_terminal_credential_error(Some(&message));
+                    if retrying && watched {
+                        // The app came back in front while this connect was
+                        // frozen past its deadline: try again now, still
+                        // shown as connecting, and keep what it carries.
+                        self.engine_retry_generation += 1;
+                        self.last_in_front_retry = Some(Instant::now());
+                        self.resume_engine();
+                        if self.engine_busy {
+                            self.in_front_retry = Some(self.engine_attempt);
+                            return;
+                        }
+                    }
+                    self.fail_waiting_prerelease(&message);
                     if retrying {
-                        self.schedule_engine_retry();
+                        self.schedule_engine_retry(!in_front_retry);
                     }
                     // A song still playing out a dropped session carries on
                     // through the retries, and the engine that connects
@@ -5070,12 +5223,7 @@ impl Worker {
         let events = self.events.clone();
         let waker = self.waker.clone();
         let credentials = self
-            .playback_grant
-            .as_ref()
-            .filter(|credentials| {
-                credentials.username.as_deref()
-                    == self.api.account().as_ref().map(|account| account.as_str())
-            })
+            .grant_for_receiver()
             .and_then(|credentials| crate::zeroconf::Credentials::from_playback(credentials).ok());
         let lease = self.credentials.lease(CredentialSlot::Playback);
         tokio::task::spawn_blocking(move || {
@@ -8967,6 +9115,54 @@ mod playlist_cache_tests {
     }
 }
 
+/// An approval this near its end is not tried: the connect would outlast it.
+const APPROVAL_END_MARGIN: u64 = 60;
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
+}
+
+/// The browser's short-lived approval, as against the lasting grant
+/// Spotify gives the player once it connects.
+fn is_browser_approval(grant: &Credentials) -> bool {
+    grant.auth_type
+        == librespot_protocol::authentication::AuthenticationType::AUTHENTICATION_SPOTIFY_TOKEN
+}
+
+/// Where the kept approval's end is noted. It holds a time and nothing
+/// else; the approval itself stays in the credential store.
+fn approval_expiry_path(dirs: &AppDirs) -> std::path::PathBuf {
+    dirs.state.join("playback-approval-ends.json")
+}
+
+fn read_approval_expiry(dirs: &AppDirs) -> Option<u64> {
+    let bytes = std::fs::read(approval_expiry_path(dirs)).ok()?;
+    serde_json::from_slice::<serde_json::Value>(&bytes)
+        .ok()?
+        .get("expires_at")?
+        .as_u64()
+}
+
+/// A note that cannot be written leaves the approval's end unknown, and an
+/// unknown end counts as ended: the worst case is one more browser visit.
+fn write_approval_expiry(dirs: &AppDirs, expires_at: Option<u64>) {
+    let path = approval_expiry_path(dirs);
+    let result = match expires_at {
+        Some(at) => std::fs::create_dir_all(&dirs.state).and_then(|()| {
+            std::fs::write(&path, serde_json::json!({ "expires_at": at }).to_string())
+        }),
+        None => match std::fs::remove_file(&path) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            other => other,
+        },
+    };
+    if let Err(error) = result {
+        log::warn!("could not note when the playback approval ends: {error}");
+    }
+}
+
 /// Bind a streaming token to an account verified by either Web API grant.
 /// A late browser result after sign-out must not start an anonymous session.
 fn playback_credentials(account: Option<AccountId>, access_token: String) -> Option<Credentials> {
@@ -10278,6 +10474,296 @@ mod authorization_tests {
             .collect()
     }
 
+    /// Spotify's approval is kept the moment it comes back, before the
+    /// player connects: a phone may end the app while it connects.
+    #[test]
+    fn an_approval_is_kept_before_the_player_connects() {
+        let (runtime, mut worker, _events) = worker("approval-kept-early");
+        let _entered = runtime.enter();
+        verify(&mut worker, ApiSource::Shared, "alice");
+        // The connect then waits for the clear: nothing reaches Spotify.
+        worker.audio_cache_clearing = true;
+
+        worker.on_playback_authorized("dummy-access-token".into(), unix_now() + 3600);
+
+        let kept = worker.playback_grant.clone().expect("kept in memory");
+        assert_eq!(kept.username.as_deref(), Some("alice"));
+        assert_eq!(kept.auth_data, b"dummy-access-token");
+        let lease = worker.credentials.lease(CredentialSlot::Playback);
+        assert!(matches!(
+            runtime.block_on(lease.load()).unwrap().grant,
+            Some(StoredGrant::Playback(saved)) if saved == kept
+        ));
+        let _ = std::fs::remove_dir_all(worker.dirs.state.parent().unwrap());
+    }
+
+    /// The phone froze the app while its first connect ran: the connect ran
+    /// out of time. The approval stays, the app tries again on its own and
+    /// at once when it is back in front, and Play never opens the browser.
+    #[test]
+    fn a_connect_that_ran_out_of_time_keeps_the_approval_and_tries_again() {
+        let _port = PLAYBACK_PORT.lock().unwrap_or_else(|p| p.into_inner());
+        let (runtime, mut worker, events) = worker("frozen-first-connect");
+        let _entered = runtime.enter();
+        verify(&mut worker, ApiSource::Shared, "alice");
+        // Were the browser to open after all, the busy port would stop it
+        // before it opened.
+        let _occupied =
+            std::net::TcpListener::bind(("127.0.0.1", crate::auth::PLAYBACK_REDIRECT_PORT))
+                .unwrap();
+        let session = worker.album_type_lookup.session_generation;
+        let timed_out = "Connecting to Spotify timed out";
+
+        // The runtime never runs here, so the connect never starts.
+        worker.on_playback_authorized("dummy-access-token".into(), unix_now() + 3600);
+        assert!(worker.engine_busy);
+        worker.on_engine_connected(session, None, Some(timed_out.into()), worker.engine_attempt);
+        assert_eq!(failed(&events), [timed_out]);
+        assert!(worker.playback_grant.is_some(), "the approval was dropped");
+        assert_eq!(worker.engine_retries, 1);
+        assert!(!worker.engine_busy);
+
+        // Back in front: the waiting retry runs now, and says so.
+        worker.back_in_front();
+        assert!(worker.engine_busy);
+        let received: Vec<_> = events.try_iter().collect();
+        assert!(
+            received
+                .iter()
+                .any(|event| matches!(event, Event::Playback(LocalPlayback::Connecting)))
+        );
+
+        // It fails again, in sight, so it says so, without lengthening the
+        // wait for the next try; Play then uses the kept approval, not the
+        // browser.
+        worker.on_engine_connected(session, None, Some(timed_out.into()), worker.engine_attempt);
+        assert_eq!(failed(&events), [timed_out]);
+        assert_eq!(worker.engine_retries, 1);
+        let attempt = worker.authorization_attempt;
+        worker.authorize_playback();
+        assert!(worker.engine_busy);
+        assert!(worker.cancel_signin.is_none());
+        assert_eq!(worker.authorization_attempt, attempt);
+        assert!(events.try_iter().all(|event| !matches!(
+            event,
+            Event::Playback(LocalPlayback::Authorizing | LocalPlayback::Failed(_))
+        )));
+        let _ = std::fs::remove_dir_all(worker.dirs.state.parent().unwrap());
+    }
+
+    /// Coming back to the app does nothing unless a connection is waiting
+    /// to try again.
+    #[test]
+    fn coming_back_starts_nothing_new() {
+        let (runtime, mut worker, events) = worker("back-in-front-idle");
+        let _entered = runtime.enter();
+        verify(&mut worker, ApiSource::Shared, "alice");
+        let _ = events.try_iter().count();
+        worker.playback_grant = Some(Credentials::with_password("alice", "dummy-grant"));
+        worker.back_in_front();
+        assert!(!worker.engine_busy);
+        assert_eq!(events.try_iter().count(), 0);
+
+        // Signed out, a waiting retry stays put.
+        worker.engine_retries = 1;
+        worker.signed_in = false;
+        worker.back_in_front();
+        assert!(!worker.engine_busy);
+        let _ = std::fs::remove_dir_all(worker.dirs.state.parent().unwrap());
+    }
+
+    /// The app comes back in front while its first connect is frozen past
+    /// its deadline, before the timeout has been reported. When it is, the
+    /// connect is tried again at once, still shown as connecting, and its
+    /// error is not shown.
+    #[test]
+    fn a_connect_frozen_past_its_deadline_is_tried_again_when_back_in_front() {
+        let (runtime, mut worker, events) = worker("frozen-connect-in-front");
+        let _entered = runtime.enter();
+        verify(&mut worker, ApiSource::Shared, "alice");
+        let session = worker.album_type_lookup.session_generation;
+        let timed_out = "Connecting to Spotify timed out";
+
+        // The runtime never runs here, so no connect starts.
+        worker.on_playback_authorized("dummy-access-token".into(), unix_now() + 3600);
+        let frozen = worker.engine_attempt;
+        worker.back_in_front();
+        assert_eq!(worker.engine_attempt, frozen, "a second connect started");
+        let _ = events.try_iter().count();
+
+        worker.on_engine_connected(session, None, Some(timed_out.into()), frozen);
+        assert!(failed(&events).is_empty(), "the frozen connect's error was shown");
+        assert!(worker.engine_busy);
+        assert_ne!(worker.engine_attempt, frozen);
+        assert!(worker.playback_grant.is_some());
+
+        // That try fails too: now it says so, and waits as usual.
+        worker.on_engine_connected(session, None, Some(timed_out.into()), worker.engine_attempt);
+        assert_eq!(failed(&events), [timed_out]);
+        assert!(!worker.engine_busy);
+        assert_eq!(worker.engine_retries, 1);
+
+        // The watch is for that one connect: a newer one that fails shows
+        // its error and waits as usual.
+        worker.connect_engine(Credentials::with_password("alice", "dummy-grant"));
+        worker.back_in_front();
+        worker.engine_attempt = worker.engine_attempt.wrapping_add(1);
+        let reset = "Couldn't reach Spotify: connection reset";
+        worker.on_engine_connected(session, None, Some(reset.into()), worker.engine_attempt);
+        assert_eq!(failed(&events), [reset], "a newer connect was taken for the watched one");
+        assert!(!worker.engine_busy);
+        let _ = std::fs::remove_dir_all(worker.dirs.state.parent().unwrap());
+    }
+
+    /// Switching back to the window again and again starts at most one
+    /// connect in `IN_FRONT_RETRY_GAP`, and those connects never lengthen
+    /// the background backoff.
+    #[test]
+    fn coming_back_often_starts_one_connect_and_keeps_the_backoff() {
+        let (runtime, mut worker, events) = worker("back-in-front-often");
+        let _entered = runtime.enter();
+        verify(&mut worker, ApiSource::Shared, "alice");
+        worker.playback_grant = Some(Credentials::with_password("alice", "dummy-grant"));
+        let session = worker.album_type_lookup.session_generation;
+        let reset = "Couldn't reach Spotify: connection reset";
+        worker.connect_engine(Credentials::with_password("alice", "dummy-grant"));
+        worker.on_engine_connected(session, None, Some(reset.into()), worker.engine_attempt);
+        assert_eq!(worker.engine_retries, 1);
+
+        for _ in 0..3 {
+            worker.back_in_front();
+            if worker.engine_busy {
+                worker.on_engine_connected(
+                    session,
+                    None,
+                    Some(reset.into()),
+                    worker.engine_attempt,
+                );
+            }
+        }
+        assert_eq!(failed(&events).len(), 2, "one connect, one shown failure each");
+        assert_eq!(worker.engine_retries, 1, "coming back lengthened the backoff");
+
+        // Once the gap has passed, coming back tries again.
+        worker.last_in_front_retry = Instant::now().checked_sub(IN_FRONT_RETRY_GAP);
+        worker.back_in_front();
+        assert!(worker.engine_busy);
+        let _ = std::fs::remove_dir_all(worker.dirs.state.parent().unwrap());
+    }
+
+    /// A speaker is never handed the browser's approval, which is kept
+    /// before the player has checked its account; the grant Spotify gives
+    /// the player, for this account, it is.
+    #[test]
+    fn the_browser_approval_is_not_handed_to_a_speaker() {
+        let (runtime, mut worker, _events) = worker("approval-not-for-speakers");
+        let _entered = runtime.enter();
+        verify(&mut worker, ApiSource::Shared, "alice");
+        worker.audio_cache_clearing = true;
+        worker.on_playback_authorized("dummy-access-token".into(), unix_now() + 3600);
+        assert!(worker.playback_grant.is_some());
+        assert!(worker.grant_for_receiver().is_none());
+
+        worker.playback_grant = Some(Credentials::with_password("alice", "dummy-grant"));
+        assert!(worker.grant_for_receiver().is_some());
+        worker.playback_grant = Some(Credentials::with_password("bob", "dummy-grant"));
+        assert!(worker.grant_for_receiver().is_none());
+        let _ = std::fs::remove_dir_all(worker.dirs.state.parent().unwrap());
+    }
+
+    /// A grant forgotten for belonging to another account is marked revoked
+    /// before it is deleted, so it stays gone even if the delete never runs.
+    #[test]
+    fn a_forgotten_grant_is_revoked_before_it_is_deleted() {
+        let (runtime, mut worker, _events) = worker("forgotten-grant-revoked");
+        let _entered = runtime.enter();
+        verify(&mut worker, ApiSource::Shared, "alice");
+        worker.audio_cache_clearing = true;
+        worker.on_playback_authorized("dummy-access-token".into(), unix_now() + 3600);
+        let lease = worker.credentials.lease(CredentialSlot::Playback);
+        assert!(runtime.block_on(lease.load()).unwrap().grant.is_some());
+        worker.engine_retries = 2;
+
+        worker.forget_playback_grant();
+
+        assert!(worker.playback_grant.is_none());
+        assert_eq!(worker.engine_retries, 0);
+        let marker = std::fs::read_to_string(
+            worker
+                .dirs
+                .state
+                .join("credential-storage")
+                .join("playback.json"),
+        )
+        .unwrap();
+        assert!(marker.contains("\"revoked\":true"), "{marker}");
+        let lease = worker.credentials.lease(CredentialSlot::Playback);
+        assert!(runtime.block_on(lease.load()).unwrap().grant.is_none());
+        let _ = std::fs::remove_dir_all(worker.dirs.state.parent().unwrap());
+    }
+
+    /// An approval past its end is forgotten before it is tried: Play goes
+    /// straight to the browser, without failing with it first.
+    #[test]
+    fn an_ended_approval_sends_play_to_the_browser_at_once() {
+        let _port = PLAYBACK_PORT.lock().unwrap_or_else(|p| p.into_inner());
+        let (runtime, mut worker, events) = worker("ended-approval");
+        let _entered = runtime.enter();
+        verify(&mut worker, ApiSource::Shared, "alice");
+        worker.audio_cache_clearing = true;
+        worker.on_playback_authorized("dummy-access-token".into(), unix_now() + 30);
+        assert!(worker.playback_grant.is_some());
+        worker.audio_cache_clearing = false;
+        let _ = events.try_iter().count();
+        // The browser flow stops at its port check and opens nothing.
+        let _occupied =
+            std::net::TcpListener::bind(("127.0.0.1", crate::auth::PLAYBACK_REDIRECT_PORT))
+                .unwrap();
+
+        worker.authorize_playback();
+
+        assert!(worker.playback_grant.is_none());
+        assert!(!worker.engine_busy, "the ended approval was tried");
+        let messages = failed(&events);
+        assert_eq!(messages.len(), 1);
+        assert!(messages[0].contains("8898"), "{messages:?}");
+        assert!(!approval_expiry_path(&worker.dirs).exists());
+        let lease = worker.credentials.lease(CredentialSlot::Playback);
+        assert!(runtime.block_on(lease.load()).unwrap().grant.is_none());
+        let _ = std::fs::remove_dir_all(worker.dirs.state.parent().unwrap());
+    }
+
+    /// At start, a kept approval is tried only while its noted end is still
+    /// ahead; one whose end is unknown is not tried.
+    #[test]
+    fn a_restored_approval_is_tried_only_before_its_end() {
+        let (runtime, mut worker, _events) = worker("restored-approval");
+        let _entered = runtime.enter();
+        verify(&mut worker, ApiSource::Shared, "alice");
+        let approval = playback_credentials(worker.api.account(), "dummy-access-token".into());
+
+        worker.playback_grant = approval.clone();
+        worker.approval_expires_at = read_approval_expiry(&worker.dirs);
+        assert_eq!(worker.approval_expires_at, None);
+        worker.resume_engine();
+        assert!(!worker.engine_busy);
+        assert!(worker.playback_grant.is_none());
+
+        write_approval_expiry(&worker.dirs, Some(unix_now() + 3600));
+        worker.playback_grant = approval;
+        worker.approval_expires_at = read_approval_expiry(&worker.dirs);
+        assert!(worker.approval_expires_at.is_some());
+        worker.resume_engine();
+        assert!(worker.engine_busy);
+
+        // The grant Spotify gives the player has no end to keep.
+        worker.engine_busy = false;
+        worker.playback_grant = Some(Credentials::with_password("alice", "dummy-grant"));
+        worker.approval_expires_at = None;
+        assert!(!worker.drop_ended_approval());
+        let _ = std::fs::remove_dir_all(worker.dirs.state.parent().unwrap());
+    }
+
     /// A connection reset with the network up is retried with the saved
     /// grant, quietly and with a growing backoff (#818).
     #[test]
@@ -10670,6 +11156,7 @@ mod authorization_tests {
         commands
             .send(Command::PlaybackAuthorized {
                 access_token: "dummy-streaming-token".into(),
+                expires_at: unix_now() + 3600,
                 lease: playback.clone(),
                 attempt,
             })
@@ -11041,7 +11528,7 @@ mod authorization_tests {
     fn a_playback_browser_result_after_sign_out_cannot_start_an_engine() {
         let (_runtime, mut worker, events) = worker("signed-out");
         worker.engine_busy = true;
-        worker.on_playback_authorized("dummy-streaming-token".into());
+        worker.on_playback_authorized("dummy-streaming-token".into(), unix_now() + 3600);
         assert!(!worker.engine_busy);
         assert!(worker.engine.is_none());
         assert!(

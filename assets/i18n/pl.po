@@ -1070,6 +1070,12 @@ msgstr "Wybierz urządzenie. Urządzenia z otwartym Spotify pojawiają się tuta
 msgid "This phone (not set up)"
 msgstr "Ten telefon (nieskonfigurowany)"
 
+#. Translators: {name} is the name this phone uses in Spotify Connect.
+#: src/ui/devices.rs
+#, rust-format
+msgid "{name} (this phone)"
+msgstr "{name} (ten telefon)"
+
 #: src/ui/devices.rs
 msgid "Open Spotify"
 msgstr "Otwórz Spotify"
@@ -6312,3 +6318,51 @@ msgstr "Sirensong nie mógł przygotować pomocnika aktualizacji w {folder}. Je�
 #: src/ui/update.rs
 msgid "The update didn't finish, so nothing changed. If Sirensong's folder, {folder}, can't be written, move it to a folder of your own; otherwise restart it to try again."
 msgstr "Aktualizacja się nie zakończyła, więc nic się nie zmieniło. Jeśli w folderze Sirensong, {folder}, nie można zapisywać, przenieś go do własnego folderu; w przeciwnym razie uruchom go ponownie, aby spróbować jeszcze raz."
+
+#: src/ui/settings.rs
+msgid "Allow taps on empty player bar space to cycle the visualizer."
+msgstr "Zezwalaj na przełączanie wizualizacji dotknięciem pustego miejsca na pasku odtwarzania."
+
+#: src/ui/settings.rs
+msgid "Show your playlists on Home as a map: each sized by its songs, linked by folder, opened with a tap."
+msgstr "Pokaż playlisty na stronie głównej jako mapę: każda wielkości swoich utworów, połączone folderami, otwierane dotknięciem."
+
+#: src/ui/devices.rs
+msgid "On your network, tap to connect"
+msgstr "W Twojej sieci, dotknij, aby połączyć"
+
+#: src/ui/lyrics.rs
+msgid "Leave full screen"
+msgstr "Wyjdź z pełnego ekranu"
+
+#. Translators: Help under the playlist map, on a phone.
+#: src/ui/playlist_map.rs
+msgid "Pinch to zoom, twist with two fingers to turn, drag the background to pan, double-tap for everything. Tap to open, touch and hold for more, drag playlists, folders or songs to where they go."
+msgstr "Rozsuń lub zsuń palce, aby powiększyć, obróć dwoma palcami, przeciągnij tło, aby przesunąć, dotknij dwukrotnie, aby zobaczyć wszystko. Dotknij, aby otworzyć, przytrzymaj, aby zobaczyć więcej, przeciągaj playlisty, foldery lub utwory tam, gdzie mają trafić."
+
+#. Translators: Explains the setting Play buttons, on a phone. Drag the player bar's top edge to change its height.
+#: src/ui/settings.rs
+msgid "Which end of the player bar the play buttons sit at, beside the song on the left or on their own at the right. Drag the bar's top edge to make it taller or shorter; a double tap puts it back."
+msgstr "Po której stronie paska odtwarzania są przyciski: po lewej obok utworu albo osobno po prawej. Przeciągnij górną krawędź paska, aby go podwyższyć lub obniżyć; dwukrotne dotknięcie przywraca go."
+
+#. Translators: Explains the setting Turn the map about the pointer, on a phone.
+#: src/ui/settings.rs
+msgid "A two-finger twist turns the map about your fingers. Off, about the centre node."
+msgstr "Obrót dwoma palcami obraca mapę wokół palców. Wyłączone: wokół środkowego węzła."
+
+#: src/ui/player_bar.rs
+msgid "Tap to change the visualizer"
+msgstr "Dotknij, aby zmienić wizualizację"
+
+#: src/ui/settings.rs
+msgid "Tap player bar to change visualizer"
+msgstr "Dotknij paska odtwarzania, aby zmienić wizualizację"
+
+#. Translators: Explains the setting Vacuum, on a phone.
+#: src/ui/settings.rs
+msgid "Every song, album, artist, playlist and person gets a stand-in name and picture, the same everywhere, and what centres on people and popularity is hidden."
+msgstr "Każdy utwór, album, wykonawca, playlista i osoba dostaje zastępczą nazwę i obraz, wszędzie te same, a to, co skupia się na ludziach i popularności, jest ukryte."
+
+#: src/ui/settings.rs
+msgid "In Tree and Circles, each folder is a coloured band with its name, and a tap on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one."
+msgstr "W widokach Drzewo i Okręgi każdy folder jest kolorowym pasem z nazwą, a dotknięcie pasa go otwiera. Foldery w otwartym folderze dzielą między siebie tęczę, a każdy dzieli swoją część między foldery w nim; to, co leży luzem, jest białe w ciemnym motywie i czarne w jasnym."

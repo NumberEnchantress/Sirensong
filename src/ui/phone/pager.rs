@@ -152,6 +152,15 @@ impl Pager {
         self.settle_on(pane, width);
     }
 
+    /// Be on `pane` at once, with nothing sliding: for a screen that changed
+    /// shape under the panes.
+    pub fn jump(&mut self, pane: usize) {
+        self.pane = pane.min(self.count - 1);
+        self.offset = 0.0;
+        self.velocity = 0.0;
+        self.dragging = false;
+    }
+
     /// Android's Back: slide home and return true, or return false on the
     /// home pane so the system handles it.
     pub fn back(&mut self, width: f32) -> bool {

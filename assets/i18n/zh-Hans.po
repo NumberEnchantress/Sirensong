@@ -1043,6 +1043,12 @@ msgstr "选择一个设备。打开了 Spotify 的设备会显示在这里。"
 msgid "This phone (not set up)"
 msgstr "此手机（未设置）"
 
+#. Translators: {name} is the name this phone uses in Spotify Connect.
+#: src/ui/devices.rs
+#, rust-format
+msgid "{name} (this phone)"
+msgstr "{name}（此手机）"
+
 #: src/ui/devices.rs
 msgid "Open Spotify"
 msgstr "打开 Spotify"
@@ -6113,3 +6119,51 @@ msgstr "Sirensong 无法在 {folder} 中准备更新助手。如果它和其他�
 #: src/ui/update.rs
 msgid "The update didn't finish, so nothing changed. If Sirensong's folder, {folder}, can't be written, move it to a folder of your own; otherwise restart it to try again."
 msgstr "更新未完成，因此没有任何更改。如果 Sirensong 的文件夹 {folder} 无法写入，请将它移到你自己的文件夹；否则请重新启动它再试一次。"
+
+#: src/ui/settings.rs
+msgid "Allow taps on empty player bar space to cycle the visualizer."
+msgstr "允许轻点播放栏的空白区域来切换可视化效果。"
+
+#: src/ui/settings.rs
+msgid "Show your playlists on Home as a map: each sized by its songs, linked by folder, opened with a tap."
+msgstr "在首页以地图显示你的播放列表：大小取决于歌曲数，按文件夹相连，轻点即可打开。"
+
+#: src/ui/devices.rs
+msgid "On your network, tap to connect"
+msgstr "在你的网络中，轻点即可连接"
+
+#: src/ui/lyrics.rs
+msgid "Leave full screen"
+msgstr "退出全屏"
+
+#. Translators: Help under the playlist map, on a phone.
+#: src/ui/playlist_map.rs
+msgid "Pinch to zoom, twist with two fingers to turn, drag the background to pan, double-tap for everything. Tap to open, touch and hold for more, drag playlists, folders or songs to where they go."
+msgstr "双指捏合缩放，双指转动旋转，拖动背景平移，轻点两下查看全部。轻点打开，长按查看更多，把歌单、文件夹或歌曲拖到要去的地方。"
+
+#. Translators: Explains the setting Play buttons, on a phone. Drag the player bar's top edge to change its height.
+#: src/ui/settings.rs
+msgid "Which end of the player bar the play buttons sit at, beside the song on the left or on their own at the right. Drag the bar's top edge to make it taller or shorter; a double tap puts it back."
+msgstr "播放按钮位于播放栏的哪一端：左侧歌曲旁边，或单独在右侧。拖动播放栏的上边缘可调高或调低；轻点两下可恢复。"
+
+#. Translators: Explains the setting Turn the map about the pointer, on a phone.
+#: src/ui/settings.rs
+msgid "A two-finger twist turns the map about your fingers. Off, about the centre node."
+msgstr "双指转动时，地图绕手指旋转。关闭时绕中心节点旋转。"
+
+#: src/ui/player_bar.rs
+msgid "Tap to change the visualizer"
+msgstr "轻点切换可视化效果"
+
+#: src/ui/settings.rs
+msgid "Tap player bar to change visualizer"
+msgstr "轻点播放栏切换可视化效果"
+
+#. Translators: Explains the setting Vacuum, on a phone.
+#: src/ui/settings.rs
+msgid "Every song, album, artist, playlist and person gets a stand-in name and picture, the same everywhere, and what centres on people and popularity is hidden."
+msgstr "每首歌、专辑、艺人、歌单和人物都换成到处一致的替代名称和图片，以人物和热度为中心的内容会被隐藏。"
+
+#: src/ui/settings.rs
+msgid "In Tree and Circles, each folder is a coloured band with its name, and a tap on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one."
+msgstr "在树状和圆圈视图中，每个文件夹是一条带名称的彩色色带，轻点色带即可打开。打开的文件夹中的各文件夹平分彩虹，每个文件夹再把自己的部分分给其中的文件夹；不在任何文件夹中的项目在深色主题下为白色，在浅色主题下为黑色。"

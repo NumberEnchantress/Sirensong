@@ -119,15 +119,17 @@ pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
                 ui.spacing_mut().item_spacing.x = 2.0;
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if theme::icon_button(
-                    ui,
-                    Icon::X,
-                    18.0,
-                    palette.secondary,
-                    palette.text,
-                    &gettext(app.locale, "Close"),
-                )
-                .clicked()
+                // A phone's pane is left by swiping, not closed.
+                if !super::phone::panes::enabled()
+                    && theme::icon_button(
+                        ui,
+                        Icon::X,
+                        18.0,
+                        palette.secondary,
+                        palette.text,
+                        &gettext(app.locale, "Close"),
+                    )
+                    .clicked()
                 {
                     app.actions.push(Action::ToggleLyricsPanel);
                 }
@@ -1050,7 +1052,11 @@ fn fullscreen_header(app: &mut App, ui: &mut egui::Ui) {
                 18.0,
                 palette.text,
                 palette.text,
-                &gettext(app.locale, "Leave full screen (Esc)"),
+                &if cfg!(target_os = "android") {
+                    gettext(app.locale, "Leave full screen")
+                } else {
+                    gettext(app.locale, "Leave full screen (Esc)")
+                },
             )
             .clicked()
             {

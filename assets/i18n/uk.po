@@ -1070,6 +1070,12 @@ msgstr "Виберіть пристрій. Пристрої з відкрити�
 msgid "This phone (not set up)"
 msgstr "Цей телефон (не налаштовано)"
 
+#. Translators: {name} is the name this phone uses in Spotify Connect.
+#: src/ui/devices.rs
+#, rust-format
+msgid "{name} (this phone)"
+msgstr "{name} (цей телефон)"
+
 #: src/ui/devices.rs
 msgid "Open Spotify"
 msgstr "Відкрити Spotify"
@@ -6320,3 +6326,51 @@ msgstr "Sirensong не зміг підготувати помічник онов
 #: src/ui/update.rs
 msgid "The update didn't finish, so nothing changed. If Sirensong's folder, {folder}, can't be written, move it to a folder of your own; otherwise restart it to try again."
 msgstr "Оновлення не завершилося, тож нічого не змінилося. Якщо в папку Sirensong {folder} не можна записувати, перемістіть його у власну папку; інакше перезапустіть його, щоб спробувати ще раз."
+
+#: src/ui/settings.rs
+msgid "Allow taps on empty player bar space to cycle the visualizer."
+msgstr "Дозволити перемикати візуалізацію дотиком до порожнього місця панелі відтворення."
+
+#: src/ui/settings.rs
+msgid "Show your playlists on Home as a map: each sized by its songs, linked by folder, opened with a tap."
+msgstr "Показувати плейлисти на головній як мапу: розмір за кількістю пісень, зв’язки за папками, відкриття дотиком."
+
+#: src/ui/devices.rs
+msgid "On your network, tap to connect"
+msgstr "У вашій мережі: торкніться, щоб під’єднатися"
+
+#: src/ui/lyrics.rs
+msgid "Leave full screen"
+msgstr "Вийти з повноекранного режиму"
+
+#. Translators: Help under the playlist map, on a phone.
+#: src/ui/playlist_map.rs
+msgid "Pinch to zoom, twist with two fingers to turn, drag the background to pan, double-tap for everything. Tap to open, touch and hold for more, drag playlists, folders or songs to where they go."
+msgstr "Зведення й розведення пальців змінює масштаб, поворот двома пальцями повертає, перетягування тла зсуває, подвійний дотик показує все. Дотик відкриває, довге натискання дає більше, плейлисти, теки й треки перетягуйте туди, де їм місце."
+
+#. Translators: Explains the setting Play buttons, on a phone. Drag the player bar's top edge to change its height.
+#: src/ui/settings.rs
+msgid "Which end of the player bar the play buttons sit at, beside the song on the left or on their own at the right. Drag the bar's top edge to make it taller or shorter; a double tap puts it back."
+msgstr "З якого боку панелі відтворення стоять кнопки: ліворуч біля треку чи окремо праворуч. Потягніть верхній край панелі, щоб зробити її вищою чи нижчою; подвійний дотик повертає її."
+
+#. Translators: Explains the setting Turn the map about the pointer, on a phone.
+#: src/ui/settings.rs
+msgid "A two-finger twist turns the map about your fingers. Off, about the centre node."
+msgstr "Поворот двома пальцями повертає мапу навколо пальців. Якщо вимкнено, навколо центрального вузла."
+
+#: src/ui/player_bar.rs
+msgid "Tap to change the visualizer"
+msgstr "Торкніться, щоб змінити візуалізатор"
+
+#: src/ui/settings.rs
+msgid "Tap player bar to change visualizer"
+msgstr "Дотик до панелі відтворення змінює візуалізацію"
+
+#. Translators: Explains the setting Vacuum, on a phone.
+#: src/ui/settings.rs
+msgid "Every song, album, artist, playlist and person gets a stand-in name and picture, the same everywhere, and what centres on people and popularity is hidden."
+msgstr "Кожна пісня, альбом, виконавець, плейлист і людина отримують замінну назву та зображення, однакові скрізь, а все, що стосується людей і популярності, приховано."
+
+#: src/ui/settings.rs
+msgid "In Tree and Circles, each folder is a coloured band with its name, and a tap on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one."
+msgstr "У видах «Дерево» й «Кола» кожна тека — кольорова смуга зі своєю назвою; дотик до смуги відкриває її. Теки у відкритій теці ділять між собою веселку, а кожна знову ділить свою частину між вкладеними теками; те, що лежить окремо, біле в темній темі й чорне у світлій."

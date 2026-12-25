@@ -1064,6 +1064,12 @@ msgstr "Escolha um dispositivo. Os que têm o Spotify aberto aparecem aqui."
 msgid "This phone (not set up)"
 msgstr "Este telemóvel (não configurado)"
 
+#. Translators: {name} is the name this phone uses in Spotify Connect.
+#: src/ui/devices.rs
+#, rust-format
+msgid "{name} (this phone)"
+msgstr "{name} (este telemóvel)"
+
 #: src/ui/devices.rs
 msgid "Open Spotify"
 msgstr "Abrir o Spotify"
@@ -6289,3 +6295,51 @@ msgstr "O Sirensong não conseguiu preparar o assistente de atualização em {fo
 #: src/ui/update.rs
 msgid "The update didn't finish, so nothing changed. If Sirensong's folder, {folder}, can't be written, move it to a folder of your own; otherwise restart it to try again."
 msgstr "A atualização não terminou, por isso nada mudou. Se não for possível escrever na pasta do Sirensong, {folder}, mova-o para uma pasta sua; caso contrário, reinicie-o para tentar novamente."
+
+#: src/ui/settings.rs
+msgid "Allow taps on empty player bar space to cycle the visualizer."
+msgstr "Permitir que os toques no espaço vazio da barra de reprodução alternem o visualizador."
+
+#: src/ui/settings.rs
+msgid "Show your playlists on Home as a map: each sized by its songs, linked by folder, opened with a tap."
+msgstr "Mostra as tuas playlists no Início como um mapa: cada uma do tamanho das suas músicas, ligadas por pasta, abertas com um toque."
+
+#: src/ui/devices.rs
+msgid "On your network, tap to connect"
+msgstr "Na tua rede, toca para ligar"
+
+#: src/ui/lyrics.rs
+msgid "Leave full screen"
+msgstr "Sair do ecrã inteiro"
+
+#. Translators: Help under the playlist map, on a phone.
+#: src/ui/playlist_map.rs
+msgid "Pinch to zoom, twist with two fingers to turn, drag the background to pan, double-tap for everything. Tap to open, touch and hold for more, drag playlists, folders or songs to where they go."
+msgstr "Use o gesto de pinça para fazer zoom, rode com dois dedos, arraste o fundo para mover, toque duas vezes para ver tudo. Toque para abrir, toque sem soltar para mais, arraste playlists, pastas ou músicas para onde vão."
+
+#. Translators: Explains the setting Play buttons, on a phone. Drag the player bar's top edge to change its height.
+#: src/ui/settings.rs
+msgid "Which end of the player bar the play buttons sit at, beside the song on the left or on their own at the right. Drag the bar's top edge to make it taller or shorter; a double tap puts it back."
+msgstr "Em que extremo da barra de reprodução ficam os botões: à esquerda, ao lado da música, ou sozinhos à direita. Arraste o rebordo superior da barra para a tornar mais alta ou mais baixa; um duplo toque repõe-na."
+
+#. Translators: Explains the setting Turn the map about the pointer, on a phone.
+#: src/ui/settings.rs
+msgid "A two-finger twist turns the map about your fingers. Off, about the centre node."
+msgstr "Rodar com dois dedos roda o mapa em torno dos seus dedos. Desativado, em torno do nó central."
+
+#: src/ui/player_bar.rs
+msgid "Tap to change the visualizer"
+msgstr "Toque para mudar o visualizador"
+
+#: src/ui/settings.rs
+msgid "Tap player bar to change visualizer"
+msgstr "Tocar na barra de reprodução para mudar o visualizador"
+
+#. Translators: Explains the setting Vacuum, on a phone.
+#: src/ui/settings.rs
+msgid "Every song, album, artist, playlist and person gets a stand-in name and picture, the same everywhere, and what centres on people and popularity is hidden."
+msgstr "Cada música, álbum, artista, playlist e pessoa recebe um nome e uma imagem substitutos, iguais em todo o lado, e o que gira em torno de pessoas e popularidade fica oculto."
+
+#: src/ui/settings.rs
+msgid "In Tree and Circles, each folder is a coloured band with its name, and a tap on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one."
+msgstr "Em Árvore e Círculos, cada pasta é uma faixa colorida com o seu nome, e um toque na faixa abre-a. As pastas da pasta aberta dividem o arco-íris entre si, e cada uma volta a dividir a sua parte pelas pastas que contém; o que está solto fica branco no tema escuro e preto no claro."

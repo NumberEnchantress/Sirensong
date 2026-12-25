@@ -260,10 +260,11 @@ fn show_bar(app: &mut App, ui: &mut egui::Ui, fill: Color32) {
                 // rect, and this one spans the bar: offer it only while the empty
                 // space itself is hovered, not the controls over it.
                 let empty = if empty.hovered() {
-                    empty.on_hover_text_at_pointer(gettext(
-                        app.locale,
-                        "Click to change the visualizer",
-                    ))
+                    empty.on_hover_text_at_pointer(if cfg!(target_os = "android") {
+                        gettext(app.locale, "Tap to change the visualizer")
+                    } else {
+                        gettext(app.locale, "Click to change the visualizer")
+                    })
                 } else {
                     empty
                 };
@@ -1632,14 +1633,18 @@ fn extras(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, song_least
     volume_controls(app, ui, now, room >= EXTRAS_WIDTH, false, STACKED_TILE);
     ui.add_space(4.0);
     device_tile(app, ui, now, STACKED_TILE);
-    // Listening activity goes first, keeping clear of the song's least room.
-    let three = ui.min_rect().left() - 3.0 * (STACKED_TILE + ui.spacing().item_spacing.x);
-    super::topbar::pane_tiles(
-        app,
-        ui,
-        STACKED_TILE,
-        if three >= song_least { 3 } else { 2 },
-    );
+    // A phone's panes open from their own row of icons above the bar. A
+    // narrow window on a computer keeps their tiles here, listening
+    // activity first, clear of the song's least room.
+    if !super::phone::panes::enabled() {
+        let three = ui.min_rect().left() - 3.0 * (STACKED_TILE + ui.spacing().item_spacing.x);
+        super::topbar::pane_tiles(
+            app,
+            ui,
+            STACKED_TILE,
+            if three >= song_least { 3 } else { 2 },
+        );
+    }
 }
 
 #[cfg(test)]

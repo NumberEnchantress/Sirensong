@@ -1054,6 +1054,12 @@ msgstr "デバイスを選んでください。Spotify を開いているデバ�
 msgid "This phone (not set up)"
 msgstr "このスマートフォン（未設定）"
 
+#. Translators: {name} is the name this phone uses in Spotify Connect.
+#: src/ui/devices.rs
+#, rust-format
+msgid "{name} (this phone)"
+msgstr "{name}（このスマートフォン）"
+
 #: src/ui/devices.rs
 msgid "Open Spotify"
 msgstr "Spotify を開く"
@@ -6251,3 +6257,51 @@ msgstr "Sirensong は {folder} に更新ヘルパーを用意できませんで�
 #: src/ui/update.rs
 msgid "The update didn't finish, so nothing changed. If Sirensong's folder, {folder}, can't be written, move it to a folder of your own; otherwise restart it to try again."
 msgstr "更新は完了しなかったため、何も変わっていません。Sirensong のフォルダー {folder} に書き込めない場合は、自分のフォルダーに移動してください。そうでなければ、再起動してもう一度お試しください。"
+
+#: src/ui/settings.rs
+msgid "Allow taps on empty player bar space to cycle the visualizer."
+msgstr "再生バーの空いている部分をタップしてビジュアライザーを切り替えられるようにします。"
+
+#: src/ui/settings.rs
+msgid "Show your playlists on Home as a map: each sized by its songs, linked by folder, opened with a tap."
+msgstr "ホームにプレイリストをマップで表示します。曲数に応じた大きさで、フォルダごとにつながり、タップで開きます。"
+
+#: src/ui/devices.rs
+msgid "On your network, tap to connect"
+msgstr "同じネットワーク上にあります。タップして接続"
+
+#: src/ui/lyrics.rs
+msgid "Leave full screen"
+msgstr "全画面表示を終了"
+
+#. Translators: Help under the playlist map, on a phone.
+#: src/ui/playlist_map.rs
+msgid "Pinch to zoom, twist with two fingers to turn, drag the background to pan, double-tap for everything. Tap to open, touch and hold for more, drag playlists, folders or songs to where they go."
+msgstr "ピンチでズーム、2本指でひねって回転、背景をドラッグで移動、ダブルタップで全体表示。タップで開く、長押しでその他、プレイリスト・フォルダ・曲は行き先へドラッグ。"
+
+#. Translators: Explains the setting Play buttons, on a phone. Drag the player bar's top edge to change its height.
+#: src/ui/settings.rs
+msgid "Which end of the player bar the play buttons sit at, beside the song on the left or on their own at the right. Drag the bar's top edge to make it taller or shorter; a double tap puts it back."
+msgstr "再生ボタンを再生バーのどちら側に置くか。左側の曲の横か、右端に単独で置きます。バーの上端をドラッグすると高さを変えられ、ダブルタップで元に戻ります。"
+
+#. Translators: Explains the setting Turn the map about the pointer, on a phone.
+#: src/ui/settings.rs
+msgid "A two-finger twist turns the map about your fingers. Off, about the centre node."
+msgstr "2本指でひねると、マップは指を中心に回転します。オフにすると中央のノードを中心に回転します。"
+
+#: src/ui/player_bar.rs
+msgid "Tap to change the visualizer"
+msgstr "タップでビジュアライザーを切り替え"
+
+#: src/ui/settings.rs
+msgid "Tap player bar to change visualizer"
+msgstr "再生バーのタップでビジュアライザーを切り替える"
+
+#. Translators: Explains the setting Vacuum, on a phone.
+#: src/ui/settings.rs
+msgid "Every song, album, artist, playlist and person gets a stand-in name and picture, the same everywhere, and what centres on people and popularity is hidden."
+msgstr "すべての曲、アルバム、アーティスト、プレイリスト、人物が、どこでも同じ代わりの名前と画像になり、人物や人気を中心にしたものは隠れます。"
+
+#: src/ui/settings.rs
+msgid "In Tree and Circles, each folder is a coloured band with its name, and a tap on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one."
+msgstr "ツリーとサークルでは、各フォルダーが名前付きの色の帯になり、帯をタップすると開きます。開いているフォルダー内のフォルダーが虹色を分け合い、それぞれが自分の範囲を中のフォルダーでさらに分け合います。どのフォルダーにも入っていないものは、ダークテーマでは白、ライトテーマでは黒になります。"

@@ -1457,6 +1457,21 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **Updates are on:** the release key's public half is built in. An update installs only a round newer than the one running (the check, the swap and the install at start all hold to it, and a test pins it), and tests and demo builds never ask GitHub.
 - **In our own words:** a copy whose folder can't be written, a helper that can't be set up beside it, and an update put back after a restart now say which folder and what to do, in every language.
 
+### Playback setup that holds on a phone, 25 December 2026 (round 124)
+
+- **An approval for playback is kept the moment it arrives,** before the player has connected. On a phone the app is often frozen in the background while the player connects, so the connect used to run out of time, the approval was dropped with it, and Play opened the browser setup again. Now the approval stays, and the account is still checked when the player connects: one that turns out to belong to another account is dropped and forgotten as before.
+- **A connect that failed is tried again when the app is back in front** (the window has focus again, or the phone app is reopened), and nothing new starts if nothing failed. A connect still running when the app comes back may have been frozen past its deadline: if it then fails, it is tried again at once, still shown as connecting. Coming back starts at most one connect in 20 seconds, and those never lengthen the wait for the next background try. A failure that has nothing to do with the approval shows its own error, in place of the setup prompt.
+- **A network speaker is never handed the browser's approval:** its account has not been checked yet, and it is only a short-lived token. Speakers get the grant Spotify gives the player once it has connected, as before.
+- **The approval stops working within the hour, and its end is kept beside it** (in `playback-approval-ends.json` in the state folder, which holds only that time). One found past its end, or within a minute of it, or whose end is unknown, is forgotten before it is tried, so Play opens the browser at once instead of failing first. The grant Spotify gives the player once it connects has no such end and replaces it.
+- **An approval for another account is marked revoked before it is deleted,** so a delete that fails, or that the phone never lets run, cannot bring it back at the next start.
+
+### The phone's panes in a new order, set in Settings, 25 December 2026 (round 127)
+
+- **Left to right the panes are** listening activity, devices, menu 1 (the page, where the app opens), menu 2 (the Library), lyrics and the queue. The row of dots is a row of the panes' icons, the open one marked, and the pane buttons leave the player bar.
+- **The devices list is a pane of its own,** inset like the activity pane. While it is the pane on screen the list stays on show and is read once on arrival, so a song tapped with no device plays on the device picked next. This phone's own row says "(this phone)".
+- **Settings > Look > Panes** lists the panes in their order, then the hidden ones: arrows move a pane, a switch shows or hides it, and menu 1 always shows. A hidden pane is offered nowhere; with the devices pane hidden, the devices list opens over the panes as on a computer. Each pane keeps its scroll and state when the order changes, and a pane is left by swiping, so the queue, lyrics and activity panes have no close button on a phone.
+- **With round 124's playback setup and its review fixes:** this is the phone build that follows round 126.
+
 ### Sirensong's own icon on the desktop, 25 December 2026 (round 129)
 
 - **The icon is Sirensong's own:** a green head with spiral eyes and a smile in purple headphones, on a dark rounded tile, in place of the green disc with the play triangle. Its two drawings live in `packaging/icon` (the full one above 32 pixels, and from 32 down a small one with a heavier band and plainer eyes), the same drawing the phone's icons are made from.

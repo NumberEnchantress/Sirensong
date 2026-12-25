@@ -1053,6 +1053,12 @@ msgstr "기기를 선택하세요. Spotify가 열려 있는 기기가 여기에 
 msgid "This phone (not set up)"
 msgstr "이 휴대폰(설정 안 됨)"
 
+#. Translators: {name} is the name this phone uses in Spotify Connect.
+#: src/ui/devices.rs
+#, rust-format
+msgid "{name} (this phone)"
+msgstr "{name} (이 휴대폰)"
+
 #: src/ui/devices.rs
 msgid "Open Spotify"
 msgstr "Spotify 열기"
@@ -6201,3 +6207,51 @@ msgstr "Sirensong이 {folder}에 업데이트 도우미를 준비하지 못했�
 #: src/ui/update.rs
 msgid "The update didn't finish, so nothing changed. If Sirensong's folder, {folder}, can't be written, move it to a folder of your own; otherwise restart it to try again."
 msgstr "업데이트가 끝나지 않아 아무것도 바뀌지 않았습니다. Sirensong 폴더 {folder}에 쓸 수 없다면 내 폴더로 옮기세요. 그렇지 않다면 다시 시작해 다시 시도하세요."
+
+#: src/ui/settings.rs
+msgid "Allow taps on empty player bar space to cycle the visualizer."
+msgstr "플레이어 바의 빈 공간을 탭하면 시각화를 순환합니다."
+
+#: src/ui/settings.rs
+msgid "Show your playlists on Home as a map: each sized by its songs, linked by folder, opened with a tap."
+msgstr "홈에 플레이리스트를 지도로 표시합니다. 곡 수에 따라 크기가 정해지고, 폴더별로 연결되며, 탭하면 열립니다."
+
+#: src/ui/devices.rs
+msgid "On your network, tap to connect"
+msgstr "내 네트워크에 있음, 탭하여 연결"
+
+#: src/ui/lyrics.rs
+msgid "Leave full screen"
+msgstr "전체 화면 종료"
+
+#. Translators: Help under the playlist map, on a phone.
+#: src/ui/playlist_map.rs
+msgid "Pinch to zoom, twist with two fingers to turn, drag the background to pan, double-tap for everything. Tap to open, touch and hold for more, drag playlists, folders or songs to where they go."
+msgstr "핀치로 확대/축소, 두 손가락으로 비틀어 회전, 배경을 드래그해 이동, 두 번 탭으로 전체 보기. 탭해서 열기, 길게 눌러 더 보기, 플레이리스트·폴더·곡은 갈 곳으로 드래그."
+
+#. Translators: Explains the setting Play buttons, on a phone. Drag the player bar's top edge to change its height.
+#: src/ui/settings.rs
+msgid "Which end of the player bar the play buttons sit at, beside the song on the left or on their own at the right. Drag the bar's top edge to make it taller or shorter; a double tap puts it back."
+msgstr "재생 버튼을 플레이어 바의 어느 쪽에 둘지 정합니다. 왼쪽 곡 옆 또는 오른쪽에 따로 둡니다. 바의 위쪽 가장자리를 드래그하면 높이를 바꿀 수 있고, 두 번 탭하면 원래대로 돌아갑니다."
+
+#. Translators: Explains the setting Turn the map about the pointer, on a phone.
+#: src/ui/settings.rs
+msgid "A two-finger twist turns the map about your fingers. Off, about the centre node."
+msgstr "두 손가락으로 비틀면 지도가 손가락을 중심으로 회전합니다. 끄면 가운데 노드를 중심으로 회전합니다."
+
+#: src/ui/player_bar.rs
+msgid "Tap to change the visualizer"
+msgstr "탭하여 시각화 변경"
+
+#: src/ui/settings.rs
+msgid "Tap player bar to change visualizer"
+msgstr "플레이어 바를 탭하여 시각화 변경"
+
+#. Translators: Explains the setting Vacuum, on a phone.
+#: src/ui/settings.rs
+msgid "Every song, album, artist, playlist and person gets a stand-in name and picture, the same everywhere, and what centres on people and popularity is hidden."
+msgstr "모든 곡, 앨범, 아티스트, 플레이리스트, 사람이 어디서나 같은 대체 이름과 그림을 갖고, 사람과 인기에 관한 것은 숨겨집니다."
+
+#: src/ui/settings.rs
+msgid "In Tree and Circles, each folder is a coloured band with its name, and a tap on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one."
+msgstr "트리와 원에서 각 폴더는 이름이 있는 색 띠가 되고, 띠를 탭하면 열립니다. 열린 폴더 안의 폴더들이 무지개를 나눠 갖고, 각 폴더는 자기 몫을 그 안의 폴더들과 다시 나눕니다. 어느 폴더에도 없는 항목은 어두운 테마에서 흰색, 밝은 테마에서 검은색입니다."
