@@ -523,10 +523,14 @@ fn draw(app: &mut App, ui: &mut Ui, pane: Pane) {
         Pane::Queue => crate::ui::queue::side_panel(app, ui),
         Pane::Lyrics => crate::ui::lyrics::side_panel(app, ui),
         Pane::Friends => crate::ui::friends::side_panel(app, ui),
+        // The same inset as the activity pane's, so nothing meets the edge.
         Pane::Devices => {
-            ui.add_space(8.0);
-            let height = (ui.available_height() - 140.0).max(52.0);
-            crate::ui::devices::list(app, ui, height);
+            egui::Frame::new()
+                .inner_margin(egui::Margin::symmetric(12, 12))
+                .show(ui, |ui| {
+                    let height = (ui.available_height() - 140.0).max(52.0);
+                    crate::ui::devices::list(app, ui, height);
+                });
         }
     }
 }
