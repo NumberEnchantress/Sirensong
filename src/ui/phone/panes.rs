@@ -104,6 +104,24 @@ fn order(setting: &[String]) -> Vec<Pane> {
     panes
 }
 
+/// Whether Settings hide the pane of side panel `panel` (menu 2 for the
+/// Library) on this phone. Nothing offers such a panel then: its pane can't
+/// come, so a tap on it would seem to do nothing.
+pub(crate) fn hides(app: &App, panel: crate::settings::SidePanel) -> bool {
+    enabled() && hidden(&app.settings.phone_panes, panel)
+}
+
+fn hidden(setting: &[String], panel: crate::settings::SidePanel) -> bool {
+    use crate::settings::SidePanel;
+    let pane = match panel {
+        SidePanel::Library => Pane::Library,
+        SidePanel::Queue => Pane::Queue,
+        SidePanel::Lyrics => Pane::Lyrics,
+        SidePanel::Friends => Pane::Friends,
+    };
+    !order(setting).contains(&pane)
+}
+
 /// Where `pane` is in `order`.
 fn place(order: &[Pane], pane: Pane) -> Option<usize> {
     order.iter().position(|&p| p == pane)
@@ -1096,6 +1114,25 @@ mod tests {
         let shown = order(&keys(&["queue", "menu1"]));
         assert_eq!(place(&shown, Pane::Page), Some(1));
         assert_eq!(place(&shown, Pane::Devices), None);
+    }
+
+    /// A hidden pane's panel isn't offered elsewhere: its tap would do
+    /// nothing, as the pane can't come.
+    #[test]
+    fn a_hidden_pane_is_not_offered() {
+        use crate::settings::SidePanel;
+        for panel in SidePanel::ALL {
+            assert!(!hidden(&[], panel), "the default shows all");
+        }
+        let shown = keys(&["menu1", "lyrics"]);
+        assert!(!hidden(&shown, SidePanel::Lyrics));
+        assert!(hidden(&shown, SidePanel::Queue));
+        assert!(hidden(&shown, SidePanel::Friends));
+        assert!(hidden(&shown, SidePanel::Library), "menu 2");
+        // Off a phone nothing is hidden.
+        let mut app = test_app();
+        app.settings.phone_panes = shown;
+        assert_eq!(hides(&app, SidePanel::Queue), enabled());
     }
 
     /// A changed order keeps the pane on screen, and the layout follows it.

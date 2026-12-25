@@ -1665,10 +1665,12 @@ pub fn context_menu_items(
 }
 
 /// The menu item that shows `page` in the Library's pane, beside the page in
-/// the middle; none where it is there already.
+/// the middle; none where it is there already, or where a phone's Settings
+/// hide that pane.
 pub(crate) fn open_in_library_pane_item(ui: &mut Ui, app: &mut App, page: &Page) {
     if page.fits_library_pane()
         && app.library_pane_page() != Some(page)
+        && !super::phone::panes::hides(app, crate::settings::SidePanel::Library)
         && menu_item(
             ui,
             &app.palette,

@@ -961,6 +961,18 @@ impl Pane {
         }
     }
 
+    /// Settings hide its pane on this phone, so nothing offers it.
+    fn hidden(self, app: &App) -> bool {
+        super::phone::panes::hides(
+            app,
+            match self {
+                Pane::Lyrics => crate::settings::SidePanel::Lyrics,
+                Pane::Queue => crate::settings::SidePanel::Queue,
+                Pane::Friends => crate::settings::SidePanel::Friends,
+            },
+        )
+    }
+
     fn toggle(self) -> Action {
         match self {
             Pane::Lyrics => Action::ToggleLyricsPanel,
@@ -974,6 +986,9 @@ impl Pane {
 fn pane_menu_items(app: &mut App, ui: &mut egui::Ui, shown: usize) {
     let palette = app.palette;
     for pane in &PANES[shown.min(PANE_TILES)..] {
+        if pane.hidden(app) {
+            continue;
+        }
         if super::widgets::menu_item(ui, &palette, Some(pane.icon()), &pane.name(app.locale)) {
             app.actions.push(pane.toggle());
         }
@@ -986,6 +1001,9 @@ fn pane_menu_items(app: &mut App, ui: &mut egui::Ui, shown: usize) {
 pub(super) fn pane_tiles(app: &mut App, ui: &mut egui::Ui, side: f32, count: usize) {
     let palette = app.palette;
     for &pane in &PANES[..count.min(PANE_TILES)] {
+        if pane.hidden(app) {
+            continue;
+        }
         let tile = theme::tile_button(
             ui,
             &palette,

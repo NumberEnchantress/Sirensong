@@ -116,15 +116,17 @@ pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
                     );
                 },
                 |ui| {
-                    close = theme::icon_button(
-                        ui,
-                        Icon::X,
-                        18.0,
-                        palette.secondary,
-                        palette.text,
-                        &gettext(app.locale, "Close"),
-                    )
-                    .clicked();
+                    // A phone's pane is left by swiping, not closed.
+                    close = !super::phone::panes::enabled()
+                        && theme::icon_button(
+                            ui,
+                            Icon::X,
+                            18.0,
+                            palette.secondary,
+                            palette.text,
+                            &gettext(app.locale, "Close"),
+                        )
+                        .clicked();
                     save = save_button(ui, &palette, offer_save, app.locale);
                 },
             );
