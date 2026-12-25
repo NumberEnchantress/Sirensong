@@ -163,7 +163,11 @@ public class PlaybackService extends Service {
                 session.release();
                 session = null;
             }
-            app.stopService(new Intent(app, PlaybackService.class));
+            // A start on its way still has to come to the foreground before
+            // it ends, or Android ends the app (onStartCommand stops it).
+            if (!starting) {
+                app.stopService(new Intent(app, PlaybackService.class));
+            }
             return;
         }
         MediaSession session = session();
@@ -239,7 +243,7 @@ public class PlaybackService extends Service {
             }
             Log.i(TAG, "paused for a while: ending the playback service");
             letGo();
-            if (app != null) {
+            if (app != null && !starting) {
                 app.stopService(new Intent(app, PlaybackService.class));
             }
         }
@@ -410,10 +414,17 @@ public class PlaybackService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        boolean promised = starting;
         starting = false;
         if (!song.active || session == null) {
             // Nothing plays here (a press on a notification left from
-            // before, say): there is nothing to show.
+            // before, or the music stopped while the service started):
+            // there is nothing to show. A service started to come to the
+            // foreground must still do so before it ends, or Android ends
+            // the app ("did not then call Service.startForeground").
+            if (promised && running == null) {
+                comeForwardToEnd();
+            }
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -455,6 +466,23 @@ public class PlaybackService extends Service {
             Log.i(TAG, "playback service in the foreground");
         }
         return START_NOT_STICKY;
+    }
+
+    /**
+     * Comes to the foreground with a bare notification, to be stopped at
+     * once: what Android asks of a service started for the foreground.
+     */
+    private void comeForwardToEnd() {
+        try {
+            startForeground(NOTIFICATION, new Notification.Builder(this, CHANNEL)
+                            .setSmallIcon(R.drawable.ic_notification)
+                            .setContentTitle(getString(R.string.playback_channel))
+                            .build(),
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+            stopForeground(STOP_FOREGROUND_REMOVE);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "the playback service could not come to the foreground: " + e);
+        }
     }
 
     /** Shows the notification as the song now is. */
