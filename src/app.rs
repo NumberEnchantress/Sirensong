@@ -1831,7 +1831,7 @@ impl App {
                 .library_page
                 .as_deref()
                 .and_then(Page::decode)
-                .filter(Page::fits_library_pane)
+                .filter(|page| fits_library_pane(cfg!(target_os = "android"), page))
                 .filter(|page| !(only_what_i_ask_for && *page == Page::NewReleases))
                 .map(PageView::at),
             in_library_pane: false,
@@ -2406,9 +2406,16 @@ impl App {
     pub(crate) fn with_library_page<R>(&mut self, act: impl FnOnce(&mut Self) -> R) -> Option<R> {
         let before = self.actions.len();
         let result = self.in_library_pane(act)?;
+        let phone = self.phone;
         for action in self.actions.iter_mut().skip(before) {
+            // On a phone the pane is menu 2, and its Library is that pane
+            // holding no page.
+            if phone && matches!(action, Action::Open(Page::Library)) {
+                *action = Action::LeaveLibraryPage;
+                continue;
+            }
             let here = match action {
-                Action::Open(page) => page.fits_library_pane(),
+                Action::Open(page) => fits_library_pane(phone, page),
                 Action::OpenUri(_)
                 | Action::OpenSongRadio { .. }
                 | Action::Back
@@ -2428,6 +2435,11 @@ impl App {
     /// the Library is when it stands in its pane: what it opens, among the
     /// actions since `before`, opens in the pane, and the middle stays.
     pub(crate) fn open_beside_the_middle(&mut self, before: usize) {
+        // On a phone the middle is menu 1, the pane's equal: what it opens
+        // stays in it.
+        if self.phone {
+            return;
+        }
         let map = self.home_map_shown()
             && self.settings.sidebar_visible
             && self.library_pane_page().is_some();
@@ -2443,10 +2455,42 @@ impl App {
         }
     }
 
+    /// On a phone, what menu 2 asks for while it holds no page, among the
+    /// actions since `before`, opens in it: its Library is there already,
+    /// and it has no pages to go back or forward through.
+    pub(crate) fn open_in_menu_2(&mut self, before: usize) {
+        if !self.phone || self.library_pane_page().is_some() || before > self.actions.len() {
+            return;
+        }
+        let asked = self.actions.split_off(before);
+        self.actions
+            .extend(asked.into_iter().filter_map(|action| match action {
+                Action::Open(Page::Library) | Action::Back | Action::Forward => None,
+                Action::Open(page) => Some(Action::OpenInLibraryPane(page)),
+                action => Some(action),
+            }));
+    }
+
+    /// Whether the Library's pane can hold `page`: on a phone, where that
+    /// pane is menu 2, any page but the Library, which it shows holding none.
+    pub(crate) fn library_pane_fits(&self, page: &Page) -> bool {
+        fits_library_pane(self.phone, page)
+    }
+
+    /// Whether side panels may be open together. On a phone each is a pane,
+    /// and the panes say which are open.
+    fn panels_stack(&self) -> bool {
+        self.settings.stack_side_panels || self.phone
+    }
+
     /// Opens `page` in the Library's pane, showing the pane if it is hidden.
     fn open_in_library_pane(&mut self, page: Page) {
-        if !page.fits_library_pane() {
-            self.open(page);
+        if !self.library_pane_fits(&page) {
+            if self.phone && page == Page::Library {
+                self.leave_library_page();
+            } else {
+                self.open(page);
+            }
             return;
         }
         if self.library_pane_page().is_none() {
@@ -16597,12 +16641,12 @@ impl App {
                     }
                 } else if held.is_none() {
                     self.open(Page::Library);
-                    if middle.fits_library_pane() {
+                    if self.library_pane_fits(&middle) {
                         self.open_in_library_pane(middle);
                     }
                 } else if let Some(page) = held {
                     self.open(page);
-                    if middle.fits_library_pane() {
+                    if self.library_pane_fits(&middle) {
                         self.open_in_library_pane(middle);
                     } else {
                         // Home and its like stay with the middle, so the
@@ -17555,7 +17599,7 @@ impl App {
             Action::ToggleQueuePanel => {
                 self.show_queue_panel = !self.show_queue_panel;
                 if self.show_queue_panel {
-                    if !self.settings.stack_side_panels {
+                    if !self.panels_stack() {
                         self.show_lyrics_panel = false;
                         self.show_friends_panel = false;
                     }
@@ -17569,7 +17613,7 @@ impl App {
             Action::PopOutLyrics(out) => {
                 self.lyrics_popout = out;
                 self.show_lyrics_panel = !out;
-                if !out && !self.settings.stack_side_panels {
+                if !out && !self.panels_stack() {
                     self.show_queue_panel = false;
                     self.show_friends_panel = false;
                 }
@@ -17581,7 +17625,7 @@ impl App {
                 self.leave_lyrics_fullscreen(ctx);
                 self.show_lyrics_panel = !self.show_lyrics_panel;
                 if self.show_lyrics_panel {
-                    if !self.settings.stack_side_panels {
+                    if !self.panels_stack() {
                         self.show_queue_panel = false;
                         self.show_friends_panel = false;
                     }
@@ -17592,7 +17636,7 @@ impl App {
             Action::ToggleFriendsPanel => {
                 self.show_friends_panel = !self.show_friends_panel;
                 if self.show_friends_panel {
-                    if !self.settings.stack_side_panels {
+                    if !self.panels_stack() {
                         self.show_queue_panel = false;
                         self.show_lyrics_panel = false;
                     }
@@ -20624,6 +20668,12 @@ impl App {
 /// Whether a cached song still needs its album: none at all, or the
 /// placeholder an album page gives while its details load, which has no
 /// name or cover.
+/// Whether the Library's pane can hold `page`; on a `phone` it is menu 2,
+/// the equal of menu 1, and holds any page but the Library.
+fn fits_library_pane(phone: bool, page: &Page) -> bool {
+    page.fits_library_pane() || (phone && *page != Page::Library)
+}
+
 fn lacks_album(track: &Track) -> bool {
     track
         .album

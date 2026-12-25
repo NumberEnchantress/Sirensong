@@ -1224,7 +1224,7 @@ impl Default for Settings {
             volume: (u16::MAX as u32 * 70 / 100) as u16,
             sidebar_visible: true,
             phone_panes: Vec::new(),
-            phone_two_panes: false,
+            phone_two_panes: true,
             art_expanded: false,
             sidebar_compact: false,
             sidebar_grid: false,

@@ -1,7 +1,8 @@
 //! The phone's layout: listening activity, the devices list, the two menus
 //! (menu 1 the page, menu 2 the Library) and the lyrics and queue fill the
-//! screen between the top bar and the player bar, one at a time, and a
-//! swipe moves between them. The player bar stays under every pane, so it
+//! screen between the top bar and the player bar, one at a time (two side
+//! by side on a wide screen), and a swipe moves between them. The two menus
+//! are equals: either shows any page, and what one opens stays in it. The player bar stays under every pane, so it
 //! is the phone's mini player.
 //!
 //! A swipe starts on the row of pane icons above the player bar, or
@@ -28,7 +29,8 @@ use crate::model::{Action, Page};
 use super::pager::Pager;
 
 /// The panes. `Page` is menu 1, where the app opens; `Library` is menu 2,
-/// the Library that can hold a page of its own.
+/// the Library that can hold a page of its own. The two are equals: either
+/// shows any page, and what one opens stays in it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Pane {
     Library,
@@ -232,7 +234,7 @@ pub(crate) fn order_editor(app: &mut App, ui: &mut Ui) -> bool {
 /// The narrowest panes area that shows two panes side by side, when that's
 /// on: wider than any phone held upright, narrower than a tablet or an
 /// unfolded phone.
-const TWO_UP_WIDTH: f32 = 600.0;
+const TWO_UP_WIDTH: f32 = 720.0;
 
 /// How many panes show side by side.
 fn slots(two_up: bool, width: f32, count: usize) -> usize {
@@ -303,19 +305,36 @@ impl Flags {
 
 const PANELS: [Pane; 3] = [Pane::Queue, Pane::Lyrics, Pane::Friends];
 
+/// The panels someone other than this layout closed since the last frame:
+/// the flags were `seen` then, this layout flipped `flipped`, and they are
+/// `now` now.
+fn closed_by_others(seen: Flags, flipped: Flags, now: Flags) -> impl Fn(Pane) -> bool {
+    move |pane| seen.get(pane) && !now.get(pane) && !flipped.get(pane)
+}
+
 /// The pane something other than this layout asked for since the last
-/// frame: the flags were `seen` then, this layout flipped `flipped`, and
-/// they are `now` now. A panel someone opened brings its pane; closing the
-/// panel on screen goes back to the page.
-fn wanted_pane(seen: Flags, flipped: Flags, now: Flags, current: Pane) -> Option<Pane> {
-    let by_others = |pane| now.get(pane) != seen.get(pane) && !flipped.get(pane);
+/// frame (see `closed_by_others`). A panel someone opened brings its pane;
+/// closing a panel on screen, `in_view`, goes back to the page.
+fn wanted_pane(seen: Flags, flipped: Flags, now: Flags, in_view: &[Pane]) -> Option<Pane> {
     if let Some(&opened) = PANELS
         .iter()
-        .find(|&&pane| by_others(pane) && now.get(pane))
+        .find(|&&pane| !seen.get(pane) && now.get(pane) && !flipped.get(pane))
     {
         return Some(opened);
     }
-    (PANELS.contains(&current) && by_others(current) && !now.get(current)).then_some(Pane::Page)
+    let closed = closed_by_others(seen, flipped, now);
+    in_view
+        .iter()
+        .any(|&pane| closed(pane))
+        .then_some(Pane::Page)
+}
+
+/// The leftmost pane on screen that shows the pane at `keep` but not the one
+/// at `avoid`, of `stops` with `slots` side by side; `None` if none does.
+fn stop_without(keep: usize, avoid: usize, slots: usize, stops: usize) -> Option<usize> {
+    (keep.saturating_sub(slots - 1)..=keep)
+        .filter(|&left| left < stops)
+        .find(|&left| !(left..left + slots).contains(&avoid))
 }
 
 /// The panels to flip so the flags go from `now` to `wanted`, closing
@@ -484,15 +503,29 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui) {
         state.pager = Pager::new(stops, home);
         if let Some(i) = place(&shown, state.place) {
             state.pager.jump(i.min(stops - 1));
+        } else {
+            // The pane the user was on is hidden now: back to menu 1.
+            state.place = Pane::Page;
         }
         state.order = shown;
         state.home = home;
         state.slots = slots;
     }
-    if let Some(i) = wanted_pane(state.seen, state.flipped, now, state.place)
+    let left = state.pager.pane();
+    let in_view = state.order[left..left + state.slots].to_vec();
+    if let Some(i) = wanted_pane(state.seen, state.flipped, now, &in_view)
         .and_then(|pane| place(&state.order, pane))
     {
         bring(&mut state, i, width);
+        // A panel closed beside the page goes out of view, or the flags
+        // would open it again.
+        let closed = closed_by_others(state.seen, state.flipped, now);
+        let left = state.pager.pane();
+        if let Some(gone) = (left..left + state.slots).find(|&j| closed(state.order[j]))
+            && let Some(stop) = stop_without(i, gone, state.slots, stops)
+        {
+            state.pager.go_to(stop, width);
+        }
     }
     if *app.page() != state.page {
         state.page = app.page().clone();
@@ -527,7 +560,7 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui) {
     };
     if ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::BrowserBack)) {
         match back_step(
-            state.pager.pane() == state.home,
+            state.place == Pane::Page,
             state.picking,
             state.history,
             state.held,
@@ -539,6 +572,7 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui) {
             Some(BackStep::Unpick) => app.clear_picked_rows(),
             Some(BackStep::Pane) => {
                 state.pager.back(width);
+                state.place = Pane::Page;
             }
             Some(BackStep::Page) => app.actions.push(Action::Back),
             None => {}
@@ -583,6 +617,16 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui) {
             continue;
         }
         let rect = Rect::from_min_size(panes.min + vec2(x, 0.0), vec2(width, panes.height()));
+        // A press in a pane makes it the one the user is on.
+        if ctx.input(|input| {
+            input.pointer.any_pressed()
+                && input
+                    .pointer
+                    .press_origin()
+                    .is_some_and(|origin| rect.intersect(panes).contains(origin))
+        }) {
+            state.place = pane;
+        }
         let mut child = ui.new_child(
             UiBuilder::new()
                 .id_salt(("phone-pane", pane.key()))
@@ -625,9 +669,34 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui) {
     ctx.data_mut(|data| data.insert_temp(id, state));
 }
 
+/// The top bar, for the menu the user is on: on menu 2 its search, Home
+/// and Settings open there, and Back and Forward go through that pane's
+/// pages.
+pub(crate) fn top_bar(app: &mut App, ui: &mut Ui) {
+    let on_menu_2 = ui
+        .ctx()
+        .data(|data| data.get_temp::<State>(Id::new(STATE)))
+        .is_some_and(|state| state.place == Pane::Library);
+    if !on_menu_2 {
+        crate::ui::topbar::panel(app, ui);
+    } else if app
+        .with_library_page(|app| crate::ui::topbar::panel(app, ui))
+        .is_none()
+    {
+        let before = app.actions.len();
+        crate::ui::topbar::panel(app, ui);
+        app.open_in_menu_2(before);
+    }
+}
+
 fn draw(app: &mut App, ui: &mut Ui, pane: Pane) {
     match pane {
-        Pane::Library => crate::ui::sidebar::show(app, ui),
+        // Menu 2 showing the Library: what it opens opens in it.
+        Pane::Library => {
+            let before = app.actions.len();
+            crate::ui::sidebar::show(app, ui);
+            app.open_in_menu_2(before);
+        }
         Pane::Page => crate::ui::central(app, ui),
         Pane::Queue => crate::ui::queue::side_panel(app, ui),
         Pane::Lyrics => crate::ui::lyrics::side_panel(app, ui),
@@ -751,7 +820,7 @@ pub fn back_stays_in_app(ctx: &Context) -> bool {
             .is_some_and(|state| {
                 state.drawn == ctx.cumulative_pass_nr()
                     && back_step(
-                        state.pager.pane() == state.home,
+                        state.place == Pane::Page,
                         state.picking,
                         state.history,
                         state.held,
@@ -902,7 +971,7 @@ mod tests {
                 .expect("clock")
                 .as_nanos()
         ));
-        App::new(
+        let mut app = App::new(
             &crate::backend::Waker::default(),
             crate::paths::AppDirs {
                 config: root.join("config"),
@@ -916,7 +985,10 @@ mod tests {
                 tray: false,
                 autostart: false,
             },
-        )
+        );
+        // One pane at a time unless a test asks for two.
+        app.settings.phone_two_panes = false;
+        app
     }
 
     fn back_pressed() -> egui::RawInput {
@@ -1027,25 +1099,28 @@ mod tests {
     #[test]
     fn a_panel_opened_elsewhere_brings_its_pane() {
         let now = Flags::showing(&[Pane::Lyrics]);
-        assert_eq!(wanted_pane(NONE, NONE, now, Pane::Page), Some(Pane::Lyrics));
+        assert_eq!(
+            wanted_pane(NONE, NONE, now, &[Pane::Page]),
+            Some(Pane::Lyrics)
+        );
     }
 
     #[test]
     fn a_panel_this_layout_opened_brings_nothing() {
         let now = Flags::showing(&[Pane::Queue]);
         let flipped = Flags::showing(&[Pane::Queue]);
-        assert_eq!(wanted_pane(NONE, flipped, now, Pane::Queue), None);
+        assert_eq!(wanted_pane(NONE, flipped, now, &[Pane::Queue]), None);
     }
 
     #[test]
     fn closing_the_panel_on_screen_goes_to_the_page() {
         let seen = Flags::showing(&[Pane::Friends]);
         assert_eq!(
-            wanted_pane(seen, NONE, NONE, Pane::Friends),
+            wanted_pane(seen, NONE, NONE, &[Pane::Friends]),
             Some(Pane::Page)
         );
         // Closed while another pane is on screen: nowhere to go.
-        assert_eq!(wanted_pane(seen, NONE, NONE, Pane::Library), None);
+        assert_eq!(wanted_pane(seen, NONE, NONE, &[Pane::Library]), None);
     }
 
     #[test]
@@ -1055,7 +1130,7 @@ mod tests {
         let seen = Flags::showing(&[Pane::Lyrics]);
         let now = Flags::showing(&[Pane::Queue]);
         assert_eq!(
-            wanted_pane(seen, NONE, now, Pane::Lyrics),
+            wanted_pane(seen, NONE, now, &[Pane::Lyrics]),
             Some(Pane::Queue)
         );
     }
@@ -1272,11 +1347,16 @@ mod tests {
 
     #[test]
     fn two_panes_need_the_setting_and_the_room() {
-        assert_eq!(slots(false, 900.0, 6), 1, "off by default");
+        assert_eq!(slots(false, 900.0, 6), 1, "switched off");
         assert_eq!(slots(true, 400.0, 6), 1, "a phone held upright");
         assert_eq!(slots(true, 900.0, 6), 2);
         assert_eq!(slots(true, 900.0, 1), 1, "only menu 1 shown");
-        assert!(!crate::settings::Settings::default().phone_two_panes);
+        assert_eq!(
+            slots(true, 700.0, 6),
+            1,
+            "two would be narrower than a page"
+        );
+        assert!(crate::settings::Settings::default().phone_two_panes);
     }
 
     /// Unfolding shows the pane the user was on beside its neighbour;
@@ -1396,5 +1476,244 @@ mod tests {
         go(Pane::Page);
         pass(&mut app);
         assert!(!app.show_devices, "leaving the pane closes the list");
+    }
+
+    /// One pass of the panes with `input` on a screen `width` points wide,
+    /// then what they asked for.
+    fn pass_with(ctx: &Context, app: &mut App, width: f32, input: egui::RawInput) -> State {
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 800.0))),
+            ..input
+        };
+        let mut output = ctx.run_ui(input, |ui| show(app, ui));
+        output.textures_delta.clear();
+        app.apply_actions(ctx);
+        ctx.data(|data| data.get_temp::<State>(Id::new(STATE)))
+            .expect("the panes kept their state")
+    }
+
+    fn set_state(ctx: &Context, state: State) {
+        ctx.data_mut(|data| data.insert_temp(Id::new(STATE), state));
+    }
+
+    fn phone_app() -> (App, Context) {
+        let mut app = test_app();
+        app.phone = true;
+        app.settings.phone_two_panes = true;
+        let ctx = Context::default();
+        crate::theme::install(&ctx);
+        (app, ctx)
+    }
+
+    /// Menu 2 holds any page menu 1 can, and what its page opens stays in
+    /// it; the Library opened there is that pane holding no page.
+    #[test]
+    fn menu_2_holds_any_page_and_keeps_what_it_opens() {
+        let (mut app, ctx) = phone_app();
+        for page in [
+            Page::Home,
+            Page::Search,
+            Page::Settings,
+            Page::Queue,
+            Page::Game,
+        ] {
+            assert!(app.library_pane_fits(&page), "{page:?}");
+        }
+        assert!(!app.library_pane_fits(&Page::Library));
+        app.apply(Action::OpenInLibraryPane(Page::Settings), &ctx);
+        assert_eq!(app.library_pane_page(), Some(&Page::Settings));
+        assert_eq!(*app.middle_page(), Page::Home);
+        app.with_library_page(|app| app.actions.push(Action::Open(Page::Search)));
+        app.apply_actions(&ctx);
+        assert_eq!(app.library_pane_page(), Some(&Page::Search));
+        assert_eq!(*app.middle_page(), Page::Home, "menu 1 stays");
+        app.with_library_page(|app| app.actions.push(Action::Back));
+        app.apply_actions(&ctx);
+        assert_eq!(app.library_pane_page(), Some(&Page::Settings));
+        app.with_library_page(|app| app.actions.push(Action::Open(Page::Library)));
+        app.apply_actions(&ctx);
+        assert_eq!(app.library_pane_page(), None, "its Library again");
+        assert_eq!(*app.middle_page(), Page::Home);
+        // A computer keeps Home and its like in the middle.
+        app.phone = false;
+        assert!(!app.library_pane_fits(&Page::Home));
+    }
+
+    /// Each menu showing the Library opens what is tapped there in itself.
+    #[test]
+    fn each_menu_showing_the_library_opens_in_itself() {
+        let (mut app, ctx) = phone_app();
+        let one = Page::Playlist("one".into());
+        let two = Page::Playlist("two".into());
+        // Menu 2's Library; it has no pages to go back through.
+        let before = app.actions.len();
+        app.actions.push(Action::Open(one.clone()));
+        app.actions.push(Action::Back);
+        app.open_in_menu_2(before);
+        assert!(matches!(
+            &app.actions[before..],
+            [Action::OpenInLibraryPane(page)] if *page == one
+        ));
+        app.apply_actions(&ctx);
+        assert_eq!(app.library_pane_page(), Some(&one));
+        assert_eq!(*app.middle_page(), Page::Home);
+        // Menu 1's Library.
+        app.apply(Action::Open(Page::Library), &ctx);
+        assert_eq!(*app.middle_page(), Page::Library);
+        let before = app.actions.len();
+        app.actions.push(Action::Open(two.clone()));
+        app.open_beside_the_middle(before);
+        app.apply_actions(&ctx);
+        assert_eq!(*app.middle_page(), two);
+        assert_eq!(app.library_pane_page(), Some(&one), "menu 2 kept its page");
+    }
+
+    /// Two panels side by side stay open together, whatever the setting
+    /// for stacking side panels says.
+    #[test]
+    fn two_panels_side_by_side_stay_open() {
+        let (mut app, ctx) = phone_app();
+        app.settings.stack_side_panels = false;
+        let mut state = pass_with(&ctx, &mut app, 900.0, Default::default());
+        let queue = place(&state.order, Pane::Queue).unwrap();
+        bring(&mut state, queue, 450.0);
+        set_state(&ctx, state);
+        for _ in 0..4 {
+            pass_with(&ctx, &mut app, 900.0, Default::default());
+            assert!(app.show_lyrics_panel && app.show_queue_panel);
+        }
+        let state = pass_with(&ctx, &mut app, 900.0, Default::default());
+        let left = state.pager.pane();
+        assert_eq!(&state.order[left..left + 2], [Pane::Lyrics, Pane::Queue]);
+        assert_eq!(state.place, Pane::Queue);
+    }
+
+    /// With both menus side by side, Back goes back in the one the user is
+    /// on: menu 1's pages there, menu 2's held page there.
+    #[test]
+    fn back_follows_the_menu_the_user_is_on() {
+        let (mut app, ctx) = phone_app();
+        let one = Page::Playlist("one".into());
+        let two = Page::Playlist("two".into());
+        pass_with(&ctx, &mut app, 900.0, Default::default());
+        app.apply(Action::Open(one.clone()), &ctx);
+        app.apply(Action::OpenInLibraryPane(two.clone()), &ctx);
+        let mut state = pass_with(&ctx, &mut app, 900.0, Default::default());
+        let left = state.pager.pane();
+        assert_eq!(&state.order[left..left + 2], [Pane::Page, Pane::Library]);
+        assert_eq!(state.place, Pane::Library, "the page held brought menu 2");
+        state.place = Pane::Page;
+        set_state(&ctx, state);
+        pass_with(&ctx, &mut app, 900.0, back_pressed());
+        assert_eq!(*app.middle_page(), Page::Home, "menu 1 went back");
+        assert_eq!(app.library_pane_page(), Some(&two), "menu 2 kept its page");
+        let mut state = pass_with(&ctx, &mut app, 900.0, Default::default());
+        state.place = Pane::Library;
+        set_state(&ctx, state);
+        pass_with(&ctx, &mut app, 900.0, Default::default());
+        pass_with(&ctx, &mut app, 900.0, back_pressed());
+        assert_eq!(app.library_pane_page(), None, "menu 2 shows its Library");
+        assert_eq!(*app.middle_page(), Page::Home);
+        let state = pass_with(&ctx, &mut app, 900.0, back_pressed());
+        assert_eq!(state.place, Pane::Page, "then Back goes to menu 1");
+    }
+
+    /// A press in a pane makes it the one the user is on.
+    #[test]
+    fn a_press_picks_the_pane() {
+        let (mut app, ctx) = phone_app();
+        let state = pass_with(&ctx, &mut app, 900.0, Default::default());
+        assert_eq!(state.place, Pane::Page);
+        let at = pos2(675.0, 300.0);
+        let press = egui::RawInput {
+            events: vec![
+                egui::Event::PointerMoved(at),
+                egui::Event::PointerButton {
+                    pos: at,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: Modifiers::NONE,
+                },
+            ],
+            ..Default::default()
+        };
+        let state = pass_with(&ctx, &mut app, 900.0, press);
+        assert_eq!(state.place, Pane::Library);
+    }
+
+    /// A panel closed elsewhere while it shows beside menu 1 goes out of
+    /// view, so the panes don't open it again.
+    #[test]
+    fn a_panel_closed_beside_the_page_leaves_the_screen() {
+        let (mut app, ctx) = phone_app();
+        app.settings.phone_panes = keys(&["lyrics", "menu1", "queue"]);
+        let mut state = pass_with(&ctx, &mut app, 900.0, Default::default());
+        state.pager.jump(0);
+        set_state(&ctx, state);
+        pass_with(&ctx, &mut app, 900.0, Default::default());
+        pass_with(&ctx, &mut app, 900.0, Default::default());
+        assert!(app.show_lyrics_panel);
+        app.show_lyrics_panel = false;
+        let state = pass_with(&ctx, &mut app, 900.0, Default::default());
+        let left = state.pager.pane();
+        assert_eq!(&state.order[left..left + 2], [Pane::Page, Pane::Queue]);
+        assert_eq!(state.place, Pane::Page);
+        pass_with(&ctx, &mut app, 900.0, Default::default());
+        assert!(!app.show_lyrics_panel, "and stays closed");
+    }
+
+    /// Hiding the pane the user is on goes back to menu 1.
+    #[test]
+    fn hiding_the_pane_the_user_is_on_goes_to_menu_1() {
+        let (mut app, ctx) = phone_app();
+        app.settings.phone_panes = keys(&["queue", "lyrics", "menu1"]);
+        let mut state = pass_with(&ctx, &mut app, 400.0, Default::default());
+        bring(&mut state, 0, 400.0);
+        set_state(&ctx, state);
+        let state = pass_with(&ctx, &mut app, 400.0, Default::default());
+        assert_eq!(state.place, Pane::Queue);
+        app.settings.phone_panes = keys(&["lyrics", "menu1"]);
+        let state = pass_with(&ctx, &mut app, 400.0, Default::default());
+        assert_eq!(state.place, Pane::Page);
+        assert_eq!(state.order[state.pager.pane()], Pane::Page);
+    }
+
+    /// The top bar on menu 2 is that pane's: Search typed there opens in it,
+    /// with or without a page held.
+    #[test]
+    fn the_top_bar_on_menu_2_opens_there() {
+        let (mut app, ctx) = phone_app();
+        let mut state = pass_with(&ctx, &mut app, 900.0, Default::default());
+        state.place = Pane::Library;
+        set_state(&ctx, state);
+        for held in [false, true] {
+            if held {
+                app.apply(Action::OpenInLibraryPane(Page::Settings), &ctx);
+            }
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                top_bar(&mut app, ui);
+                let before = app.actions.len();
+                // What the search field asks for when typed in.
+                if held {
+                    app.with_library_page(|app| app.actions.push(Action::Open(Page::Search)));
+                } else {
+                    app.actions.push(Action::Open(Page::Search));
+                    app.open_in_menu_2(before);
+                }
+            });
+            output.textures_delta.clear();
+            app.apply_actions(&ctx);
+            assert_eq!(app.library_pane_page(), Some(&Page::Search), "held: {held}");
+            assert_eq!(*app.middle_page(), Page::Home);
+            app.apply(Action::LeaveLibraryPage, &ctx);
+        }
+    }
+
+    #[test]
+    fn a_stop_without_a_pane() {
+        assert_eq!(stop_without(1, 0, 2, 2), Some(1));
+        assert_eq!(stop_without(1, 2, 2, 2), Some(0));
+        assert_eq!(stop_without(0, 1, 2, 2), None, "menu 1 first");
+        assert_eq!(stop_without(3, 0, 1, 6), Some(3));
     }
 }
