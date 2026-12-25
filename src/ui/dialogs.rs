@@ -422,6 +422,19 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                         );
                         ui.add_space(8.0);
                     }
+                    // A try that failed while the browser was in front told
+                    // it in a toast nobody saw: say it here, where it is read.
+                    if let Some((text, failed)) = playback_notice_status(&app.local_playback) {
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(text)
+                                    .font(theme::regular(14.0))
+                                    .color(if failed { palette.danger } else { palette.text }),
+                            )
+                            .wrap(),
+                        );
+                        ui.add_space(8.0);
+                    }
                     ui.add_space(12.0);
                     buttons(ui, |ui| {
                         if theme::pill_button(ui, &palette, "Not now", true).clicked() {
@@ -669,6 +682,31 @@ fn search_log(app: &mut App, ui: &mut egui::Ui, open: Option<usize>, clearing: b
 /// as a phone's, has left beside the frame and a little room around it.
 fn dialog_width(ctx: &egui::Context, wanted: f32) -> f32 {
     wanted.min(ctx.content_rect().width() - 72.0).max(0.0)
+}
+
+/// What the last try at playing on this phone came to, for the notice that
+/// opens before the next one; `true` when it failed. The reason is the
+/// app's own words or Spotify's error, never a code or a token.
+fn playback_notice_status(state: &crate::backend::LocalPlayback) -> Option<(String, bool)> {
+    use crate::backend::LocalPlayback;
+    match state {
+        LocalPlayback::Failed(reason) => {
+            Some((format!("The last try didn't finish: {reason}"), true))
+        }
+        LocalPlayback::Authorizing => Some((
+            "The last try is still waiting for Spotify's answer from the browser.".into(),
+            false,
+        )),
+        LocalPlayback::Connecting => Some((
+            "The last try is still connecting this phone's player to Spotify.".into(),
+            false,
+        )),
+        LocalPlayback::WaitingForNetwork => Some((
+            "The last try is waiting for the network to come back.".into(),
+            false,
+        )),
+        LocalPlayback::Unavailable | LocalPlayback::Ready { .. } => None,
+    }
 }
 
 fn buttons(ui: &mut egui::Ui, add_buttons: impl FnOnce(&mut egui::Ui)) {
@@ -1180,6 +1218,34 @@ mod tests {
             assert!(screen.contains_rect(rect), "{rect:?} in {width}");
             assert!((rect.width() - content - 50.0).abs() < 2.0, "{rect:?}");
         }
+    }
+
+    /// A playback try that failed while the browser was in front is told
+    /// again in the notice before the next one, not only in a toast.
+    #[test]
+    fn the_playback_notice_says_how_the_last_try_ended() {
+        use crate::backend::LocalPlayback;
+        let (text, failed) = super::playback_notice_status(&LocalPlayback::Failed(
+            "Connecting to Spotify timed out".into(),
+        ))
+        .unwrap();
+        assert!(failed);
+        assert!(text.ends_with("Connecting to Spotify timed out"), "{text}");
+        for still_going in [
+            LocalPlayback::Authorizing,
+            LocalPlayback::Connecting,
+            LocalPlayback::WaitingForNetwork,
+        ] {
+            let (_, failed) = super::playback_notice_status(&still_going).unwrap();
+            assert!(!failed);
+        }
+        assert!(super::playback_notice_status(&LocalPlayback::Unavailable).is_none());
+        assert!(
+            super::playback_notice_status(&LocalPlayback::Ready {
+                device_id: "phone".into()
+            })
+            .is_none()
+        );
     }
 
     #[test]
