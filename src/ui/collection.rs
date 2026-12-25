@@ -534,6 +534,9 @@ pub fn actions_row(
                     if let Some((page, loading)) = &actions.reload {
                         widgets::menu_separator(ui, &palette);
                         refresh_menu_item(app, ui, page, *loading);
+                        if let Page::Playlist(id) = page {
+                            full_copy_menu_item(app, ui, id);
+                        }
                     }
                 });
         }
@@ -740,6 +743,22 @@ pub fn refresh_menu_item(app: &mut App, ui: &mut egui::Ui, page: &Page, loading:
         .inner;
     if clicked {
         app.actions.push(Action::Reload(page.clone()));
+    }
+}
+
+/// A playlist's **Keep a full copy** menu item, checked while it is kept
+/// whole on this computer.
+pub fn full_copy_menu_item(app: &mut App, ui: &mut egui::Ui, id: &str) {
+    let palette = app.palette;
+    let kept = app.settings.full_copies.iter().any(|kept| kept == id);
+    if widgets::menu_item(
+        ui,
+        &palette,
+        kept.then_some(Icon::Check),
+        &gettext(app.locale, "Keep a full copy"),
+    ) {
+        app.actions
+            .push(Action::SetFullCopy(id.to_string(), !kept));
     }
 }
 

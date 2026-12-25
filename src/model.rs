@@ -900,6 +900,12 @@ pub struct PlaylistPage {
     pub cache_restored_through: Option<u32>,
     /// Items read from disk, waiting for the live snapshot to confirm.
     pub pending_cache: Option<PlaylistCache>,
+    /// The copy on disk holds the whole list, perhaps of an older snapshot.
+    /// It stays until a newer one is complete; part of one never replaces it.
+    pub full_copy_on_disk: bool,
+    /// Songs were added since the whole copy on disk was saved: it shows
+    /// without its last page, which is read again and must match.
+    pub append_check: Option<AppendCheck>,
     /// Since when the first page of songs waits to be asked for, until the
     /// copy on disk is known to be current, outdated or missing.
     pub first_page_waits: Option<std::time::Instant>,
@@ -943,6 +949,15 @@ pub struct PlaylistCache {
     pub next_offset: Option<u32>,
     /// The on-disk prefix can accept new blocks without a full rewrite.
     pub appendable: bool,
+}
+
+/// Rows of a saved whole list that Spotify's newer, longer list must still
+/// hold at `offset`, for only the songs after them to be read.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AppendCheck {
+    pub offset: u32,
+    /// Each row's song and when it was added.
+    pub rows: Vec<(Option<String>, Option<String>)>,
 }
 
 pub struct PlaylistCachePending {
@@ -1720,6 +1735,8 @@ pub enum Action {
     ClearAudioCache,
     /// How long unused copies of what came from Spotify are kept.
     SetKeepLevel(crate::settings::KeepLevel),
+    /// Keep a playlist whole on disk, or stop.
+    SetFullCopy(String, bool),
     /// Delete the copies that went unused, now and from now on.
     DeleteUnusedCopies,
     /// Delete the saved playlists, Liked Songs, Library, Home and lyrics.

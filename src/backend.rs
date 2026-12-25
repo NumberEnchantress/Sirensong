@@ -8303,6 +8303,17 @@ fn write_incremental_playlist_cache_file(
             if count > total {
                 return Err(Error::new(ErrorKind::InvalidInput, "rows exceed total"));
             }
+            // A complete copy stays until a newer one is complete: part of a
+            // newer list never takes its place.
+            if next_offset.is_some()
+                && read_playlist_manifest(path)
+                    .is_ok_and(|manifest| manifest.next_offset.is_none() && manifest.rows > 0)
+            {
+                return Err(Error::new(
+                    ErrorKind::AlreadyExists,
+                    "a complete copy stays until a newer one is complete",
+                ));
+            }
             let (file, data_file) = create_playlist_data_file(path)?;
             let data_path = playlist_data_path(path, data_file);
             let result = (|| {
@@ -8808,6 +8819,62 @@ mod playlist_cache_tests {
         let restored = read_incremental_playlist_cache_file(&path).unwrap();
         assert_eq!(restored.items, [first, vec![added]].concat());
         assert_eq!(restored.next_offset, Some(75));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_complete_copy_stays_until_a_newer_one_is_complete() {
+        let root = std::env::temp_dir().join(format!(
+            "spotifast-playlist-cache-full-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let path = root.join("playlist.json");
+        let row = |uri: &str| PlaylistItem {
+            item: Some(PlayableItem::Track(Track {
+                uri: uri.into(),
+                ..Track::default()
+            })),
+            ..PlaylistItem::default()
+        };
+        let whole: Vec<_> = (0..3)
+            .map(|index| row(&format!("spotify:track:{index}")))
+            .collect();
+        write_incremental_playlist_cache_file(
+            &path,
+            "old".into(),
+            PlaylistCacheRows::Replace(whole.clone()),
+            3,
+            None,
+        )
+        .unwrap();
+        // The first page of a newer list is refused: the whole old one stays.
+        let error = write_incremental_playlist_cache_file(
+            &path,
+            "new".into(),
+            PlaylistCacheRows::Replace(vec![row("spotify:track:new")]),
+            4,
+            Some(1),
+        )
+        .unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
+        let kept = read_incremental_playlist_cache_file(&path).unwrap();
+        assert_eq!(kept.snapshot, "old");
+        assert_eq!(kept.items, whole);
+        assert_eq!(kept.next_offset, None);
+        // The newer list, once complete, takes its place.
+        let newer = [whole.clone(), vec![row("spotify:track:new")]].concat();
+        write_incremental_playlist_cache_file(
+            &path,
+            "new".into(),
+            PlaylistCacheRows::Replace(newer.clone()),
+            4,
+            None,
+        )
+        .unwrap();
+        let replaced = read_incremental_playlist_cache_file(&path).unwrap();
+        assert_eq!(replaced.snapshot, "new");
+        assert_eq!(replaced.items, newer);
         std::fs::remove_dir_all(root).unwrap();
     }
 

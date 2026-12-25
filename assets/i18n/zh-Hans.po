@@ -2665,6 +2665,10 @@ msgstr "筛选"
 msgid "Refreshing…"
 msgstr "正在刷新…"
 
+#: src/ui/collection.rs:758
+msgid "Keep a full copy"
+msgstr "保留完整副本"
+
 #: src/ui/collection.rs:539 src/ui/devices.rs:414
 msgid "Refresh"
 msgstr "刷新"

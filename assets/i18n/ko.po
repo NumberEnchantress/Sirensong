@@ -2730,6 +2730,10 @@ msgstr "필터"
 msgid "Refreshing…"
 msgstr "새로고침하는 중…"
 
+#: src/ui/collection.rs:758
+msgid "Keep a full copy"
+msgstr "전체 사본 보관"
+
 #: src/ui/collection.rs:539 src/ui/devices.rs:414
 msgid "Refresh"
 msgstr "새로고침"

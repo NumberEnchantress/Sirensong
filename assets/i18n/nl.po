@@ -2772,6 +2772,10 @@ msgstr "Filteren"
 msgid "Refreshing…"
 msgstr "Vernieuwen…"
 
+#: src/ui/collection.rs:758
+msgid "Keep a full copy"
+msgstr "Een volledige kopie bewaren"
+
 #: src/ui/collection.rs:539 src/ui/devices.rs:414
 msgid "Refresh"
 msgstr "Vernieuwen"

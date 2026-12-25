@@ -1478,6 +1478,12 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **The exe's `.ico` has every size** from 16 to 256, each from the drawing made for it, written by `packaging/icon/windows_ico.py`. The window and the taskbar take theirs from the exe, so Windows picks the size for its scale instead of shrinking one picture.
 - **The tray, the window on other systems and the logo in the app** draw the same files as the app runs, at the size asked for. The tray's White and Black settings, and the macOS menu bar, show the head and headphones in one colour with the eyes and smile cut out.
 
+### A full copy of a playlist, kept, 25 December 2026 (round 130)
+
+- **A whole copy on disk stays until a newer one is whole.** A playlist that changed on Spotify used to have its whole saved copy replaced by the first page of the new list, so a long list was kept as 50 songs until it was scrolled to the end again. Now the first pages of the newer list are not saved over a whole copy; the newer list takes its place once all of it has been read. The cache writer refuses it too, so nothing else can replace a whole copy with part of one.
+- **Songs added to a list saved whole are read without the rest.** The saved songs show at once, without the last saved page, which is read again: if its songs are still where they were, only the pages after it are read. If they moved, the list is read again from the top, and the old copy stays meanwhile.
+- **Keep a full copy**, in a playlist's ⋯ menu under Refresh, keeps that playlist whole on this computer. Its songs are read to the end in the background, one request at a time with three seconds between them. Nothing is read while another request is out, while Spotify holds requests back, or over a metered connection, such as a phone's mobile data. A list read whole is read again once the library lists it changed. The log says how many songs were saved, and after how many reads.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

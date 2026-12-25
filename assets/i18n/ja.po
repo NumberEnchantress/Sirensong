@@ -2755,6 +2755,10 @@ msgstr "絞り込み"
 msgid "Refreshing…"
 msgstr "更新中…"
 
+#: src/ui/collection.rs:758
+msgid "Keep a full copy"
+msgstr "完全なコピーを保持"
+
 #: src/ui/collection.rs:539 src/ui/devices.rs:414
 msgid "Refresh"
 msgstr "更新"

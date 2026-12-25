@@ -886,6 +886,9 @@ pub struct Settings {
     /// Unused copies go by themselves: agreed to by deleting them once, and
     /// asked again after another level is chosen.
     pub keep_delete_unused: bool,
+    /// Playlists kept whole on disk: read to their end while nothing else
+    /// is read, and again only for what changed.
+    pub full_copies: Vec<String>,
     /// Keep more and Everything: a kept song's details show the date they
     /// were read. Off until the listener confirms it.
     pub keep_show_as_of: bool,
@@ -1218,6 +1221,7 @@ impl Default for Settings {
             keep_level: KeepLevel::Standard,
             keep_since: 0,
             keep_delete_unused: false,
+            full_copies: Vec::new(),
             keep_show_as_of: false,
             keep_ask_on_sign_out: false,
             keep_likes_on_refresh: false,
