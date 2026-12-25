@@ -530,7 +530,11 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui) {
             continue;
         }
         let rect = panes.translate(vec2(x, 0.0));
-        let mut child = ui.new_child(UiBuilder::new().id_salt(("phone-pane", i)).max_rect(rect));
+        let mut child = ui.new_child(
+            UiBuilder::new()
+                .id_salt(("phone-pane", pane.key()))
+                .max_rect(rect),
+        );
         child.shrink_clip_rect(panes);
         ctx.data_mut(|data| data.insert_temp(Id::new(PANE_WIDTH), rect.width()));
         draw(app, &mut child, pane);
