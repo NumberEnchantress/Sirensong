@@ -958,7 +958,12 @@ pub struct App {
     /// the first line), so it moves once per change; `None` until it has
     /// positioned itself at all for this track.
     pub lyrics_line_shown: Option<Option<usize>>,
+    /// The devices list is on show: the popup open, or on a phone the
+    /// Devices pane on screen.
     pub show_devices: bool,
+    /// On a phone with a Devices pane, the list lives there and never opens
+    /// as a popup.
+    pub devices_in_pane: bool,
     /// This is a phone: signing in for playback is explained first, and never
     /// offered ahead of the listener's other devices.
     pub phone: bool,
@@ -1877,6 +1882,7 @@ impl App {
             },
             lyrics_line_shown: None,
             show_devices: false,
+            devices_in_pane: false,
             phone: cfg!(target_os = "android"),
             toasts: Vec::new(),
             actions: Vec::new(),
@@ -9731,6 +9737,13 @@ impl App {
         }
         self.devices_loading = true;
         self.backend.api(ApiRequest::Devices);
+    }
+
+    /// The devices list came on show: read it, and look for receivers,
+    /// which waiting on the network are invisible to the Web API.
+    pub(crate) fn devices_list_opened(&mut self) {
+        self.refresh_devices();
+        self.backend.send(Command::DiscoverReceivers);
     }
 
     /// The queue as the built-in player has it, read over the session: while
@@ -17720,10 +17733,7 @@ impl App {
                 self.play_awaiting_device = None;
                 self.show_devices = !self.show_devices;
                 if self.show_devices {
-                    self.refresh_devices();
-                    // Receivers waiting on the network are invisible to the
-                    // Web API, so look for them ourselves.
-                    self.backend.send(Command::DiscoverReceivers);
+                    self.devices_list_opened();
                 }
             }
             Action::CheckForUpdates => self.check_for_updates(true),
@@ -41139,6 +41149,44 @@ mod tests {
                 )),
             "a stale song does not start"
         );
+        app.backend.shutdown();
+    }
+
+    /// On a phone the list is a pane: the song still waits there, and the
+    /// device chosen in the pane plays it.
+    #[test]
+    fn a_song_waiting_for_a_device_plays_when_chosen_in_the_devices_pane() {
+        let ctx = egui::Context::default();
+        crate::theme::install(&ctx);
+        let mut app = headless_app();
+        crate::demo::populate(&mut app);
+        app.local_ready = false;
+        app.local_playback = LocalPlayback::Unavailable;
+        app.selected_device = None;
+        app.shuffle_wanted = false;
+        app.remote = None;
+        app.play_request(PlayRequest::context("spotify:playlist:pl0"), false);
+        assert!(app.play_awaiting_device.is_some());
+        for _ in 0..2 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                crate::ui::phone::panes::show(&mut app, ui);
+            });
+            output.textures_delta.clear();
+        }
+        assert!(
+            app.devices_in_pane && app.show_devices,
+            "the pane has the list"
+        );
+        app.apply(Action::Transfer("phone".into()), &ctx);
+        assert!(matches!(
+            app.backend.take_remote_play_requests().as_slice(),
+            [ApiRequest::Remote {
+                action: RemoteAction::Play,
+                device_id: Some(device),
+                play: Some(play),
+                ..
+            }] if device == "phone" && play.context_uri.as_deref() == Some("spotify:playlist:pl0")
+        ));
         app.backend.shutdown();
     }
 

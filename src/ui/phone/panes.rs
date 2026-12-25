@@ -374,6 +374,10 @@ struct State {
     history: bool,
     /// Whether the page had rows picked, as of that pass.
     picking: bool,
+    /// Whether the devices list was on show last frame, and whether the
+    /// Devices pane was on screen.
+    devices_flag: bool,
+    devices_seen: bool,
     /// The page the Library's pane held last frame.
     held_page: Option<Page>,
     /// With the Library pane on screen holding a page, whether that page had
@@ -404,6 +408,8 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui) {
             picking: false,
             held_page: app.library_pane_page().cloned(),
             held: None,
+            devices_flag: false,
+            devices_seen: false,
         });
     let region = ui.available_rect_before_wrap();
     let (panes, dots_rect) = region.split_top_bottom_at_y(region.bottom() - DOTS_HEIGHT);
@@ -431,10 +437,12 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui) {
     }
     // On a phone the devices list is a pane: what opens it brings the pane.
     // With that pane hidden, it opens over the panes as on a computer.
+    let devices = place(&state.order, Pane::Devices);
+    app.devices_in_pane = devices.is_some();
     if app.show_devices
-        && let Some(i) = place(&state.order, Pane::Devices)
+        && !state.devices_flag
+        && let Some(i) = devices
     {
-        app.show_devices = false;
         state.pager.go_to(i, width);
     }
     if app.library_pane_page() != state.held_page.as_ref() {
@@ -479,6 +487,23 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui) {
     {
         ctx.request_repaint();
     }
+
+    // The devices list is on show while its pane is: coming to the pane
+    // reads the list, and leaving it closes the list, as closing the popup
+    // does. A song waiting for a device waits while the pane is there.
+    if let Some(i) = devices {
+        let seen = state.pager.pane() == i;
+        if seen && !app.show_devices {
+            app.show_devices = true;
+            if !state.devices_seen {
+                app.devices_list_opened();
+            }
+        } else if !seen && state.devices_seen && app.show_devices {
+            app.show_devices = false;
+        }
+        state.devices_seen = seen;
+    }
+    state.devices_flag = app.show_devices;
 
     let position = state.pager.position(width);
     for (i, &pane) in state.order.iter().enumerate() {
@@ -593,7 +618,7 @@ fn overlay(app: &App, ctx: &Context) -> Option<Overlay> {
         egui::Popup::is_any_open(ctx),
         app.dialog.is_some(),
         app.picker.is_some(),
-        app.show_devices,
+        app.show_devices && !app.devices_in_pane,
         app.lyrics_fullscreen.is_some(),
     )
 }
@@ -1005,6 +1030,8 @@ mod tests {
             picking: false,
             held_page: None,
             held: None,
+            devices_flag: false,
+            devices_seen: false,
         };
         let pressed = |x: f32, pressed: bool| egui::Event::PointerButton {
             pos: pos2(x, 300.0),
@@ -1140,10 +1167,44 @@ mod tests {
         crate::theme::install(&ctx);
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| show(&mut app, ui));
         output.textures_delta.clear();
-        assert!(!app.show_devices, "no popup on top of the panes");
+        assert!(app.show_devices, "the list is on show, in its pane");
+        assert!(app.devices_in_pane, "so no popup on top of the panes");
         let state = ctx
             .data(|data| data.get_temp::<State>(Id::new(STATE)))
             .expect("the panes kept their state");
         assert_eq!(PANES[state.pager.pane()], Pane::Devices);
+    }
+
+    /// Coming to the Devices pane by its icon puts the list on show, so it
+    /// reads itself as the popup does; leaving the pane closes it.
+    #[test]
+    fn the_devices_list_is_on_show_while_its_pane_is() {
+        let mut app = test_app();
+        let ctx = Context::default();
+        crate::theme::install(&ctx);
+        let pass = |app: &mut App| {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| show(app, ui));
+            output.textures_delta.clear();
+        };
+        pass(&mut app);
+        assert!(!app.show_devices, "menu 1 first");
+        let go = |pane: Pane| {
+            let mut state = ctx
+                .data(|data| data.get_temp::<State>(Id::new(STATE)))
+                .unwrap();
+            state.pager.go_to(place(&state.order, pane).unwrap(), 400.0);
+            ctx.data_mut(|data| data.insert_temp(Id::new(STATE), state));
+        };
+        go(Pane::Devices);
+        pass(&mut app);
+        assert!(app.show_devices, "on show in its pane");
+        // The app closing the list, as a chosen device does, while the pane
+        // stays on screen: still on show.
+        app.show_devices = false;
+        pass(&mut app);
+        assert!(app.show_devices);
+        go(Pane::Page);
+        pass(&mut app);
+        assert!(!app.show_devices, "leaving the pane closes the list");
     }
 }
