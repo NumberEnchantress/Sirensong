@@ -1,6 +1,8 @@
 package io.github.numberenchantress.sirensong;
 
 import android.Manifest;
+import android.app.ActivityManager;
+import android.app.ApplicationExitInfo;
 import android.app.NativeActivity;
 import android.content.Context;
 import android.content.Intent;
@@ -25,6 +27,18 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
 import android.window.OnBackInvokedDispatcher;
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
+import java.text.DateFormat;
+import java.util.Date;
+import java.util.List;
 
 /**
  * NativeActivity runs the Rust library (android.app.lib_name in the
@@ -113,6 +127,11 @@ public class MainActivity extends NativeActivity {
             endProcess(this);
         }
         boolean replaces = current != null;
+        if (!started) {
+            // Before super.onCreate starts the library, which shows both.
+            keepJavaCrashes(this);
+            recordLastExit(this);
+        }
         started = true;
         gone = false;
         current = this;
@@ -285,6 +304,99 @@ public class MainActivity extends NativeActivity {
     }
 
     /** Saves and ends the process, the service first so it is not restarted. */
+    /**
+     * What Android recorded about how this app's last process ended, when it
+     * was a crash or the app stopped answering and it is new since the last
+     * start, written for the library to show (crash_report.rs). The panic
+     * itself, for a crash in the library, is in its own file.
+     */
+    private static void recordLastExit(Context context) {
+        try {
+            ActivityManager manager = context.getSystemService(ActivityManager.class);
+            List<ApplicationExitInfo> exits =
+                    manager.getHistoricalProcessExitReasons(null, 0, 1);
+            if (exits.isEmpty()) {
+                return;
+            }
+            ApplicationExitInfo exit = exits.get(0);
+            SharedPreferences seen = context.getSharedPreferences("exits", MODE_PRIVATE);
+            if (exit.getTimestamp() <= seen.getLong("seen", 0)) {
+                return;
+            }
+            seen.edit().putLong("seen", exit.getTimestamp()).apply();
+            String kind;
+            switch (exit.getReason()) {
+                case ApplicationExitInfo.REASON_CRASH:
+                    kind = "crash (Java)";
+                    break;
+                case ApplicationExitInfo.REASON_CRASH_NATIVE:
+                    kind = "crash (native)";
+                    break;
+                case ApplicationExitInfo.REASON_ANR:
+                    kind = "stopped answering";
+                    break;
+                case ApplicationExitInfo.REASON_INITIALIZATION_FAILURE:
+                    kind = "failed to start";
+                    break;
+                default:
+                    return;
+            }
+            StringBuilder text = new StringBuilder("Android: ")
+                    .append(kind)
+                    .append(", ")
+                    .append(DateFormat.getDateTimeInstance().format(new Date(exit.getTimestamp())))
+                    .append(", importance ")
+                    .append(exit.getImportance());
+            if (exit.getDescription() != null) {
+                text.append('\n').append(exit.getDescription());
+            }
+            // An ANR's trace is text: its first lines are the main thread's.
+            if (exit.getReason() == ApplicationExitInfo.REASON_ANR) {
+                try (InputStream trace = exit.getTraceInputStream()) {
+                    if (trace != null) {
+                        BufferedReader lines = new BufferedReader(
+                                new InputStreamReader(trace, StandardCharsets.UTF_8));
+                        String line;
+                        int left = 60;
+                        while (left-- > 0 && (line = lines.readLine()) != null) {
+                            text.append('\n').append(line);
+                        }
+                    }
+                }
+            }
+            write(new File(context.getFilesDir(), "last-exit.txt"), text.toString());
+        } catch (IOException | RuntimeException e) {
+            Log.w(TAG, "no record of the last exit: " + e);
+        }
+    }
+
+    /**
+     * An uncaught Java exception ends the process: its trace goes to a file
+     * the next start shows, then on to Android's own handler.
+     */
+    private static void keepJavaCrashes(Context context) {
+        File file = new File(context.getFilesDir(), "last-java-crash.txt");
+        Thread.UncaughtExceptionHandler android = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
+            try {
+                StringWriter trace = new StringWriter();
+                error.printStackTrace(new PrintWriter(trace));
+                write(file, "Java exception on thread " + thread.getName() + "\n" + trace);
+            } catch (IOException | RuntimeException e) {
+                Log.w(TAG, "the crash was not kept: " + e);
+            }
+            if (android != null) {
+                android.uncaughtException(thread, error);
+            }
+        });
+    }
+
+    private static void write(File file, String text) throws IOException {
+        try (FileOutputStream out = new FileOutputStream(file)) {
+            out.write(text.getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
     static void endProcess(Context context) {
         Log.i(TAG, "ending the process");
         nativeSave();

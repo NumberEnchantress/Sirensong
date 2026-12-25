@@ -33,6 +33,8 @@ mod android {
     use eframe::egui;
     use spotifast::app::{App, AppOptions};
     use spotifast::backend::Waker;
+    use spotifast::crash_report;
+    use spotifast::model::Dialog;
     use spotifast::paths::AppDirs;
     use spotifast::settings::Settings;
     use winit::platform::android::activity::AndroidApp;
@@ -56,16 +58,34 @@ mod android {
     /// when an activity is destroyed.
     fn run(android: AndroidApp) {
         crate::logcat::init();
-        // A panic would otherwise vanish with stderr.
-        std::panic::set_hook(Box::new(|info| {
-            log::error!("panic: {info}");
-        }));
-
         bridge::set_class(android.activity_as_ptr());
         let dirs = app_dirs(&android);
         if let Err(error) = dirs.ensure() {
             log::warn!("unable to create the application directories: {error}");
         }
+        // A panic would otherwise vanish with stderr, and a release build
+        // ends at the first one: it goes to logcat, and to a file the next
+        // start shows with a button that copies it.
+        let panic_file = dirs.state.join(crash_report::PANIC_FILE);
+        std::panic::set_hook(Box::new(move |info| {
+            log::error!("panic: {info}");
+            let thread = std::thread::current();
+            let report = crash_report::panic_report(
+                env!("CARGO_PKG_VERSION"),
+                thread.name(),
+                &crash_report::panic_message(info),
+                info.location().map(ToString::to_string),
+            );
+            crash_report::keep(&panic_file, &report);
+        }));
+        // What the last run left: its panic, and what Android recorded of
+        // its end (MainActivity.recordLastExit, before this thread started).
+        let files = android.internal_data_path().unwrap_or_default();
+        let last_crash = crash_report::take(&[
+            dirs.state.join(crash_report::PANIC_FILE),
+            files.join("last-java-crash.txt"),
+            files.join("last-exit.txt"),
+        ]);
         let mut settings = Settings::load(&dirs.settings_file());
         // One window, the main one: no mini player in its place or beside it.
         settings.winamp_window = false;
@@ -94,6 +114,10 @@ mod android {
         };
         let waker = Waker::default();
         let mut app = App::new(&waker, dirs, settings, options);
+        if let Some(report) = last_crash {
+            log::info!("the last run ended in a crash; showing its report");
+            app.dialog = Some(Dialog::LastCrash { report });
+        }
         app.install_fork_themes();
         app.load_custom_themes(&waker);
         #[cfg(feature = "demo")]

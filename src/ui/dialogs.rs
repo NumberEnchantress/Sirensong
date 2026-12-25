@@ -55,6 +55,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                         }
                     });
                 }
+                Dialog::LastCrash { report } => last_crash(app, ui, &report),
                 Dialog::CreatePlaylist { .. } => create_playlist(app, ui),
                 Dialog::EditPlaylist { .. } => edit_playlist(app, ui),
                 Dialog::NameFolder { .. } => name_folder(app, ui),
@@ -709,6 +710,51 @@ fn playback_notice_status(state: &crate::backend::LocalPlayback) -> Option<(Stri
     }
 }
 
+/// The last run ended in a crash: the report, which holds nothing private
+/// ([`crate::crash_report`]), and a button that copies it to send on.
+fn last_crash(app: &mut App, ui: &mut egui::Ui, report: &str) {
+    let palette = app.palette;
+    let locale = app.locale;
+    // Translators: Title of the dialog shown at start after the app crashed.
+    theme::text(ui, gettext(locale, "Sirensong stopped last time"), theme::bold(20.0), palette.text);
+    ui.add_space(8.0);
+    // Translators: Body of the dialog shown at start after the app crashed.
+    let body = gettext(locale, "Sorry about that. Copy this report and send it on with a word about what you were doing. It holds no account details or links.");
+    ui.add(
+        egui::Label::new(
+            egui::RichText::new(body)
+                .font(theme::regular(14.0))
+                .color(palette.secondary),
+        )
+        .wrap(),
+    );
+    ui.add_space(12.0);
+    egui::ScrollArea::vertical()
+        .id_salt("last-crash")
+        .max_height(220.0)
+        .show(ui, |ui| {
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(report)
+                        .monospace()
+                        .size(12.0)
+                        .color(palette.text),
+                )
+                .wrap(),
+            );
+        });
+    ui.add_space(20.0);
+    buttons(ui, |ui| {
+        // Translators: Button: copy the crash report to the clipboard.
+        if theme::pill_button(ui, &palette, &gettext(locale, "Copy report"), true).clicked() {
+            app.actions.push(Action::CopyText(report.to_owned()));
+        }
+        if theme::pill_button(ui, &palette, &gettext(locale, "Close"), false).clicked() {
+            app.actions.push(Action::CloseDialog);
+        }
+    });
+}
+
 fn buttons(ui: &mut egui::Ui, add_buttons: impl FnOnce(&mut egui::Ui)) {
     ui.allocate_ui_with_layout(
         egui::vec2(ui.available_width(), ui.spacing().interact_size.y),
@@ -1202,21 +1248,29 @@ mod tests {
                     autostart: false,
                 },
             );
-            app.dialog = Some(crate::model::Dialog::PlaybackNotice);
-            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 800.0));
-            for _ in 0..3 {
-                let mut output = ctx.run_ui(
-                    egui::RawInput {
-                        screen_rect: Some(screen),
-                        ..Default::default()
-                    },
-                    |ui| super::show(&mut app, ui.ctx()),
-                );
-                output.textures_delta.clear();
+            // A crash report runs long, with long lines: it scrolls and wraps.
+            let report = format!("{}{}", "at src/backend.rs:1:2\n".repeat(80), "word".repeat(60));
+            for dialog in [
+                crate::model::Dialog::PlaybackNotice,
+                crate::model::Dialog::LastCrash { report },
+            ] {
+                app.dialog = Some(dialog);
+                app.dialog_rect = None;
+                let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 800.0));
+                for _ in 0..3 {
+                    let mut output = ctx.run_ui(
+                        egui::RawInput {
+                            screen_rect: Some(screen),
+                            ..Default::default()
+                        },
+                        |ui| super::show(&mut app, ui.ctx()),
+                    );
+                    output.textures_delta.clear();
+                }
+                let rect = app.dialog_rect.unwrap();
+                assert!(screen.contains_rect(rect), "{rect:?} in {width}");
+                assert!((rect.width() - content - 50.0).abs() < 2.0, "{rect:?}");
             }
-            let rect = app.dialog_rect.unwrap();
-            assert!(screen.contains_rect(rect), "{rect:?} in {width}");
-            assert!((rect.width() - content - 50.0).abs() < 2.0, "{rect:?}");
         }
     }
 

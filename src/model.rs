@@ -1389,6 +1389,9 @@ pub enum Dialog {
     PlaybackNotice,
     /// Introduce personal Spotify apps to eligible listeners once.
     PersonalAppIntro,
+    /// The last run ended in a crash: what is known about it, made safe to
+    /// paste ([`crate::crash_report`]), with a button that copies it.
+    LastCrash { report: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
