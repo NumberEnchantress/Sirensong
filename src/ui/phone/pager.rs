@@ -241,15 +241,15 @@ mod tests {
     }
 
     #[test]
-    fn a_slow_release_past_half_moves_on_and_before_half_springs_back() {
+    fn a_slow_release_past_three_tenths_moves_on_and_before_springs_back() {
         let mut pager = Pager::new(4, 1);
-        pager.drag(-210.0, WIDTH);
+        pager.drag(-130.0, WIDTH);
         pager.release(-50.0, WIDTH);
         assert_eq!(pager.pane(), 2);
         settle(&mut pager);
         assert_eq!(pager.position(WIDTH), 2.0);
 
-        pager.drag(190.0, WIDTH);
+        pager.drag(110.0, WIDTH);
         pager.release(50.0, WIDTH);
         assert_eq!(pager.pane(), 2);
         settle(&mut pager);
