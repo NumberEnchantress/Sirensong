@@ -1,11 +1,13 @@
-//! The phone's layout: the Library, the page and each side panel fill the
+//! The phone's layout: listening activity, the devices list, the two menus
+//! (menu 1 the page, menu 2 the Library) and the lyrics and queue fill the
 //! screen between the top bar and the player bar, one at a time, and a
 //! swipe moves between them. The player bar stays under every pane, so it
 //! is the phone's mini player.
 //!
-//! A swipe starts on the row of dots above the player bar, or sideways in
-//! a band just inside either edge of the screen. The middle of a pane keeps
-//! its own drags, and Android keeps the very edge for its Back gesture.
+//! A swipe starts on the row of pane icons above the player bar, or
+//! sideways in a band just inside either edge of the screen. The middle of
+//! a pane keeps its own drags, and Android keeps the very edge for its Back
+//! gesture.
 //! Back first closes what is open over the panes (a menu, a dialog, the
 //! devices list, full-screen lyrics), the way Escape does on a computer.
 //! Then it goes to the page, then to the system. On the Library pane
@@ -25,7 +27,8 @@ use crate::model::{Action, Page};
 
 use super::pager::Pager;
 
-/// The panes, left to right.
+/// The panes. `Page` is menu 1, where the app opens; `Library` is menu 2,
+/// the Library that can hold a page of its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Pane {
     Library,
@@ -33,23 +36,27 @@ enum Pane {
     Queue,
     Lyrics,
     Friends,
+    Devices,
 }
 
-const PANES: [Pane; 5] = [
-    Pane::Library,
-    Pane::Page,
-    Pane::Queue,
-    Pane::Lyrics,
+/// Left to right: listening activity, devices, menu 1, menu 2, lyrics,
+/// the queue.
+const PANES: [Pane; 6] = [
     Pane::Friends,
+    Pane::Devices,
+    Pane::Page,
+    Pane::Library,
+    Pane::Lyrics,
+    Pane::Queue,
 ];
 
-/// The page: where the layout starts and where Back goes.
-const HOME: usize = 1;
+/// Menu 1: where the layout starts and where Back goes.
+const HOME: usize = 2;
 
-/// The row of dots above the player bar.
-const DOTS_HEIGHT: f32 = 28.0;
-const DOT_SPACING: f32 = 22.0;
-const DOT_RADIUS: f32 = 3.0;
+/// The row of pane icons above the player bar.
+const DOTS_HEIGHT: f32 = 40.0;
+const DOT_SPACING: f32 = 48.0;
+const ICON_SIZE: f32 = 20.0;
 
 /// The band inside each edge where a sideways drag moves between panes.
 /// Android's Back gesture takes about the outer 24 of these points.
@@ -99,7 +106,7 @@ impl Flags {
             Pane::Queue => self.queue,
             Pane::Lyrics => self.lyrics,
             Pane::Friends => self.friends,
-            Pane::Library | Pane::Page => false,
+            Pane::Library | Pane::Page | Pane::Devices => false,
         }
     }
 }
@@ -160,12 +167,12 @@ fn edge_touch(panes: Rect, origin: Pos2, moved: Vec2) -> EdgeTouch {
     }
 }
 
-/// The x of each pane's dot in a row centred on `center`.
+/// The x of each pane's icon in a row centred on `center`.
 fn dot_x(center: f32, pane: f32) -> f32 {
     center + (pane - (PANES.len() - 1) as f32 / 2.0) * DOT_SPACING
 }
 
-/// The pane whose dot is nearest `x`.
+/// The pane whose icon is nearest `x`.
 fn nearest_dot(center: f32, x: f32) -> usize {
     let at = (x - center) / DOT_SPACING + (PANES.len() - 1) as f32 / 2.0;
     at.round().clamp(0.0, (PANES.len() - 1) as f32) as usize
@@ -265,6 +272,11 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui) {
         state.page = app.page().clone();
         state.pager.go_to(HOME, width);
     }
+    // On a phone the devices list is a pane: what opens it brings the pane.
+    if app.show_devices {
+        app.show_devices = false;
+        state.pager.go_to(index(Pane::Devices), width);
+    }
     if app.library_pane_page() != state.held_page.as_ref() {
         state.held_page = app.library_pane_page().cloned();
         if state.held_page.is_some() {
@@ -353,6 +365,25 @@ fn draw(app: &mut App, ui: &mut Ui, pane: Pane) {
         Pane::Queue => crate::ui::queue::side_panel(app, ui),
         Pane::Lyrics => crate::ui::lyrics::side_panel(app, ui),
         Pane::Friends => crate::ui::friends::side_panel(app, ui),
+        Pane::Devices => {
+            ui.add_space(8.0);
+            let height = (ui.available_height() - 140.0).max(52.0);
+            crate::ui::devices::list(app, ui, height);
+        }
+    }
+}
+
+impl Pane {
+    fn icon(self) -> crate::theme::Icon {
+        use crate::theme::Icon;
+        match self {
+            Pane::Friends => Icon::Users,
+            Pane::Devices => Icon::Speaker,
+            Pane::Page => Icon::House,
+            Pane::Library => Icon::Library,
+            Pane::Lyrics => Icon::Mic,
+            Pane::Queue => Icon::ListVideo,
+        }
     }
 }
 
@@ -515,8 +546,9 @@ fn touch_cancelled(ctx: &Context) -> bool {
     ctx.input(|input| input.pointer.latest_pos().is_none() && !input.pointer.any_released())
 }
 
-/// The row of dots, one a pane, the one on screen larger. A tap goes to
-/// the nearest dot's pane; a drag along the row moves the panes.
+/// The row of pane icons, the one on screen in the accent colour with a
+/// bar under it. A tap goes to the nearest icon's pane; a drag along the
+/// row moves the panes.
 fn dots(app: &App, ui: &mut Ui, state: &mut State, rect: Rect, width: f32) {
     let response = ui.interact(rect, Id::new("phone-pane-dots"), Sense::click_and_drag());
     if response.dragged() && touch_cancelled(ui.ctx()) {
@@ -540,20 +572,23 @@ fn dots(app: &App, ui: &mut Ui, state: &mut State, rect: Rect, width: f32) {
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 0.0, palette.panel);
     let y = rect.center().y;
-    for i in 0..PANES.len() {
-        painter.circle_filled(
-            pos2(dot_x(rect.center().x, i as f32), y),
-            DOT_RADIUS,
-            palette.dim,
-        );
+    let on = state.pager.pane();
+    for (i, pane) in PANES.iter().enumerate() {
+        let center = pos2(dot_x(rect.center().x, i as f32), y);
+        let color = if i == on { palette.accent } else { palette.dim };
+        pane.icon()
+            .image(color, ICON_SIZE)
+            .paint_at(ui, Rect::from_center_size(center, Vec2::splat(ICON_SIZE)));
     }
+    // A bar under the open pane's icon follows the panes as they move.
     let at = state
         .pager
         .position(width)
         .clamp(0.0, (PANES.len() - 1) as f32);
-    painter.circle_filled(
-        pos2(dot_x(rect.center().x, at), y),
-        DOT_RADIUS + 1.5,
+    let x = dot_x(rect.center().x, at);
+    painter.rect_filled(
+        Rect::from_center_size(pos2(x, rect.bottom() - 5.0), vec2(ICON_SIZE, 2.5)),
+        1.0,
         palette.accent,
     );
 }
@@ -840,5 +875,47 @@ mod tests {
         assert_eq!(nearest_dot(center, 0.0), 0);
         assert_eq!(nearest_dot(center, 400.0), PANES.len() - 1);
         assert_eq!(PANES[HOME], Pane::Page);
+    }
+
+    /// The order asked for, left to right, opening on menu 1; each pane its own
+    /// icon in the row that took the dots' place.
+    #[test]
+    fn the_panes_run_in_her_order_and_open_on_menu_1() {
+        assert_eq!(
+            PANES,
+            [
+                Pane::Friends,
+                Pane::Devices,
+                Pane::Page,
+                Pane::Library,
+                Pane::Lyrics,
+                Pane::Queue,
+            ]
+        );
+        assert_eq!(PANES[HOME], Pane::Page);
+        let mut icons: Vec<_> = PANES
+            .iter()
+            .map(|pane| format!("{:?}", pane.icon()))
+            .collect();
+        icons.sort();
+        icons.dedup();
+        assert_eq!(icons.len(), PANES.len(), "one icon a pane");
+    }
+
+    /// What opens the devices list on a computer brings its pane on a
+    /// phone, instead of a popup over the panes.
+    #[test]
+    fn opening_the_devices_list_brings_its_pane() {
+        let mut app = test_app();
+        app.show_devices = true;
+        let ctx = Context::default();
+        crate::theme::install(&ctx);
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| show(&mut app, ui));
+        output.textures_delta.clear();
+        assert!(!app.show_devices, "no popup on top of the panes");
+        let state = ctx
+            .data(|data| data.get_temp::<State>(Id::new(STATE)))
+            .expect("the panes kept their state");
+        assert_eq!(PANES[state.pager.pane()], Pane::Devices);
     }
 }

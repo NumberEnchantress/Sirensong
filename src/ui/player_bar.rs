@@ -1633,14 +1633,7 @@ fn extras(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, song_least
     volume_controls(app, ui, now, room >= EXTRAS_WIDTH, false, STACKED_TILE);
     ui.add_space(4.0);
     device_tile(app, ui, now, STACKED_TILE);
-    // Listening activity goes first, keeping clear of the song's least room.
-    let three = ui.min_rect().left() - 3.0 * (STACKED_TILE + ui.spacing().item_spacing.x);
-    super::topbar::pane_tiles(
-        app,
-        ui,
-        STACKED_TILE,
-        if three >= song_least { 3 } else { 2 },
-    );
+    // The panes open from their own row of icons above the bar.
 }
 
 #[cfg(test)]
