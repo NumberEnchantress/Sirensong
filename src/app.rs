@@ -20855,7 +20855,7 @@ fn unix_now() -> u64 {
 /// This fork's own version: `v` and the round of changes it ships. A test
 /// holds it to the newest round in NOTES.md. Spotifast's version, which it
 /// is built on, shows beside it only in Settings.
-pub const FORK_VERSION: &str = "v124";
+pub const FORK_VERSION: &str = "v127";
 
 #[cfg(test)]
 #[test]
