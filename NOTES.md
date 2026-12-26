@@ -1490,6 +1490,13 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **The devices tile is in the top bar**, after the lyrics, queue and listening activity tiles, and the player bar's is gone. It opens the devices list under it, with room to show the list rather than a row or two. When the bar is short of room the devices tile stays longest; in a narrow window, where the player bar holds the pane tiles, it stays there with them.
 - **The top bar's buttons follow the search field** on the left: the tiles, the mini player, the visualiser, Settings and the account, then the spinner, the badges and the version. The rest of the bar is empty and still moves the window.
 
+### The seek bar's colours, 26 December 2026 (round 136)
+
+- **The waveform's colour tells bass from treble on one scale for every song.** Where a moment's sound centres across the low, middle and high bands, evened against pink noise, sets its colour: a bass-heavy song is warm and a bright one cool, the same in every song. A song whose sound hardly changes is spread about its place on the scale, up to four times, so its verse and chorus still differ.
+- **Colours turn in hue, not only in brightness.** In the theme's colours the waveform turns up to 60 degrees either way about the accent, the accent itself in the middle; in rainbow colours it runs from red to blue. Lightness rises in even steps from bass to treble (in OKLab), so no colour reads as louder than another, and bass is no longer dimmed towards the bar.
+- **Heights leave room at the top.** They run in decibels from the song's quiet parts to a little above its loudest, so loud sections keep their shape instead of standing as flat blocks. Measured on three test songs and on the waveforms kept on this computer: bars at full height went from 22% to none on a test pop song and from 5% to under 1% on kept songs, while the heights vary as much as before (their spread 0.230 against 0.236); the hues used went from about 9 degrees to about 63 on kept songs.
+- Kept waveforms are read as before; nothing needs hearing again.
+
 ### Kept playlists fill while open far down, 26 December 2026 (round 135)
 
 - **A playlist kept whole is read to its end even while it is open far down its list**, as after scrolling a long one or playing from deep in it. Before, reading it whole waited for the list to be closed, so one in use stayed part read. Now the missing rows are read one page at a time into the background, around the rows shown, and saved whole once every row is held. Nothing shown moves, nothing plays differently, and the reads still wait while Spotify holds requests back.

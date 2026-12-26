@@ -58,11 +58,19 @@ impl Bin {
     }
 }
 
-/// How bright sound is, from its bands' RMS: 0 all bass, 1 all treble.
-pub fn brightness([low, mid, high]: [f32; 3]) -> f32 {
+/// What each band holds of pink noise's power, the low band's as one: the
+/// sound every octave holds alike, which a colour scale centres on.
+const PINK_POWER: [f32; 3] = [1.0, 0.518, 0.415];
+
+/// Where sound's power centres across the three bands, after evening them
+/// against pink noise: 0 all bass, 0.5 as even as pink noise, 1 all treble.
+/// It reads all three bands, so a song of bass and cymbals with little
+/// between does not sit where one of middle sound alone does.
+pub fn centre(powers: [f32; 3]) -> f32 {
+    let [low, mid, high] = [0, 1, 2].map(|band| powers[band] / PINK_POWER[band]);
     let total = low + mid + high;
     if total > 0.0 {
-        (mid * 0.5 + high) / total
+        (mid + 2.0 * high) / total / 2.0
     } else {
         0.5
     }
@@ -72,24 +80,38 @@ pub fn brightness([low, mid, high]: [f32; 3]) -> f32 {
 /// song kept at one loudness throughout is not stretched into jumps, while
 /// one whose sections differ by a few decibels still shows them.
 const LEAST_SPREAD_DB: f32 = 4.0;
+/// The most spread the heights cover: what is further below is short.
+const MOST_SPREAD_DB: f32 = 36.0;
+/// Room above the loudest part, a share of the spread and at least
+/// [`LEAST_ROOM_DB`], so the loud parts keep their shape instead of
+/// standing as flat blocks at the top.
+const ROOM_SHARE: f32 = 0.03;
+const LEAST_ROOM_DB: f32 = 0.3;
 /// Bars further below the loudest than this are silence, left out of the
 /// song's quiet end so a quiet intro or fade does not flatten the rest.
 const SILENCE_BELOW_DB: f32 = 60.0;
-/// The least spread of brightness the colours stretch over.
-const LEAST_SPREAD_TONE: f32 = 0.1;
+/// Where sound centres, from [`centre`], at the colour scale's far end: all
+/// music sits well below pink noise's balance, the brightest near 0.6.
+const COLOUR_SCALE: f32 = 0.6;
+/// The least share of the colour scale a song's own range covers: a song
+/// whose sound changes little is spread about its place on the scale,
+/// at most [`MOST_COLOUR_GAIN`] times, so its sections still differ.
+const LEAST_COLOUR_RANGE: f32 = 0.6;
+const MOST_COLOUR_GAIN: f32 = 4.0;
 /// How long, in seconds, the heights and the colours are evened out over,
 /// so the bar shows a song's sections rather than every beat: the colours,
 /// which tell a verse from a chorus, over longer than the heights.
 const LOUDNESS_SMOOTHING_S: f32 = 0.5;
 const TONE_SMOOTHING_S: f32 = 1.5;
 /// The shortest bar, a share of the tallest.
-const LEAST_HEIGHT: f32 = 0.08;
+const LEAST_HEIGHT: f32 = 0.05;
 /// How strongly the heights favour the loud parts: above 1, the quieter
 /// sections sink further below the loud ones.
 const HEIGHT_CURVE: f32 = 1.6;
 
 /// One bar of the seek bar: its height, a share of the tallest, and where
-/// its sound falls between the song's darkest and its brightest, 0 to 1.
+/// its sound falls on the colour scale, 0 bass to 1 bright: one scale for
+/// every song, so a bass-heavy song is warm and a bright one cool.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Section {
     pub height: f32,
@@ -100,10 +122,11 @@ impl Wave {
     /// What has been heard of the song as `count` bars, None for a bar not
     /// heard yet. Each bar's loudness is its bins' mean power, not their
     /// loudest, and the loudness and brightness are evened out over a
-    /// moment, then stretched from the song's own quiet parts to its
-    /// loudest and from its darkest sound to its brightest: a mastered song
-    /// is loud all the way through, and drawn from its peaks it stood as a
-    /// row of equal blocks.
+    /// moment. The heights run in decibels from the song's own quiet parts
+    /// to a little above its loudest: a mastered song is loud all the way
+    /// through, and drawn from its peaks it stood as a row of equal blocks.
+    /// The colours keep one scale for every song, spread about the song's
+    /// place on it when its sound changes little.
     pub fn sections(&self, count: usize) -> Vec<Option<Section>> {
         let count = count.max(1);
         let total = self.bins.len();
@@ -126,13 +149,13 @@ impl Wave {
                 .sum::<f32>()
                 / heard.len() as f32;
             levels[index] = Some(10.0 * power.max(1e-12).log10());
-            let mut bands = [0.0; 3];
+            let mut powers = [0.0; 3];
             for bin in &heard {
-                for (sum, band) in bands.iter_mut().zip(bin.bands()) {
-                    *sum += band;
+                for (sum, band) in powers.iter_mut().zip(bin.bands()) {
+                    *sum += band * band;
                 }
             }
-            tones[index] = Some(brightness(bands));
+            tones[index] = Some(centre(powers));
         }
         let seconds = (self.duration_ms as f32 / 1000.0 / count as f32).max(f32::EPSILON);
         let levels = smoothed(&levels, LOUDNESS_SMOOTHING_S / seconds);
@@ -148,26 +171,25 @@ impl Wave {
             .collect();
         let mut shades: Vec<f32> = tones.iter().flatten().copied().collect();
         let loud = share(&mut sounding, 0.995).unwrap_or(loudest);
-        let quiet = share(&mut sounding, 0.02)
-            .unwrap_or(loud)
-            .min(loud - LEAST_SPREAD_DB);
-        let (mut dark, mut bright) = (
-            share(&mut shades, 0.03).unwrap_or(0.5),
-            share(&mut shades, 0.97).unwrap_or(0.5),
-        );
-        if bright - dark < LEAST_SPREAD_TONE {
-            let middle = (dark + bright) / 2.0;
-            dark = middle - LEAST_SPREAD_TONE / 2.0;
-            bright = middle + LEAST_SPREAD_TONE / 2.0;
-        }
+        let quiet = share(&mut sounding, 0.02).unwrap_or(loud);
+        let spread = (loud - quiet).clamp(LEAST_SPREAD_DB, MOST_SPREAD_DB);
+        let room = (ROOM_SHARE * spread).max(LEAST_ROOM_DB);
+        let top = loud + room;
+        let bottom = loud - spread - room;
+        let middle = share(&mut shades, 0.5).unwrap_or(0.5);
+        let range = share(&mut shades, 0.97).unwrap_or(middle)
+            - share(&mut shades, 0.03).unwrap_or(middle);
+        let gain = (LEAST_COLOUR_RANGE * COLOUR_SCALE / range.max(f32::EPSILON))
+            .clamp(1.0, MOST_COLOUR_GAIN);
         levels
             .iter()
             .zip(&tones)
             .map(|(level, tone)| {
-                let share = ((level.as_ref()? - quiet) / (loud - quiet)).clamp(0.0, 1.0);
+                let share = ((level.as_ref()? - bottom) / (top - bottom)).clamp(0.0, 1.0);
+                let tone = middle + gain * (tone.as_ref()? - middle);
                 Some(Section {
                     height: LEAST_HEIGHT + (1.0 - LEAST_HEIGHT) * share.powf(HEIGHT_CURVE),
-                    tone: ((tone.as_ref()? - dark) / (bright - dark)).clamp(0.0, 1.0),
+                    tone: (tone / COLOUR_SCALE).clamp(0.0, 1.0),
                 })
             })
             .collect()
@@ -750,7 +772,8 @@ mod tests {
         let bars = wave.sections(120);
         let height = |bar: usize| bars[bar].unwrap().height;
         assert!(height(30) < 0.2, "the verse is short: {}", height(30));
-        assert!(height(80) > 0.9, "the chorus is tall: {}", height(80));
+        assert!(height(80) > 0.8, "the chorus is tall: {}", height(80));
+        assert!(height(80) < 0.95, "with room above it: {}", height(80));
         assert!(height(90) > 0.6, "the dip is evened out: {}", height(90));
     }
 
@@ -779,7 +802,11 @@ mod tests {
             "the quietest music is short: {}",
             height(11)
         );
-        assert!(height(39) > 0.95, "the loudest is full: {}", height(39));
+        assert!(
+            height(39) > 0.8 && height(39) < 0.97,
+            "the loudest is tall, with room above: {}",
+            height(39)
+        );
         assert!(height(25) > 0.15 && height(25) < 0.9, "{}", height(25));
         assert!(
             Wave::new("spotify:track:a", 4_000)
@@ -788,6 +815,42 @@ mod tests {
                 .iter()
                 .all(Option::is_none)
         );
+    }
+
+    /// Every song keeps one colour scale: a song of bass sits warm and one
+    /// of treble cool, while a song whose sound hardly changes is spread
+    /// about its place so its sections still differ.
+    #[test]
+    fn songs_share_one_colour_scale() {
+        let song = |low: [u8; 2], high: [u8; 2]| {
+            let mut wave = Wave::new("spotify:track:a", 60_000).unwrap();
+            for (index, bin) in wave.bins.iter_mut().enumerate() {
+                let part = usize::from(index >= 300);
+                *bin = Bin {
+                    peak: 255,
+                    low: low[part],
+                    mid: 120,
+                    high: high[part],
+                };
+            }
+            let bars = wave.sections(60);
+            [bars[10].unwrap().tone, bars[50].unwrap().tone]
+        };
+        let bassy = song([220, 210], [40, 60]);
+        let bright = song([60, 50], [200, 210]);
+        assert!(
+            bassy[0].max(bassy[1]) < bright[0].min(bright[1]),
+            "bass {bassy:?} warmer than treble {bright:?}"
+        );
+        // Its two parts differ by under a twentieth of the scale; spread
+        // about its place, they differ by four times that.
+        assert!(
+            bassy[1] - bassy[0] > 0.14,
+            "a small change still shows: {bassy:?}"
+        );
+        assert!(centre([1.0, 0.0, 0.0]) < 0.01);
+        assert!(centre([0.0, 0.0, 1.0]) > 0.99);
+        assert!((centre(PINK_POWER) - 0.5).abs() < 0.01, "pink is the middle");
     }
 
     #[test]

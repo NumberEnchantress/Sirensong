@@ -3822,7 +3822,7 @@ pub fn wave_slider(
     width: f32,
     height: f32,
     wave: &crate::waveform::Wave,
-    colours: &[Color32],
+    accent: Option<Color32>,
 ) -> SliderEvent {
     let (_, rect) = ui.allocate_space(vec2(width, height));
     let (event, shown, active) = slider_input(ui, id, label, value, rect, None);
@@ -3860,15 +3860,7 @@ pub fn wave_slider(
         if let Some(start) = unheard_from.take() {
             track(start, x - 1.0);
         }
-        let color = if colours.is_empty() {
-            wave_color(palette, section.tone)
-        } else {
-            // Darker sound is drawn dimmer, towards the bar's own colour.
-            palette.panel.lerp_to_gamma(
-                super::player_bar::swept(colours, section.tone),
-                0.5 + 0.5 * section.tone,
-            )
-        };
+        let color = super::player_bar::wave_colour(accent, palette.dark, section.tone);
         let played = x + pitch * 0.5 <= played_x;
         let alpha = match (played, active) {
             (true, _) => 1.0,
@@ -3894,20 +3886,6 @@ pub fn wave_slider(
         palette.text,
     );
     event
-}
-
-/// A waveform bar's colour in the rainbow, from where its sound falls
-/// between the song's bassiest and brightest, 0 to 1: red, through yellow
-/// and green, to blue.
-fn wave_color(palette: &Palette, tone: f32) -> Color32 {
-    let hue = 0.02 + tone.clamp(0.0, 1.0) * 0.58;
-    let (saturation, value) = if palette.dark {
-        (0.78, 0.95)
-    } else {
-        (0.8, 0.7)
-    };
-    let color: Color32 = egui::ecolor::Hsva::new(hue, saturation, value, 1.0).into();
-    color
 }
 
 /// What a slider's pointer, keys and screen-reader actions did over `rect`

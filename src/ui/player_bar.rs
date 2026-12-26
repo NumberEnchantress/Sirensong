@@ -499,24 +499,93 @@ const DARK_CEILING: f32 = 0.35;
 const LIGHT_FLOOR: f32 = 0.2;
 const LIGHT_CEILING: f32 = 0.4;
 
+/// The lightness, in OKLab, of the waveform's bass and brightest sound:
+/// even steps between, brighter sound lighter, all kept inside the band
+/// the theme's text reads against.
+const WAVE_LIGHTNESS_DARK: [f32; 2] = [0.50, 0.70];
+const WAVE_LIGHTNESS_LIGHT: [f32; 2] = [0.60, 0.72];
+/// How far, in degrees, the theme's waveform turns from the accent's hue
+/// either way between bass and bright sound.
+const WAVE_HUE_TURN: f32 = 60.0;
+/// The least chroma of the theme's waveform, so a grey accent still turns.
+const WAVE_LEAST_CHROMA: f32 = 0.11;
+/// The rainbow's hues, bass to bright (red to blue), and its chroma.
+const RAINBOW_HUES: [f32; 2] = [30.0, 265.0];
+const RAINBOW_CHROMA: f32 = 0.14;
+
+/// A waveform bar's colour for sound at `tone` on the colour scale, 0 bass
+/// to 1 bright: about the theme's `accent`, turning its hue either way, or
+/// with no accent the rainbow from red to blue. Lightness rises evenly
+/// with the tone, so no colour reads as louder than another.
+pub(super) fn wave_colour(accent: Option<Color32>, dark: bool, tone: f32) -> Color32 {
+    let tone = tone.clamp(0.0, 1.0);
+    let [bass, bright] = if dark {
+        WAVE_LIGHTNESS_DARK
+    } else {
+        WAVE_LIGHTNESS_LIGHT
+    };
+    let lightness = bass + (bright - bass) * tone;
+    let (chroma, hue) = match accent {
+        Some(accent) => {
+            let [_, a, b] = oklab(accent);
+            let turn = (tone - 0.5) * 2.0 * WAVE_HUE_TURN.to_radians();
+            (a.hypot(b).max(WAVE_LEAST_CHROMA), b.atan2(a) + turn)
+        }
+        None => {
+            let [from, to] = RAINBOW_HUES;
+            (RAINBOW_CHROMA, (from + (to - from) * tone).to_radians())
+        }
+    };
+    // Less chroma until the colour can be shown.
+    let mut chroma = chroma;
+    loop {
+        let lab = [lightness, chroma * hue.cos(), chroma * hue.sin()];
+        if let Some(colour) = from_oklab(lab) {
+            return colour;
+        }
+        if chroma < 0.005 {
+            return from_oklab([lightness, 0.0, 0.0]).unwrap_or(Color32::GRAY);
+        }
+        chroma *= 0.92;
+    }
+}
+
+/// `colour` in OKLab: lightness, then green to red, then blue to yellow.
+fn oklab(colour: Color32) -> [f32; 3] {
+    let linear = egui::Rgba::from(colour);
+    let [r, g, b] = [linear.r(), linear.g(), linear.b()];
+    let l = (0.412_221_46 * r + 0.536_332_55 * g + 0.051_445_995 * b).cbrt();
+    let m = (0.211_903_5 * r + 0.680_699_5 * g + 0.107_396_96 * b).cbrt();
+    let s = (0.088_302_46 * r + 0.281_718_85 * g + 0.629_978_7 * b).cbrt();
+    [
+        0.210_454_26 * l + 0.793_617_8 * m - 0.004_072_047 * s,
+        1.977_998_5 * l - 2.428_592_2 * m + 0.450_593_7 * s,
+        0.025_904_037 * l + 0.782_771_77 * m - 0.808_675_77 * s,
+    ]
+}
+
+/// The colour at an OKLab point, or None outside what a screen shows.
+fn from_oklab([lightness, a, b]: [f32; 3]) -> Option<Color32> {
+    let l = (lightness + 0.396_337_78 * a + 0.215_803_76 * b).powi(3);
+    let m = (lightness - 0.105_561_346 * a - 0.063_854_17 * b).powi(3);
+    let s = (lightness - 0.089_484_18 * a - 1.291_485_5 * b).powi(3);
+    let rgb = [
+        4.076_741_7 * l - 3.307_711_6 * m + 0.230_969_94 * s,
+        -1.268_438 * l + 2.609_757_4 * m - 0.341_319_38 * s,
+        -0.004_196_086_3 * l - 0.703_418_6 * m + 1.707_614_7 * s,
+    ];
+    let slack = 1e-3;
+    rgb.iter()
+        .all(|channel| (-slack..=1.0 + slack).contains(channel))
+        .then(|| {
+            let [r, g, b] = rgb.map(|channel| channel.clamp(0.0, 1.0));
+            Color32::from(egui::Rgba::from_rgb(r, g, b))
+        })
+}
+
 /// `colour` with its hue kept and its brightness moved into the band the
 /// theme's text reads against: darkened towards black when too light,
 /// lightened towards white when too dark.
-/// The waveform's colours in the theme's own: its accent, deeper where the
-/// song is bass and lighter where it is bright, all of the accent's hue.
-fn theme_wave_colours(accent: Color32, dark: bool) -> Vec<Color32> {
-    use egui::ecolor::Hsva;
-    let base = Hsva::from(accent);
-    let shade = |value: f32, saturation: f32| {
-        let mut colour = base;
-        colour.v = (base.v * value).clamp(0.0, 1.0);
-        colour.s = (base.s * saturation).clamp(0.0, 1.0);
-        colour.a = 1.0;
-        within_brightness(Color32::from(colour), dark)
-    };
-    vec![shade(0.7, 1.0), shade(1.0, 1.0), shade(1.15, 0.6)]
-}
-
 fn within_brightness(colour: Color32, dark: bool) -> Color32 {
     let linear = egui::Rgba::from(colour);
     let luminance = 0.2126 * linear.r() + 0.7152 * linear.g() + 0.0722 * linear.b();
@@ -1340,11 +1409,7 @@ fn progress(
             }
             // The theme's colours, whatever the cover: the song's own
             // colours come only with the mode that asks for them.
-            let colours = if app.settings.waveform_rainbow {
-                Vec::new()
-            } else {
-                theme_wave_colours(palette.accent, ui.visuals().dark_mode)
-            };
+            let accent = (!app.settings.waveform_rainbow).then_some(palette.accent);
             let mut wave_ui = ui.new_child(
                 UiBuilder::new()
                     .max_rect(slider_rect)
@@ -1359,7 +1424,7 @@ fn progress(
                 slider_rect.width(),
                 slider_rect.height(),
                 &wave,
-                &colours,
+                accent,
             )
         }
         None => {
@@ -1808,31 +1873,63 @@ mod player_bar_tint_tests {
         assert!((hue - egui::ecolor::Hsva::from(Color32::from_rgb(40, 90, 220)).h).abs() < 0.02);
     }
 
+    /// The theme's waveform turns about the accent's hue, the accent's own
+    /// in the middle of the scale, and rises in even steps of lightness from
+    /// bass to bright, within the band the theme's text reads against; the
+    /// rainbow runs from warm bass to cool treble.
     #[test]
-    fn the_waveform_keeps_to_the_themes_colours() {
-        use egui::ecolor::Hsva;
+    fn the_waveform_turns_about_the_themes_colour_in_even_steps() {
+        let hue = |colour: Color32| {
+            let [_, a, b] = oklab(colour);
+            b.atan2(a).to_degrees()
+        };
+        let apart = |one: f32, other: f32| {
+            let off = (one - other).rem_euclid(360.0);
+            off.min(360.0 - off)
+        };
+        let luminance = |colour: Color32| {
+            let linear = egui::Rgba::from(colour);
+            0.2126 * linear.r() + 0.7152 * linear.g() + 0.0722 * linear.b()
+        };
         for dark in [true, false] {
             for accent in [
                 Color32::from_rgb(0x1e, 0xd7, 0x60),
-                Color32::from_rgb(0x15, 0xa6, 0x4a),
+                Color32::from_rgb(0x80, 0x00, 0xff),
+                Color32::from_rgb(0xff, 0x96, 0x14),
             ] {
-                let colours = theme_wave_colours(accent, dark);
-                assert_eq!(colours.len(), 3);
-                let hue = Hsva::from(accent).h;
-                for colour in &colours {
-                    let off = (Hsva::from(*colour).h - hue).abs();
-                    assert!(
-                        off.min(1.0 - off) < 0.03,
-                        "{colour:?} keeps {accent:?}'s hue"
-                    );
-                }
-                let light = |colour: Color32| egui::Rgba::from(colour).intensity();
+                let middle = wave_colour(Some(accent), dark, 0.5);
                 assert!(
-                    light(colours[0]) < light(colours[2]),
-                    "bass deeper than bright"
+                    apart(hue(middle), hue(accent)) < 4.0,
+                    "{middle:?} keeps {accent:?}'s hue in the middle"
                 );
+                let steps: Vec<Color32> = (0..=10)
+                    .map(|step| wave_colour(Some(accent), dark, step as f32 / 10.0))
+                    .collect();
+                for pair in steps.windows(2) {
+                    let rise = oklab(pair[1])[0] - oklab(pair[0])[0];
+                    assert!(rise > 0.005 && rise < 0.03, "even steps: {rise}");
+                }
+                let turn = apart(hue(steps[0]), hue(steps[10]));
+                assert!(turn > 60.0 && turn <= 121.0, "{accent:?} turns {turn}");
+                for colour in &steps {
+                    let shade = luminance(*colour);
+                    if dark {
+                        assert!(shade <= DARK_CEILING + 0.01, "{colour:?}: {shade}");
+                    } else {
+                        assert!(
+                            (LIGHT_FLOOR - 0.01..=LIGHT_CEILING + 0.01).contains(&shade),
+                            "{colour:?}: {shade}"
+                        );
+                    }
+                }
             }
+            let [bass, treble] = [0.0, 1.0].map(|tone| wave_colour(None, dark, tone));
+            assert!(apart(hue(bass), 30.0) < 4.0, "the bass is red: {bass:?}");
+            assert!(apart(hue(treble), 265.0) < 4.0, "the treble is blue: {treble:?}");
         }
+        let grey = wave_colour(Some(Color32::from_gray(128)), true, 0.0);
+        let [_, a, b] = oklab(grey);
+        assert!(a.hypot(b) > 0.05, "a grey accent still turns: {grey:?}");
     }
 
     #[test]
