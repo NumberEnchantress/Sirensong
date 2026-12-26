@@ -12305,14 +12305,14 @@ mod tests {
         }
         // Its name on it, as the folders have theirs.
         let texts = painted_texts(&ctx, &mut app);
-        assert!(texts.iter().any(|text| text == "In no folder"), "{texts:?}");
+        assert!(texts.iter().any(|text| text == "Uncategorized"), "{texts:?}");
         app.settings.home.map_loose_box = false;
         settled_map(&ctx, &mut app, vec![]);
         assert!(app.playlist_map.boxes.is_empty());
         assert!(
             !painted_texts(&ctx, &mut app)
                 .iter()
-                .any(|text| text == "In no folder")
+                .any(|text| text == "Uncategorized")
         );
         app.backend.shutdown();
     }

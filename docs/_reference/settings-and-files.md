@@ -772,12 +772,12 @@ branches and name take the colour. **Folder colours end with the folder**
 thing in it, with its subfolders and names inside, rather than at the edge
 of the map; a click past it then opens nothing.
 
-In Tree, **A branch for what is in no folder** (on,
+In Tree, **A branch for Uncategorized** (on,
 `"map_loose_branch"`) gives what lies beside folders but in none of them a
 branch of its own, with no name or node, rather than gathering it round
-the folder that holds it; **Shorter branch for what is in no folder**
+the folder that holds it; **Shorter branch for Uncategorized**
 (off, `"map_loose_near"`) ends that branch halfway out to the folders
-beside it. **A box behind what is in no folder** (off, `"map_loose_box"`)
+beside it. **A box behind Uncategorized** (off, `"map_loose_box"`)
 draws one behind that branch, white on a dark theme and black on a light
 one, ending or running on as the folders' colours do. **Playlists in a folder on the map** (`"map_leaves"`) lays out
 what a folder holds: **Line** (the default, `"line"`) from the centre out

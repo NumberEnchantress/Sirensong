@@ -1494,6 +1494,7 @@ Installed at once at the user's word: from now on a tested round is installed an
 
 - **Windows no longer slows a moving visualizer when another window has focus.** With "Full rate when not focused" on, while the window is shown and a visualizer is moving, Sirensong asks Windows not to throttle it (no EcoQoS, no coarser timers). Once nothing moves, the window is hidden or energy saver is on, Windows' own choices stand again. The hidden-window saving is unchanged: the opt-out steps aside whenever it is written.
 - **`sirensong frame-rate` prints the window's frame rate** over the last three seconds, and whether it is in focus, shown and held at full speed (`--raw` for tab-separated fields), like `now-playing`, over the same local channel.
+- **"In no folder" is now "Uncategorized"**, on the map's box and in the map settings, with each translation's own word.
 
 ### The seek bar's colours, 26 December 2026 (round 136)
 

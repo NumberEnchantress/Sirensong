@@ -3016,7 +3016,7 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
     for (at, presence) in box_names {
         // Translators: the name on the map's box behind the playlists that
         // are in no folder.
-        let name = gettext(app.locale, "In no folder").into_owned();
+        let name = gettext(app.locale, "Uncategorized").into_owned();
         let (at, align) = name_place(at, 0.0, None);
         names.push((0, 1.0e3, at, align, name, presence, Some(palette.text)));
     }

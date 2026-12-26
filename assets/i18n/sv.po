@@ -6175,10 +6175,10 @@ msgctxt "play buttons"
 msgid "Right"
 msgstr "Höger"
 
-#. Translators: the name on the map's box behind the playlists that are in no folder.
+#. Translators: the name on the map's box behind the playlists that are in no folder, as Spotify's Uncategorized.
 #: src/ui/playlist_map.rs
-msgid "In no folder"
-msgstr "I ingen mapp"
+msgid "Uncategorized"
+msgstr "Okategoriserade"
 
 #: src/ui/settings.rs
 msgid "Saved waveforms"

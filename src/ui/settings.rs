@@ -1172,11 +1172,11 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     // Translators: A setting: on the playlist map, each folder's colour stops just past what is in the folder instead of running to the edge.
     let folder_fit = gettext(locale, "Folder colours end with the folder");
     // Translators: A setting: on the playlist map's tree, a white or black box is drawn behind the playlists outside any folder.
-    let loose_box = gettext(locale, "A box behind what is in no folder");
+    let loose_box = gettext(locale, "A box behind Uncategorized");
     // Translators: A setting: on the playlist map's tree, playlists outside any folder get a branch of their own.
-    let loose_branch = gettext(locale, "A branch for what is in no folder");
+    let loose_branch = gettext(locale, "A branch for Uncategorized");
     // Translators: A setting: on the playlist map's tree, the branch for playlists outside any folder is shorter, nearer the centre.
-    let loose_near = gettext(locale, "Shorter branch for what is in no folder");
+    let loose_near = gettext(locale, "Shorter branch for Uncategorized");
     // Translators: A setting: how the playlist map's tree lays out the playlists in a folder.
     let map_leaves = gettext(locale, "Playlists in a folder on the map");
     // Translators: A setting: folders in the Library list are marked in the same colours as on the playlist map.
@@ -2176,7 +2176,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             loose_box.clone(),
             gettext(
                 locale,
-                "White on a dark theme and black on a light one, behind the branch of what is in no folder. It stops or runs out to the edge as the folders' colours do.",
+                "White on a dark theme and black on a light one, behind the Uncategorized branch. It stops or runs out to the edge as the folders' colours do.",
             ),
         ),
     ];
