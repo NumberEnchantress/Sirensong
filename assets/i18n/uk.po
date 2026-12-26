@@ -91,12 +91,12 @@ msgid "Search"
 msgstr "Пошук"
 
 #: src/ui/sidebar.rs:1095
-msgid "Hide sidebar (Ctrl+B)"
-msgstr "Сховати бічну панель (Ctrl+B)"
+msgid "Hide pane 2 (Ctrl+B)"
+msgstr "Сховати панель 2 (Ctrl+B)"
 
 #: src/ui/sidebar.rs:1096
-msgid "Hide sidebar (Cmd+B)"
-msgstr "Сховати бічну панель (Cmd+B)"
+msgid "Hide pane 2 (Cmd+B)"
+msgstr "Сховати панель 2 (Cmd+B)"
 
 #: src/ui/sidebar.rs:1105
 msgid "Show as list"
@@ -1663,8 +1663,8 @@ msgid "Colour from album art"
 msgstr "Колір з обкладинки альбому"
 
 #: src/ui/settings.rs:1237
-msgid "Compact library sidebar"
-msgstr "Компактна бічна панель бібліотеки"
+msgid "Compact library list"
+msgstr "Компактний список бібліотеки"
 
 #: src/ui/settings.rs:1238
 msgid "Compact track list"
@@ -1732,8 +1732,8 @@ msgstr ""
 "Використовувати колір поточної обкладинки на сторінках і панелі плеєра."
 
 #: src/ui/settings.rs:1303
-msgid "Show names without covers in the sidebar."
-msgstr "Показувати назви без обкладинок на бічній панелі."
+msgid "Show names without covers in the Library."
+msgstr "Показувати назви без обкладинок у бібліотеці."
 
 #: src/ui/settings.rs:1307
 msgid "Show each track on one line without a cover."
@@ -3235,8 +3235,8 @@ msgid "Ctrl+F  or  /"
 msgstr "Ctrl+F  або  /"
 
 #: src/ui/keys.rs:359
-msgid "Show or hide the sidebar"
-msgstr "Показати або сховати бічну панель"
+msgid "Show or hide pane 2"
+msgstr "Показати або сховати панель 2"
 
 #: src/ui/keys.rs:361
 msgid "Back or forward"
@@ -3667,12 +3667,12 @@ msgid "Played"
 msgstr "Прослухано"
 
 #: src/ui/topbar.rs:246
-msgid "Show sidebar (Ctrl+B)"
-msgstr "Показати бічну панель (Ctrl+B)"
+msgid "Show pane 2 (Ctrl+B)"
+msgstr "Показати панель 2 (Ctrl+B)"
 
 #: src/ui/topbar.rs:247
-msgid "Show sidebar (Cmd+B)"
-msgstr "Показати бічну панель (Cmd+B)"
+msgid "Show pane 2 (Cmd+B)"
+msgstr "Показати панель 2 (Cmd+B)"
 
 #: src/ui/topbar.rs:266
 msgid "Back"
@@ -6143,20 +6143,25 @@ msgstr "Кожна тека зберігає один колір, розподі
 msgid "Folders in the Library list and grid show the colour they have on the map."
 msgstr "Теки у списку й сітці бібліотеки показують той самий колір, що й на мапі."
 
-#. Translators: Button over a page shown in the Library's pane: shows the Library there again.
+#. Translators: Button over a page shown in pane 2: shows the Library there again.
 #: src/ui/sidebar.rs
 msgid "Back to the Library"
 msgstr "Назад до бібліотеки"
 
-#. Translators: Button over a page shown in the Library's pane: that page and the one in the middle of the window change places.
+#. Translators: Button over a page shown in pane 1: shows the Library there.
 #: src/ui/sidebar.rs
-msgid "Swap with the middle page"
-msgstr "Поміняти місцями зі сторінкою посередині"
+msgid "Show the Library here"
+msgstr "Показати бібліотеку тут"
 
-#. Translators: Menu item of a playlist, album, artist or podcast: shows it where the Library is, beside the page in the middle.
+#. Translators: Button over a page in either pane: the pages in pane 1 and pane 2 change places.
+#: src/ui/sidebar.rs
+msgid "Swap the panes"
+msgstr "Поміняти панелі місцями"
+
+#. Translators: Menu item of a playlist, album, artist or podcast: shows it in pane 2, beside pane 1.
 #: src/ui/widgets.rs
-msgid "Open in the Library pane"
-msgstr "Відкрити на панелі бібліотеки"
+msgid "Open in pane 2"
+msgstr "Відкрити на панелі 2"
 
 #. Translators: A choice of the setting Install updates: as soon as the update is downloaded.
 #: src/settings.rs

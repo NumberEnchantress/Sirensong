@@ -191,9 +191,16 @@ impl Page {
     }
 
     /// Opens whatever a Spotify URI points at.
-    /// Whether the Library's pane can hold this page. The others keep their
-    /// state for the window, or need its width.
+    /// Whether pane 2 can hold this page in place of the Library: any page
+    /// but the Library, which is in one pane at a time.
     pub fn fits_library_pane(&self) -> bool {
+        *self != Page::Library
+    }
+
+    /// Whether a click on this page's link in the Library opens it beside
+    /// the Library rather than in its place: what the Library lists, not
+    /// the app's own places, which take the Library's pane.
+    pub fn opens_beside_the_library(&self) -> bool {
         !matches!(
             self,
             Page::Home | Page::Library | Page::Search | Page::Queue | Page::Settings | Page::Game

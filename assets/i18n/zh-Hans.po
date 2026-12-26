@@ -90,12 +90,12 @@ msgid "Search"
 msgstr "搜索"
 
 #: src/ui/sidebar.rs:1095
-msgid "Hide sidebar (Ctrl+B)"
-msgstr "隐藏侧边栏 (Ctrl+B)"
+msgid "Hide pane 2 (Ctrl+B)"
+msgstr "隐藏窗格 2 (Ctrl+B)"
 
 #: src/ui/sidebar.rs:1096
-msgid "Hide sidebar (Cmd+B)"
-msgstr "隐藏侧边栏 (Cmd+B)"
+msgid "Hide pane 2 (Cmd+B)"
+msgstr "隐藏窗格 2 (Cmd+B)"
 
 #: src/ui/sidebar.rs:1105
 msgid "Show as list"
@@ -1609,8 +1609,8 @@ msgid "Colour from album art"
 msgstr "使用专辑封面颜色"
 
 #: src/ui/settings.rs:1237
-msgid "Compact library sidebar"
-msgstr "紧凑的音乐库侧边栏"
+msgid "Compact library list"
+msgstr "紧凑的音乐库列表"
 
 #: src/ui/settings.rs:1238
 msgid "Compact track list"
@@ -1671,8 +1671,8 @@ msgid "Use the current cover's colour on pages and the player bar."
 msgstr "在页面和播放栏中使用当前封面的颜色。"
 
 #: src/ui/settings.rs:1303
-msgid "Show names without covers in the sidebar."
-msgstr "在侧边栏中只显示名称，不显示封面。"
+msgid "Show names without covers in the Library."
+msgstr "在音乐库中只显示名称，不显示封面。"
 
 #: src/ui/settings.rs:1307
 msgid "Show each track on one line without a cover."
@@ -3095,8 +3095,8 @@ msgid "Ctrl+F  or  /"
 msgstr "Ctrl+F  或  /"
 
 #: src/ui/keys.rs:359
-msgid "Show or hide the sidebar"
-msgstr "显示或隐藏侧边栏"
+msgid "Show or hide pane 2"
+msgstr "显示或隐藏窗格 2"
 
 #: src/ui/keys.rs:361
 msgid "Back or forward"
@@ -3514,12 +3514,12 @@ msgid "Played"
 msgstr "已播放"
 
 #: src/ui/topbar.rs:246
-msgid "Show sidebar (Ctrl+B)"
-msgstr "显示侧边栏 (Ctrl+B)"
+msgid "Show pane 2 (Ctrl+B)"
+msgstr "显示窗格 2 (Ctrl+B)"
 
 #: src/ui/topbar.rs:247
-msgid "Show sidebar (Cmd+B)"
-msgstr "显示侧边栏 (Cmd+B)"
+msgid "Show pane 2 (Cmd+B)"
+msgstr "显示窗格 2 (Cmd+B)"
 
 #: src/ui/topbar.rs:266
 msgid "Back"
@@ -5936,20 +5936,25 @@ msgstr "无论打开哪里，每个文件夹都保持从音乐库顶层分配的
 msgid "Folders in the Library list and grid show the colour they have on the map."
 msgstr "音乐库列表和网格中的文件夹显示与地图上相同的颜色。"
 
-#. Translators: Button over a page shown in the Library's pane: shows the Library there again.
+#. Translators: Button over a page shown in pane 2: shows the Library there again.
 #: src/ui/sidebar.rs
 msgid "Back to the Library"
 msgstr "返回音乐库"
 
-#. Translators: Button over a page shown in the Library's pane: that page and the one in the middle of the window change places.
+#. Translators: Button over a page shown in pane 1: shows the Library there.
 #: src/ui/sidebar.rs
-msgid "Swap with the middle page"
-msgstr "与中间的页面互换"
+msgid "Show the Library here"
+msgstr "在此显示音乐库"
 
-#. Translators: Menu item of a playlist, album, artist or podcast: shows it where the Library is, beside the page in the middle.
+#. Translators: Button over a page in either pane: the pages in pane 1 and pane 2 change places.
+#: src/ui/sidebar.rs
+msgid "Swap the panes"
+msgstr "互换两个窗格"
+
+#. Translators: Menu item of a playlist, album, artist or podcast: shows it in pane 2, beside pane 1.
 #: src/ui/widgets.rs
-msgid "Open in the Library pane"
-msgstr "在音乐库面板中打开"
+msgid "Open in pane 2"
+msgstr "在窗格 2 中打开"
 
 #. Translators: A choice of the setting Install updates: as soon as the update is downloaded.
 #: src/settings.rs

@@ -90,12 +90,12 @@ msgid "Search"
 msgstr "Zoeken"
 
 #: src/ui/sidebar.rs:1095
-msgid "Hide sidebar (Ctrl+B)"
-msgstr "Zijbalk verbergen (Ctrl+B)"
+msgid "Hide pane 2 (Ctrl+B)"
+msgstr "Paneel 2 verbergen (Ctrl+B)"
 
 #: src/ui/sidebar.rs:1096
-msgid "Hide sidebar (Cmd+B)"
-msgstr "Zijbalk verbergen (Cmd+B)"
+msgid "Hide pane 2 (Cmd+B)"
+msgstr "Paneel 2 verbergen (Cmd+B)"
 
 #: src/ui/sidebar.rs:1105
 msgid "Show as list"
@@ -1660,8 +1660,8 @@ msgid "Colour from album art"
 msgstr "Kleur van albumhoes"
 
 #: src/ui/settings.rs:1237
-msgid "Compact library sidebar"
-msgstr "Compacte bibliotheekzijbalk"
+msgid "Compact library list"
+msgstr "Compacte bibliotheeklijst"
 
 #: src/ui/settings.rs:1238
 msgid "Compact track list"
@@ -1728,8 +1728,8 @@ msgid "Use the current cover's colour on pages and the player bar."
 msgstr "Gebruik de kleur van de huidige cover op pagina's en in de spelerbalk."
 
 #: src/ui/settings.rs:1303
-msgid "Show names without covers in the sidebar."
-msgstr "Namen zonder covers tonen in de zijbalk."
+msgid "Show names without covers in the Library."
+msgstr "Namen zonder covers tonen in de bibliotheek."
 
 #: src/ui/settings.rs:1307
 msgid "Show each track on one line without a cover."
@@ -3215,8 +3215,8 @@ msgid "Ctrl+F  or  /"
 msgstr "Ctrl+F  of  /"
 
 #: src/ui/keys.rs:359
-msgid "Show or hide the sidebar"
-msgstr "Zijbalk tonen of verbergen"
+msgid "Show or hide pane 2"
+msgstr "Paneel 2 tonen of verbergen"
 
 #: src/ui/keys.rs:361
 msgid "Back or forward"
@@ -3644,12 +3644,12 @@ msgid "Played"
 msgstr "Afgespeeld"
 
 #: src/ui/topbar.rs:246
-msgid "Show sidebar (Ctrl+B)"
-msgstr "Zijbalk tonen (Ctrl+B)"
+msgid "Show pane 2 (Ctrl+B)"
+msgstr "Paneel 2 tonen (Ctrl+B)"
 
 #: src/ui/topbar.rs:247
-msgid "Show sidebar (Cmd+B)"
-msgstr "Zijbalk tonen (Cmd+B)"
+msgid "Show pane 2 (Cmd+B)"
+msgstr "Paneel 2 tonen (Cmd+B)"
 
 #: src/ui/topbar.rs:266
 msgid "Back"
@@ -6106,20 +6106,25 @@ msgstr "Elke map houdt één kleur, verdeeld vanaf de top van de Bibliotheek, wa
 msgid "Folders in the Library list and grid show the colour they have on the map."
 msgstr "Mappen in de lijst en het raster van de Bibliotheek tonen de kleur die ze op de kaart hebben."
 
-#. Translators: Button over a page shown in the Library's pane: shows the Library there again.
+#. Translators: Button over a page shown in pane 2: shows the Library there again.
 #: src/ui/sidebar.rs
 msgid "Back to the Library"
 msgstr "Terug naar de bibliotheek"
 
-#. Translators: Button over a page shown in the Library's pane: that page and the one in the middle of the window change places.
+#. Translators: Button over a page shown in pane 1: shows the Library there.
 #: src/ui/sidebar.rs
-msgid "Swap with the middle page"
-msgstr "Wisselen met de middelste pagina"
+msgid "Show the Library here"
+msgstr "Bibliotheek hier tonen"
 
-#. Translators: Menu item of a playlist, album, artist or podcast: shows it where the Library is, beside the page in the middle.
+#. Translators: Button over a page in either pane: the pages in pane 1 and pane 2 change places.
+#: src/ui/sidebar.rs
+msgid "Swap the panes"
+msgstr "Panelen wisselen"
+
+#. Translators: Menu item of a playlist, album, artist or podcast: shows it in pane 2, beside pane 1.
 #: src/ui/widgets.rs
-msgid "Open in the Library pane"
-msgstr "Openen in het bibliotheekpaneel"
+msgid "Open in pane 2"
+msgstr "Openen in paneel 2"
 
 #. Translators: A choice of the setting Install updates: as soon as the update is downloaded.
 #: src/settings.rs

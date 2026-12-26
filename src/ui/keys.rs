@@ -364,7 +364,7 @@ pub fn shortcuts(locale: Locale) -> Vec<(Cow<'static, str>, Cow<'static, str>)> 
         ),
         (
             keys(SIDEBAR_SHORTCUT),
-            gettext(locale, "Show or hide the sidebar"),
+            gettext(locale, "Show or hide pane 2"),
         ),
         (keys("Alt+←  /  Alt+→"), gettext(locale, "Back or forward")),
         (keys("Alt+Shift+D"), gettext(locale, "Vacuum on or off")),

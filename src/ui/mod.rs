@@ -347,7 +347,7 @@ fn side_panel_grips(app: &mut App, ui: &mut egui::Ui) {
                         ui,
                         &palette,
                         Some(theme::Icon::ArrowLeftRight),
-                        &gettext(app.locale, "Swap with the middle page"),
+                        &gettext(app.locale, "Swap the panes"),
                     ) {
                         app.actions.push(Action::SwapLibraryPage);
                     }
@@ -615,7 +615,27 @@ fn central(app: &mut App, ui: &mut egui::Ui) {
         .frame(Frame::new().fill(app.palette.window))
         .show(ui, |ui| {
             let before = app.actions.len();
-            page_view(app, ui);
+            // The row is for two pages side by side; beside the Library,
+            // the top bar has pane 1's back and forward, and the Library's
+            // own grip swaps the panes.
+            if app.library_in_middle()
+                || !app.library_pane_shown()
+                || app.library_pane_page().is_none()
+            {
+                page_view(app, ui);
+            } else {
+                // Pane 1's row, as pane 2 has over a page, with the page
+                // under it.
+                ui.add_space(4.0);
+                sidebar::pane_row(app, ui, false);
+                ui.add_space(4.0);
+                let rest = ui.available_rect_before_wrap();
+                let mut child =
+                    ui.new_child(egui::UiBuilder::new().id_salt("pane-1-page").max_rect(rest));
+                child.set_clip_rect(rest.intersect(ui.clip_rect()));
+                page_view(app, &mut child);
+                ui.advance_cursor_after_rect(ui.available_rect_before_wrap());
+            }
             app.open_beside_the_middle(before);
         });
 }

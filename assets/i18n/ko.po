@@ -90,12 +90,12 @@ msgid "Search"
 msgstr "검색"
 
 #: src/ui/sidebar.rs:1095
-msgid "Hide sidebar (Ctrl+B)"
-msgstr "사이드바 숨기기 (Ctrl+B)"
+msgid "Hide pane 2 (Ctrl+B)"
+msgstr "패널 2 숨기기 (Ctrl+B)"
 
 #: src/ui/sidebar.rs:1096
-msgid "Hide sidebar (Cmd+B)"
-msgstr "사이드바 숨기기 (Cmd+B)"
+msgid "Hide pane 2 (Cmd+B)"
+msgstr "패널 2 숨기기 (Cmd+B)"
 
 #: src/ui/sidebar.rs:1105
 msgid "Show as list"
@@ -1633,8 +1633,8 @@ msgid "Colour from album art"
 msgstr "앨범 아트에서 색상 가져오기"
 
 #: src/ui/settings.rs:1237
-msgid "Compact library sidebar"
-msgstr "간결한 라이브러리 사이드바"
+msgid "Compact library list"
+msgstr "간결한 라이브러리 목록"
 
 #: src/ui/settings.rs:1238
 msgid "Compact track list"
@@ -1696,8 +1696,8 @@ msgid "Use the current cover's colour on pages and the player bar."
 msgstr "페이지와 플레이어 바에 현재 커버의 색상을 사용합니다."
 
 #: src/ui/settings.rs:1303
-msgid "Show names without covers in the sidebar."
-msgstr "사이드바에 커버 없이 이름만 표시합니다."
+msgid "Show names without covers in the Library."
+msgstr "라이브러리에 커버 없이 이름만 표시합니다."
 
 #: src/ui/settings.rs:1307
 msgid "Show each track on one line without a cover."
@@ -3167,8 +3167,8 @@ msgid "Ctrl+F  or  /"
 msgstr "Ctrl+F  또는  /"
 
 #: src/ui/keys.rs:359
-msgid "Show or hide the sidebar"
-msgstr "사이드바 표시 또는 숨기기"
+msgid "Show or hide pane 2"
+msgstr "패널 2 표시 또는 숨기기"
 
 #: src/ui/keys.rs:361
 msgid "Back or forward"
@@ -3591,12 +3591,12 @@ msgid "Played"
 msgstr "재생함"
 
 #: src/ui/topbar.rs:246
-msgid "Show sidebar (Ctrl+B)"
-msgstr "사이드바 표시 (Ctrl+B)"
+msgid "Show pane 2 (Ctrl+B)"
+msgstr "패널 2 표시 (Ctrl+B)"
 
 #: src/ui/topbar.rs:247
-msgid "Show sidebar (Cmd+B)"
-msgstr "사이드바 표시 (Cmd+B)"
+msgid "Show pane 2 (Cmd+B)"
+msgstr "패널 2 표시 (Cmd+B)"
 
 #: src/ui/topbar.rs:266
 msgid "Back"
@@ -6024,20 +6024,25 @@ msgstr "어디를 열어도 각 폴더는 라이브러리 최상위부터 나눈
 msgid "Folders in the Library list and grid show the colour they have on the map."
 msgstr "라이브러리 목록과 그리드의 폴더에 지도에서와 같은 색을 표시합니다."
 
-#. Translators: Button over a page shown in the Library's pane: shows the Library there again.
+#. Translators: Button over a page shown in pane 2: shows the Library there again.
 #: src/ui/sidebar.rs
 msgid "Back to the Library"
 msgstr "라이브러리로 돌아가기"
 
-#. Translators: Button over a page shown in the Library's pane: that page and the one in the middle of the window change places.
+#. Translators: Button over a page shown in pane 1: shows the Library there.
 #: src/ui/sidebar.rs
-msgid "Swap with the middle page"
-msgstr "가운데 페이지와 바꾸기"
+msgid "Show the Library here"
+msgstr "여기에 라이브러리 표시"
 
-#. Translators: Menu item of a playlist, album, artist or podcast: shows it where the Library is, beside the page in the middle.
+#. Translators: Button over a page in either pane: the pages in pane 1 and pane 2 change places.
+#: src/ui/sidebar.rs
+msgid "Swap the panes"
+msgstr "패널 바꾸기"
+
+#. Translators: Menu item of a playlist, album, artist or podcast: shows it in pane 2, beside pane 1.
 #: src/ui/widgets.rs
-msgid "Open in the Library pane"
-msgstr "라이브러리 패널에서 열기"
+msgid "Open in pane 2"
+msgstr "패널 2에서 열기"
 
 #. Translators: A choice of the setting Install updates: as soon as the update is downloaded.
 #: src/settings.rs

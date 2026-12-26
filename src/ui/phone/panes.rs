@@ -1534,9 +1534,9 @@ mod tests {
         app.apply_actions(&ctx);
         assert_eq!(app.library_pane_page(), None, "its Library again");
         assert_eq!(*app.middle_page(), Page::Home);
-        // A computer keeps Home and its like in the middle.
+        // A computer's two panes are the same equals.
         app.phone = false;
-        assert!(!app.library_pane_fits(&Page::Home));
+        assert!(app.library_pane_fits(&Page::Home));
     }
 
     /// Each menu showing the Library opens what is tapped there in itself.

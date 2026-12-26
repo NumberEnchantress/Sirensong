@@ -1766,13 +1766,27 @@ pub(super) fn in_the_middle(app: &mut App, ui: &mut egui::Ui) {
         });
 }
 
-/// The page the pane holds in place of the Library, under a row that goes
-/// back to the Library, back and forward among this pane's pages, and
-/// changes places with the page in the middle.
+/// The page the pane holds in place of the Library, under its row.
 fn held_page(app: &mut App, ui: &mut egui::Ui) {
+    ui.add_space(4.0);
+    pane_row(app, ui, true);
+    ui.add_space(4.0);
+    // The page has margins of its own, so it takes the panel's whole width.
+    let mut rest = ui.available_rect_before_wrap();
+    rest.min.x -= 12.0;
+    rest.max.x += 8.0;
+    let mut child = ui.new_child(egui::UiBuilder::new().id_salt("held-page").max_rect(rest));
+    child.set_clip_rect(rest.intersect(ui.clip_rect()));
+    app.with_library_page(|app| super::page_view(app, &mut child));
+    ui.advance_cursor_after_rect(ui.available_rect_before_wrap());
+}
+
+/// The row over a page in either pane: the Library, back and forward among
+/// that pane's pages, and the two panes changing places; pane 2's, the one
+/// beside the middle (`second`), can also be hidden.
+pub(super) fn pane_row(app: &mut App, ui: &mut egui::Ui, second: bool) {
     let palette = app.palette;
     let locale = app.locale;
-    ui.add_space(4.0);
     ui.horizontal(|ui| {
         ui.add_space(6.0);
         ui.spacing_mut().item_spacing.x = 2.0;
@@ -1794,18 +1808,26 @@ fn held_page(app: &mut App, ui: &mut egui::Ui) {
             })
             .inner
         };
-        if button(
-            ui,
-            Icon::Library,
-            true,
-            // Translators: Button over a page shown in the Library's pane: shows the Library there again.
-            &gettext(locale, "Back to the Library"),
-        ) {
-            app.actions.push(Action::LeaveLibraryPage);
+        let library = if second {
+            // Translators: Button over a page shown in pane 2: shows the Library there again.
+            gettext(locale, "Back to the Library")
+        } else {
+            // Translators: Button over a page shown in pane 1: shows the Library there.
+            gettext(locale, "Show the Library here")
+        };
+        if button(ui, Icon::Library, true, &library) {
+            app.actions.push(if second {
+                Action::LeaveLibraryPage
+            } else {
+                Action::Open(Page::Library)
+            });
         }
-        let (back, forward) = app
-            .in_library_pane(|app| (app.can_go_back(), app.can_go_forward()))
-            .unwrap_or_default();
+        let (back, forward) = if second {
+            app.in_library_pane(|app| (app.can_go_back(), app.can_go_forward()))
+                .unwrap_or_default()
+        } else {
+            (app.can_go_back(), app.can_go_forward())
+        };
         for (icon, enabled, label, action) in [
             (
                 Icon::ChevronLeft,
@@ -1821,45 +1843,43 @@ fn held_page(app: &mut App, ui: &mut egui::Ui) {
             ),
         ] {
             if button(ui, icon, enabled, &label) {
-                app.actions.push(Action::InLibraryPane(Box::new(action)));
+                app.actions.push(if second {
+                    Action::InLibraryPane(Box::new(action))
+                } else {
+                    action
+                });
             }
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
-            // A phone's Library is a pane of its own, never hidden.
-            if !cfg!(target_os = "android")
+            // A phone's panes are never hidden.
+            if second
+                && !cfg!(target_os = "android")
                 && button(
                     ui,
                     Icon::PanelLeft,
                     true,
                     super::keys::platform_shortcut(
-                        &gettext(locale, "Hide sidebar (Ctrl+B)"),
-                        &gettext(locale, "Hide sidebar (Cmd+B)"),
+                        &gettext(locale, "Hide pane 2 (Ctrl+B)"),
+                        &gettext(locale, "Hide pane 2 (Cmd+B)"),
                     ),
                 )
             {
                 app.actions.push(Action::ToggleSidebar);
             }
-            if button(
-                ui,
-                Icon::ArrowLeftRight,
-                true,
-                // Translators: Button over a page shown in the Library's pane: that page and the one in the middle of the window change places.
-                &gettext(locale, "Swap with the middle page"),
-            ) {
+            if (second || app.library_pane_shown())
+                && button(
+                    ui,
+                    Icon::ArrowLeftRight,
+                    true,
+                    // Translators: Button over a page in either pane: the pages in pane 1 and pane 2 change places.
+                    &gettext(locale, "Swap the panes"),
+                )
+            {
                 app.actions.push(Action::SwapLibraryPage);
             }
         });
     });
-    ui.add_space(4.0);
-    // The page has margins of its own, so it takes the panel's whole width.
-    let mut rest = ui.available_rect_before_wrap();
-    rest.min.x -= 12.0;
-    rest.max.x += 8.0;
-    let mut child = ui.new_child(egui::UiBuilder::new().id_salt("held-page").max_rect(rest));
-    child.set_clip_rect(rest.intersect(ui.clip_rect()));
-    app.with_library_page(|app| super::page_view(app, &mut child));
-    ui.advance_cursor_after_rect(ui.available_rect_before_wrap());
 }
 
 fn expanded_art_rect(ui: &egui::Ui) -> Rect {
@@ -2673,8 +2693,8 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                     palette.secondary,
                     palette.text,
                     super::keys::platform_shortcut(
-                        &gettext(locale, "Hide sidebar (Ctrl+B)"),
-                        &gettext(locale, "Hide sidebar (Cmd+B)"),
+                        &gettext(locale, "Hide pane 2 (Ctrl+B)"),
+                        &gettext(locale, "Hide pane 2 (Cmd+B)"),
                     ),
                 )
                 .clicked()

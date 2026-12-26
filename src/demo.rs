@@ -4818,7 +4818,7 @@ mod tests {
                 .and_then(|(_, node)| node.bounds())
                 .expect("placed")
         };
-        let hide = bounds(&tree, "Hide sidebar (Ctrl+B)", Role::Button);
+        let hide = bounds(&tree, "Hide pane 2 (Ctrl+B)", Role::Button);
         let grid = bounds(&tree, "Show as grid", Role::RadioButton);
         assert!(grid.y0 >= hide.y1, "under the heading: {hide:?} {grid:?}");
         choose(&mut app, "Show as grid");
@@ -7638,6 +7638,67 @@ mod tests {
             vec![accessible_action(back, Do::Click, None)],
         );
         assert_eq!(app.library_pane_page(), None);
+        app.backend.shutdown();
+    }
+
+    /// Either pane holds any page but the Library, with no two widgets
+    /// sharing an id, under the same row: the Library, back, forward and
+    /// the two changing places.
+    #[test]
+    fn the_two_panes_are_equals() {
+        use egui::accesskit::{Action as Do, Role};
+        let (ctx, mut app) = accessible_app("two-equal-panes");
+        app.settings.sidebar_visible = true;
+        app.show_queue_panel = false;
+        let one = Page::Playlist("pl1".into());
+        for page in [
+            Page::Home,
+            Page::Search,
+            Page::Settings,
+            Page::Queue,
+            Page::Game,
+        ] {
+            app.open(one.clone());
+            app.actions.push(Action::OpenInLibraryPane(page.clone()));
+            for _ in 0..3 {
+                let seen = vacuum_frame_sized(&ctx, &mut app, egui::vec2(1280.0, 800.0));
+                let clash = seen
+                    .iter()
+                    .find(|text| text.contains(" use of ") && text.contains(" ID "));
+                assert_eq!(clash, None, "{page:?}");
+            }
+            assert_eq!(app.library_pane_page(), Some(&page), "{page:?}");
+            assert_eq!(app.page(), &one, "{page:?}");
+        }
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        let count = |tree: &egui::accesskit::TreeUpdate, label: &str| {
+            tree.nodes
+                .iter()
+                .filter(|(_, node)| node.role() == Role::Button && node.label() == Some(label))
+                .count()
+        };
+        for label in ["Back", "Forward"] {
+            assert!(count(&tree, label) >= 2, "{label} over both panes");
+        }
+        assert_eq!(count(&tree, "Swap the panes"), 2);
+        assert_eq!(count(&tree, "Back to the Library"), 1, "pane 2's");
+        assert_eq!(count(&tree, "Show the Library here"), 1, "pane 1's");
+
+        // Pane 1's Library button brings the Library there and leaves pane
+        // 2 its page.
+        let here = accessible_node(&tree, "Show the Library here", Role::Button);
+        accessible_frame(&ctx, &mut app, vec![accessible_action(here, Do::Click, None)]);
+        assert_eq!(app.page(), &Page::Library);
+        assert_eq!(app.library_pane_page(), Some(&Page::Game));
+
+        // Beside the Library in pane 2, the top bar and the Library's own
+        // grip serve, and the page keeps its height.
+        app.apply(Action::SwapLibraryPage, &ctx);
+        assert_eq!(app.page(), &Page::Game);
+        assert_eq!(app.library_pane_page(), None);
+        accessible_frame(&ctx, &mut app, vec![]);
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        assert_eq!(count(&tree, "Show the Library here"), 0);
         app.backend.shutdown();
     }
 

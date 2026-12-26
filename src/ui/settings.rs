@@ -1119,7 +1119,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let theme_guide = gettext(locale, "How to make a theme");
     let themes_folder = gettext(locale, "Open themes folder");
     let accent_from_art = gettext(locale, "Colour from album art");
-    let sidebar_compact = gettext(locale, "Compact library sidebar");
+    let sidebar_compact = gettext(locale, "Compact library list");
     let tracklist_compact = gettext(locale, "Compact track list");
     let middle_click = gettext(locale, "Middle-click autoscroll");
     let custom_titlebar = gettext(locale, "Custom title bar");
@@ -1260,7 +1260,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         ),
         RowText::new(
             sidebar_compact.clone(),
-            gettext(locale, "Show names without covers in the sidebar."),
+            gettext(locale, "Show names without covers in the Library."),
         ),
         RowText::new(
             tracklist_compact.clone(),

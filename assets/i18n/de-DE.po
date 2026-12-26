@@ -90,12 +90,12 @@ msgid "Search"
 msgstr "Suche"
 
 #: src/ui/sidebar.rs:1095
-msgid "Hide sidebar (Ctrl+B)"
-msgstr "Seitenleiste ausblenden (Strg+B)"
+msgid "Hide pane 2 (Ctrl+B)"
+msgstr "Bereich 2 ausblenden (Strg+B)"
 
 #: src/ui/sidebar.rs:1096
-msgid "Hide sidebar (Cmd+B)"
-msgstr "Seitenleiste ausblenden (Cmd+B)"
+msgid "Hide pane 2 (Cmd+B)"
+msgstr "Bereich 2 ausblenden (Cmd+B)"
 
 #: src/ui/sidebar.rs:1105
 msgid "Show as list"
@@ -1661,8 +1661,8 @@ msgid "Colour from album art"
 msgstr "Farbe aus dem Albumcover"
 
 #: src/ui/settings.rs:1237
-msgid "Compact library sidebar"
-msgstr "Kompakte Bibliotheksleiste"
+msgid "Compact library list"
+msgstr "Kompakte Bibliotheksliste"
 
 #: src/ui/settings.rs:1238
 msgid "Compact track list"
@@ -1732,8 +1732,8 @@ msgstr ""
 "verwenden."
 
 #: src/ui/settings.rs:1303
-msgid "Show names without covers in the sidebar."
-msgstr "Namen ohne Cover in der Seitenleiste anzeigen."
+msgid "Show names without covers in the Library."
+msgstr "Namen ohne Cover in der Bibliothek anzeigen."
 
 #: src/ui/settings.rs:1307
 msgid "Show each track on one line without a cover."
@@ -3234,8 +3234,8 @@ msgid "Ctrl+F  or  /"
 msgstr "Strg+F  oder  /"
 
 #: src/ui/keys.rs:359
-msgid "Show or hide the sidebar"
-msgstr "Seitenleiste ein- oder ausblenden"
+msgid "Show or hide pane 2"
+msgstr "Bereich 2 ein- oder ausblenden"
 
 #: src/ui/keys.rs:361
 msgid "Back or forward"
@@ -3666,12 +3666,12 @@ msgid "Played"
 msgstr "Gehört"
 
 #: src/ui/topbar.rs:246
-msgid "Show sidebar (Ctrl+B)"
-msgstr "Seitenleiste einblenden (Strg+B)"
+msgid "Show pane 2 (Ctrl+B)"
+msgstr "Bereich 2 einblenden (Strg+B)"
 
 #: src/ui/topbar.rs:247
-msgid "Show sidebar (Cmd+B)"
-msgstr "Seitenleiste einblenden (Cmd+B)"
+msgid "Show pane 2 (Cmd+B)"
+msgstr "Bereich 2 einblenden (Cmd+B)"
 
 #: src/ui/topbar.rs:266
 msgid "Back"
@@ -6132,20 +6132,25 @@ msgstr "Jeder Ordner behält eine Farbe, verteilt ab der obersten Ebene der Bibl
 msgid "Folders in the Library list and grid show the colour they have on the map."
 msgstr "Ordner in Liste und Raster der Bibliothek zeigen ihre Farbe von der Karte."
 
-#. Translators: Button over a page shown in the Library's pane: shows the Library there again.
+#. Translators: Button over a page shown in pane 2: shows the Library there again.
 #: src/ui/sidebar.rs
 msgid "Back to the Library"
 msgstr "Zurück zur Bibliothek"
 
-#. Translators: Button over a page shown in the Library's pane: that page and the one in the middle of the window change places.
+#. Translators: Button over a page shown in pane 1: shows the Library there.
 #: src/ui/sidebar.rs
-msgid "Swap with the middle page"
-msgstr "Mit der mittleren Seite tauschen"
+msgid "Show the Library here"
+msgstr "Bibliothek hier anzeigen"
 
-#. Translators: Menu item of a playlist, album, artist or podcast: shows it where the Library is, beside the page in the middle.
+#. Translators: Button over a page in either pane: the pages in pane 1 and pane 2 change places.
+#: src/ui/sidebar.rs
+msgid "Swap the panes"
+msgstr "Bereiche tauschen"
+
+#. Translators: Menu item of a playlist, album, artist or podcast: shows it in pane 2, beside pane 1.
 #: src/ui/widgets.rs
-msgid "Open in the Library pane"
-msgstr "In der Bibliotheksleiste öffnen"
+msgid "Open in pane 2"
+msgstr "In Bereich 2 öffnen"
 
 #. Translators: A choice of the setting Install updates: as soon as the update is downloaded.
 #: src/settings.rs

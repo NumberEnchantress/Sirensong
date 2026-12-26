@@ -1675,8 +1675,8 @@ pub(crate) fn open_in_library_pane_item(ui: &mut Ui, app: &mut App, page: &Page)
             ui,
             &app.palette,
             Some(Icon::PanelLeft),
-            // Translators: Menu item of a playlist, album, artist or podcast: shows it where the Library is, beside the page in the middle.
-            &gettext(app.locale, "Open in the Library pane"),
+            // Translators: Menu item of a playlist, album, artist or podcast: shows it in pane 2, beside pane 1.
+            &gettext(app.locale, "Open in pane 2"),
         )
     {
         app.actions.push(Action::OpenInLibraryPane(page.clone()));

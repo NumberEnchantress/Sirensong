@@ -93,11 +93,11 @@ msgid "Search"
 msgstr ""
 
 #: src/ui/sidebar.rs:1095
-msgid "Hide sidebar (Ctrl+B)"
+msgid "Hide pane 2 (Ctrl+B)"
 msgstr ""
 
 #: src/ui/sidebar.rs:1096
-msgid "Hide sidebar (Cmd+B)"
+msgid "Hide pane 2 (Cmd+B)"
 msgstr ""
 
 #: src/ui/sidebar.rs:1105
@@ -1617,7 +1617,7 @@ msgid "Colour from album art"
 msgstr ""
 
 #: src/ui/settings.rs:1237
-msgid "Compact library sidebar"
+msgid "Compact library list"
 msgstr ""
 
 #: src/ui/settings.rs:1238
@@ -1679,7 +1679,7 @@ msgid "Use the current cover's colour on pages and the player bar."
 msgstr ""
 
 #: src/ui/settings.rs:1303
-msgid "Show names without covers in the sidebar."
+msgid "Show names without covers in the Library."
 msgstr ""
 
 #: src/ui/settings.rs:1307
@@ -3080,7 +3080,7 @@ msgid "Ctrl+F  or  /"
 msgstr ""
 
 #: src/ui/keys.rs:359
-msgid "Show or hide the sidebar"
+msgid "Show or hide pane 2"
 msgstr ""
 
 #: src/ui/keys.rs:361
@@ -3488,11 +3488,11 @@ msgid "Played"
 msgstr ""
 
 #: src/ui/topbar.rs:246
-msgid "Show sidebar (Ctrl+B)"
+msgid "Show pane 2 (Ctrl+B)"
 msgstr ""
 
 #: src/ui/topbar.rs:247
-msgid "Show sidebar (Cmd+B)"
+msgid "Show pane 2 (Cmd+B)"
 msgstr ""
 
 #: src/ui/topbar.rs:266
@@ -5902,19 +5902,24 @@ msgstr ""
 msgid "Folders in the Library list and grid show the colour they have on the map."
 msgstr ""
 
-#. Translators: Button over a page shown in the Library's pane: shows the Library there again.
+#. Translators: Button over a page shown in pane 2: shows the Library there again.
 #: src/ui/sidebar.rs
 msgid "Back to the Library"
 msgstr ""
 
-#. Translators: Button over a page shown in the Library's pane: that page and the one in the middle of the window change places.
+#. Translators: Button over a page shown in pane 1: shows the Library there.
 #: src/ui/sidebar.rs
-msgid "Swap with the middle page"
+msgid "Show the Library here"
 msgstr ""
 
-#. Translators: Menu item of a playlist, album, artist or podcast: shows it where the Library is, beside the page in the middle.
+#. Translators: Button over a page in either pane: the pages in pane 1 and pane 2 change places.
+#: src/ui/sidebar.rs
+msgid "Swap the panes"
+msgstr ""
+
+#. Translators: Menu item of a playlist, album, artist or podcast: shows it in pane 2, beside pane 1.
 #: src/ui/widgets.rs
-msgid "Open in the Library pane"
+msgid "Open in pane 2"
 msgstr ""
 
 #. Translators: A choice of the setting Install updates: as soon as the update is downloaded.

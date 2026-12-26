@@ -1490,6 +1490,11 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **The devices tile is in the top bar**, after the lyrics, queue and listening activity tiles, and the player bar's is gone. It opens the devices list under it, with room to show the list rather than a row or two. When the bar is short of room the devices tile stays longest; in a narrow window, where the player bar holds the pane tiles, it stays there with them.
 - **The top bar's buttons follow the search field** on the left: the tiles, the mini player, the visualiser, Settings and the account, then the spinner, the badges and the version. The rest of the bar is empty and still moves the window.
 
+### Two equal panes, 26 December 2026 (round 132)
+
+- **The middle page and the Library's pane are pane 1 and pane 2**, with the same powers. Either holds any page but the Library, Home, Search, Settings, the Queue and the game included; pane 2 starts at the Library as before. Both have the same row over their page: the Library, back, forward and "Swap the panes"; pane 2's also hides it. Whichever pane shows the Library has its "Show as" buttons.
+- **Names follow**: "Open in pane 2", "Show pane 2" and "Hide pane 2" (Ctrl+B), "Show or hide pane 2" among the shortcuts, "Compact library list" in Settings, in every language. Settings keep their keys, so nothing she set changes.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

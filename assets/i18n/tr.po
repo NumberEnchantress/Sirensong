@@ -90,12 +90,12 @@ msgid "Search"
 msgstr "Ara"
 
 #: src/ui/sidebar.rs:1095
-msgid "Hide sidebar (Ctrl+B)"
-msgstr "Kenar çubuğunu gizle (Ctrl+B)"
+msgid "Hide pane 2 (Ctrl+B)"
+msgstr "2. paneli gizle (Ctrl+B)"
 
 #: src/ui/sidebar.rs:1096
-msgid "Hide sidebar (Cmd+B)"
-msgstr "Kenar çubuğunu gizle (Cmd+B)"
+msgid "Hide pane 2 (Cmd+B)"
+msgstr "2. paneli gizle (Cmd+B)"
 
 #: src/ui/sidebar.rs:1105
 msgid "Show as list"
@@ -1651,8 +1651,8 @@ msgid "Colour from album art"
 msgstr "Albüm kapağından renk al"
 
 #: src/ui/settings.rs:1237
-msgid "Compact library sidebar"
-msgstr "Kompakt kitaplık kenar çubuğu"
+msgid "Compact library list"
+msgstr "Kompakt kitaplık listesi"
 
 #: src/ui/settings.rs:1238
 msgid "Compact track list"
@@ -1718,8 +1718,8 @@ msgid "Use the current cover's colour on pages and the player bar."
 msgstr "Sayfalarda ve çalar çubuğunda mevcut kapağın rengini kullanır."
 
 #: src/ui/settings.rs:1303
-msgid "Show names without covers in the sidebar."
-msgstr "Kenar çubuğunda adları kapaksız gösterir."
+msgid "Show names without covers in the Library."
+msgstr "Kitaplıkta adları kapaksız gösterir."
 
 #: src/ui/settings.rs:1307
 msgid "Show each track on one line without a cover."
@@ -3208,8 +3208,8 @@ msgid "Ctrl+F  or  /"
 msgstr "Ctrl+F  veya  /"
 
 #: src/ui/keys.rs:359
-msgid "Show or hide the sidebar"
-msgstr "Kenar çubuğunu göster veya gizle"
+msgid "Show or hide pane 2"
+msgstr "2. paneli göster veya gizle"
 
 #: src/ui/keys.rs:361
 msgid "Back or forward"
@@ -3636,12 +3636,12 @@ msgid "Played"
 msgstr "Oynatıldı"
 
 #: src/ui/topbar.rs:246
-msgid "Show sidebar (Ctrl+B)"
-msgstr "Kenar çubuğunu göster (Ctrl+B)"
+msgid "Show pane 2 (Ctrl+B)"
+msgstr "2. paneli göster (Ctrl+B)"
 
 #: src/ui/topbar.rs:247
-msgid "Show sidebar (Cmd+B)"
-msgstr "Kenar çubuğunu göster (Cmd+B)"
+msgid "Show pane 2 (Cmd+B)"
+msgstr "2. paneli göster (Cmd+B)"
 
 #: src/ui/topbar.rs:266
 msgid "Back"
@@ -6096,20 +6096,25 @@ msgstr "Neyi açarsanız açın, her klasör kitaplığın en üstünden dağıt
 msgid "Folders in the Library list and grid show the colour they have on the map."
 msgstr "Kitaplık listesi ve ızgarasındaki klasörler haritadaki renklerini gösterir."
 
-#. Translators: Button over a page shown in the Library's pane: shows the Library there again.
+#. Translators: Button over a page shown in pane 2: shows the Library there again.
 #: src/ui/sidebar.rs
 msgid "Back to the Library"
 msgstr "Kitaplığa dön"
 
-#. Translators: Button over a page shown in the Library's pane: that page and the one in the middle of the window change places.
+#. Translators: Button over a page shown in pane 1: shows the Library there.
 #: src/ui/sidebar.rs
-msgid "Swap with the middle page"
-msgstr "Ortadaki sayfayla yer değiştir"
+msgid "Show the Library here"
+msgstr "Kitaplığı burada göster"
 
-#. Translators: Menu item of a playlist, album, artist or podcast: shows it where the Library is, beside the page in the middle.
+#. Translators: Button over a page in either pane: the pages in pane 1 and pane 2 change places.
+#: src/ui/sidebar.rs
+msgid "Swap the panes"
+msgstr "Panellerin yerini değiştir"
+
+#. Translators: Menu item of a playlist, album, artist or podcast: shows it in pane 2, beside pane 1.
 #: src/ui/widgets.rs
-msgid "Open in the Library pane"
-msgstr "Kitaplık panelinde aç"
+msgid "Open in pane 2"
+msgstr "2. panelde aç"
 
 #. Translators: A choice of the setting Install updates: as soon as the update is downloaded.
 #: src/settings.rs

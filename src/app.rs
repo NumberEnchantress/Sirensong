@@ -1849,7 +1849,7 @@ impl App {
                 .library_page
                 .as_deref()
                 .and_then(Page::decode)
-                .filter(|page| fits_library_pane(cfg!(target_os = "android"), page))
+                .filter(|page| page.fits_library_pane())
                 .filter(|page| !(only_what_i_ask_for && *page == Page::NewReleases))
                 .map(PageView::at),
             in_library_pane: false,
@@ -2427,16 +2427,14 @@ impl App {
     pub(crate) fn with_library_page<R>(&mut self, act: impl FnOnce(&mut Self) -> R) -> Option<R> {
         let before = self.actions.len();
         let result = self.in_library_pane(act)?;
-        let phone = self.phone;
         for action in self.actions.iter_mut().skip(before) {
-            // On a phone the pane is menu 2, and its Library is that pane
-            // holding no page.
-            if phone && matches!(action, Action::Open(Page::Library)) {
+            // Pane 2's Library is that pane holding no page.
+            if matches!(action, Action::Open(Page::Library)) {
                 *action = Action::LeaveLibraryPage;
                 continue;
             }
             let here = match action {
-                Action::Open(page) => fits_library_pane(phone, page),
+                Action::Open(page) => page.fits_library_pane(),
                 Action::OpenUri(_)
                 | Action::OpenSongRadio { .. }
                 | Action::Back
@@ -2469,7 +2467,7 @@ impl App {
         }
         for action in self.actions.iter_mut().skip(before) {
             if let Action::Open(page) = action
-                && page.fits_library_pane()
+                && page.opens_beside_the_library()
             {
                 *action = Action::OpenInLibraryPane(page.clone());
             }
@@ -2492,10 +2490,10 @@ impl App {
             }));
     }
 
-    /// Whether the Library's pane can hold `page`: on a phone, where that
-    /// pane is menu 2, any page but the Library, which it shows holding none.
+    /// Whether pane 2 can hold `page`: any page but the Library, which it
+    /// shows holding none.
     pub(crate) fn library_pane_fits(&self, page: &Page) -> bool {
-        fits_library_pane(self.phone, page)
+        page.fits_library_pane()
     }
 
     /// Whether side panels may be open together. On a phone each is a pane,
@@ -2506,12 +2504,9 @@ impl App {
 
     /// Opens `page` in the Library's pane, showing the pane if it is hidden.
     fn open_in_library_pane(&mut self, page: Page) {
+        // Pane 2's Library is that pane holding no page.
         if !self.library_pane_fits(&page) {
-            if self.phone && page == Page::Library {
-                self.leave_library_page();
-            } else {
-                self.open(page);
-            }
+            self.leave_library_page();
             return;
         }
         if self.library_pane_page().is_none() {
@@ -16862,20 +16857,10 @@ impl App {
                         None if self.can_go_back() => self.apply(Action::Back, ctx),
                         None => self.open(Page::Home),
                     }
-                } else if held.is_none() {
-                    self.open(Page::Library);
-                    if self.library_pane_fits(&middle) {
-                        self.open_in_library_pane(middle);
-                    }
-                } else if let Some(page) = held {
-                    self.open(page);
-                    if self.library_pane_fits(&middle) {
-                        self.open_in_library_pane(middle);
-                    } else {
-                        // Home and its like stay with the middle, so the
-                        // pane goes back to the Library.
-                        self.leave_library_page();
-                    }
+                } else {
+                    // Any page but the Library fits either pane.
+                    self.open(held.unwrap_or(Page::Library));
+                    self.open_in_library_pane(middle);
                 }
             }
             Action::OpenSongRadio { uri, track } => self.open_song_radio(&uri, &track),
@@ -20902,12 +20887,6 @@ impl App {
 /// Whether a cached song still needs its album: none at all, or the
 /// placeholder an album page gives while its details load, which has no
 /// name or cover.
-/// Whether the Library's pane can hold `page`; on a `phone` it is menu 2,
-/// the equal of menu 1, and holds any page but the Library.
-fn fits_library_pane(phone: bool, page: &Page) -> bool {
-    page.fits_library_pane() || (phone && *page != Page::Library)
-}
-
 fn lacks_album(track: &Track) -> bool {
     track
         .album
@@ -21167,7 +21146,7 @@ fn unix_now() -> u64 {
 /// This fork's own version: `v` and the round of changes it ships. A test
 /// holds it to the newest round in NOTES.md. Spotifast's version, which it
 /// is built on, shows beside it only in Settings.
-pub const FORK_VERSION: &str = "v131";
+pub const FORK_VERSION: &str = "v132";
 
 #[cfg(test)]
 #[test]
@@ -30845,8 +30824,8 @@ mod tests {
         assert_eq!(app.page(), &playlist("middle"));
         assert_eq!(app.library_pane_page(), Some(&playlist("one")));
 
-        // What the pane's page asks for opens there, but for Home, which
-        // only the middle shows.
+        // What the pane's page asks for opens there, Home and Settings too:
+        // the two panes are equals.
         app.with_library_page(|app| {
             assert_eq!(app.page(), &playlist("one"));
             assert_eq!(app.middle_page(), &playlist("middle"));
@@ -30864,17 +30843,21 @@ mod tests {
 
         app.with_library_page(|app| app.actions.push(Action::Open(Page::Home)));
         app.apply_actions(&ctx);
-        assert_eq!(app.page(), &Page::Home);
-        assert_eq!(app.library_pane_page(), Some(&playlist("middle")));
+        assert_eq!(app.page(), &playlist("one"));
+        assert_eq!(app.library_pane_page(), Some(&Page::Home));
         app.apply(Action::SwapLibraryPage, &ctx);
-        assert_eq!(app.page(), &playlist("middle"));
-        assert_eq!(app.library_pane_page(), None, "Home stays in the middle");
+        assert_eq!(app.page(), &Page::Home);
+        assert_eq!(app.library_pane_page(), Some(&playlist("one")));
 
-        app.apply(Action::OpenInLibraryPane(playlist("one")), &ctx);
-        app.apply(Action::LeaveLibraryPage, &ctx);
+        // Asking pane 2 for the Library shows its own.
+        app.with_library_page(|app| app.actions.push(Action::Open(Page::Library)));
+        app.apply_actions(&ctx);
         assert_eq!(app.library_pane_page(), None);
+        assert_eq!(app.page(), &Page::Home);
         app.apply(Action::OpenInLibraryPane(Page::Settings), &ctx);
-        assert_eq!(app.page(), &Page::Settings);
+        assert_eq!(app.page(), &Page::Home);
+        assert_eq!(app.library_pane_page(), Some(&Page::Settings));
+        app.apply(Action::OpenInLibraryPane(Page::Library), &ctx);
         assert_eq!(app.library_pane_page(), None);
 
         app.apply(Action::OpenInLibraryPane(playlist("one")), &ctx);
@@ -30909,6 +30892,8 @@ mod tests {
         };
         assert_eq!(start(), Some(Page::Playlist("one".into())));
         std::fs::write(dirs.session_file(), r#"{"library_page":"home"}"#).unwrap();
+        assert_eq!(start(), Some(Page::Home), "pane 2 holds Home too");
+        std::fs::write(dirs.session_file(), r#"{"library_page":"library"}"#).unwrap();
         assert_eq!(start(), None, "only a page the pane can hold");
         let _ = std::fs::remove_dir_all(dirs.config.parent().unwrap());
     }
@@ -31241,14 +31226,15 @@ mod tests {
         assert_eq!(app.library_pane_page(), None, "the Library is back");
         assert!(app.side_panel_open(SidePanel::Library));
 
-        // Home stays with the middle, so the pane has nothing to hold.
+        // Home goes to pane 2 like any page.
         app.open(Page::Home);
         app.apply(Action::SwapLibraryPage, &ctx);
         assert_eq!(app.page(), &Page::Library);
-        assert!(!app.side_panel_open(SidePanel::Library), "not twice");
+        assert_eq!(app.library_pane_page(), Some(&Page::Home));
         draw(&mut app);
         app.apply(Action::SwapLibraryPage, &ctx);
         assert_eq!(app.page(), &Page::Home, "back where it was");
+        assert_eq!(app.library_pane_page(), None);
         assert!(app.side_panel_open(SidePanel::Library));
         assert_eq!(Page::decode(&Page::Library.encode()), Some(Page::Library));
         app.backend.shutdown();

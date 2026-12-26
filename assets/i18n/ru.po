@@ -91,12 +91,12 @@ msgid "Search"
 msgstr "Поиск"
 
 #: src/ui/sidebar.rs:1095
-msgid "Hide sidebar (Ctrl+B)"
-msgstr "Скрыть боковую панель (Ctrl+B)"
+msgid "Hide pane 2 (Ctrl+B)"
+msgstr "Скрыть панель 2 (Ctrl+B)"
 
 #: src/ui/sidebar.rs:1096
-msgid "Hide sidebar (Cmd+B)"
-msgstr "Скрыть боковую панель (Cmd+B)"
+msgid "Hide pane 2 (Cmd+B)"
+msgstr "Скрыть панель 2 (Cmd+B)"
 
 #: src/ui/sidebar.rs:1105
 msgid "Show as list"
@@ -1663,8 +1663,8 @@ msgid "Colour from album art"
 msgstr "Цвет из обложки"
 
 #: src/ui/settings.rs:1237
-msgid "Compact library sidebar"
-msgstr "Компактная боковая панель медиатеки"
+msgid "Compact library list"
+msgstr "Компактный список медиатеки"
 
 #: src/ui/settings.rs:1238
 msgid "Compact track list"
@@ -1730,8 +1730,8 @@ msgid "Use the current cover's colour on pages and the player bar."
 msgstr "Цвет текущей обложки на страницах и в панели плеера."
 
 #: src/ui/settings.rs:1303
-msgid "Show names without covers in the sidebar."
-msgstr "Названия без обложек в боковой панели."
+msgid "Show names without covers in the Library."
+msgstr "Названия без обложек в медиатеке."
 
 #: src/ui/settings.rs:1307
 msgid "Show each track on one line without a cover."
@@ -3229,8 +3229,8 @@ msgid "Ctrl+F  or  /"
 msgstr "Ctrl+F  или  /"
 
 #: src/ui/keys.rs:359
-msgid "Show or hide the sidebar"
-msgstr "Показать или скрыть боковую панель"
+msgid "Show or hide pane 2"
+msgstr "Показать или скрыть панель 2"
 
 #: src/ui/keys.rs:361
 msgid "Back or forward"
@@ -3660,12 +3660,12 @@ msgid "Played"
 msgstr "Прослушано"
 
 #: src/ui/topbar.rs:246
-msgid "Show sidebar (Ctrl+B)"
-msgstr "Показать боковую панель (Ctrl+B)"
+msgid "Show pane 2 (Ctrl+B)"
+msgstr "Показать панель 2 (Ctrl+B)"
 
 #: src/ui/topbar.rs:247
-msgid "Show sidebar (Cmd+B)"
-msgstr "Показать боковую панель (Cmd+B)"
+msgid "Show pane 2 (Cmd+B)"
+msgstr "Показать панель 2 (Cmd+B)"
 
 #: src/ui/topbar.rs:266
 msgid "Back"
@@ -6132,20 +6132,25 @@ msgstr "Каждая папка сохраняет один цвет, распр
 msgid "Folders in the Library list and grid show the colour they have on the map."
 msgstr "Папки в списке и сетке медиатеки показывают тот же цвет, что и на карте."
 
-#. Translators: Button over a page shown in the Library's pane: shows the Library there again.
+#. Translators: Button over a page shown in pane 2: shows the Library there again.
 #: src/ui/sidebar.rs
 msgid "Back to the Library"
 msgstr "Назад к медиатеке"
 
-#. Translators: Button over a page shown in the Library's pane: that page and the one in the middle of the window change places.
+#. Translators: Button over a page shown in pane 1: shows the Library there.
 #: src/ui/sidebar.rs
-msgid "Swap with the middle page"
-msgstr "Поменять местами со страницей в центре"
+msgid "Show the Library here"
+msgstr "Показать медиатеку здесь"
 
-#. Translators: Menu item of a playlist, album, artist or podcast: shows it where the Library is, beside the page in the middle.
+#. Translators: Button over a page in either pane: the pages in pane 1 and pane 2 change places.
+#: src/ui/sidebar.rs
+msgid "Swap the panes"
+msgstr "Поменять панели местами"
+
+#. Translators: Menu item of a playlist, album, artist or podcast: shows it in pane 2, beside pane 1.
 #: src/ui/widgets.rs
-msgid "Open in the Library pane"
-msgstr "Открыть на панели медиатеки"
+msgid "Open in pane 2"
+msgstr "Открыть на панели 2"
 
 #. Translators: A choice of the setting Install updates: as soon as the update is downloaded.
 #: src/settings.rs

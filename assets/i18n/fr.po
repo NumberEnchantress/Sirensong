@@ -90,12 +90,12 @@ msgid "Search"
 msgstr "Rechercher"
 
 #: src/ui/sidebar.rs:1095
-msgid "Hide sidebar (Ctrl+B)"
-msgstr "Masquer la barre latérale (Ctrl+B)"
+msgid "Hide pane 2 (Ctrl+B)"
+msgstr "Masquer le panneau 2 (Ctrl+B)"
 
 #: src/ui/sidebar.rs:1096
-msgid "Hide sidebar (Cmd+B)"
-msgstr "Masquer la barre latérale (Cmd+B)"
+msgid "Hide pane 2 (Cmd+B)"
+msgstr "Masquer le panneau 2 (Cmd+B)"
 
 #: src/ui/sidebar.rs:1105
 msgid "Show as list"
@@ -1661,8 +1661,8 @@ msgid "Colour from album art"
 msgstr "Couleur de la pochette"
 
 #: src/ui/settings.rs:1237
-msgid "Compact library sidebar"
-msgstr "Barre latérale compacte"
+msgid "Compact library list"
+msgstr "Liste compacte de la bibliothèque"
 
 #: src/ui/settings.rs:1238
 msgid "Compact track list"
@@ -1732,8 +1732,8 @@ msgstr ""
 "lecture."
 
 #: src/ui/settings.rs:1303
-msgid "Show names without covers in the sidebar."
-msgstr "Affiche les noms sans pochette dans la barre latérale."
+msgid "Show names without covers in the Library."
+msgstr "Affiche les noms sans pochette dans la Bibliothèque."
 
 #: src/ui/settings.rs:1307
 msgid "Show each track on one line without a cover."
@@ -3238,8 +3238,8 @@ msgid "Ctrl+F  or  /"
 msgstr "Ctrl+F  ou  /"
 
 #: src/ui/keys.rs:359
-msgid "Show or hide the sidebar"
-msgstr "Afficher ou masquer la barre latérale"
+msgid "Show or hide pane 2"
+msgstr "Afficher ou masquer le panneau 2"
 
 #: src/ui/keys.rs:361
 msgid "Back or forward"
@@ -3673,12 +3673,12 @@ msgid "Played"
 msgstr "Écouté"
 
 #: src/ui/topbar.rs:246
-msgid "Show sidebar (Ctrl+B)"
-msgstr "Afficher la barre latérale (Ctrl+B)"
+msgid "Show pane 2 (Ctrl+B)"
+msgstr "Afficher le panneau 2 (Ctrl+B)"
 
 #: src/ui/topbar.rs:247
-msgid "Show sidebar (Cmd+B)"
-msgstr "Afficher la barre latérale (Cmd+B)"
+msgid "Show pane 2 (Cmd+B)"
+msgstr "Afficher le panneau 2 (Cmd+B)"
 
 #: src/ui/topbar.rs:266
 msgid "Back"
@@ -6146,20 +6146,25 @@ msgstr "Chaque dossier garde une couleur, répartie depuis le sommet de la Bibli
 msgid "Folders in the Library list and grid show the colour they have on the map."
 msgstr "Les dossiers de la liste et de la grille de la Bibliothèque affichent leur couleur sur la carte."
 
-#. Translators: Button over a page shown in the Library's pane: shows the Library there again.
+#. Translators: Button over a page shown in pane 2: shows the Library there again.
 #: src/ui/sidebar.rs
 msgid "Back to the Library"
 msgstr "Retour à la Bibliothèque"
 
-#. Translators: Button over a page shown in the Library's pane: that page and the one in the middle of the window change places.
+#. Translators: Button over a page shown in pane 1: shows the Library there.
 #: src/ui/sidebar.rs
-msgid "Swap with the middle page"
-msgstr "Échanger avec la page centrale"
+msgid "Show the Library here"
+msgstr "Afficher la Bibliothèque ici"
 
-#. Translators: Menu item of a playlist, album, artist or podcast: shows it where the Library is, beside the page in the middle.
+#. Translators: Button over a page in either pane: the pages in pane 1 and pane 2 change places.
+#: src/ui/sidebar.rs
+msgid "Swap the panes"
+msgstr "Échanger les panneaux"
+
+#. Translators: Menu item of a playlist, album, artist or podcast: shows it in pane 2, beside pane 1.
 #: src/ui/widgets.rs
-msgid "Open in the Library pane"
-msgstr "Ouvrir dans le panneau de la Bibliothèque"
+msgid "Open in pane 2"
+msgstr "Ouvrir dans le panneau 2"
 
 #. Translators: A choice of the setting Install updates: as soon as the update is downloaded.
 #: src/settings.rs

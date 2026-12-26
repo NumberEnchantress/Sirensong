@@ -309,8 +309,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     Icon::PanelLeft,
                     true,
                     super::keys::platform_shortcut(
-                        &gettext(locale, "Show sidebar (Ctrl+B)"),
-                        &gettext(locale, "Show sidebar (Cmd+B)"),
+                        &gettext(locale, "Show pane 2 (Ctrl+B)"),
+                        &gettext(locale, "Show pane 2 (Cmd+B)"),
                     ),
                 )
                 .clicked()
