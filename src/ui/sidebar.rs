@@ -2563,15 +2563,19 @@ fn view_toggle(app: &mut App, ui: &mut egui::Ui, in_menu: bool) {
             ),
             vec2(VIEW_CELL, rect.height() - 4.0),
         );
-        // One map at a time: while Home shows its map, the Library's waits.
+        // One map at a time: while Home, or pane 1's Library, shows its map,
+        // this Library's waits.
         let blocked = matches!(
             view,
             LibraryView::Circles | LibraryView::Tree | LibraryView::Graph
         ) && !app.settings.home.both_maps
-            && app.home_map_shown();
-        let label = if blocked {
+            && app.other_map_shown();
+        let label = if blocked && app.home_map_shown() {
             // Translators: Hover text on the Library's map views while Home shows the playlist map, with one map at a time.
             gettext(app.locale, "Home shows the map now")
+        } else if blocked {
+            // Translators: Hover text on the map views of the Library in pane 2 while the Library in pane 1 shows the playlist map, with one map at a time.
+            gettext(app.locale, "Pane 1 shows the map now")
         } else {
             view.label(app.locale)
         };

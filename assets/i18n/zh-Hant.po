@@ -6225,3 +6225,8 @@ msgstr "很抱歉。請複製這份報告，並附上一句你當時在做什麼
 #: src/ui/dialogs.rs
 msgid "Copy report"
 msgstr "複製報告"
+
+#. Translators: Hover text on the map views of the Library in pane 2 while the Library in pane 1 shows the playlist map, with one map at a time.
+#: src/ui/sidebar.rs
+msgid "Pane 1 shows the map now"
+msgstr "窗格 1 正在顯示地圖"

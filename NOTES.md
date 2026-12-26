@@ -1490,6 +1490,10 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **The devices tile is in the top bar**, after the lyrics, queue and listening activity tiles, and the player bar's is gone. It opens the devices list under it, with room to show the list rather than a row or two. When the bar is short of room the devices tile stays longest; in a narrow window, where the player bar holds the pane tiles, it stays there with them.
 - **The top bar's buttons follow the search field** on the left: the tiles, the mini player, the visualiser, Settings and the account, then the spinner, the badges and the version. The rest of the bar is empty and still moves the window.
 
+### One map at a time, across both panes, 26 December 2026 (round 141)
+
+- **"One map at a time" now covers the Library in both panes.** While pane 1's Library shows a map, pane 2's Library shows its list or grid, as it does while Home shows the map; its map views say "Pane 1 shows the map now". Turning the setting off lets both maps show.
+
 ### The crash notice on the desktop, 26 December 2026 (round 140)
 
 - **After a crash, the next start says so**, as the phone does: "Sirensong stopped last time", with what the panic log recorded and a **Copy report** button. Links, addresses, Spotify URIs and token-shaped words are hidden first. Each crash is shown once; the panic log itself stays as it was, for bug reports. Crashes from before this version are not shown.

@@ -2344,12 +2344,36 @@ impl App {
         self.settings.home.playlist_map && *self.middle_page() == Page::Home
     }
 
-    /// The Library shows its map: chosen, and not while Home shows one
-    /// unless both may.
+    /// The Library shows its map: chosen, and, unless both may, not while
+    /// Home shows one, nor in pane 2 while pane 1's Library shows one.
     pub fn sidebar_map_shown(&self) -> bool {
         self.settings.sidebar_map
             && (self.library_in_middle() || self.library_pane_page().is_none())
-            && (self.settings.home.both_maps || !self.home_map_shown())
+            && (self.settings.home.both_maps || !self.other_map_shown())
+    }
+
+    /// With one map at a time, the map that keeps the Library being drawn
+    /// to its list or grid: Home's, or pane 1's Library's for pane 2's.
+    pub(crate) fn other_map_shown(&self) -> bool {
+        self.home_map_shown()
+            || (!self.in_middle_library
+                && self.library_pane_shown()
+                && self.library_pane_page().is_none()
+                && self.middle_library_map_shown())
+    }
+
+    /// Pane 1 holds the Library and shows it as a map: in its own look, or
+    /// in pane 2's until it has one.
+    pub(crate) fn middle_library_map_shown(&self) -> bool {
+        if !self.library_in_middle() {
+            return false;
+        }
+        if self.in_middle_library {
+            return self.settings.sidebar_map;
+        }
+        self.settings
+            .middle_library
+            .map_or(self.settings.sidebar_map, |look| look.map)
     }
 
     /// The page being drawn or acted on: the middle's, or the Library pane's
@@ -21407,7 +21431,7 @@ fn unix_now() -> u64 {
 /// This fork's own version: `v` and the round of changes it ships. A test
 /// holds it to the newest round in NOTES.md. Spotifast's version, which it
 /// is built on, shows beside it only in Settings.
-pub const FORK_VERSION: &str = "v140";
+pub const FORK_VERSION: &str = "v141";
 
 #[cfg(test)]
 #[test]
@@ -45892,6 +45916,51 @@ mod tests {
         );
         app.open(Page::Home);
         app.settings.home.both_maps = true;
+        assert!(app.sidebar_map_shown());
+        app.backend.shutdown();
+    }
+
+    /// With the Library in both panes, pane 1's map shows and pane 2's
+    /// waits, unless both maps may show.
+    #[test]
+    fn one_library_map_shows_at_a_time_across_the_panes() {
+        let mut app = pins_app();
+        app.settings.sidebar_visible = true;
+        app.settings.sidebar_map = true;
+        app.open(Page::Library);
+        assert!(app.library_pane_shown());
+        // Pane 1 follows pane 2's map until it has a look of its own.
+        assert!(app.middle_library_map_shown());
+        assert!(
+            app.in_middle_library(|app| app.sidebar_map_shown()),
+            "pane 1's map"
+        );
+        assert!(!app.sidebar_map_shown(), "pane 2 waits");
+        // Pane 1 in rows: pane 2's map shows.
+        app.settings.middle_library = Some(crate::settings::LibraryLook::default());
+        assert!(!app.middle_library_map_shown());
+        assert!(app.sidebar_map_shown());
+        // Pane 1 a map again, both allowed.
+        app.settings.middle_library = Some(crate::settings::LibraryLook {
+            map: true,
+            ..Default::default()
+        });
+        assert!(!app.sidebar_map_shown());
+        app.settings.home.both_maps = true;
+        assert!(app.sidebar_map_shown());
+        assert!(app.in_middle_library(|app| app.sidebar_map_shown()));
+        // One pane, on a phone or with pane 2 hidden: no second map to wait for.
+        app.settings.home.both_maps = false;
+        app.phone = true;
+        assert!(app.sidebar_map_shown());
+        app.phone = false;
+        app.settings.sidebar_visible = false;
+        assert!(app.sidebar_map_shown());
+        app.settings.sidebar_visible = true;
+        // Away from the Library in pane 1, nothing holds pane 2 back.
+        app.settings.home.both_maps = false;
+        app.open(Page::Search);
+        assert!(!app.middle_library_map_shown());
         assert!(app.sidebar_map_shown());
         app.backend.shutdown();
     }

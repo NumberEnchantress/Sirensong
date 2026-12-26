@@ -6356,3 +6356,8 @@ msgstr "Förlåt. Kopiera den här rapporten och skicka den med några ord om va
 #: src/ui/dialogs.rs
 msgid "Copy report"
 msgstr "Kopiera rapport"
+
+#. Translators: Hover text on the map views of the Library in pane 2 while the Library in pane 1 shows the playlist map, with one map at a time.
+#: src/ui/sidebar.rs
+msgid "Pane 1 shows the map now"
+msgstr "Panel 1 visar kartan nu"

@@ -6396,3 +6396,8 @@ msgstr "Ci dispiace. Copia questo rapporto e invialo con due parole su cosa stav
 #: src/ui/dialogs.rs
 msgid "Copy report"
 msgstr "Copia rapporto"
+
+#. Translators: Hover text on the map views of the Library in pane 2 while the Library in pane 1 shows the playlist map, with one map at a time.
+#: src/ui/sidebar.rs
+msgid "Pane 1 shows the map now"
+msgstr "Il pannello 1 mostra ora la mappa"
