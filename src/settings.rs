@@ -373,6 +373,16 @@ pub fn lyrics_scale(kept: f32) -> f32 {
     }
 }
 
+/// How one pane shows the Library: as rows, cards or the map, and the
+/// map's layout when it has one of its own.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LibraryLook {
+    pub grid: bool,
+    pub map: bool,
+    pub map_layout: Option<MapLayout>,
+}
+
 /// How the Home map draws the Library's folders.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -916,6 +926,9 @@ pub struct Settings {
     pub sidebar_grid: bool,
     /// Show the Library as the playlist map in place of rows or cards.
     pub sidebar_map: bool,
+    /// How pane 1 shows the Library, once chosen there; until then it
+    /// shows it as pane 2 does ([`Self::sidebar_grid`], [`Self::sidebar_map`]).
+    pub middle_library: Option<LibraryLook>,
     pub sidebar_width: f32,
     /// The sidebar's width while it shows the map, wider than the list's.
     pub sidebar_map_width: f32,
@@ -1233,6 +1246,7 @@ impl Default for Settings {
             sidebar_compact: false,
             sidebar_grid: false,
             sidebar_map: false,
+            middle_library: None,
             sidebar_width: 320.0,
             sidebar_map_width: 520.0,
             sidebar_page_width: 520.0,

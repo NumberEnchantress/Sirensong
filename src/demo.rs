@@ -7641,6 +7641,76 @@ mod tests {
         app.backend.shutdown();
     }
 
+    /// Both panes show the Library at once, each with its own views, and
+    /// no two widgets share an id; a view chosen in pane 1 is pane 1's.
+    #[test]
+    fn both_panes_show_the_library_with_their_own_views() {
+        use egui::accesskit::{Action as Do, Role};
+        let (ctx, mut app) = accessible_app("library-in-both-panes");
+        app.settings.sidebar_visible = true;
+        app.show_queue_panel = false;
+        app.open(Page::Library);
+        for _ in 0..3 {
+            let seen = vacuum_frame_sized(&ctx, &mut app, egui::vec2(1280.0, 800.0));
+            let clash = seen
+                .iter()
+                .find(|text| text.contains(" use of ") && text.contains(" ID "));
+            assert_eq!(clash, None);
+        }
+        assert!(app.library_in_middle());
+        assert_eq!(app.library_pane_page(), None);
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        let views = |tree: &egui::accesskit::TreeUpdate| {
+            let mut found: Vec<_> = tree
+                .nodes
+                .iter()
+                .filter(|(_, node)| {
+                    node.role() == Role::RadioButton && node.label() == Some("Show as grid")
+                })
+                .map(|(id, node)| (*id, node.bounds().map(|b| b.x0).unwrap_or_default()))
+                .collect();
+            found.sort_by(|a, b| a.1.total_cmp(&b.1));
+            found
+        };
+        let grids = views(&tree);
+        assert_eq!(grids.len(), 2, "a Show as in each pane");
+
+        // A view chosen in one pane leaves the other's alone. Pane 1 looks
+        // as pane 2 does until it has a look of its own.
+        let buttons = |tree: &egui::accesskit::TreeUpdate, label: &str| {
+            let mut found: Vec<_> = tree
+                .nodes
+                .iter()
+                .filter(|(_, node)| node.role() == Role::RadioButton && node.label() == Some(label))
+                .map(|(id, node)| (*id, node.bounds().map(|b| b.x0).unwrap_or_default()))
+                .collect();
+            found.sort_by(|a, b| a.1.total_cmp(&b.1));
+            found.into_iter().map(|(id, _)| id).collect::<Vec<_>>()
+        };
+        let first = buttons(&tree, "Show as grid")[0];
+        accessible_frame(&ctx, &mut app, vec![accessible_action(first, Do::Click, None)]);
+        accessible_frame(&ctx, &mut app, vec![]);
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        if app.settings.sidebar_grid {
+            // That was pane 2's; pane 1 follows it until told otherwise.
+            assert_eq!(app.settings.middle_library, None);
+            let list = buttons(&tree, "Show as list")[1];
+            accessible_frame(&ctx, &mut app, vec![accessible_action(list, Do::Click, None)]);
+            accessible_frame(&ctx, &mut app, vec![]);
+            assert!(app.settings.sidebar_grid, "pane 2 keeps its cards");
+            assert!(app.settings.middle_library.is_some_and(|look| !look.grid && !look.map));
+        } else {
+            // That was pane 1's.
+            assert!(app.settings.middle_library.is_some_and(|look| look.grid));
+            let grid = buttons(&tree, "Show as grid")[1];
+            accessible_frame(&ctx, &mut app, vec![accessible_action(grid, Do::Click, None)]);
+            accessible_frame(&ctx, &mut app, vec![]);
+            assert!(app.settings.sidebar_grid, "pane 2 shows cards");
+            assert!(app.settings.middle_library.is_some_and(|look| look.grid));
+        }
+        app.backend.shutdown();
+    }
+
     /// Either pane holds any page but the Library, with no two widgets
     /// sharing an id, under the same row: the Library, back, forward and
     /// the two changing places.
@@ -18373,7 +18443,7 @@ mod tests {
         frame(&ctx, &mut app);
 
         // Verify the search field is shown and has keyboard focus.
-        let search_id = egui::Id::new("sidebar-search");
+        let search_id = egui::Id::new(("sidebar-search", false));
         let has_focus = ctx.memory(|m| m.has_focus(search_id));
         assert!(
             has_focus,

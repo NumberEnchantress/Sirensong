@@ -1452,6 +1452,9 @@ pub enum Action {
     /// What the page in the Library's pane asked for: it opens and goes back
     /// there, not in the middle.
     InLibraryPane(Box<Action>),
+    /// A change to how the Library looks, asked for in pane 1: it applies to
+    /// pane 1's look, not pane 2's.
+    InMiddleLibrary(Box<Action>),
     /// Shows the Library in its pane again.
     LeaveLibraryPage,
     /// Changes places between the Library pane's page and the middle's.

@@ -1099,6 +1099,10 @@ pub struct App {
     pub playlist_map: crate::ui::playlist_map::MapState,
     /// The same for the map standing in for the Library in the sidebar.
     pub sidebar_map: crate::ui::playlist_map::MapState,
+    /// The same for the Library's map in pane 1, while pane 2 draws its own.
+    middle_map: crate::ui::playlist_map::MapState,
+    /// Pane 1's Library is being drawn or acted on, with its look swapped in.
+    in_middle_library: bool,
     /// The picker window, while one is open, and its map's own view.
     pub picker: Option<crate::model::Picker>,
     pub picker_map: crate::ui::playlist_map::MapState,
@@ -1972,6 +1976,8 @@ impl App {
             theme_save_undo: None,
             playlist_map: Default::default(),
             sidebar_map: Default::default(),
+            middle_map: Default::default(),
+            in_middle_library: false,
             picker: None,
             picker_map: Default::default(),
             shuffle_wanted: session.shuffle_on,
@@ -2358,10 +2364,50 @@ impl App {
         *self.middle_page() == Page::Library
     }
 
-    /// The Library's pane is drawn beside the middle.
+    /// The Library's pane is drawn beside the middle. On the desktop it shows
+    /// the Library even while pane 1 does, each pane in its own look; a
+    /// phone's menus show it in one place at a time.
     pub(crate) fn library_pane_shown(&self) -> bool {
         self.settings.sidebar_visible
-            && (!self.library_in_middle() || self.library_pane_page().is_some())
+            && (!self.phone || !self.library_in_middle() || self.library_pane_page().is_some())
+    }
+
+    /// Runs `act` with pane 1's look of the Library standing for the
+    /// Library's look, and its own map. What `act` asks to change about the
+    /// look then changes pane 1's.
+    pub(crate) fn in_middle_library<R>(&mut self, act: impl FnOnce(&mut Self) -> R) -> R {
+        if self.in_middle_library {
+            return act(self);
+        }
+        let before = self.actions.len();
+        self.change_library_look();
+        self.in_middle_library = true;
+        let result = act(self);
+        self.in_middle_library = false;
+        self.change_library_look();
+        for action in self.actions.iter_mut().skip(before) {
+            if matches!(
+                action,
+                Action::SetLibraryGrid(_)
+                    | Action::SetLibraryMap(_)
+                    | Action::SetMapLayout { side: true, .. }
+            ) {
+                let inner = std::mem::replace(action, Action::Back);
+                *action = Action::InMiddleLibrary(Box::new(inner));
+            }
+        }
+        result
+    }
+
+    fn change_library_look(&mut self) {
+        std::mem::swap(&mut self.sidebar_map, &mut self.middle_map);
+        let settings = &mut self.settings;
+        let Some(look) = &mut settings.middle_library else {
+            return;
+        };
+        std::mem::swap(&mut settings.sidebar_grid, &mut look.grid);
+        std::mem::swap(&mut settings.sidebar_map, &mut look.map);
+        std::mem::swap(&mut settings.home.sidebar_map_layout, &mut look.map_layout);
     }
 
     /// The page in the middle of the window.
@@ -2385,6 +2431,11 @@ impl App {
         let mut pages = vec![self.middle_page().clone()];
         pages.extend(self.library_pane_page().cloned());
         pages
+    }
+
+    /// Whether the Library being drawn is pane 1's.
+    pub(crate) fn drawing_middle_library(&self) -> bool {
+        self.in_middle_library
     }
 
     /// Whether the page being drawn is the Library pane's.
@@ -17022,6 +17073,18 @@ impl App {
             Action::InLibraryPane(inner) => {
                 self.in_library_pane(|app| app.apply(*inner, ctx));
             }
+            Action::InMiddleLibrary(inner) => {
+                // Pane 1 starts from pane 2's look the first time it changes.
+                let settings = &mut self.settings;
+                settings
+                    .middle_library
+                    .get_or_insert(crate::settings::LibraryLook {
+                        grid: settings.sidebar_grid,
+                        map: settings.sidebar_map,
+                        map_layout: settings.home.sidebar_map_layout,
+                    });
+                self.in_middle_library(|app| app.apply(*inner, ctx));
+            }
             Action::LeaveLibraryPage => self.leave_library_page(),
             Action::SwapLibraryPage => {
                 let middle = self.middle_page().clone();
@@ -21344,7 +21407,7 @@ fn unix_now() -> u64 {
 /// This fork's own version: `v` and the round of changes it ships. A test
 /// holds it to the newest round in NOTES.md. Spotifast's version, which it
 /// is built on, shows beside it only in Settings.
-pub const FORK_VERSION: &str = "v137";
+pub const FORK_VERSION: &str = "v138";
 
 #[cfg(test)]
 #[test]
@@ -45763,6 +45826,52 @@ mod tests {
             serde_json::from_str(r#"{"home":{"map_layout":"circles"}}"#).unwrap();
         app.settings.home = old.home;
         assert_eq!(app.map_layout(true), MapLayout::Circles);
+        app.backend.shutdown();
+    }
+
+    /// Both panes may show the Library at once, each in its own look: pane
+    /// 1 follows pane 2's until its own is chosen, and what pane 1 asks for
+    /// changes pane 1's alone.
+    #[test]
+    fn both_panes_show_the_library_each_in_its_own_look() {
+        let mut app = pins_app();
+        let ctx = egui::Context::default();
+        app.settings.sidebar_visible = true;
+        app.open(Page::Library);
+        assert!(app.library_in_middle());
+        assert!(app.library_pane_page().is_none());
+        assert!(app.library_pane_shown(), "pane 2 shows its Library too");
+        app.phone = true;
+        assert!(!app.library_pane_shown(), "a phone shows it in one place");
+        app.phone = false;
+
+        // Until chosen, pane 1 looks as pane 2 does.
+        app.settings.sidebar_grid = true;
+        assert!(app.in_middle_library(|app| app.settings.sidebar_grid));
+
+        // A view chosen in pane 1 is pane 1's.
+        app.in_middle_library(|app| app.actions.push(Action::SetLibraryMap(true)));
+        let asked = std::mem::take(&mut app.actions);
+        assert!(matches!(asked.as_slice(), [Action::InMiddleLibrary(_)]));
+        for action in asked {
+            app.apply(action, &ctx);
+        }
+        assert!(!app.settings.sidebar_map, "pane 2 keeps its cards");
+        assert!(app.settings.sidebar_grid);
+        let look = app.settings.middle_library.expect("pane 1 has its own look");
+        assert!(look.map && look.grid, "{look:?}");
+        assert!(app.in_middle_library(|app| app.settings.sidebar_map));
+
+        // Pane 2's own choice leaves pane 1's alone.
+        app.apply(Action::SetLibraryGrid(false), &ctx);
+        assert!(!app.settings.sidebar_grid);
+        assert!(app.in_middle_library(|app| app.settings.sidebar_grid));
+        assert!(!app.in_middle_library, "the look is swapped back");
+
+        // Older settings have no look for pane 1.
+        let old: crate::settings::Settings =
+            serde_json::from_str(r#"{"sidebar_grid":true}"#).unwrap();
+        assert_eq!(old.middle_library, None);
         app.backend.shutdown();
     }
 

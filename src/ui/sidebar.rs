@@ -1762,7 +1762,7 @@ pub(super) fn in_the_middle(app: &mut App, ui: &mut egui::Ui) {
         })
         .show(ui, |ui| {
             ui.set_min_size(ui.available_size());
-            contents(app, ui, None);
+            app.in_middle_library(|app| contents(app, ui, None));
         });
 }
 
@@ -2635,7 +2635,9 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
     let icons = ui.max_rect().width() + SIDEBAR_MARGIN_X < ICONS_ONLY_BELOW;
     let mut shown = Shown::of(&app.settings.library_kinds);
     let filter = listed_shelves(app, shown)[0];
-    let show_search_id = egui::Id::new("sidebar-show-search");
+    // Both panes may show the Library, each with its own search line.
+    let pane = app.drawing_middle_library();
+    let show_search_id = egui::Id::new(("sidebar-show-search", pane));
     let mut show_search = ui
         .data(|data| data.get_temp::<bool>(show_search_id))
         .unwrap_or(false);
@@ -2909,7 +2911,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
             ui,
             &palette,
             app.locale,
-            egui::Id::new("sidebar-search"),
+            egui::Id::new(("sidebar-search", pane)),
             &mut app.library.filter,
             &gettext(locale, "Search in Your Library"),
             ui.available_width() - 4.0,
