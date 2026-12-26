@@ -20,11 +20,12 @@ const TINT_SESSION_ID: &str = "player-bar-tint-session";
 const LIKED_POPUP_ID: &str = "player-bar-liked-playlists";
 /// How strongly the visualizer shows through behind the controls: the
 /// spectrum's bars fade from their foot to their top, with a glow around
-/// them, a brighter cap above, and a pulse along the foot with the bass.
+/// them and a brighter cap above. Nothing flashes the whole bar: a bar's
+/// light is where it reaches, so the bar is no brighter or darker as a whole
+/// than its bands are.
 const SPECTRUM_ALPHA: (f32, f32) = (0.28, 0.08);
 const GLOW_ALPHA: f32 = 0.12;
 const PEAK_ALPHA: f32 = 0.7;
-const PULSE_ALPHA: f32 = 0.35;
 /// The peak cap's thickness, and its gap above the band.
 const PEAK_HEIGHT: f32 = 2.0;
 const PEAK_GAP: f32 = 2.0;
@@ -390,7 +391,7 @@ fn visualizer(app: &mut App, ui: &egui::Ui, rect: Rect, now: Option<&NowPlaying>
 /// The visualizer's colours, swept across from the bass to the treble. With
 /// colour from album art they are the cover's own: its hues in the cover's
 /// order, then its grey, drawn as a plain grey even when it is a near-black
-/// with a cast, so the bass and its pulse carry a hue whenever the cover has
+/// with a cast, so the bass carries a hue whenever the cover has
 /// one. Otherwise they are the theme's accent for the bass, and the same
 /// turned a sixth of the way round the colour wheel for the treble. Each hue
 /// is made vivid, then all are kept to a band of
@@ -551,9 +552,8 @@ fn shaded(mesh: &mut egui::Mesh, rect: Rect, top: Color32, bottom: Color32) {
 }
 
 /// Bars rising from the foot of the player bar, swept across the
-/// visualizer's colours from the bass to the treble, with a soft glow, a
-/// peak cap hanging above each, and the whole foot of the bar breathing with
-/// the bass.
+/// visualizer's colours from the bass to the treble, with a soft glow and a
+/// peak cap hanging above each.
 fn spectrum(
     painter: &egui::Painter,
     rect: Rect,
@@ -567,17 +567,6 @@ fn spectrum(
     // A full band reaches the top, with room above for its cap.
     let reach = rect.height() - PEAK_GAP - PEAK_HEIGHT - 1.0;
     let mut mesh = egui::Mesh::default();
-
-    // The bass pulse: a glow along the foot, as strong as the low bands.
-    let bass = levels.iter().take(levels.len() / 8).copied().sum::<f32>()
-        / (levels.len() / 8).max(1) as f32;
-    let pulse = Rect::from_min_max(pos2(rect.left(), rect.center().y), rect.right_bottom());
-    shaded(
-        &mut mesh,
-        pulse,
-        Color32::TRANSPARENT,
-        swept(colours, 0.0).gamma_multiply(PULSE_ALPHA * strength * bass * bass),
-    );
 
     for (index, (level, peak)) in levels.iter().zip(peaks).enumerate() {
         let left = rect.left() + index as f32 * (width + SPECTRUM_GAP);

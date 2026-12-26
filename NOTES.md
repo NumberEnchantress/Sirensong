@@ -1490,6 +1490,11 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **The devices tile is in the top bar**, after the lyrics, queue and listening activity tiles, and the player bar's is gone. It opens the devices list under it, with room to show the list rather than a row or two. When the bar is short of room the devices tile stays longest; in a narrow window, where the player bar holds the pane tiles, it stays there with them.
 - **The top bar's buttons follow the search field** on the left: the tiles, the mini player, the visualiser, Settings and the account, then the spinner, the badges and the version. The rest of the bar is empty and still moves the window.
 
+### A steadier spectrum, 26 December 2026 (round 134)
+
+- **The player bar's spectrum no longer brightens and dims as a whole.** The flash of light along the foot of the bar with each bass beat is gone; it was what made the whole bar pulse. Each bar is as bright as it is tall, and no brighter.
+- **The bars read the sound on a fixed scale**, as most analysers do: a longer window (2048 samples), bands spaced evenly in pitch from 40 Hz to 16 kHz, levels in decibels from -60 to -12 dB of full scale, and the treble lifted 3 dB an octave so the right of the bar isn't dark. Quiet passages stay low, loud ones high, and the bars still rise at once and fall by the clock. Measured on three test clips: on a dense one the whole bar's frame-to-frame jump in brightness is six times smaller, on one with a wide range three times smaller, and a quiet one, nearly black before, now uses a quarter of the height instead of 3%. The mini player's Winamp analyser is unchanged.
+
 ### Two equal panes, 26 December 2026 (round 132)
 
 - **The middle page and the Library's pane are pane 1 and pane 2**, with the same powers. Either holds any page but the Library, Home, Search, Settings, the Queue and the game included; pane 2 starts at the Library as before. Both have the same row over their page: the Library, back, forward and "Swap the panes"; pane 2's also hides it. Whichever pane shows the Library has its "Show as" buttons.

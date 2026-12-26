@@ -598,27 +598,44 @@ pub fn scope_shade(row: u8) -> usize {
     }
 }
 
-/// Samples in one spectrum of the player bar's analyser: Winamp's own.
-pub const WIDE_SAMPLES: usize = FFT_SAMPLES;
-/// The player bar's bands: every one of Winamp's semitone columns as a bar
-/// of its own, where the skin groups them four to a bar.
+/// Samples in one spectrum of the player bar's analyser: 46 ms, four times
+/// Winamp's, so the bass's notes are told apart.
+pub const WIDE_SAMPLES: usize = 2048;
+/// The player bar's bands: as many as Winamp's columns, spaced evenly in
+/// pitch from [`WIDE_LOW`] to [`WIDE_HIGH`].
 pub const WIDE_BANDS: usize = COLUMNS;
-/// How fast a bar falls, in heights per second: Winamp's twelve
-/// sixteenths of a row each sixtieth of a second, over fifteen rows.
-const WIDE_FALL: f32 = FALLOFF / MAX_HEIGHT / 0.016_667;
+const WIDE_LOW: f32 = 40.0;
+const WIDE_HIGH: f32 = 16_000.0;
+/// The fixed range the bars span, in decibels of full scale. Nothing
+/// rescales to the song, so a quiet song stays low, a loud one high, and
+/// the bars never brighten or dim together as a level is chased.
+const WIDE_FLOOR_DB: f32 = -60.0;
+const WIDE_CEILING_DB: f32 = -12.0;
+/// The lift for the treble, in decibels an octave about 1 kHz: music
+/// carries less in each higher octave, which would leave the right of the
+/// bar dark.
+const WIDE_TILT_DB: f32 = 3.0;
+/// How fast a bar falls, in decibels a second: the whole range in about
+/// two thirds of a second.
+const WIDE_FALL_DB: f32 = 80.0;
 /// How long a peak cap hangs above its band before it drops, and how fast
 /// it then falls, in heights per second squared.
 const PEAK_HOLD: f32 = 0.35;
 const PEAK_GRAVITY: f32 = 2.4;
 
-/// The player bar's spectrum analyser: Winamp's classic analyser, with
-/// each of its seventy-five columns as a bar, heights from 0 to 1 instead
-/// of whole rows, and falls timed by the clock, so they move smoothly at
-/// any frame rate.
+/// The player bar's spectrum analyser: the sound's power in bands spaced
+/// evenly in pitch, under a Hann window, in decibels over a fixed range,
+/// with the treble lifted. Bars rise at once and fall by the clock, so they
+/// move the same at any frame rate.
 pub struct WideAnalyser {
     fft: Fft,
-    wave: [f32; FFT_SAMPLES],
-    spectrum: [f32; SPECTRUM_BINS],
+    spectrum: Vec<f32>,
+    /// Each band's first and last FFT bin.
+    bins: [(usize, usize); WIDE_BANDS],
+    /// Each band's treble lift, in decibels.
+    tilt: [f32; WIDE_BANDS],
+    /// Each band's level in decibels, and from 0 to 1.
+    decibels: [f32; WIDE_BANDS],
     levels: [f32; WIDE_BANDS],
     /// Each band's peak cap, how long it has hung there, and how fast it
     /// is falling.
@@ -630,10 +647,30 @@ pub struct WideAnalyser {
 
 impl Default for WideAnalyser {
     fn default() -> Self {
+        let bin_hz = SAMPLE_RATE as f32 / WIDE_SAMPLES as f32;
+        let edge = |band: usize| WIDE_LOW * (WIDE_HIGH / WIDE_LOW).powf(band as f32 / WIDE_BANDS as f32);
+        let mut bins = [(0, 0); WIDE_BANDS];
+        let mut tilt = [0.0; WIDE_BANDS];
+        for band in 0..WIDE_BANDS {
+            let (low, high) = (edge(band), edge(band + 1));
+            let first = (low / bin_hz).ceil() as usize;
+            let last = ((high / bin_hz).ceil() as usize).saturating_sub(1);
+            let centre = (low * high).sqrt();
+            // A band narrower than a bin reads the nearest one.
+            bins[band] = if last >= first {
+                (first, last)
+            } else {
+                let nearest = (centre / bin_hz).round() as usize;
+                (nearest, nearest)
+            };
+            tilt[band] = WIDE_TILT_DB * (centre / 1000.0).log2();
+        }
         Self {
-            fft: Fft::new(FFT_SAMPLES),
-            wave: [0.0; FFT_SAMPLES],
-            spectrum: [0.0; SPECTRUM_BINS],
+            fft: Fft::new(WIDE_SAMPLES),
+            spectrum: vec![0.0; WIDE_SAMPLES / 2],
+            bins,
+            tilt,
+            decibels: [WIDE_FLOOR_DB; WIDE_BANDS],
             levels: [0.0; WIDE_BANDS],
             peaks: [0.0; WIDE_BANDS],
             held: [0.0; WIDE_BANDS],
@@ -645,8 +682,8 @@ impl Default for WideAnalyser {
 
 impl WideAnalyser {
     /// Moves the bars towards the spectrum of `samples` (mono, -1 to 1,
-    /// `WIDE_SAMPLES` of them): up at once, as Winamp's, and down at its
-    /// rate for the time since the last step.
+    /// `WIDE_SAMPLES` of them): up at once, and down at
+    /// [`WIDE_FALL_DB`] for the time since the last step.
     pub fn step(&mut self, samples: &[f32], now: Instant) -> [f32; WIDE_BANDS] {
         let elapsed = self
             .last
@@ -654,19 +691,25 @@ impl WideAnalyser {
             .min(Duration::from_millis(250))
             .as_secs_f32();
         self.last = Some(now);
-        self.wave.fill(0.0);
-        for (slot, sample) in self.wave.iter_mut().zip(samples) {
-            *slot = sample * CHANNEL_SUM;
-        }
-        self.fft.spectrum(&self.wave, &mut self.spectrum);
-        let columns = bands(&self.spectrum);
-        for (level, column) in self.levels.iter_mut().zip(columns) {
-            let target = column.min(MAX_HEIGHT) / MAX_HEIGHT;
-            *level = (*level - WIDE_FALL * elapsed).max(target);
+        self.fft.spectrum(samples, &mut self.spectrum);
+        // A full-scale sine under the window peaks at a quarter of the
+        // samples; the FFT's magnitudes come halved.
+        let full_scale = (WIDE_SAMPLES as f32 / 4.0 * SPEC_SCALE).powi(2);
+        let range = WIDE_CEILING_DB - WIDE_FLOOR_DB;
+        for band in 0..WIDE_BANDS {
+            let (first, last) = self.bins[band];
+            let power: f32 = self.spectrum[first.min(self.spectrum.len() - 1)
+                ..=last.min(self.spectrum.len() - 1)]
+                .iter()
+                .map(|magnitude| magnitude * magnitude)
+                .sum();
+            let target = (10.0 * (power / full_scale).max(1e-12).log10() + self.tilt[band])
+                .clamp(WIDE_FLOOR_DB, WIDE_CEILING_DB);
+            let decibels = &mut self.decibels[band];
+            *decibels = (*decibels - WIDE_FALL_DB * elapsed).max(target);
+            let level = (*decibels - WIDE_FLOOR_DB) / range;
             // Too low to see: at rest.
-            if *level < 0.01 {
-                *level = 0.0;
-            }
+            self.levels[band] = if level < 0.01 { 0.0 } else { level };
         }
         for band in 0..WIDE_BANDS {
             let level = self.levels[band];
@@ -1058,8 +1101,8 @@ mod tests {
         for (slow, fast) in slow.iter().zip(fast) {
             assert!((slow - fast).abs() < 0.01, "{slow} against {fast}");
         }
-        // Winamp's bars cross the whole height in a third of a second.
-        assert!(slow.iter().all(|level| *level < 0.7));
+        // The bars cross the whole height in about two thirds of a second.
+        assert!(slow.iter().all(|level| *level < 0.9));
     }
     #[test]
     fn full_scale_follows_the_volume_still_to_come() {
@@ -1079,6 +1122,43 @@ mod tests {
         assert!((line[1] - 0.14).abs() < 1e-6, "{}", line[1]);
         assert_eq!(scope_line(&[0.9, -0.9], 1), vec![1.0]);
         assert_eq!(scope_line(&[], 3), vec![0.0; 3], "silence past the end");
+    }
+
+    /// The bars stand on a fixed scale: a tone 20 dB quieter stands 20 dB
+    /// lower, and stays there however long it plays, so nothing is turned
+    /// up to fill the bar.
+    #[test]
+    fn the_wide_analyser_keeps_a_fixed_scale() {
+        let level_of = |amplitude: f32, seconds: u32| {
+            let mut analyser = WideAnalyser::default();
+            let start = Instant::now();
+            let tone = sine(1000.0, amplitude, WIDE_SAMPLES);
+            let mut levels = [0.0; WIDE_BANDS];
+            for frame in 0..(60 * seconds).max(1) {
+                levels = analyser.step(&tone, start + STEP * frame);
+            }
+            levels.iter().copied().fold(0.0, f32::max)
+        };
+        let loud = level_of(0.1, 1);
+        let quiet = level_of(0.01, 1);
+        let range = WIDE_CEILING_DB - WIDE_FLOOR_DB;
+        assert!(((loud - quiet) * range - 20.0).abs() < 1.0, "{loud} {quiet}");
+        assert!((0.3..0.5).contains(&quiet), "quiet stays low: {quiet}");
+        assert!((level_of(0.01, 3) - quiet).abs() < 0.01, "no gain creeps up");
+    }
+
+    /// The treble is lifted a few decibels an octave, so a tone three
+    /// octaves above another of the same strength stands higher.
+    #[test]
+    fn the_wide_analyser_lifts_the_treble() {
+        let level_of = |hz: f32| {
+            let mut analyser = WideAnalyser::default();
+            let levels = analyser.step(&sine(hz, 0.03, WIDE_SAMPLES), Instant::now());
+            levels.iter().copied().fold(0.0, f32::max)
+        };
+        let (mid, high) = (level_of(1000.0), level_of(8000.0));
+        let lift = (high - mid) * (WIDE_CEILING_DB - WIDE_FLOOR_DB);
+        assert!((lift - 3.0 * WIDE_TILT_DB).abs() < 2.0, "{mid} {high} {lift}");
     }
 
     /// A peak cap hangs where the band last reached, then falls after it.
