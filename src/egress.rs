@@ -306,6 +306,7 @@ mod tests {
         "127.0.0.1",
         "192.168.8.166",
         "fe80::1",
+        "accounts.example",
         "art.example",
         "example.com",
         "example.invalid",
@@ -315,6 +316,7 @@ mod tests {
         "proxy.invalid",
         "spoof.example",
         "test",
+        "x.example",
         "x",
         "x.org",
     ];
