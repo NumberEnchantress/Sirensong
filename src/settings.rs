@@ -611,6 +611,20 @@ impl PlayerBarVis {
     }
 }
 
+/// How the player bar's visualizer and the waveform seek bar share the bar.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum VisWithWave {
+    /// The visualizer fades out around the seek bar.
+    Fade,
+    /// No visualizer behind the seek bar: its bars near the playhead move
+    /// with the sound instead.
+    Strip,
+    /// The visualizer keeps to a thin band along the bar's top edge.
+    #[default]
+    Edge,
+}
+
 /// Mini-player visualizer mode.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -838,6 +852,9 @@ pub struct Settings {
     pub player_bar_vis: PlayerBarVis,
     /// Allow clicks on the player bar background to cycle visualizer modes.
     pub player_bar_vis_click: bool,
+    /// How the player bar's visualizer and the waveform seek bar share the
+    /// bar, while both are shown.
+    pub vis_with_wave: VisWithWave,
     /// The seek bar drawn as the playing song's waveform, coloured by its
     /// low and high sound, as heard here and kept on this computer. On by
     /// default since round 109.
@@ -1216,6 +1233,7 @@ impl Default for Settings {
             accent_from_art: true,
             player_bar_vis: PlayerBarVis::Off,
             player_bar_vis_click: true,
+            vis_with_wave: VisWithWave::Edge,
             waveform_seek: true,
             waveform_seek_offered: false,
             waveform_rainbow: false,
@@ -2537,6 +2555,27 @@ mod tests {
         assert_eq!(PlayerBarVis::Spectrum.next(), PlayerBarVis::Waveform);
         assert_eq!(PlayerBarVis::Waveform.next(), PlayerBarVis::Both);
         assert_eq!(PlayerBarVis::Both.next(), PlayerBarVis::Off);
+    }
+
+    #[test]
+    fn the_visualizer_keeps_to_the_top_edge_unless_told_otherwise() {
+        use super::VisWithWave;
+        assert_eq!(Settings::default().vis_with_wave, VisWithWave::Edge);
+        let old: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(old.vis_with_wave, VisWithWave::Edge);
+        for way in [VisWithWave::Fade, VisWithWave::Strip, VisWithWave::Edge] {
+            let restored: Settings = serde_json::from_str(
+                &serde_json::to_string(&Settings {
+                    vis_with_wave: way,
+                    ..Settings::default()
+                })
+                .unwrap(),
+            )
+            .unwrap();
+            assert_eq!(restored.vis_with_wave, way);
+        }
+        let fade: Settings = serde_json::from_str(r#"{"vis_with_wave":"fade"}"#).unwrap();
+        assert_eq!(fade.vis_with_wave, VisWithWave::Fade);
     }
 
     #[test]

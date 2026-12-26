@@ -6264,3 +6264,31 @@ msgstr "모든 곡, 앨범, 아티스트, 플레이리스트, 사람이 어디�
 #: src/ui/settings.rs
 msgid "In Tree and Circles, each folder is a coloured band with its name, and a tap on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one."
 msgstr "트리와 원에서 각 폴더는 이름이 있는 색 띠가 되고, 띠를 탭하면 열립니다. 열린 폴더 안의 폴더들이 무지개를 나눠 갖고, 각 폴더는 자기 몫을 그 안의 폴더들과 다시 나눕니다. 어느 폴더에도 없는 항목은 어두운 테마에서 흰색, 밝은 테마에서 검은색입니다."
+
+#. Translators: A setting: how the player bar's visualizer and the waveform seek bar share the bar.
+#: src/ui/settings.rs
+msgid "Visualizer with the waveform"
+msgstr "파형과 비주얼라이저"
+
+#. Translators: Explains the setting Visualizer with the waveform, and its three choices.
+#: src/ui/settings.rs
+msgid "How the player bar's visualizer and the waveform seek bar share the bar. Fade: the visualizer fades out around the seek bar. Seek bar moves: no visualizer behind it; the seek bar's bars near the playhead move with the sound. Top edge: the visualizer keeps to a thin band along the bar's top."
+msgstr "플레이어 바의 비주얼라이저와 파형 탐색 바가 바를 나누는 방식. 페이드: 탐색 바 주변에서 비주얼라이저가 사라집니다. 탐색 바가 움직임: 뒤에 비주얼라이저 없이 재생 위치 근처의 막대가 소리에 맞춰 움직입니다. 위쪽 가장자리: 비주얼라이저가 바 위쪽의 얇은 띠에 머뭅니다."
+
+#. Translators: Visualizer with the waveform: the visualizer fades out around the seek bar.
+#: src/ui/settings.rs
+msgctxt "visualizer with the waveform"
+msgid "Fade"
+msgstr "페이드"
+
+#. Translators: Visualizer with the waveform: no visualizer behind the seek bar, which moves with the sound instead.
+#: src/ui/settings.rs
+msgctxt "visualizer with the waveform"
+msgid "Seek bar moves"
+msgstr "탐색 바가 움직임"
+
+#. Translators: Visualizer with the waveform: the visualizer keeps to a thin band along the player bar's top edge.
+#: src/ui/settings.rs
+msgctxt "visualizer with the waveform"
+msgid "Top edge"
+msgstr "위쪽 가장자리"

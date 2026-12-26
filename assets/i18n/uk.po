@@ -6383,3 +6383,31 @@ msgstr "Кожна пісня, альбом, виконавець, плейли�
 #: src/ui/settings.rs
 msgid "In Tree and Circles, each folder is a coloured band with its name, and a tap on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one."
 msgstr "У видах «Дерево» й «Кола» кожна тека — кольорова смуга зі своєю назвою; дотик до смуги відкриває її. Теки у відкритій теці ділять між собою веселку, а кожна знову ділить свою частину між вкладеними теками; те, що лежить окремо, біле в темній темі й чорне у світлій."
+
+#. Translators: A setting: how the player bar's visualizer and the waveform seek bar share the bar.
+#: src/ui/settings.rs
+msgid "Visualizer with the waveform"
+msgstr "Візуалізація разом із хвилею"
+
+#. Translators: Explains the setting Visualizer with the waveform, and its three choices.
+#: src/ui/settings.rs
+msgid "How the player bar's visualizer and the waveform seek bar share the bar. Fade: the visualizer fades out around the seek bar. Seek bar moves: no visualizer behind it; the seek bar's bars near the playhead move with the sound. Top edge: the visualizer keeps to a thin band along the bar's top."
+msgstr "Як візуалізація панелі плеєра та смуга перемотування у вигляді хвилі ділять панель. Згасання: візуалізація зникає довкола смуги перемотування. Смуга рухається: за нею немає візуалізації; стовпчики біля позиції відтворення рухаються зі звуком. Верхній край: візуалізація лишається у вузькій смузі вздовж верху панелі."
+
+#. Translators: Visualizer with the waveform: the visualizer fades out around the seek bar.
+#: src/ui/settings.rs
+msgctxt "visualizer with the waveform"
+msgid "Fade"
+msgstr "Згасання"
+
+#. Translators: Visualizer with the waveform: no visualizer behind the seek bar, which moves with the sound instead.
+#: src/ui/settings.rs
+msgctxt "visualizer with the waveform"
+msgid "Seek bar moves"
+msgstr "Смуга рухається"
+
+#. Translators: Visualizer with the waveform: the visualizer keeps to a thin band along the player bar's top edge.
+#: src/ui/settings.rs
+msgctxt "visualizer with the waveform"
+msgid "Top edge"
+msgstr "Верхній край"

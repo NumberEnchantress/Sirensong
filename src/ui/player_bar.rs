@@ -34,8 +34,15 @@ const PEAK_GAP: f32 = 2.0;
 const WAVE_LAYERS: [(f32, f32); 3] = [(9.0, 0.06), (4.0, 0.16), (1.6, 0.85)];
 const WAVE_FILL_ALPHA: f32 = 0.14;
 const WAVE_ECHO_ALPHA: f32 = 0.18;
-/// How much of the bar's colour veils a visualizer behind the waveform seek bar.
-const WAVE_VEIL_ALPHA: f32 = 0.7;
+/// With the visualizer along the top edge, the band it keeps to, at most
+/// this share of the bar.
+const EDGE_BAND: f32 = 28.0;
+const EDGE_BAND_SHARE: f32 = 0.3;
+/// With the visualizer fading around the seek bar: how far past the seek
+/// bar it is gone entirely, and over how much more it comes back, across
+/// and up and down.
+const FADE_CLEAR: Vec2 = vec2(24.0, 10.0);
+const FADE_RAMP: Vec2 = vec2(40.0, 24.0);
 /// How much more strongly the visualizer paints over a light bar.
 const LIGHT_STRENGTH: f32 = 1.5;
 /// The gap between spectrum bars.
@@ -248,6 +255,9 @@ fn show_bar(app: &mut App, ui: &mut egui::Ui, fill: Color32) {
             if visualizer(app, ui, behind, now.as_ref()) {
                 theme::visualiser_frame(ui.ctx(), app.visualiser_fps());
             }
+            // Room just over the visualizer, under everything else, for
+            // the seek bar to fade it out around itself.
+            let veil = (ui.painter().add(egui::Shape::Noop), fill);
             // Its empty space is the visualizer's control, as Winamp's
             // visualizer was: a click moves to the next mode. The controls
             // drawn after it take their own clicks.
@@ -279,14 +289,14 @@ fn show_bar(app: &mut App, ui: &mut egui::Ui, fill: Color32) {
                 egui::Stroke::new(1.0, palette.outline),
             );
             if stacked(window_width) {
-                show_stacked(app, ui, rect, now.as_ref());
+                show_stacked(app, ui, rect, now.as_ref(), veil);
                 return;
             }
             grip(app, ui, behind);
             let layout = BarLayout::of(rect, app.settings.transport_side, app.settings.volume_box);
             now_playing_block(app, ui, layout.song, now.as_ref(), layout.compact);
             transport_buttons(app, ui, now.as_ref(), layout.transport.center());
-            progress(app, ui, now.as_ref(), layout.progress, layout.compact);
+            progress(app, ui, now.as_ref(), layout.progress, layout.compact, veil);
             let mut extras_ui = ui.new_child(
                 UiBuilder::new()
                     .max_rect(layout.extras)
@@ -298,7 +308,13 @@ fn show_bar(app: &mut App, ui: &mut egui::Ui, fill: Color32) {
 
 /// A phone's bar: the song on the left of the top row and the buttons to
 /// its right, the transport and progress under them, as wide as the bar.
-fn show_stacked(app: &mut App, ui: &mut egui::Ui, rect: Rect, now: Option<&NowPlaying>) {
+fn show_stacked(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    rect: Rect,
+    now: Option<&NowPlaying>,
+    veil: (egui::layers::ShapeIdx, Color32),
+) {
     let top = Rect::from_min_max(
         rect.min,
         pos2(rect.right(), rect.top() + STACKED_ROW + 12.0),
@@ -327,7 +343,58 @@ fn show_stacked(app: &mut App, ui: &mut egui::Ui, rect: Rect, now: Option<&NowPl
         pos2(bottom.left(), bottom.top() + 50.0),
         pos2(bottom.right(), bottom.bottom() - 6.0),
     );
-    progress(app, ui, now, row, false);
+    progress(app, ui, now, row, false, veil);
+}
+
+/// How the visualizer and the waveform seek bar share the bar this frame:
+/// `None` unless both are shown.
+fn alongside_wave(
+    app: &mut App,
+    now: Option<&NowPlaying>,
+) -> Option<crate::settings::VisWithWave> {
+    let shown = app.settings.player_bar_vis != crate::settings::PlayerBarVis::Off
+        && now.is_some_and(|now| app.seek_wave(&now.uri).is_some());
+    shown.then_some(app.settings.vis_with_wave)
+}
+
+/// The band along the bar's top edge the visualizer keeps to there.
+fn edge_band(rect: Rect) -> Rect {
+    let height = EDGE_BAND.min(rect.height() * EDGE_BAND_SHARE);
+    Rect::from_min_max(rect.min, pos2(rect.right(), rect.top() + height))
+}
+
+/// A veil of the bar's own colour, whole over the seek bar and fading to
+/// nothing around it, so the visualizer is gone where the seek bar is and
+/// comes back softly around it.
+fn fade_veil(seek: Rect, fill: Color32) -> egui::Mesh {
+    let xs = [
+        seek.left() - FADE_CLEAR.x - FADE_RAMP.x,
+        seek.left() - FADE_CLEAR.x,
+        seek.right() + FADE_CLEAR.x,
+        seek.right() + FADE_CLEAR.x + FADE_RAMP.x,
+    ];
+    let ys = [
+        seek.top() - FADE_CLEAR.y - FADE_RAMP.y,
+        seek.top() - FADE_CLEAR.y,
+        seek.bottom() + FADE_CLEAR.y,
+        seek.bottom() + FADE_CLEAR.y + FADE_RAMP.y,
+    ];
+    let mut mesh = egui::Mesh::default();
+    for (row, y) in ys.iter().enumerate() {
+        for (column, x) in xs.iter().enumerate() {
+            let inside = (1..=2).contains(&row) && (1..=2).contains(&column);
+            let colour = if inside { fill } else { Color32::TRANSPARENT };
+            mesh.colored_vertex(pos2(*x, *y), colour);
+        }
+    }
+    for row in 0..3u32 {
+        for column in 0..3u32 {
+            let corner = row * 4 + column;
+            mesh.add_triangle(corner, corner + 1, corner + 5);
+            mesh.add_triangle(corner, corner + 5, corner + 4);
+        }
+    }
+    mesh
 }
 
 /// Draws the chosen spectrum or waveform of the song playing on this
@@ -336,8 +403,15 @@ fn show_stacked(app: &mut App, ui: &mut egui::Ui, rect: Rect, now: Option<&NowPl
 /// so the volume never moves it. Returns whether it is still moving.
 fn visualizer(app: &mut App, ui: &egui::Ui, rect: Rect, now: Option<&NowPlaying>) -> bool {
     use crate::vis;
+    use crate::settings::VisWithWave;
     let mode = app.settings.player_bar_vis;
     let sounding = app.visualizer_sounding(now);
+    let rect = match alongside_wave(app, now) {
+        Some(VisWithWave::Edge) => edge_band(rect),
+        // The seek bar moves in its place, and needs the frames.
+        Some(VisWithWave::Strip) => return sounding,
+        _ => rect,
+    };
     let dark = ui.visuals().dark_mode;
     let art = app.now_playing_palette();
     let accent = app.palette.accent;
@@ -1321,8 +1395,11 @@ fn progress(
     now: Option<&NowPlaying>,
     region: Rect,
     compact: bool,
+    veil: (egui::layers::ShapeIdx, Color32),
 ) {
+    use crate::settings::VisWithWave;
     let palette = app.palette;
+    let alongside = alongside_wave(app, now);
     let (position, duration) = now
         .map(|now| (now.position_ms, now.duration_ms))
         .unwrap_or((0, 0));
@@ -1398,15 +1475,22 @@ fn progress(
     let wave = now.and_then(|now| app.seek_wave(&now.uri));
     let event = match wave {
         Some(wave) => {
-            // Over a visualizer, a veil of the bar's own colour behind the
-            // waveform keeps the two apart.
-            if app.settings.player_bar_vis != crate::settings::PlayerBarVis::Off {
-                ui.painter().rect_filled(
-                    slider_rect.expand2(vec2(6.0, 2.0)),
-                    6.0,
-                    palette.panel.gamma_multiply(WAVE_VEIL_ALPHA),
-                );
+            // Over a visualizer, the seek bar keeps apart from it as chosen:
+            // it fades out around the seek bar, keeps to the top edge (drawn
+            // so already), or gives way to the seek bar moving itself.
+            if alongside == Some(VisWithWave::Fade) {
+                ui.painter()
+                    .set(veil.0, egui::Shape::mesh(fade_veil(slider_rect, veil.1)));
             }
+            let live = (alongside == Some(VisWithWave::Strip) && app.visualizer_sounding(now))
+                .then(|| {
+                    let count = (slider_rect.width() / 8.0).clamp(24.0, 320.0) as usize;
+                    let samples = app
+                        .winamp
+                        .tap
+                        .window(count * crate::vis::SCOPE_STEP, app.visualizer_lag());
+                    crate::vis::scope_line(&samples, count)
+                });
             // The theme's colours, whatever the cover: the song's own
             // colours come only with the mode that asks for them.
             let accent = (!app.settings.waveform_rainbow).then_some(palette.accent);
@@ -1425,6 +1509,7 @@ fn progress(
                 slider_rect.height(),
                 &wave,
                 accent,
+                live.as_deref(),
             )
         }
         None => {
@@ -1697,6 +1782,43 @@ fn extras(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, song_least
             STACKED_TILE,
             if three >= song_least { 3 } else { 2 },
         );
+    }
+}
+
+#[cfg(test)]
+mod vis_with_wave_tests {
+    use super::*;
+
+    #[test]
+    fn the_top_edge_band_is_thin_and_at_the_top() {
+        let bar = Rect::from_min_size(pos2(0.0, 100.0), vec2(800.0, 150.0));
+        let band = edge_band(bar);
+        assert_eq!(band.top(), bar.top());
+        assert_eq!(band.width(), bar.width());
+        assert_eq!(band.height(), EDGE_BAND);
+        let short = Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 60.0));
+        assert!(edge_band(short).height() <= 60.0 * EDGE_BAND_SHARE);
+    }
+
+    #[test]
+    fn the_fade_hides_the_visualizer_over_the_seek_bar_and_softly_around_it() {
+        let seek = Rect::from_min_max(pos2(300.0, 80.0), pos2(700.0, 120.0));
+        let fill = Color32::from_rgb(20, 22, 30);
+        let mesh = fade_veil(seek, fill);
+        assert_eq!(mesh.vertices.len(), 16);
+        assert_eq!(mesh.indices.len(), 9 * 6);
+        let at = |x: f32, y: f32| {
+            mesh.vertices
+                .iter()
+                .find(|v| v.pos == pos2(x, y))
+                .map(|v| v.color)
+        };
+        // Whole just past the seek bar, nothing at the far edge of the ramp.
+        let near = seek.min - FADE_CLEAR;
+        assert_eq!(at(near.x, near.y), Some(fill));
+        let far = near - FADE_RAMP;
+        assert_eq!(at(far.x, far.y), Some(Color32::TRANSPARENT));
+        assert!(mesh.is_valid());
     }
 }
 

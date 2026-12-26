@@ -6314,3 +6314,31 @@ msgstr "すべての曲、アルバム、アーティスト、プレイリスト
 #: src/ui/settings.rs
 msgid "In Tree and Circles, each folder is a coloured band with its name, and a tap on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one."
 msgstr "ツリーとサークルでは、各フォルダーが名前付きの色の帯になり、帯をタップすると開きます。開いているフォルダー内のフォルダーが虹色を分け合い、それぞれが自分の範囲を中のフォルダーでさらに分け合います。どのフォルダーにも入っていないものは、ダークテーマでは白、ライトテーマでは黒になります。"
+
+#. Translators: A setting: how the player bar's visualizer and the waveform seek bar share the bar.
+#: src/ui/settings.rs
+msgid "Visualizer with the waveform"
+msgstr "波形とビジュアライザー"
+
+#. Translators: Explains the setting Visualizer with the waveform, and its three choices.
+#: src/ui/settings.rs
+msgid "How the player bar's visualizer and the waveform seek bar share the bar. Fade: the visualizer fades out around the seek bar. Seek bar moves: no visualizer behind it; the seek bar's bars near the playhead move with the sound. Top edge: the visualizer keeps to a thin band along the bar's top."
+msgstr "プレーヤーバーのビジュアライザーと波形シークバーがバーをどう分け合うか。フェード：シークバーの周りでビジュアライザーが消えます。シークバーが動く：後ろにビジュアライザーはなく、再生位置付近のシークバーが音に合わせて動きます。上端：ビジュアライザーはバー上端の細い帯に収まります。"
+
+#. Translators: Visualizer with the waveform: the visualizer fades out around the seek bar.
+#: src/ui/settings.rs
+msgctxt "visualizer with the waveform"
+msgid "Fade"
+msgstr "フェード"
+
+#. Translators: Visualizer with the waveform: no visualizer behind the seek bar, which moves with the sound instead.
+#: src/ui/settings.rs
+msgctxt "visualizer with the waveform"
+msgid "Seek bar moves"
+msgstr "シークバーが動く"
+
+#. Translators: Visualizer with the waveform: the visualizer keeps to a thin band along the player bar's top edge.
+#: src/ui/settings.rs
+msgctxt "visualizer with the waveform"
+msgid "Top edge"
+msgstr "上端"

@@ -6372,3 +6372,31 @@ msgstr "Jeder Song, jedes Album, jeder Künstler, jede Playlist und jede Person 
 #: src/ui/settings.rs
 msgid "In Tree and Circles, each folder is a coloured band with its name, and a tap on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one."
 msgstr "In Baum und Kreisen ist jeder Ordner ein farbiges Band mit seinem Namen; Tippen auf das Band öffnet ihn. Die Ordner im geöffneten Ordner teilen sich den Regenbogen, und jeder teilt seinen Teil wieder unter den Ordnern darin auf; was lose daliegt, ist bei dunklem Design weiß und bei hellem schwarz."
+
+#. Translators: A setting: how the player bar's visualizer and the waveform seek bar share the bar.
+#: src/ui/settings.rs
+msgid "Visualizer with the waveform"
+msgstr "Visualisierung mit der Wellenform"
+
+#. Translators: Explains the setting Visualizer with the waveform, and its three choices.
+#: src/ui/settings.rs
+msgid "How the player bar's visualizer and the waveform seek bar share the bar. Fade: the visualizer fades out around the seek bar. Seek bar moves: no visualizer behind it; the seek bar's bars near the playhead move with the sound. Top edge: the visualizer keeps to a thin band along the bar's top."
+msgstr "Wie sich die Visualisierung der Wiedergabeleiste und die Wellenform-Suchleiste die Leiste teilen. Ausblenden: Die Visualisierung blendet um die Suchleiste herum aus. Suchleiste bewegt sich: keine Visualisierung dahinter; die Balken der Suchleiste nahe der Abspielposition bewegen sich mit dem Klang. Oberer Rand: Die Visualisierung bleibt in einem schmalen Streifen am oberen Rand der Leiste."
+
+#. Translators: Visualizer with the waveform: the visualizer fades out around the seek bar.
+#: src/ui/settings.rs
+msgctxt "visualizer with the waveform"
+msgid "Fade"
+msgstr "Ausblenden"
+
+#. Translators: Visualizer with the waveform: no visualizer behind the seek bar, which moves with the sound instead.
+#: src/ui/settings.rs
+msgctxt "visualizer with the waveform"
+msgid "Seek bar moves"
+msgstr "Suchleiste bewegt sich"
+
+#. Translators: Visualizer with the waveform: the visualizer keeps to a thin band along the player bar's top edge.
+#: src/ui/settings.rs
+msgctxt "visualizer with the waveform"
+msgid "Top edge"
+msgstr "Oberer Rand"

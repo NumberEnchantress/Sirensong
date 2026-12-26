@@ -6182,3 +6182,31 @@ msgstr "每首歌、專輯、藝人、播放清單和人物都換成到處一致
 #: src/ui/settings.rs
 msgid "In Tree and Circles, each folder is a coloured band with its name, and a tap on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one."
 msgstr "在樹狀和圓圈視圖中，每個資料夾是一條帶名稱的彩色色帶，輕點色帶即可開啟。開啟的資料夾中的各資料夾平分彩虹，每個資料夾再把自己的部分分給其中的資料夾；不在任何資料夾中的項目在深色主題下為白色，在淺色主題下為黑色。"
+
+#. Translators: A setting: how the player bar's visualizer and the waveform seek bar share the bar.
+#: src/ui/settings.rs
+msgid "Visualizer with the waveform"
+msgstr "視覺化與波形"
+
+#. Translators: Explains the setting Visualizer with the waveform, and its three choices.
+#: src/ui/settings.rs
+msgid "How the player bar's visualizer and the waveform seek bar share the bar. Fade: the visualizer fades out around the seek bar. Seek bar moves: no visualizer behind it; the seek bar's bars near the playhead move with the sound. Top edge: the visualizer keeps to a thin band along the bar's top."
+msgstr "播放列的視覺化與波形進度列如何共用播放列。淡出：視覺化在進度列周圍淡去。進度列跟動：後面沒有視覺化，播放位置附近的進度列隨聲音跳動。頂邊：視覺化只在播放列頂部的一條細帶中。"
+
+#. Translators: Visualizer with the waveform: the visualizer fades out around the seek bar.
+#: src/ui/settings.rs
+msgctxt "visualizer with the waveform"
+msgid "Fade"
+msgstr "淡出"
+
+#. Translators: Visualizer with the waveform: no visualizer behind the seek bar, which moves with the sound instead.
+#: src/ui/settings.rs
+msgctxt "visualizer with the waveform"
+msgid "Seek bar moves"
+msgstr "進度列跟動"
+
+#. Translators: Visualizer with the waveform: the visualizer keeps to a thin band along the player bar's top edge.
+#: src/ui/settings.rs
+msgctxt "visualizer with the waveform"
+msgid "Top edge"
+msgstr "頂邊"

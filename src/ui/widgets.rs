@@ -3802,6 +3802,9 @@ fn triangle_value(from: f32, moved: f32, fine: bool) -> f32 {
     .clamp(0.0, 1.0)
 }
 
+/// How far either side of the playhead a moving seek bar follows the sound.
+const STRIP_REACH: f32 = 48.0;
+
 /// The seek bar drawn as the song's waveform, `height` points tall:
 /// mirrored rounded bars, tall where the song is loud and short where it is
 /// quiet, each section evened out ([`crate::waveform::Wave::sections`]).
@@ -3812,6 +3815,8 @@ fn triangle_value(from: f32, moved: f32, fine: bool) -> f32 {
 /// what comes faint, and what has not been heard yet as the thin bar's
 /// track. The playhead always shows. It takes the pointer, keys and screen
 /// readers as [`thin_slider`] does.
+/// With `live`, the sound playing now, the bars near the playhead follow
+/// it, for a seek bar that moves in place of the visualizer.
 #[allow(clippy::too_many_arguments)]
 pub fn wave_slider(
     ui: &mut Ui,
@@ -3823,6 +3828,7 @@ pub fn wave_slider(
     height: f32,
     wave: &crate::waveform::Wave,
     accent: Option<Color32>,
+    live: Option<&[f32]>,
 ) -> SliderEvent {
     let (_, rect) = ui.allocate_space(vec2(width, height));
     let (event, shown, active) = slider_input(ui, id, label, value, rect, None);
@@ -3867,7 +3873,16 @@ pub fn wave_slider(
             (false, true) => 0.45,
             (false, false) => 0.3,
         };
-        let tall = (half * 2.0 * section.height).max(bar);
+        let height = match live.filter(|live| !live.is_empty()) {
+            // Near the playhead, the bars follow the sound playing now.
+            Some(live) => {
+                let near = (-((x - played_x) / STRIP_REACH).powi(2)).exp();
+                let level = live[index * live.len() / count].abs().min(1.0);
+                (section.height * (1.0 - near) + near * (0.15 + 1.1 * level)).min(1.0)
+            }
+            None => section.height,
+        };
+        let tall = (half * 2.0 * height).max(bar);
         painter.rect_filled(
             Rect::from_center_size(pos2(x + bar / 2.0, middle), vec2(bar, tall)),
             bar / 2.0,

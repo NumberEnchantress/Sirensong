@@ -1190,6 +1190,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let waveform_seek = gettext(locale, "Waveform seek bar");
     // Translators: A setting: the waveform seek bar is drawn in rainbow colours instead of the visualizers' colours.
     let waveform_rainbow = gettext(locale, "Waveform in rainbow colours");
+    // Translators: A setting: how the player bar's visualizer and the waveform seek bar share the bar.
+    let vis_with_wave = gettext(locale, "Visualizer with the waveform");
     // Translators: A setting: which end of the player bar the play, pause, previous and next buttons sit at.
     let play_buttons = gettext(locale, "Play buttons");
     // Translators: A setting: clicking or dragging the player bar's volume settles on 10 %, 20 %, 30 % and so on.
@@ -2276,6 +2278,14 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 locale,
                 // Translators: Explains the setting Player bar in the song's colours.
                 "The player bar's buttons, waveform and volume take the colour of the playing cover instead of your theme's, made lighter or deeper as needed to stay readable. A cover with no colour leaves the theme's.",
+            ),
+        ),
+        RowText::new(
+            vis_with_wave.clone(),
+            gettext(
+                locale,
+                // Translators: Explains the setting Visualizer with the waveform, and its three choices.
+                "How the player bar's visualizer and the waveform seek bar share the bar. Fade: the visualizer fades out around the seek bar. Seek bar moves: no visualizer behind it; the seek bar's bars near the playhead move with the sound. Top edge: the visualizer keeps to a thin band along the bar's top.",
             ),
         ),
     ];
@@ -3926,6 +3936,62 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                         .changed()
                         {
                             changed = true;
+                        }
+                    },
+                );
+                use crate::settings::VisWithWave;
+                let ways = [
+                    // Translators: Visualizer with the waveform: the visualizer fades out around the seek bar.
+                    (VisWithWave::Fade, pgettext(locale, "visualizer with the waveform", "Fade")),
+                    // Translators: Visualizer with the waveform: no visualizer behind the seek bar, which moves with the sound instead.
+                    (VisWithWave::Strip, pgettext(locale, "visualizer with the waveform", "Seek bar moves")),
+                    // Translators: Visualizer with the waveform: the visualizer keeps to a thin band along the player bar's top edge.
+                    (VisWithWave::Edge, pgettext(locale, "visualizer with the waveform", "Top edge")),
+                ];
+                let way_gap = 6.0;
+                let ways_width = ways
+                    .iter()
+                    .map(|(_, label)| theme::soft_button_width(ui, label))
+                    .sum::<f32>()
+                    + way_gap * (ways.len() - 1) as f32;
+                filtered_row_sized(
+                    ui,
+                    &palette,
+                    &needle,
+                    &visualizers_title,
+                    &visualizer_rows[11],
+                    ways_width,
+                    |ui| {
+                        let mut choose = |ui: &mut egui::Ui, way: VisWithWave, label: &str| {
+                            if theme::soft_button(
+                                ui,
+                                &palette,
+                                None,
+                                label,
+                                app.settings.vis_with_wave == way,
+                            )
+                            .clicked()
+                                && app.settings.vis_with_wave != way
+                            {
+                                app.settings.vis_with_wave = way;
+                                changed = true;
+                            }
+                        };
+                        if ui.available_width() >= ways_width {
+                            // Laid right to left, so the last choice goes first.
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = way_gap;
+                                for (way, label) in ways.iter().rev() {
+                                    choose(ui, *way, label);
+                                }
+                            });
+                        } else {
+                            ui.with_layout(Layout::top_down(Align::Max), |ui| {
+                                ui.spacing_mut().item_spacing.y = way_gap;
+                                for (way, label) in &ways {
+                                    choose(ui, *way, label);
+                                }
+                            });
                         }
                     },
                 );

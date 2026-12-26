@@ -1490,6 +1490,10 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **The devices tile is in the top bar**, after the lyrics, queue and listening activity tiles, and the player bar's is gone. It opens the devices list under it, with room to show the list rather than a row or two. When the bar is short of room the devices tile stays longest; in a narrow window, where the player bar holds the pane tiles, it stays there with them.
 - **The top bar's buttons follow the search field** on the left: the tiles, the mini player, the visualiser, Settings and the account, then the spinner, the badges and the version. The rest of the bar is empty and still moves the window.
 
+### The visualizer and the waveform seek bar, 26 December 2026 (round 139)
+
+- **A choice for how the player bar's visualizer and the waveform seek bar share the bar**, in Settings > Visualizers, beside the waveform's rainbow switch: **Fade** (the visualizer fades out around the seek bar), **Seek bar moves** (no visualizer behind it; its bars near the playhead move with the sound) or **Top edge** (the visualizer keeps to a thin band along the bar's top). Top edge is the default for now. It changes at once, while music plays. With only one of the two shown, nothing changes.
+
 ### The Library in both panes, 26 December 2026 (round 138)
 
 - **Both panes can show the Library at once.** With the Library in pane 1, pane 2 no longer hides: it shows its own Library until it holds a page. A playlist opened from either still opens in pane 2.
