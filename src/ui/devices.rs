@@ -434,7 +434,15 @@ pub fn popup(app: &mut App, ctx: &egui::Context) {
         .show(ctx, |ui| {
             super::widgets::menu_frame(&palette).show(ui, |ui| {
                 ui.set_width(width);
-                let max_height = (position.y - ctx.content_rect().top() - 62.0).clamp(52.0, 416.0);
+                // Opened from the top bar the list hangs down; from the
+                // player bar it stands up. Either way it scrolls past the
+                // room on its side.
+                let room = if pivot.y() == egui::Align::Min {
+                    ctx.content_rect().bottom() - position.y
+                } else {
+                    position.y - ctx.content_rect().top()
+                };
+                let max_height = (room - 62.0).clamp(52.0, 416.0);
                 list(app, ui, max_height);
             });
         });

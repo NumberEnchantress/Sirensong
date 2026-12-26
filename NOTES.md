@@ -1485,6 +1485,11 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **Keep a full copy**, in a playlist's ⋯ menu under Refresh, keeps that playlist whole on this computer. Its songs are read to the end in the background, one request at a time with three seconds between them. Nothing is read while another request is out, while Spotify holds requests back, or over a metered connection, such as a phone's mobile data. A list read whole is read again once the library lists it changed. The log says how many songs were saved, and after how many reads.
 - **Not on the phone yet.** Android doesn't tell the app when a connection is metered, so the phone build has no Keep a full copy item and never runs the reader, until it can wait for Wi-Fi.
 
+### The buttons beside the search field, 26 December 2026 (round 131)
+
+- **The devices tile is in the top bar**, after the lyrics, queue and listening activity tiles, and the player bar's is gone. It opens the devices list under it, with room to show the list rather than a row or two. When the bar is short of room the devices tile stays longest; in a narrow window, where the player bar holds the pane tiles, it stays there with them.
+- **The top bar's buttons follow the search field** on the left: the tiles, the mini player, the visualiser, Settings and the account, then the spinner, the badges and the version. The rest of the bar is empty and still moves the window.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

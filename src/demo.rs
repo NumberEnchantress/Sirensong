@@ -9642,29 +9642,35 @@ mod tests {
         click(&mut app, &badge);
         assert!(!app.show_devices);
 
-        for side in [
-            crate::settings::TransportSide::Left,
-            crate::settings::TransportSide::Right,
-        ] {
-            app.settings.transport_side = side;
-            let button = click(&mut app, &tile);
-            assert!(app.show_devices);
-            let shown = popup();
-            assert!(
-                shown.bottom() <= button.top(),
-                "{side:?}: {shown:?} over {button:?}"
-            );
-            assert!(
-                button.top() - shown.bottom() <= 24.0,
-                "{side:?}: {shown:?} over {button:?}"
-            );
-            assert!(
-                shown.left() <= button.right() && shown.right() >= button.left(),
-                "{side:?}: {shown:?} beside {button:?}"
-            );
-            click(&mut app, &tile);
-            assert!(!app.show_devices);
-        }
+        // The devices tile is in the top bar with the pane tiles, the
+        // player bar's gone, and the list hangs from it with room to show
+        // more than a row or two.
+        accessible_frame(&ctx, &mut app, vec![]);
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        let tiles = tree
+            .nodes
+            .iter()
+            .filter(|(_, node)| {
+                node.label() == Some("Connect to a device") && node.role() == Role::Button
+            })
+            .count();
+        assert_eq!(tiles, 1, "one devices button");
+        let button = click(&mut app, &tile);
+        assert!(app.show_devices);
+        assert!(button.bottom() < 80.0, "{button:?} in the top bar");
+        let shown = popup();
+        assert!(shown.top() >= button.bottom(), "{shown:?} under {button:?}");
+        assert!(
+            shown.top() - button.bottom() <= 24.0,
+            "{shown:?} under {button:?}"
+        );
+        assert!(
+            shown.left() <= button.right() && shown.right() >= button.left(),
+            "{shown:?} beside {button:?}"
+        );
+        assert!(shown.height() > 160.0, "{shown:?} cut short");
+        click(&mut app, &tile);
+        assert!(!app.show_devices);
         app.backend.shutdown();
     }
 
@@ -12664,13 +12670,12 @@ mod tests {
         app.backend.shutdown();
     }
 
-    /// The version comes first in the bar's right-hand group, nearest the
-    /// middle: left of the mini player button and every other button there,
-    /// with the Library in its pane or swapped into the middle. As the
-    /// window narrows, or the interface zoom grows, it goes before any
-    /// button does.
+    /// The buttons follow the search field, on the left of the bar, and the
+    /// version comes after them, with the Library in its pane or swapped
+    /// into the middle. As the window narrows, or the interface zoom grows,
+    /// it goes before any button does.
     #[test]
-    fn the_version_sits_nearest_the_middle_and_gives_way_first() {
+    fn the_buttons_follow_the_field_and_the_version_gives_way_first() {
         let (ctx, mut app) = accessible_app("version-place");
         app.demo_windows_controls = true;
         app.settings.custom_titlebar = true;
@@ -12707,14 +12712,11 @@ mod tests {
             };
             let version = left(&|label| label == versions);
             let mini = left(&|label| label.starts_with("Mini player"));
-            let buttons: Vec<f64> = tree
-                .nodes
-                .iter()
-                .filter(|(_, node)| node.role() == egui::accesskit::Role::Button)
-                .filter_map(|(_, node)| top(node))
-                .filter(|bounds| bounds.x0 > f64::from(width) / 2.0)
-                .map(|bounds| bounds.x0)
-                .collect();
+            // The tiles and the icon buttons, after the field.
+            let buttons: Vec<f64> = ["Connect to a device", "Lyrics", "Queue", "Settings"]
+            .iter()
+            .filter_map(|name| left(&|label| label == *name))
+            .collect();
             (version, mini, buttons)
         };
         for swapped in [false, true] {
@@ -12727,10 +12729,15 @@ mod tests {
             let (version, mini, buttons) = place(&mut app, 1280.0);
             let version = version.expect("the version is in a wide bar");
             let mini = mini.expect("the mini player button");
-            assert!(version < mini, "swapped {swapped}: {version} after {mini}");
+            assert!(mini < version, "swapped {swapped}: {version} before {mini}");
             assert!(
-                buttons.iter().all(|&button| version < button),
-                "swapped {swapped}: a button at {buttons:?} before the version at {version}"
+                mini < 1280.0 * 0.75,
+                "swapped {swapped}: the buttons at {mini} keep to the left"
+            );
+            assert_eq!(buttons.len(), 4, "swapped {swapped}: {buttons:?}");
+            assert!(
+                buttons.iter().all(|&button| button < version),
+                "swapped {swapped}: a button at {buttons:?} after the version at {version}"
             );
             // Narrower, as at a larger zoom: once the version has gone the
             // mini player button is still there.

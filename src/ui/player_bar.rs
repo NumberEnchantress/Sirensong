@@ -1031,11 +1031,11 @@ const SONG_WIDTHS: (f32, f32) = (188.0, 360.0);
 const COVER_AND_HEART: f32 = 4.0 + 56.0 + 12.0 + 30.0;
 /// A computer's volume triangle, across and up.
 const VOLUME_TRIANGLE: egui::Vec2 = egui::vec2(150.0, 28.0);
-/// The volume triangle's room, and the device and mute tiles' beside it.
+/// The volume triangle's room, and the mute tile's beside it.
 const VOLUME_ROOM: f32 = VOLUME_TRIANGLE.x + 10.0;
 /// The volume's percent box's room, the % beside it and its gap.
 const VOLUME_BOX_ROOM: f32 = 52.0;
-const EXTRA_TILES: f32 = 2.0 * TILE + 6.0;
+const EXTRA_TILES: f32 = TILE;
 /// The least the seek bar is given with the times beside it; narrower, the
 /// volume slider gives way, then the song's words, which go over it.
 const PROGRESS_LEAST: f32 = 320.0;
@@ -1615,12 +1615,11 @@ fn device_tile(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, tile:
 }
 
 /// The right end of a computer's bar, laid from the right: the volume
-/// slider, when `volume`, then the mute and device tiles. The queue, lyrics
-/// and listening activity open from the title bar.
+/// slider, when `volume`, then the mute tile. The devices, the queue,
+/// lyrics and listening activity open from the title bar.
 fn desktop_extras(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, volume: bool) {
     ui.spacing_mut().item_spacing.x = 6.0;
     volume_controls(app, ui, now, volume, true, TILE);
-    device_tile(app, ui, now, TILE);
 }
 
 /// The buttons right of a phone's song, kept clear of `song_least`: the

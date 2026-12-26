@@ -1,5 +1,5 @@
-//! Navigation arrows, search, and the account menu, across the whole window
-//! above the Library, the page and the side panels.
+//! Navigation arrows, search, and the buttons after it, across the whole
+//! window above the Library, the page and the side panels.
 
 use std::sync::Arc;
 
@@ -35,15 +35,15 @@ const SEARCH_FLOOR: f32 = 130.0;
 // After the badges collapse, a right panel can leave less than 130 points.
 // Keep the original 80-point minimum inside the page's own toolbar.
 const SEARCH_MIN: f32 = 80.0;
-/// Everything at the right end whose width never changes: the page padding,
-/// the avatar, the gap the account menu leaves, the three icon buttons, and
-/// the spacing between them. The cursor stops at the left edge of the last
-/// button, so this counts three gaps, not four. The spinner, the badges and
-/// the pane tiles are measured on top of it because they come and go.
+/// Everything after the field whose width never changes: a page padding's
+/// margin at the end, the avatar, the gap before it, the three icon
+/// buttons, and the spacing between them. The spinner, the badges and the
+/// tiles are measured on top of it because they come and go.
 const RIGHT_CONTROLS_WIDTH: f32 =
     super::widgets::PAGE_PADDING + AVATAR_SIZE + 4.0 + 3.0 * ICON_BUTTON_SIZE + 3.0 * ITEM_SPACING;
-/// The lyrics, queue and listening activity tiles, in the order they show.
-const PANE_TILES: usize = 3;
+/// The devices, lyrics, queue and listening activity tiles, in the order
+/// they stay.
+const PANE_TILES: usize = 4;
 /// What one pane tile takes, with its gap, and the gap before the first.
 const PANE_TILE_WIDTH: f32 = ICON_BUTTON_SIZE + ITEM_SPACING;
 const PANE_TILES_GAP: f32 = 4.0;
@@ -108,7 +108,7 @@ struct TopbarFit {
 }
 
 /// Divide the bar. The search field keeps the half it has always had, but
-/// never so much that the right end has to reach over it, and the badges
+/// never so much that what follows it runs past the bar, and the badges
 /// fall back to their icons before the field shrinks past reading size.
 ///
 /// `labelled` and `icons` are what the badges ask for with and without their
@@ -136,7 +136,7 @@ fn badge_width(galley: Option<&Arc<Galley>>, padding: f32, labels: bool) -> f32 
     })
 }
 
-/// A pill at the right end of the bar: an icon with its label, or the icon
+/// A pill after the buttons: an icon with its label, or the icon
 /// alone once the bar is too narrow to spare the room for words.
 fn badge(
     ui: &mut egui::Ui,
@@ -319,7 +319,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             }
             ui.add_space(8.0);
 
-            // The badges sit at the right end but grow with their text, so
+            // The badges follow the buttons but grow with their text, so
             // measure them here, before the search field takes its share.
             let remote_now = app
                 .now_playing()
@@ -550,9 +550,96 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 }
             }
 
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.add_space(window_controls.topbar_width);
-                ui.add_space(super::widgets::PAGE_PADDING);
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                // The buttons follow the field, the pane tiles first:
+                // listening activity, the queue, lyrics and the devices.
+                if shown_panes > 0 {
+                    ui.add_space(PANE_TILES_GAP);
+                    top_tiles(app, ui, shown_panes);
+                }
+                // A phone has one window and no mini player.
+                if !cfg!(target_os = "android")
+                    && theme::icon_button(
+                        ui,
+                        Icon::Shrink,
+                        ICON_BUTTON_ICON,
+                        palette.secondary,
+                        palette.text,
+                        super::keys::platform_shortcut(
+                            &gettext(locale, "Mini player (Ctrl+M)"),
+                            &gettext(locale, "Mini player (Cmd+Shift+M)"),
+                        ),
+                    )
+                    .clicked()
+                {
+                    app.actions.push(Action::ToggleWinampWindow);
+                }
+                // A phone's build leaves MilkDrop out.
+                if !cfg!(target_os = "android")
+                    && app.visualizers_available()
+                    && theme::icon_button(
+                        ui,
+                        Icon::AudioLines,
+                        ICON_BUTTON_ICON,
+                        if app.settings.milkdrop_open {
+                            palette.accent
+                        } else {
+                            palette.secondary
+                        },
+                        palette.text,
+                        super::keys::platform_shortcut(
+                            &gettext(locale, "MilkDrop visualiser (Ctrl+Shift+K)"),
+                            &gettext(locale, "MilkDrop visualiser (Cmd+Shift+K)"),
+                        ),
+                    )
+                    .clicked()
+                {
+                    app.actions.push(Action::ToggleWinampMilkdrop);
+                }
+                ui.add_space(4.0);
+                if theme::icon_button(
+                    ui,
+                    Icon::Settings,
+                    ICON_BUTTON_ICON,
+                    palette.secondary,
+                    palette.text,
+                    &gettext(locale, "Settings"),
+                )
+                .clicked()
+                {
+                    app.actions.push(Action::Open(Page::Settings));
+                }
+                if !app.network_reachable {
+                    ui.add_space(4.0);
+                    let (rect, response) =
+                        ui.allocate_exact_size(Vec2::splat(ICON_BUTTON_SIZE), Sense::hover());
+                    if ui.is_rect_visible(rect) {
+                        let fill = if response.hovered() {
+                            if palette.dark {
+                                egui::Color32::from_rgb(38, 110, 205)
+                            } else {
+                                egui::Color32::from_rgb(66, 133, 244)
+                            }
+                        } else if palette.dark {
+                            egui::Color32::from_rgb(28, 92, 178)
+                        } else {
+                            egui::Color32::from_rgb(41, 121, 255)
+                        };
+                        ui.painter().circle_filled(rect.center(), 14.5, fill);
+                        theme::paint_icon(
+                            ui,
+                            Icon::WifiOff,
+                            rect,
+                            ICON_BUTTON_ICON,
+                            egui::Color32::WHITE,
+                        );
+                    }
+                    response.on_hover_text(gettext(
+                        locale,
+                        "Sirensong is offline. Reconnecting automatically when connection returns.",
+                    ));
+                }
+                ui.add_space(4.0);
                 // Account.
                 let (name, avatar) = app
                     .user
@@ -710,92 +797,6 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                             app.actions.push(Action::SignOut);
                         }
                     });
-                if !app.network_reachable {
-                    ui.add_space(4.0);
-                    let (rect, response) =
-                        ui.allocate_exact_size(Vec2::splat(ICON_BUTTON_SIZE), Sense::hover());
-                    if ui.is_rect_visible(rect) {
-                        let fill = if response.hovered() {
-                            if palette.dark {
-                                egui::Color32::from_rgb(38, 110, 205)
-                            } else {
-                                egui::Color32::from_rgb(66, 133, 244)
-                            }
-                        } else if palette.dark {
-                            egui::Color32::from_rgb(28, 92, 178)
-                        } else {
-                            egui::Color32::from_rgb(41, 121, 255)
-                        };
-                        ui.painter().circle_filled(rect.center(), 14.5, fill);
-                        theme::paint_icon(
-                            ui,
-                            Icon::WifiOff,
-                            rect,
-                            ICON_BUTTON_ICON,
-                            egui::Color32::WHITE,
-                        );
-                    }
-                    response.on_hover_text(gettext(
-                        locale,
-                        "Sirensong is offline. Reconnecting automatically when connection returns.",
-                    ));
-                }
-                ui.add_space(4.0);
-                if theme::icon_button(
-                    ui,
-                    Icon::Settings,
-                    ICON_BUTTON_ICON,
-                    palette.secondary,
-                    palette.text,
-                    &gettext(locale, "Settings"),
-                )
-                .clicked()
-                {
-                    app.actions.push(Action::Open(Page::Settings));
-                }
-                // A phone's build leaves MilkDrop out.
-                if !cfg!(target_os = "android")
-                    && app.visualizers_available()
-                    && theme::icon_button(
-                        ui,
-                        Icon::AudioLines,
-                        ICON_BUTTON_ICON,
-                        if app.settings.milkdrop_open {
-                            palette.accent
-                        } else {
-                            palette.secondary
-                        },
-                        palette.text,
-                        super::keys::platform_shortcut(
-                            &gettext(locale, "MilkDrop visualiser (Ctrl+Shift+K)"),
-                            &gettext(locale, "MilkDrop visualiser (Cmd+Shift+K)"),
-                        ),
-                    )
-                    .clicked()
-                {
-                    app.actions.push(Action::ToggleWinampMilkdrop);
-                }
-                // A phone has one window and no mini player.
-                if !cfg!(target_os = "android")
-                    && theme::icon_button(
-                        ui,
-                        Icon::Shrink,
-                        ICON_BUTTON_ICON,
-                        palette.secondary,
-                        palette.text,
-                        super::keys::platform_shortcut(
-                            &gettext(locale, "Mini player (Ctrl+M)"),
-                            &gettext(locale, "Mini player (Cmd+Shift+M)"),
-                        ),
-                    )
-                    .clicked()
-                {
-                    app.actions.push(Action::ToggleWinampWindow);
-                }
-                if shown_panes > 0 {
-                    ui.add_space(PANE_TILES_GAP);
-                    pane_tiles(app, ui, ICON_BUTTON_SIZE, shown_panes);
-                }
                 // A quiet spinner once the app has been at something in the
                 // background for a while, long enough that fast requests
                 // never flash it.
@@ -925,20 +926,26 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     );
 }
 
-/// The side panes the tiles open, in the order they give way from the
-/// end: lyrics, the queue, listening activity.
-#[derive(Clone, Copy)]
+/// What the tiles open, in the order they give way from the end: the
+/// devices list last, then lyrics, the queue and listening activity.
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Pane {
+    Devices,
     Lyrics,
     Queue,
     Friends,
 }
 
-const PANES: [Pane; PANE_TILES] = [Pane::Lyrics, Pane::Queue, Pane::Friends];
+const PANES: [Pane; PANE_TILES] = [Pane::Devices, Pane::Lyrics, Pane::Queue, Pane::Friends];
 
 impl Pane {
-    fn icon(self) -> Icon {
+    fn icon(self, app: &App) -> Icon {
         match self {
+            // Playing elsewhere, the tile shows that device's own icon.
+            Pane::Devices => remote_device(app)
+                .and_then(|now| now.device_kind)
+                .as_deref()
+                .map_or(Icon::Speaker, crate::ui::devices::device_icon),
             Pane::Lyrics => Icon::Mic,
             Pane::Queue => Icon::ListVideo,
             Pane::Friends => Icon::Users,
@@ -947,14 +954,18 @@ impl Pane {
 
     fn name(self, locale: crate::i18n::Locale) -> std::borrow::Cow<'static, str> {
         match self {
+            Pane::Devices => gettext(locale, "Connect to a device"),
             Pane::Lyrics => gettext(locale, "Lyrics"),
             Pane::Queue => gettext(locale, "Queue"),
             Pane::Friends => gettext(locale, "Listening activity"),
         }
     }
 
+    /// Pressed in: its pane is open, or, for the devices, the music plays
+    /// on another device.
     fn open(self, app: &App) -> bool {
         match self {
+            Pane::Devices => remote_device(app).is_some(),
             Pane::Lyrics => app.show_lyrics_panel || app.lyrics_popout,
             Pane::Queue => app.show_queue_panel || matches!(app.page(), Page::Queue),
             Pane::Friends => app.show_friends_panel,
@@ -963,18 +974,18 @@ impl Pane {
 
     /// Settings hide its pane on this phone, so nothing offers it.
     fn hidden(self, app: &App) -> bool {
-        super::phone::panes::hides(
-            app,
-            match self {
-                Pane::Lyrics => crate::settings::SidePanel::Lyrics,
-                Pane::Queue => crate::settings::SidePanel::Queue,
-                Pane::Friends => crate::settings::SidePanel::Friends,
-            },
-        )
+        let panel = match self {
+            Pane::Devices => return false,
+            Pane::Lyrics => crate::settings::SidePanel::Lyrics,
+            Pane::Queue => crate::settings::SidePanel::Queue,
+            Pane::Friends => crate::settings::SidePanel::Friends,
+        };
+        super::phone::panes::hides(app, panel)
     }
 
     fn toggle(self) -> Action {
         match self {
+            Pane::Devices => Action::ToggleDevicesPopup,
             Pane::Lyrics => Action::ToggleLyricsPanel,
             Pane::Queue => Action::ToggleQueuePanel,
             Pane::Friends => Action::ToggleFriendsPanel,
@@ -982,56 +993,92 @@ impl Pane {
     }
 }
 
-/// Menu items for the panes from `shown` on, the ones without a tile.
+/// What plays on another device, if anything does.
+fn remote_device(app: &App) -> Option<crate::app::NowPlaying> {
+    app.now_playing()
+        .filter(|now| !now.local && !app.targets_own_soloist())
+}
+
+/// Menu items for the tiles from `shown` on, the ones the bar had no room
+/// for.
 fn pane_menu_items(app: &mut App, ui: &mut egui::Ui, shown: usize) {
     let palette = app.palette;
     for pane in &PANES[shown.min(PANE_TILES)..] {
         if pane.hidden(app) {
             continue;
         }
-        if super::widgets::menu_item(ui, &palette, Some(pane.icon()), &pane.name(app.locale)) {
+        if super::widgets::menu_item(ui, &palette, Some(pane.icon(app)), &pane.name(app.locale)) {
             app.actions.push(pane.toggle());
         }
     }
 }
 
-/// The first `count` tiles that open the side panes, laid from the right:
-/// lyrics, the queue and listening activity, each pressed in while its
-/// pane is open, `side` across.
+/// The top bar's first `count` tiles, laid left to right so the one that
+/// gives way first stands furthest from the devices tile.
+fn top_tiles(app: &mut App, ui: &mut egui::Ui, count: usize) {
+    for &pane in PANES[..count.min(PANE_TILES)].iter().rev() {
+        tile(app, ui, pane, ICON_BUTTON_SIZE);
+    }
+}
+
+/// A narrow window's tiles for the side panes, in its player bar beside its
+/// own devices tile, laid from the right: lyrics, the queue, listening
+/// activity, the first `count` of them, `side` across.
 pub(super) fn pane_tiles(app: &mut App, ui: &mut egui::Ui, side: f32, count: usize) {
+    for &pane in PANES[1..].iter().take(count) {
+        tile(app, ui, pane, side);
+    }
+}
+
+/// One tile, pressed in while its pane is open.
+fn tile(app: &mut App, ui: &mut egui::Ui, pane: Pane, side: f32) {
+    if pane.hidden(app) {
+        return;
+    }
     let palette = app.palette;
-    for &pane in &PANES[..count.min(PANE_TILES)] {
-        if pane.hidden(app) {
-            continue;
+    let response = theme::tile_button(
+        ui,
+        &palette,
+        pane.icon(app),
+        side,
+        if pane.open(app) {
+            theme::Tile::On
+        } else {
+            theme::Tile::Off
+        },
+        &pane.name(app.locale),
+    );
+    if matches!(pane, Pane::Devices) {
+        let name = pane.name(app.locale);
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), &name)
+        });
+        // The list opens under the tile it was opened from.
+        ui.ctx().data_mut(|data| {
+            data.insert_temp(
+                egui::Id::new(crate::ui::devices::BUTTON_RECT_ID),
+                response.rect,
+            )
+        });
+        if response.clicked() {
+            crate::ui::devices::opened_from(ui.ctx(), crate::ui::devices::BUTTON_RECT_ID);
         }
-        let tile = theme::tile_button(
-            ui,
-            &palette,
-            pane.icon(),
-            side,
-            if pane.open(app) {
-                theme::Tile::On
-            } else {
-                theme::Tile::Off
-            },
-            &pane.name(app.locale),
-        );
-        if tile.clicked() {
-            app.actions.push(pane.toggle());
-        }
-        // A dragged song dropped on the queue tile queues it, same as the
-        // "Add to queue" menu item.
-        if matches!(pane, Pane::Queue)
-            && let Some(track) = tile.dnd_release_payload::<crate::model::DragTrack>()
-        {
-            app.actions.push(Action::QueueMany {
-                songs: track
-                    .items
-                    .iter()
-                    .map(|item| (item.uri().to_string(), item.name().to_string()))
-                    .collect(),
-            });
-        }
+    }
+    if response.clicked() {
+        app.actions.push(pane.toggle());
+    }
+    // A dragged song dropped on the queue tile queues it, same as the
+    // "Add to queue" menu item.
+    if matches!(pane, Pane::Queue)
+        && let Some(track) = response.dnd_release_payload::<crate::model::DragTrack>()
+    {
+        app.actions.push(Action::QueueMany {
+            songs: track
+                .items
+                .iter()
+                .map(|item| (item.uri().to_string(), item.name().to_string()))
+                .collect(),
+        });
     }
 }
 
@@ -1124,12 +1171,15 @@ mod topbar_fit_tests {
         assert!(controls + CHIP * 2.0 + fit.search <= room);
     }
 
-    /// The pane tiles stay while the field stays readable beside them,
-    /// Listening activity giving way first, and the narrowest bar keeps the
+    /// The tiles stay while the field stays readable beside them,
+    /// Listening activity giving way first and the devices last, and the narrowest bar keeps the
     /// field it had before they came.
     #[test]
     fn the_pane_tiles_give_way_before_the_field_does() {
-        assert_eq!(pane_tiles_fit(1200.0, RIGHT_CONTROLS_WIDTH, CHIP * 2.0), 3);
+        assert_eq!(
+            pane_tiles_fit(1200.0, RIGHT_CONTROLS_WIDTH, CHIP * 2.0),
+            PANE_TILES
+        );
         assert_eq!(
             pane_tiles_fit(NARROWEST_BAR, RIGHT_CONTROLS_WIDTH, CHIP * 2.0),
             0
