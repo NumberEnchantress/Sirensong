@@ -137,8 +137,8 @@ pub fn full_speed_wanted(full_rate_unfocused: bool, budget: Budget, moving: bool
 /// shown and moving. fastframe-power writes the same process setting for
 /// the hidden window, and stops writing it for good if it finds someone
 /// else's value there, so [`Self::around`] takes the opt-out off while
-/// fastframe writes.
-/// <https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-setprocessinformation>
+/// fastframe writes. The setting is `ProcessPowerThrottling`, written with
+/// `SetProcessInformation`.
 #[derive(Debug, Default)]
 pub struct FullSpeed {
     held: bool,
