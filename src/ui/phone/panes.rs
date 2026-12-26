@@ -921,10 +921,7 @@ fn dots(app: &App, ui: &mut Ui, state: &mut State, rect: Rect, width: f32) {
         && let Some(pos) = response.interact_pointer_pos()
     {
         let i = nearest_dot(rect.center().x, pos.x, state.order.len());
-        // The devices have one button, the play bar's: here a plain mark.
-        if state.order[i] != Pane::Devices {
-            bring(state, i, width);
-        }
+        bring(state, i, width);
     }
     let palette = app.palette;
     let painter = ui.painter_at(rect);
@@ -939,12 +936,6 @@ fn dots(app: &App, ui: &mut Ui, state: &mut State, rect: Rect, width: f32) {
         } else {
             palette.dim
         };
-        if *pane == Pane::Devices {
-            // Its place in the row, without a second devices button: the
-            // play bar's device button jumps to this pane.
-            painter.circle_filled(center, 2.5, color);
-            continue;
-        }
         pane.icon()
             .image(color, ICON_SIZE)
             .paint_at(ui, Rect::from_center_size(center, Vec2::splat(ICON_SIZE)));
