@@ -534,7 +534,9 @@ pub fn actions_row(
                     if let Some((page, loading)) = &actions.reload {
                         widgets::menu_separator(ui, &palette);
                         refresh_menu_item(app, ui, page, *loading);
-                        if let Page::Playlist(id) = page {
+                        if let Page::Playlist(id) = page
+                            && crate::app::full_copies_offered()
+                        {
                             full_copy_menu_item(app, ui, id);
                         }
                     }

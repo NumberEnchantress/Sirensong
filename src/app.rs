@@ -117,6 +117,13 @@ const BACKGROUND_QUIET: Duration = Duration::from_secs(1);
 const FULL_COPY_GAP: Duration = Duration::from_secs(3);
 /// After a read for a playlist kept whole failed.
 const FULL_COPY_RETRY: Duration = Duration::from_secs(5 * 60);
+
+/// Whether this build offers full copies. Not on a phone yet: Android
+/// doesn't report a metered connection here, so the reader couldn't
+/// wait for Wi-Fi and would read over mobile data.
+pub(crate) fn full_copies_offered() -> bool {
+    !crate::ui::phone::panes::enabled()
+}
 /// How often coming back to the window reads the playlist tree again.
 const ROOTLIST_REFRESH: Duration = Duration::from_secs(5);
 /// How far into a song Previous restarts it rather than stepping back,
@@ -13957,7 +13964,8 @@ impl App {
     /// changed, and then, if songs were only added, only its new songs.
     /// When to look again, if anything is left to read.
     fn fill_full_copies(&mut self, now: Instant) -> Option<Duration> {
-        if self.settings.full_copies.is_empty()
+        if !full_copies_offered()
+            || self.settings.full_copies.is_empty()
             || !self.is_connected()
             || self.offline
             || !self.network_reachable
