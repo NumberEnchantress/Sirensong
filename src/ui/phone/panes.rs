@@ -905,8 +905,14 @@ fn touch_cancelled(ctx: &Context) -> bool {
 /// The icon of the device the music plays on, when that is another device
 /// than this phone: the devices pane's icon in the row shows it.
 fn playing_elsewhere(app: &App) -> Option<crate::theme::Icon> {
-    let now = app.now_playing_shown()?;
-    (!now.local && !app.targets_own_soloist()).then(|| {
+    elsewhere_icon(app.now_playing_shown().as_ref(), app.targets_own_soloist())
+}
+
+/// The icon of the device playing `now`, unless that is this phone (or its
+/// own player, `own`).
+fn elsewhere_icon(now: Option<&crate::app::NowPlaying>, own: bool) -> Option<crate::theme::Icon> {
+    let now = now?;
+    (!now.local && !own).then(|| {
         now.device_kind
             .as_deref()
             .map_or(crate::theme::Icon::Speaker, crate::ui::devices::device_icon)
@@ -1000,6 +1006,46 @@ mod tests {
         assert_eq!(back_step(true, false, true, None), Some(BackStep::Page));
         // On the first page it leaves the app.
         assert_eq!(back_step(true, false, false, None), None);
+    }
+
+    /// The devices icon shows the device the music plays on, only when that
+    /// is another one.
+    #[test]
+    fn the_devices_icon_shows_the_device_playing_elsewhere() {
+        use crate::theme::Icon;
+        let mut now = crate::app::NowPlaying {
+            local: false,
+            device_name: Some("Kitchen".into()),
+            device_kind: Some("Smartphone".into()),
+            uri: "spotify:track:x".into(),
+            id: None,
+            title: String::new(),
+            artists: Vec::new(),
+            subtitle: String::new(),
+            album_name: String::new(),
+            album_id: None,
+            show_id: None,
+            art_url: None,
+            art_small: None,
+            duration_ms: 1000,
+            position_ms: 0,
+            playing: true,
+            loading: false,
+            shuffle: false,
+            repeat: crate::player::RepeatMode::Off,
+            volume_percent: 50,
+            can_control: true,
+            can_set_volume: true,
+            is_episode: false,
+            resuming: false,
+        };
+        assert_eq!(elsewhere_icon(Some(&now), false), Some(Icon::Smartphone));
+        assert_eq!(elsewhere_icon(Some(&now), true), None, "its own player");
+        now.device_kind = None;
+        assert_eq!(elsewhere_icon(Some(&now), false), Some(Icon::Speaker));
+        now.local = true;
+        assert_eq!(elsewhere_icon(Some(&now), false), None, "this phone");
+        assert_eq!(elsewhere_icon(None, false), None, "nothing playing");
     }
 
     fn test_app() -> App {
