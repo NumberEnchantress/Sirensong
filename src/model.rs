@@ -316,6 +316,28 @@ pub struct PagedList<T> {
     pub revision: u64,
 }
 
+impl<T: Clone> PagedList<T> {
+    /// Every row from the top to the total, joined from the rows shown and
+    /// the windows put aside, once they hold them all.
+    pub fn whole_rows(&self) -> Option<Vec<T>> {
+        if self.first_gap().is_some() {
+            return None;
+        }
+        let total = self.total? as usize;
+        let mut rows = Vec::with_capacity(total);
+        let mut spans: Vec<(u32, &Vec<T>)> =
+            self.windows.iter().map(|(start, items)| (*start, items)).collect();
+        spans.push((self.base_offset, &self.items));
+        spans.sort_by_key(|(start, _)| *start);
+        for (start, items) in spans {
+            let skip = rows.len().saturating_sub(start as usize);
+            rows.extend(items.iter().skip(skip).cloned());
+        }
+        rows.truncate(total);
+        (rows.len() == total).then_some(rows)
+    }
+}
+
 impl<T> Default for PagedList<T> {
     fn default() -> Self {
         Self {
@@ -434,6 +456,93 @@ impl<T> PagedList<T> {
 
     pub fn can_load_more(&self) -> bool {
         !self.loading && (self.window_request.is_some() || self.next_offset.is_some())
+    }
+
+    /// The first row, from the top, that neither the rows shown nor a
+    /// window put aside hold: where reading the rest of a windowed list
+    /// goes on. `None` once every row up to the total is held.
+    pub fn first_gap(&self) -> Option<u32> {
+        let total = self.total?;
+        let mut spans: Vec<(u32, u32)> = self
+            .windows
+            .iter()
+            .map(|(start, items)| (*start, start.saturating_add(items.len() as u32)))
+            .collect();
+        spans.push((
+            self.base_offset,
+            self.base_offset.saturating_add(self.items.len() as u32),
+        ));
+        spans.sort_unstable();
+        let mut held = 0;
+        for (start, end) in spans {
+            if start > held {
+                break;
+            }
+            held = held.max(end);
+        }
+        (held < total).then_some(held)
+    }
+
+    /// Keeps rows read from `offset` aside, as a window, without touching
+    /// the rows shown: rows already held win, and windows that meet join.
+    pub fn absorb_aside(&mut self, offset: u32, mut items: Vec<T>) {
+        let shown = (
+            self.base_offset,
+            self.base_offset.saturating_add(self.items.len() as u32),
+        );
+        // Only the part of the read before the next rows held is new.
+        let next_held = self
+            .windows
+            .range(offset.saturating_add(1)..)
+            .next()
+            .map(|(start, _)| *start)
+            .into_iter()
+            .chain((shown.0 > offset).then_some(shown.0))
+            .min();
+        if let Some(next) = next_held {
+            items.truncate(next.saturating_sub(offset) as usize);
+        }
+        if items.is_empty() || (shown.0..shown.1).contains(&offset) {
+            return;
+        }
+        match self
+            .windows
+            .range_mut(..offset)
+            .next_back()
+            .filter(|(start, window)| start.saturating_add(window.len() as u32) >= offset)
+        {
+            Some((start, window)) => {
+                window.truncate(offset.saturating_sub(*start) as usize);
+                window.extend(items);
+            }
+            None => {
+                if let Some(existing) = self.windows.get(&offset)
+                    && existing.len() >= items.len()
+                {
+                    return;
+                }
+                self.windows.insert(offset, items);
+            }
+        }
+        // A window that now reaches the next one takes it in.
+        loop {
+            let mut starts = self.windows.keys().copied();
+            let joined = starts.next().and_then(|mut previous| {
+                starts.find_map(|start| {
+                    let reach = previous.saturating_add(self.windows[&previous].len() as u32);
+                    let found = (reach >= start).then_some((previous, start));
+                    previous = start;
+                    found
+                })
+            });
+            let Some((into, from)) = joined else {
+                break;
+            };
+            let later = self.windows.remove(&from).unwrap();
+            let window = self.windows.get_mut(&into).unwrap();
+            let end = into.saturating_add(window.len() as u32);
+            window.extend(later.into_iter().skip(end.saturating_sub(from) as usize));
+        }
     }
 
     pub fn is_complete(&self) -> bool {
@@ -910,6 +1019,9 @@ pub struct PlaylistPage {
     /// The copy on disk holds the whole list, perhaps of an older snapshot.
     /// It stays until a newer one is complete; part of one never replaces it.
     pub full_copy_on_disk: bool,
+    /// Where a read for the copy kept whole is out while the list is shown
+    /// far down: its rows go aside, never among those shown.
+    pub aside_request: Option<u32>,
     /// Songs were added since the whole copy on disk was saved: it shows
     /// without its last page, which is read again and must match.
     pub append_check: Option<AppendCheck>,

@@ -1490,6 +1490,11 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **The devices tile is in the top bar**, after the lyrics, queue and listening activity tiles, and the player bar's is gone. It opens the devices list under it, with room to show the list rather than a row or two. When the bar is short of room the devices tile stays longest; in a narrow window, where the player bar holds the pane tiles, it stays there with them.
 - **The top bar's buttons follow the search field** on the left: the tiles, the mini player, the visualiser, Settings and the account, then the spinner, the badges and the version. The rest of the bar is empty and still moves the window.
 
+### Kept playlists fill while open far down, 26 December 2026 (round 135)
+
+- **A playlist kept whole is read to its end even while it is open far down its list**, as after scrolling a long one or playing from deep in it. Before, reading it whole waited for the list to be closed, so one in use stayed part read. Now the missing rows are read one page at a time into the background, around the rows shown, and saved whole once every row is held. Nothing shown moves, nothing plays differently, and the reads still wait while Spotify holds requests back.
+- **A wait that lasts is named in the log**: when reading a kept playlist whole has waited two minutes for one reason (not connected, offline, Spotify holding requests back, a save still out and so on), the log says which, without naming the playlist.
+
 ### A steadier spectrum, 26 December 2026 (round 134)
 
 - **The player bar's spectrum no longer brightens and dims as a whole.** The flash of light along the foot of the bar with each bass beat is gone; it was what made the whole bar pulse. Each bar is as bright as it is tall, and no brighter.

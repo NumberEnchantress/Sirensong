@@ -117,6 +117,9 @@ const BACKGROUND_QUIET: Duration = Duration::from_secs(1);
 const FULL_COPY_GAP: Duration = Duration::from_secs(3);
 /// After a read for a playlist kept whole failed.
 const FULL_COPY_RETRY: Duration = Duration::from_secs(5 * 60);
+/// How long filling the kept playlists may wait for one reason before the
+/// log names it.
+const FULL_COPY_STALL: Duration = Duration::from_secs(2 * 60);
 
 /// Whether this build offers full copies. Not on a phone yet: Android
 /// doesn't report a metered connection here, so the reader couldn't
@@ -1121,6 +1124,9 @@ pub struct App {
     full_copy_done: HashMap<String, String>,
     /// Reads made for each playlist being filled, counted until it is whole.
     full_copy_reads: HashMap<String, u32>,
+    /// Why filling the kept playlists last waited, since when, and whether
+    /// the log was told: a wait that lasts is named there once.
+    full_copy_wait: Option<(&'static str, Instant, bool)>,
     /// No playlist is read for a whole copy before then.
     full_copy_at: Option<Instant>,
     /// Context shown immediately after play, until Spotify confirms it. An
@@ -1971,6 +1977,7 @@ impl App {
             shared_rate_limited_at: None,
             full_copy_done: HashMap::new(),
             full_copy_reads: HashMap::new(),
+            full_copy_wait: None,
             full_copy_at: None,
             assumed_context: None,
             last_now_playing_uri: None,
@@ -11621,6 +11628,9 @@ impl App {
                 }) {
                     return;
                 }
+                if self.absorb_aside_read(&id, offset, &result) {
+                    return;
+                }
                 let held = is_held(&result);
                 let fresh = result.is_ok() && offset == 0;
                 let mut uris = Vec::new();
@@ -13959,15 +13969,25 @@ impl App {
     /// changed, and then, if songs were only added, only its new songs.
     /// When to look again, if anything is left to read.
     fn fill_full_copies(&mut self, now: Instant) -> Option<Duration> {
-        if !full_copies_offered()
-            || self.settings.full_copies.is_empty()
-            || !self.is_connected()
-            || self.offline
-            || !self.network_reachable
-        {
+        if !full_copies_offered() || self.settings.full_copies.is_empty() {
+            self.full_copy_wait = None;
+            return None;
+        }
+        let gate = if !self.is_connected() {
+            Some("not connected to Spotify")
+        } else if self.offline {
+            Some("offline")
+        } else if !self.network_reachable {
+            Some("no network")
+        } else {
+            None
+        };
+        if let Some(gate) = gate {
+            self.full_copy_waits(Some(gate), now);
             return None;
         }
         if self.downloads_wait() {
+            self.full_copy_waits(Some("a metered connection or no internet"), now);
             return Some(FULL_COPY_RETRY);
         }
         let id = self
@@ -13979,8 +13999,11 @@ impl App {
                     .listed_snapshot(id)
                     .is_some_and(|(listed, _)| listed != *done),
                 None => true,
-            })?
-            .clone();
+            });
+        let Some(id) = id.cloned() else {
+            self.full_copy_wait = None;
+            return None;
+        };
         if let Some(at) = self.full_copy_at
             && now < at
         {
@@ -13989,18 +14012,125 @@ impl App {
         if let Some(pause) = self.backend.activity().paused() {
             let at = pause.until.max(now + FULL_COPY_GAP);
             self.full_copy_at = Some(at);
+            self.full_copy_waits(Some("Spotify holds requests back"), now);
             return Some(at - now);
         }
         if self.backend.activity().busy(Duration::ZERO) {
+            self.full_copy_waits(Some("other requests are out"), now);
             return Some(FULL_COPY_GAP);
         }
         self.full_copy_at = Some(now + FULL_COPY_GAP);
-        self.step_full_copy(&id, now);
+        let wait = self.step_full_copy(&id, now);
+        self.full_copy_waits(wait, now);
         Some(FULL_COPY_GAP)
     }
 
+    /// Notes why filling the kept playlists waits, or that it moved on
+    /// (`None`), and names in the log, once, a wait that has lasted
+    /// [`FULL_COPY_STALL`]. Only the reason: never which playlist.
+    fn full_copy_waits(&mut self, reason: Option<&'static str>, now: Instant) {
+        let Some(reason) = reason else {
+            self.full_copy_wait = None;
+            return;
+        };
+        match &mut self.full_copy_wait {
+            Some((current, since, warned)) if *current == reason => {
+                if !*warned && now.saturating_duration_since(*since) >= FULL_COPY_STALL {
+                    *warned = true;
+                    log::warn!(
+                        "a kept playlist has waited {} minutes to be read whole: {reason}",
+                        now.saturating_duration_since(*since).as_secs() / 60
+                    );
+                }
+            }
+            _ => self.full_copy_wait = Some((reason, now, false)),
+        }
+    }
+
+    /// Takes a read sent for the copy kept whole while `id` is shown far
+    /// down its list: its rows go aside, around those shown. `false` when
+    /// the read was not one of those, or the page's own read wants it too.
+    fn absorb_aside_read(
+        &mut self,
+        id: &str,
+        offset: u32,
+        result: &Result<crate::api::models::Page<crate::api::models::PlaylistItem>, crate::api::ApiError>,
+    ) -> bool {
+        let Some(page) = self.playlist_pages.get_mut(id) else {
+            return false;
+        };
+        if page.aside_request != Some(offset) {
+            return false;
+        }
+        page.aside_request = None;
+        // The page asked for the same rows itself: they are its own.
+        if page.items.window_request == Some(offset)
+            || (page.items.loading && page.items.next_offset == Some(offset))
+        {
+            return false;
+        }
+        match result {
+            Ok(read) if page.items.total == Some(read.total) => {
+                page.items.absorb_aside(offset, read.items.clone());
+            }
+            // The list changed under the read: it is read again as a whole.
+            Ok(_) => page.items.clear_windows(),
+            Err(_) => self.full_copy_at = Some(Instant::now() + FULL_COPY_RETRY),
+        }
+        true
+    }
+
+    /// Saves `id` whole from the rows shown and those read aside, leaving
+    /// the rows shown as they are.
+    fn save_whole_aside(&mut self, id: &str) {
+        if self.playlist_cache_write_in_flight || self.unconfirmed_copies.contains(id) {
+            return;
+        }
+        if self.settings.show_pending_sync
+            && self.playlist_changes.values().any(|change| {
+                change.playlist_id == id && !matches!(change.state, ChangeState::Confirmed(_))
+            })
+        {
+            return;
+        }
+        let command = self.playlist_pages.get_mut(id).and_then(|page| {
+            let snapshot = page.playlist.get().and_then(|p| p.snapshot_id.clone())?;
+            if page.items_generation != page.generation
+                || page.pending_writes > 0
+                || page.cache_write_pending.is_some()
+                || !page.cache_checked
+                || page.append_check.is_some()
+            {
+                return None;
+            }
+            let total = page.items.total?;
+            let rows = page.items.whole_rows()?;
+            page.cache_write_pending = Some(PlaylistCachePending {
+                generation: page.generation,
+                snapshot: snapshot.clone(),
+                through: total,
+                rows: rows.len(),
+                total,
+                replacing: true,
+            });
+            page.cache_append_valid = true;
+            Some(Command::StorePlaylistCache {
+                id: id.to_string(),
+                generation: page.generation,
+                snapshot,
+                rows: PlaylistCacheRows::Replace(rows),
+                total,
+                next_offset: None,
+            })
+        });
+        if let Some(command) = command {
+            self.playlist_cache_write_in_flight = true;
+            self.backend.send(command);
+        }
+    }
+
     /// One step towards `id` being saved whole: at most one request.
-    fn step_full_copy(&mut self, id: &str, now: Instant) {
+    fn step_full_copy(&mut self, id: &str, now: Instant) -> Option<&'static str> {
         let page_key = Page::Playlist(id.to_string());
         let shown = self.open_pages().contains(&page_key)
             || self
@@ -14019,18 +14149,18 @@ impl App {
                 self.playlist_pages.remove(id);
                 self.page_used.remove(&page_key);
             }
-            return;
+            return None;
         }
         let Some(page) = self.playlist_pages.get(id) else {
             *reads += 2;
             self.ensure_loaded(page_key);
-            return;
+            return Some("its first page is being opened");
         };
         if page.items.error.is_some() || matches!(page.playlist, Loadable::Failed(_)) {
             self.full_copy_at = Some(now + FULL_COPY_RETRY);
             *reads += 2;
             self.reload(page_key);
-            return;
+            return Some("its last read failed");
         }
         if page.items.loading
             || !page.cache_checked
@@ -14039,29 +14169,64 @@ impl App {
             || page.cache_write_pending.is_some()
             || page.playlist.get().is_none()
         {
-            return;
+            return Some(if page.items.loading {
+                "a page of it is still being read"
+            } else if !page.cache_checked || page.pending_cache.is_some() {
+                "its saved copy is still being opened"
+            } else if page.pending_writes > 0 || page.cache_write_pending.is_some() {
+                "a change or a save is still out"
+            } else {
+                "its details aren't read yet"
+            });
         }
-        if page.items.base_offset != 0 || !page.items.windows.is_empty() {
-            // Far down a long list in use: the whole of it waits for later.
+        let windowed = page.items.base_offset != 0 || !page.items.windows.is_empty();
+        if windowed {
             if !shown {
+                // Far down a list no longer in use: read it again from the top.
                 self.playlist_pages.remove(id);
                 self.page_used.remove(&page_key);
+                return Some("it was open far down its list");
             }
-            return;
+            // Far down a list in use: the rest is read aside, around the
+            // rows shown, and saved whole once every row is held.
+            if page.aside_request.is_some() || page.items.loading {
+                return Some("a page of it is still being read");
+            }
+            if let Some(gap) = page.items.first_gap() {
+                let generation = page.generation;
+                *reads += 1;
+                if let Some(page) = self.playlist_pages.get_mut(id) {
+                    page.aside_request = Some(gap);
+                }
+                self.backend.api(ApiRequest::PlaylistItems {
+                    id: id.to_string(),
+                    offset: gap,
+                    generation,
+                });
+                return None;
+            }
+            let total = page.items.total;
+            if !(page.full_copy_on_disk
+                && page.cache_saved_total == total
+                && page.cache_saved_through == total)
+            {
+                self.save_whole_aside(id);
+                return Some("it is being saved");
+            }
         }
         let total = page.items.total;
-        let whole = page.items.loaded_once && page.items.next_offset.is_none();
+        let whole = windowed || (page.items.loaded_once && page.items.next_offset.is_none());
         if !whole {
             *reads += 1;
             self.load_more(page_key);
-            return;
+            return None;
         }
         let saved = page.full_copy_on_disk
             && page.cache_saved_total == total
             && page.cache_saved_through == total;
         if !saved {
             self.checkpoint_playlist_cache(id);
-            return;
+            return Some("it is being saved");
         }
         let snapshot = self
             .listed_snapshot(id)
@@ -14074,6 +14239,7 @@ impl App {
             total.unwrap_or(0)
         );
         self.full_copy_done.insert(id.to_string(), snapshot);
+        None
     }
 
     /// Reads `id`'s saved copy again, when nothing of it shows: what was
@@ -21146,7 +21312,7 @@ fn unix_now() -> u64 {
 /// This fork's own version: `v` and the round of changes it ships. A test
 /// holds it to the newest round in NOTES.md. Spotifast's version, which it
 /// is built on, shows beside it only in Settings.
-pub const FORK_VERSION: &str = "v134";
+pub const FORK_VERSION: &str = "v135";
 
 #[cfg(test)]
 #[test]
@@ -37987,6 +38153,90 @@ mod tests {
         app.apply(Action::SetFullCopy("p".into(), false), &egui::Context::default());
         assert!(app.settings.full_copies.is_empty());
         assert!(app.full_copy_done.is_empty());
+    }
+
+    /// A kept playlist open far down its list, as after scrolling a long
+    /// one or playing from deep in it, is still read whole, and a wait that
+    /// lasts is named in the log.
+    #[test]
+    fn a_kept_playlist_open_far_down_is_still_read_whole() {
+        let mut app = headless_app_in("full-copy-open");
+        app.auth = AuthStatus::Connected {
+            username: "alice".into(),
+        };
+        app.user = Some(User {
+            id: "alice".into(),
+            ..Default::default()
+        });
+        app.apply(Action::SetFullCopy("p".into(), true), &egui::Context::default());
+        page_with_whole_copy(&mut app, 50, 1336);
+        app.try_adopt_playlist_cache("p");
+        app.handle_api(items_page(named_rows("n", 0, 50), 0, 1336));
+        app.open(Page::Playlist("p".into()));
+        app.backend.take_playlist_item_requests();
+        // Scrolled far down: the rows shown are a window from row 700.
+        app.load_window(Page::Playlist("p".into()), 720);
+        let jumped = app.backend.take_playlist_item_requests();
+        assert_eq!(jumped.iter().map(|(_, offset, _)| *offset).collect::<Vec<_>>(), [700]);
+        app.handle_api(items_page(named_rows("n", 700, 50), 700, 1336));
+        let shown = |app: &App| {
+            let items = &app.playlist_pages["p"].items;
+            (items.base_offset, items.items.len(), match &items.items[0].item { Some(PlayableItem::Track(track)) => track.uri.clone(), _ => String::new() })
+        };
+        let before = shown(&app);
+        assert_eq!(before.0, 700);
+
+        let mut now = Instant::now();
+        let mut read = Vec::new();
+        for _ in 0..60 {
+            app.full_copy_at = None;
+            app.fill_full_copies(now);
+            now += FULL_COPY_GAP;
+            for (_, offset, _) in app.backend.take_playlist_item_requests() {
+                read.push(offset);
+                let count = (1336 - offset).min(PLAYLIST_PAGE_SIZE) as usize;
+                app.handle_api(items_page(named_rows("n", offset as usize, count), offset, 1336));
+            }
+            if app.playlist_pages["p"].cache_write_pending.is_some() {
+                break;
+            }
+        }
+        assert_eq!(shown(&app), before, "the rows shown stayed as they were");
+        assert!(!read.contains(&700), "the rows shown are not read again");
+        assert_eq!(read.first(), Some(&50));
+        assert_eq!(read.last(), Some(&1300));
+        assert!(app.full_copy_wait.is_none_or(|(reason, ..)| reason == "it is being saved"));
+        assert!(app.playlist_pages["p"].cache_write_pending.is_some(), "saved whole");
+        app.receive_playlist_cache_stored("alice", "p", 7, "new", true);
+        app.fill_full_copies(now + FULL_COPY_GAP);
+        assert_eq!(app.full_copy_done.get("p").map(String::as_str), Some("new"));
+        assert_eq!(shown(&app), before);
+    }
+
+    /// Rows read aside fill the gaps between windows without touching the
+    /// rows shown, and join into the whole list once nothing is missing.
+    #[test]
+    fn rows_read_aside_fill_around_the_rows_shown() {
+        let mut list: PagedList<u32> = PagedList {
+            items: (20..30).collect(),
+            base_offset: 20,
+            total: Some(40),
+            loaded_once: true,
+            next_offset: Some(30),
+            ..Default::default()
+        };
+        list.windows.insert(0, (0..5).collect());
+        assert_eq!(list.first_gap(), Some(5));
+        // A read that runs into the rows shown keeps only what was missing.
+        list.absorb_aside(5, (5..25).collect());
+        assert_eq!(list.windows[&0], (0..20).collect::<Vec<_>>());
+        assert_eq!(list.items, (20..30).collect::<Vec<_>>());
+        assert_eq!(list.first_gap(), Some(30));
+        assert!(list.whole_rows().is_none());
+        list.absorb_aside(30, (30..40).collect());
+        assert_eq!(list.first_gap(), None);
+        assert_eq!(list.whole_rows(), Some((0..40).collect()));
+        assert_eq!(list.base_offset, 20, "the rows shown stay where they were");
     }
 
     #[test]
