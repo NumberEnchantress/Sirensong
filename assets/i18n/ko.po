@@ -6292,3 +6292,18 @@ msgstr "탐색 바가 움직임"
 msgctxt "visualizer with the waveform"
 msgid "Top edge"
 msgstr "위쪽 가장자리"
+
+#. Translators: Title of the dialog shown at start after the app crashed.
+#: src/ui/dialogs.rs
+msgid "Sirensong stopped last time"
+msgstr "지난번에 Sirensong이 멈췄습니다"
+
+#. Translators: Body of the dialog shown at start after the app crashed.
+#: src/ui/dialogs.rs
+msgid "Sorry about that. Copy this report and send it on with a word about what you were doing. It holds no account details or links."
+msgstr "죄송합니다. 이 보고서를 복사해 무엇을 하고 있었는지 한마디와 함께 보내 주세요. 계정 정보나 링크는 들어 있지 않습니다."
+
+#. Translators: Button: copy the crash report to the clipboard.
+#: src/ui/dialogs.rs
+msgid "Copy report"
+msgstr "보고서 복사"

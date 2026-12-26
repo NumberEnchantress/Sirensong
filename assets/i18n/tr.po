@@ -6364,3 +6364,18 @@ msgstr "Arama çubuğu hareket eder"
 msgctxt "visualizer with the waveform"
 msgid "Top edge"
 msgstr "Üst kenar"
+
+#. Translators: Title of the dialog shown at start after the app crashed.
+#: src/ui/dialogs.rs
+msgid "Sirensong stopped last time"
+msgstr "Sirensong geçen sefer durdu"
+
+#. Translators: Body of the dialog shown at start after the app crashed.
+#: src/ui/dialogs.rs
+msgid "Sorry about that. Copy this report and send it on with a word about what you were doing. It holds no account details or links."
+msgstr "Bunun için üzgünüz. Bu raporu kopyalayıp ne yaptığınıza dair birkaç sözle gönderin. Hesap bilgisi veya bağlantı içermez."
+
+#. Translators: Button: copy the crash report to the clipboard.
+#: src/ui/dialogs.rs
+msgid "Copy report"
+msgstr "Raporu kopyala"

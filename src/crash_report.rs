@@ -18,6 +18,10 @@ use std::path::{Path, PathBuf};
 /// The file the panic hook writes, in the app's state folder.
 pub const PANIC_FILE: &str = "last-panic.txt";
 
+/// Beside a desktop's panic log, how much of it the last start had already
+/// looked at.
+pub const PANIC_SEEN_FILE: &str = "panic-log-seen";
+
 /// The most a report keeps, so a long trace still fits on a screen and in a
 /// message.
 const MAX_CHARS: usize = 6000;
@@ -76,13 +80,44 @@ pub fn take(files: &[PathBuf]) -> Option<String> {
     Some(report)
 }
 
+/// What a desktop's panic log (`log`, a line or so per panic, kept for bug
+/// reports) gained since the last start looked, made safe to paste, its
+/// newest part when long. `seen` remembers how far the log had been read, so
+/// each panic is shown once; the log itself is left as it is. The first look
+/// only remembers, so panics from before this notice existed are not shown.
+pub fn take_new_panics(log: &Path, seen: &Path) -> Option<String> {
+    let text = fs::read(log).unwrap_or_default();
+    let before = fs::read_to_string(seen)
+        .ok()
+        .and_then(|seen| seen.trim().parse::<usize>().ok());
+    let _ = fs::write(seen, text.len().to_string());
+    // A log shorter than before was started again: all of it is new.
+    let from = before?;
+    let from = if from > text.len() { 0 } else { from };
+    let new = String::from_utf8_lossy(&text[from..]);
+    let new = new.trim();
+    if new.is_empty() {
+        return None;
+    }
+    let mut report = redact(new);
+    let count = report.chars().count();
+    if count > MAX_CHARS {
+        report = format!(
+            "…\n{}",
+            report.chars().skip(count - MAX_CHARS).collect::<String>()
+        );
+    }
+    Some(report)
+}
+
 /// `text` with every private-looking word replaced, line by line, so a
 /// trace keeps its shape.
 pub fn redact(text: &str) -> String {
     text.lines()
         .map(|line| {
             let indent = &line[..line.len() - line.trim_start().len()];
-            let words = fastframe_log::redact::words(line, private).replace(fastframe_log::redact::LINK, HIDDEN);
+            let words = fastframe_log::redact::words(line, private)
+                .replace(fastframe_log::redact::LINK, HIDDEN);
             format!("{indent}{words}")
         })
         .collect::<Vec<_>>()
@@ -141,6 +176,34 @@ mod tests {
         );
         assert!(!panic.exists() && !exit.exists());
         assert_eq!(take(&[panic, exit]), None);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_desktop_panic_is_shown_once_and_the_log_kept() {
+        let dir = std::env::temp_dir().join(format!("crash-report-desktop-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("panic.log");
+        let seen = dir.join(PANIC_SEEN_FILE);
+        fs::write(&log, "an old panic\n").unwrap();
+        // The first look only remembers.
+        assert_eq!(take_new_panics(&log, &seen), None);
+        assert_eq!(take_new_panics(&log, &seen), None);
+        let mut text = fs::read_to_string(&log).unwrap();
+        text.push_str("panicked at src/a.rs:1:2: boom for someone@example.org\n");
+        fs::write(&log, &text).unwrap();
+        assert_eq!(
+            take_new_panics(&log, &seen).as_deref(),
+            Some("panicked at src/a.rs:1:2: boom for <hidden>")
+        );
+        assert_eq!(take_new_panics(&log, &seen), None);
+        assert_eq!(fs::read_to_string(&log).unwrap(), text, "the log stays");
+        // A log started again is new from its start.
+        fs::write(&log, "fresh\n").unwrap();
+        assert_eq!(take_new_panics(&log, &seen).as_deref(), Some("fresh"));
+        // No log at all is no panic.
+        let _ = fs::remove_file(&log);
+        assert_eq!(take_new_panics(&log, &seen), None);
         let _ = fs::remove_dir_all(&dir);
     }
 

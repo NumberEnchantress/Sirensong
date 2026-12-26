@@ -6381,3 +6381,18 @@ msgstr "La barra si muove"
 msgctxt "visualizer with the waveform"
 msgid "Top edge"
 msgstr "Bordo superiore"
+
+#. Translators: Title of the dialog shown at start after the app crashed.
+#: src/ui/dialogs.rs
+msgid "Sirensong stopped last time"
+msgstr "Sirensong si è chiuso l’ultima volta"
+
+#. Translators: Body of the dialog shown at start after the app crashed.
+#: src/ui/dialogs.rs
+msgid "Sorry about that. Copy this report and send it on with a word about what you were doing. It holds no account details or links."
+msgstr "Ci dispiace. Copia questo rapporto e invialo con due parole su cosa stavi facendo. Non contiene dati dell’account né link."
+
+#. Translators: Button: copy the crash report to the clipboard.
+#: src/ui/dialogs.rs
+msgid "Copy report"
+msgstr "Copia rapporto"

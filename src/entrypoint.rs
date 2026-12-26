@@ -588,11 +588,25 @@ pub(crate) fn run() -> eframe::Result<()> {
     if !app::shows_in_dock(settings.mac_show_in_dock, options.tray) {
         fastframe_dock::set_dock_icon_visible(false);
     }
+    // A release build ends at its first panic, with a line in the panic log
+    // that nobody reads: the next start shows it once, ready to copy.
+    let last_crash = guarded
+        .then(|| {
+            spotifast::crash_report::take_new_panics(
+                &dirs.panic_log(),
+                &dirs.state.join(spotifast::crash_report::PANIC_SEEN_FILE),
+            )
+        })
+        .flatten();
     #[allow(unused_mut)]
     let mut app = app::App::new(&waker, dirs, settings, options);
     if guarded {
         app.remember_newest_run();
         app.enable_desktop_themes();
+    }
+    if let Some(report) = last_crash {
+        log::info!("the last run ended in a panic; showing its report");
+        app.dialog = Some(spotifast::model::Dialog::LastCrash { report });
     }
     #[cfg(feature = "demo")]
     let load_themes = guarded || cli.demo_data.is_some();

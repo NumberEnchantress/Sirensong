@@ -6374,3 +6374,18 @@ msgstr "Zoekbalk beweegt"
 msgctxt "visualizer with the waveform"
 msgid "Top edge"
 msgstr "Bovenrand"
+
+#. Translators: Title of the dialog shown at start after the app crashed.
+#: src/ui/dialogs.rs
+msgid "Sirensong stopped last time"
+msgstr "Sirensong is de vorige keer gestopt"
+
+#. Translators: Body of the dialog shown at start after the app crashed.
+#: src/ui/dialogs.rs
+msgid "Sorry about that. Copy this report and send it on with a word about what you were doing. It holds no account details or links."
+msgstr "Sorry daarvoor. Kopieer dit rapport en stuur het door met een woordje over wat je aan het doen was. Er staan geen accountgegevens of links in."
+
+#. Translators: Button: copy the crash report to the clipboard.
+#: src/ui/dialogs.rs
+msgid "Copy report"
+msgstr "Rapport kopiëren"

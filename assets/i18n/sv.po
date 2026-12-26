@@ -6341,3 +6341,18 @@ msgstr "Sökfältet rör sig"
 msgctxt "visualizer with the waveform"
 msgid "Top edge"
 msgstr "Överkant"
+
+#. Translators: Title of the dialog shown at start after the app crashed.
+#: src/ui/dialogs.rs
+msgid "Sirensong stopped last time"
+msgstr "Sirensong stannade förra gången"
+
+#. Translators: Body of the dialog shown at start after the app crashed.
+#: src/ui/dialogs.rs
+msgid "Sorry about that. Copy this report and send it on with a word about what you were doing. It holds no account details or links."
+msgstr "Förlåt. Kopiera den här rapporten och skicka den med några ord om vad du höll på med. Den innehåller inga kontouppgifter eller länkar."
+
+#. Translators: Button: copy the crash report to the clipboard.
+#: src/ui/dialogs.rs
+msgid "Copy report"
+msgstr "Kopiera rapport"

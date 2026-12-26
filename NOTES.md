@@ -1490,6 +1490,11 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **The devices tile is in the top bar**, after the lyrics, queue and listening activity tiles, and the player bar's is gone. It opens the devices list under it, with room to show the list rather than a row or two. When the bar is short of room the devices tile stays longest; in a narrow window, where the player bar holds the pane tiles, it stays there with them.
 - **The top bar's buttons follow the search field** on the left: the tiles, the mini player, the visualiser, Settings and the account, then the spinner, the badges and the version. The rest of the bar is empty and still moves the window.
 
+### The crash notice on the desktop, 26 December 2026 (round 140)
+
+- **After a crash, the next start says so**, as the phone does: "Sirensong stopped last time", with what the panic log recorded and a **Copy report** button. Links, addresses, Spotify URIs and token-shaped words are hidden first. Each crash is shown once; the panic log itself stays as it was, for bug reports. Crashes from before this version are not shown.
+- The crash dialog's words are now in every translation.
+
 ### The visualizer and the waveform seek bar, 26 December 2026 (round 139)
 
 - **A choice for how the player bar's visualizer and the waveform seek bar share the bar**, in Settings > Visualizers, beside the waveform's rainbow switch: **Fade** (the visualizer fades out around the seek bar), **Seek bar moves** (no visualizer behind it; its bars near the playhead move with the sound) or **Top edge** (the visualizer keeps to a thin band along the bar's top). Top edge is the default for now. It changes at once, while music plays. With only one of the two shown, nothing changes.

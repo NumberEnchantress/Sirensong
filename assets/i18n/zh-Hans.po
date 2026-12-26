@@ -6204,3 +6204,18 @@ msgstr "进度条跟动"
 msgctxt "visualizer with the waveform"
 msgid "Top edge"
 msgstr "顶边"
+
+#. Translators: Title of the dialog shown at start after the app crashed.
+#: src/ui/dialogs.rs
+msgid "Sirensong stopped last time"
+msgstr "Sirensong 上次意外停止"
+
+#. Translators: Body of the dialog shown at start after the app crashed.
+#: src/ui/dialogs.rs
+msgid "Sorry about that. Copy this report and send it on with a word about what you were doing. It holds no account details or links."
+msgstr "很抱歉。请复制这份报告，并附上一句你当时在做什么后发送。其中不含帐户信息或链接。"
+
+#. Translators: Button: copy the crash report to the clipboard.
+#: src/ui/dialogs.rs
+msgid "Copy report"
+msgstr "复制报告"
