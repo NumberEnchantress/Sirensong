@@ -1328,6 +1328,17 @@ pub fn repaint_after(ctx: &egui::Context, interval: std::time::Duration) {
     ctx.request_repaint_after(interval + std::time::Duration::from_secs_f32(predicted));
 }
 
+/// Where [`visualiser_frame`] notes the last pass a visualiser moved in.
+const VISUALISER_MOVED: &str = "visualiser-moved";
+
+/// Whether a visualiser asked for a frame in this pass or the one before.
+/// The logic runs before the drawing, so this pass's drawing has yet to ask.
+pub fn visualiser_moving(ctx: &egui::Context) -> bool {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data(|data| data.get_temp::<u64>(egui::Id::new(VISUALISER_MOVED)))
+        .is_some_and(|moved| moved + 1 >= pass)
+}
+
 /// Asks for a moving visualiser's next frame at `rate` frames a second, from
 /// [`crate::power::visualiser_fps`]: 0 is the display's own rate, and `None`
 /// asks for nothing, since nobody can see it.
@@ -1335,6 +1346,8 @@ pub fn visualiser_frame(ctx: &egui::Context, rate: Option<u32>) {
     let Some(rate) = rate else {
         return;
     };
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data_mut(|data| data.insert_temp(egui::Id::new(VISUALISER_MOVED), pass));
     if rate == 0 {
         // The display paces it, through the vsync swap or, on Wayland, the
         // compositor's frame callback that eframe waits for.
@@ -1344,7 +1357,6 @@ pub fn visualiser_frame(ctx: &egui::Context, rate: Option<u32>) {
     let interval = 1.0 / f64::from(rate);
     let id = egui::Id::new("visualiser-frame-due");
     let now = ctx.input(|input| input.time);
-    let pass = ctx.cumulative_pass_nr();
     let (mut due, seen) = ctx
         .data(|data| data.get_temp::<(f64, u64)>(id))
         .unwrap_or((now, u64::MAX));
@@ -1967,6 +1979,17 @@ mod tests {
         assert_eq!(delays.len(), 1);
         let ms = delays[0].as_secs_f64() * 1_000.0;
         assert!((ms - 33.0).abs() < 0.5, "{ms} ms");
+    }
+
+    /// A visualiser that asks for frames counts as moving; one nobody can
+    /// see does not.
+    #[test]
+    fn a_visualiser_that_asks_for_frames_is_moving() {
+        let ctx = egui::Context::default();
+        visualiser_frame(&ctx, None);
+        assert!(!visualiser_moving(&ctx), "nothing moved");
+        visualiser_frame(&ctx, Some(30));
+        assert!(visualiser_moving(&ctx));
     }
 
     /// A visualiser nobody can see asks for no frames at all.

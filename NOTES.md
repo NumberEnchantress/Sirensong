@@ -1490,6 +1490,11 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **The devices tile is in the top bar**, after the lyrics, queue and listening activity tiles, and the player bar's is gone. It opens the devices list under it, with room to show the list rather than a row or two. When the bar is short of room the devices tile stays longest; in a narrow window, where the player bar holds the pane tiles, it stays there with them.
 - **The top bar's buttons follow the search field** on the left: the tiles, the mini player, the visualiser, Settings and the account, then the spinner, the badges and the version. The rest of the bar is empty and still moves the window.
 
+### Full speed out of focus on Windows, 26 December 2026 (round 137)
+
+- **Windows no longer slows a moving visualizer when another window has focus.** With "Full rate when not focused" on, while the window is shown and a visualizer is moving, Sirensong asks Windows not to throttle it (no EcoQoS, no coarser timers). Once nothing moves, the window is hidden or energy saver is on, Windows' own choices stand again. The hidden-window saving is unchanged: the opt-out steps aside whenever it is written.
+- **`sirensong frame-rate` prints the window's frame rate** over the last three seconds, and whether it is in focus, shown and held at full speed (`--raw` for tab-separated fields), like `now-playing`, over the same local channel.
+
 ### The seek bar's colours, 26 December 2026 (round 136)
 
 - **The waveform's colour tells bass from treble on one scale for every song.** Where a moment's sound centres across the low, middle and high bands, evened against pink noise, sets its colour: a bass-heavy song is warm and a bright one cool, the same in every song. A song whose sound hardly changes is spread about its place on the scale, up to four times, so its verse and chorus still differ.

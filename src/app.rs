@@ -599,6 +599,11 @@ pub struct App {
     tray_playing: bool,
     /// The system's power and session state.
     power: crate::power::Power,
+    /// Holds the process out of Windows' power throttling while a
+    /// visualizer moves in a shown window ([`crate::power::FullSpeed`]).
+    full_speed: crate::power::FullSpeed,
+    /// The window's drawn frames, for the `frame-rate` control verb.
+    frame_clock: crate::power::FrameClock,
     /// Whether the system's word on reaching the internet goes to the
     /// backend, which then holds reconnection while there is none. macOS
     /// only: Windows's connectivity hint can say "no internet" on networks
@@ -641,6 +646,8 @@ pub struct App {
     control_now_playing: Option<std::sync::Arc<std::sync::Mutex<String>>>,
     /// The same, for its `devices` verb.
     control_devices: Option<std::sync::Arc<std::sync::Mutex<String>>>,
+    /// The same, for its `frame-rate` verb.
+    control_frame_rate: Option<std::sync::Arc<std::sync::Mutex<String>>>,
     /// Whether that device slot still matches [`Self::devices`]. The
     /// now-playing snapshot is rebuilt every frame because its position
     /// moves every frame; a device list changes when Spotify answers, which
@@ -1687,6 +1694,8 @@ impl App {
             playback_activity: None,
             keep_awake: None,
             budget: crate::power::Budget::default(),
+            full_speed: crate::power::FullSpeed::default(),
+            frame_clock: crate::power::FrameClock::default(),
             screen_hz: 0,
             motion: crate::motion::Motion::default(),
             #[cfg(target_os = "macos")]
@@ -1698,6 +1707,7 @@ impl App {
             control_commands: None,
             control_now_playing: None,
             control_devices: None,
+            control_frame_rate: None,
             control_devices_stale: true,
             offline: false,
             network_reachable: true,
@@ -2097,6 +2107,7 @@ impl App {
         self.control_commands = Some(guard.commands());
         self.control_now_playing = Some(guard.now_playing_slot());
         self.control_devices = Some(guard.devices_slot());
+        self.control_frame_rate = Some(guard.frame_rate_slot());
     }
 
     /// Per-window setup: fonts, icons, loaders, theme. Called every time a
@@ -19728,8 +19739,28 @@ impl App {
         if budget != self.budget {
             log::debug!("budget: {budget:?}");
             self.budget = budget;
-            self.power
-                .set_background(budget == crate::power::Budget::Background);
+            let power = &mut self.power;
+            // fastframe writes the same process setting, and leaves it alone
+            // for good if it finds the opt-out there.
+            self.full_speed.around(|| {
+                power.set_background(budget == crate::power::Budget::Background);
+            });
+        }
+        self.full_speed.set(crate::power::full_speed_wanted(
+            self.settings.full_rate_unfocused,
+            budget,
+            crate::theme::visualiser_moving(ctx),
+        ));
+        if let Some(slot) = &self.control_frame_rate {
+            let yes = |flag: bool| if flag { "yes" } else { "no" };
+            let snapshot = format!(
+                "{:.1}\t{}\t{}\t{}",
+                self.frame_clock.per_second(Instant::now()),
+                yes(focused),
+                yes(shown),
+                yes(self.full_speed.held()),
+            );
+            *slot.lock().unwrap_or_else(|p| p.into_inner()) = snapshot;
         }
         if self.follows_reachability && conditions.online != self.reachable {
             self.reachable = conditions.online;
@@ -20523,6 +20554,7 @@ impl App {
         }
         let ctx = ui.ctx().clone();
         let ctx = &ctx;
+        self.frame_clock.tick(Instant::now());
         // Before anything draws, so nothing real is drawn first.
         self.sync_vacuum(ctx);
         self.open_start_folder();
@@ -21312,7 +21344,7 @@ fn unix_now() -> u64 {
 /// This fork's own version: `v` and the round of changes it ships. A test
 /// holds it to the newest round in NOTES.md. Spotifast's version, which it
 /// is built on, shows beside it only in Settings.
-pub const FORK_VERSION: &str = "v136";
+pub const FORK_VERSION: &str = "v137";
 
 #[cfg(test)]
 #[test]

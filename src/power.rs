@@ -79,9 +79,194 @@ pub fn playback_needs_activity(local: &LocalState) -> bool {
         && (local.loading || matches!(local.playback, Playback::Playing | Playback::Loading))
 }
 
+/// How far back [`FrameClock::per_second`] counts.
+const FRAME_WINDOW: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// Counts the window's drawn frames, for the `frame-rate` control verb.
+#[derive(Debug, Default)]
+pub struct FrameClock {
+    frames: std::collections::VecDeque<std::time::Instant>,
+}
+
+impl FrameClock {
+    /// Notes a frame drawn at `now`.
+    pub fn tick(&mut self, now: std::time::Instant) {
+        self.frames.push_back(now);
+        self.forget_before(now);
+    }
+
+    /// Frames a second over the last [`FRAME_WINDOW`] up to `now`, or 0
+    /// with fewer than two frames in it.
+    pub fn per_second(&mut self, now: std::time::Instant) -> f32 {
+        self.forget_before(now);
+        match (self.frames.front(), self.frames.back()) {
+            (Some(first), Some(last)) if self.frames.len() > 1 => {
+                let span = last.duration_since(*first).as_secs_f32();
+                if span > 0.0 {
+                    (self.frames.len() - 1) as f32 / span
+                } else {
+                    0.0
+                }
+            }
+            _ => 0.0,
+        }
+    }
+
+    fn forget_before(&mut self, now: std::time::Instant) {
+        while self
+            .frames
+            .front()
+            .is_some_and(|first| now.duration_since(*first) > FRAME_WINDOW)
+        {
+            self.frames.pop_front();
+        }
+    }
+}
+
+/// Whether to ask the system not to slow the app down: only while the user
+/// asked for full rate out of focus, the window is shown and not saving
+/// energy, and a visualizer is moving in it. Otherwise the system's own
+/// power choices stand, so the opt-out costs nothing when it buys nothing.
+pub fn full_speed_wanted(full_rate_unfocused: bool, budget: Budget, moving: bool) -> bool {
+    full_rate_unfocused && budget == Budget::Normal && moving
+}
+
+/// Holds the process out of Windows' power throttling (EcoQoS and timer
+/// coarsening) while [`full_speed_wanted`]. Windows otherwise decides for
+/// itself, and may slow a window that is out of focus even though it is
+/// shown and moving. fastframe-power writes the same process setting for
+/// the hidden window, and stops writing it for good if it finds someone
+/// else's value there, so [`Self::around`] takes the opt-out off while
+/// fastframe writes.
+/// <https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-setprocessinformation>
+#[derive(Debug, Default)]
+pub struct FullSpeed {
+    held: bool,
+}
+
+impl FullSpeed {
+    /// Whether the opt-out is in place.
+    pub fn held(&self) -> bool {
+        self.held
+    }
+
+    /// Puts the opt-out in place or takes it off.
+    pub fn set(&mut self, hold: bool) {
+        if hold != self.held && write_full_speed(hold) {
+            self.held = hold;
+        }
+    }
+
+    /// Runs `write`, which sets the process's power throttling itself,
+    /// with the opt-out off, and puts it back afterwards if it was held.
+    pub fn around(&mut self, write: impl FnOnce()) {
+        let held = self.held;
+        self.set(false);
+        write();
+        self.set(held);
+    }
+}
+
+/// Writes the opt-out (`hold`) or hands the choice back to Windows; whether
+/// the write took.
+#[cfg(windows)]
+fn write_full_speed(hold: bool) -> bool {
+    use windows_sys::Win32::System::Threading::{
+        GetCurrentProcess, PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+        PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
+        PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION, PROCESS_POWER_THROTTLING_STATE,
+        ProcessPowerThrottling, SetProcessInformation,
+    };
+    // A set control bit with a clear state bit asks Windows never to
+    // throttle that; a clear control bit leaves it to Windows.
+    let control = if hold {
+        PROCESS_POWER_THROTTLING_EXECUTION_SPEED | PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION
+    } else {
+        0
+    };
+    let state = PROCESS_POWER_THROTTLING_STATE {
+        Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+        ControlMask: control,
+        StateMask: 0,
+    };
+    // SAFETY: the pseudo-handle needs no closing, and `state` is a valid
+    // PROCESS_POWER_THROTTLING_STATE of the size given.
+    let written = unsafe {
+        SetProcessInformation(
+            GetCurrentProcess(),
+            ProcessPowerThrottling,
+            (&raw const state).cast(),
+            std::mem::size_of::<PROCESS_POWER_THROTTLING_STATE>() as u32,
+        )
+    };
+    if written == 0 {
+        log::debug!(
+            "full speed not written: {}",
+            std::io::Error::last_os_error()
+        );
+        return false;
+    }
+    log::debug!("full speed: {}", if hold { "held" } else { "released" });
+    true
+}
+
+/// Other systems have no such setting to write; the state is kept so the
+/// `frame-rate` verb reports the same thing everywhere.
+#[cfg(not(windows))]
+fn write_full_speed(_hold: bool) -> bool {
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_frame_clock_counts_the_last_seconds() {
+        let start = std::time::Instant::now();
+        let mut clock = FrameClock::default();
+        assert_eq!(clock.per_second(start), 0.0, "nothing drawn yet");
+        // 60 frames a second for 5 seconds, then 20 a second for 4.
+        for frame in 0..300 {
+            clock.tick(start + std::time::Duration::from_secs_f64(f64::from(frame) / 60.0));
+        }
+        let fast = clock.per_second(start + std::time::Duration::from_secs(5));
+        assert!((fast - 60.0).abs() < 1.0, "{fast}");
+        for frame in 1..=80 {
+            clock.tick(start + std::time::Duration::from_secs(5) + std::time::Duration::from_millis(50 * frame));
+        }
+        let slow = clock.per_second(start + std::time::Duration::from_secs(9));
+        assert!((slow - 20.0).abs() < 1.0, "only the last seconds count: {slow}");
+        assert_eq!(
+            clock.per_second(start + std::time::Duration::from_secs(20)),
+            0.0,
+            "a window that stopped drawing reads 0"
+        );
+    }
+
+    #[test]
+    fn full_speed_only_while_asked_shown_and_moving() {
+        assert!(full_speed_wanted(true, Budget::Normal, true));
+        assert!(!full_speed_wanted(true, Budget::Saver, true), "the user is saving energy");
+        assert!(!full_speed_wanted(false, Budget::Normal, true), "not asked for");
+        assert!(!full_speed_wanted(true, Budget::Background, true), "nobody can see it");
+        assert!(!full_speed_wanted(true, Budget::Normal, false), "nothing moving");
+    }
+
+    #[test]
+    fn the_opt_out_steps_aside_while_another_writer_writes() {
+        let mut speed = FullSpeed::default();
+        speed.set(true);
+        assert!(speed.held());
+        let mut seen = None;
+        speed.around(|| seen = Some(()));
+        assert!(seen.is_some());
+        assert!(speed.held(), "put back afterwards");
+        speed.set(false);
+        speed.around(|| {});
+        assert!(!speed.held(), "not put in place by stepping aside");
+        // Leave the test process as it found it.
+    }
 
     /// The player bar and mini player visualizers keep the rate chosen in
     /// focus, halve it out of focus, draw at most 30 saving energy, and

@@ -178,6 +178,14 @@ enum Control {
         #[arg(long)]
         raw: bool,
     },
+    /// Print the window's frame rate over the last few seconds, and whether
+    /// it is focused, shown, and held at full speed
+    FrameRate {
+        /// Print the fields tab-separated instead: frames a second, focused,
+        /// shown, full speed.
+        #[arg(long)]
+        raw: bool,
+    },
     /// Bring the window of the running instance forward
     Show,
     /// Reload local palette files without starting the app or interrupting playback
@@ -213,7 +221,9 @@ enum Repeat {
 fn run_control(control: Control) -> i32 {
     let raw = matches!(
         control,
-        Control::NowPlaying { raw: true } | Control::Devices { raw: true }
+        Control::NowPlaying { raw: true }
+            | Control::Devices { raw: true }
+            | Control::FrameRate { raw: true }
     );
     let verb = match control {
         Control::PlayPause => "playpause".to_owned(),
@@ -258,6 +268,7 @@ fn run_control(control: Control) -> i32 {
         Control::Devices { .. } => "devices".to_owned(),
         Control::Transfer { device_id } => format!("transfer {device_id}"),
         Control::NowPlaying { .. } => "nowplaying".to_owned(),
+        Control::FrameRate { .. } => "frame-rate".to_owned(),
         Control::Show => "show".to_owned(),
         Control::ReloadThemes => "reload-themes".to_owned(),
     };
@@ -277,12 +288,34 @@ fn run_control(control: Control) -> i32 {
                 format_devices(&snapshot)
             }
         }
+        Ok(single_instance::Reply::FrameRate(snapshot)) => {
+            if raw {
+                format!("{snapshot}\n")
+            } else {
+                format!("{}\n", format_frame_rate(&snapshot))
+            }
+        }
         Err(error) => {
             eprintln!("Sirensong is not running or does not support remote control: {error}");
             return 1;
         }
     };
     write_reply(&mut std::io::stdout().lock(), &printed)
+}
+
+/// Reads a `frame-rate` snapshot aloud: `59.8 frames a second, out of focus,
+/// shown, held at full speed`.
+fn format_frame_rate(snapshot: &str) -> String {
+    let mut fields = snapshot.split('\t');
+    let rate = fields.next().unwrap_or("0");
+    let mut flag = |yes: &'static str, no: &'static str| match fields.next() {
+        Some("yes") => yes,
+        _ => no,
+    };
+    let focused = flag("in focus", "out of focus");
+    let shown = flag("shown", "not shown");
+    let full = flag("held at full speed", "left to the system's power choices");
+    format!("{rate} frames a second, {focused}, {shown}, {full}")
 }
 
 /// Writes a command's reply to standard output. A reader that stops early,
