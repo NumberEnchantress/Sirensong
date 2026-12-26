@@ -902,6 +902,17 @@ fn touch_cancelled(ctx: &Context) -> bool {
     ctx.input(|input| input.pointer.latest_pos().is_none() && !input.pointer.any_released())
 }
 
+/// The icon of the device the music plays on, when that is another device
+/// than this phone: the devices pane's icon in the row shows it.
+fn playing_elsewhere(app: &App) -> Option<crate::theme::Icon> {
+    let now = app.now_playing_shown()?;
+    (!now.local && !app.targets_own_soloist()).then(|| {
+        now.device_kind
+            .as_deref()
+            .map_or(crate::theme::Icon::Speaker, crate::ui::devices::device_icon)
+    })
+}
+
 /// The row of pane icons, the one on screen in the accent colour with a
 /// bar under it. A tap goes to the nearest icon's pane; a drag along the
 /// row moves the panes.
@@ -929,6 +940,7 @@ fn dots(app: &App, ui: &mut Ui, state: &mut State, rect: Rect, width: f32) {
     let y = rect.center().y;
     let on = state.pager.pane()..state.pager.pane() + state.slots;
     let count = state.order.len();
+    let elsewhere = playing_elsewhere(app);
     for (i, pane) in state.order.iter().enumerate() {
         let center = pos2(dot_x(rect.center().x, i as f32, count), y);
         let color = if on.contains(&i) {
@@ -936,9 +948,21 @@ fn dots(app: &App, ui: &mut Ui, state: &mut State, rect: Rect, width: f32) {
         } else {
             palette.dim
         };
-        pane.icon()
-            .image(color, ICON_SIZE)
+        let icon = match (pane, elsewhere) {
+            (Pane::Devices, Some(device)) => device,
+            _ => pane.icon(),
+        };
+        icon.image(color, ICON_SIZE)
             .paint_at(ui, Rect::from_center_size(center, Vec2::splat(ICON_SIZE)));
+        if *pane == Pane::Devices && elsewhere.is_some() {
+            // Playing on another device: a lit mark beside its icon, as
+            // the computer's device tile shows pressed in.
+            painter.circle_filled(
+                center + vec2(ICON_SIZE / 2.0 + 2.0, -ICON_SIZE / 2.0 + 2.0),
+                3.0,
+                palette.accent,
+            );
+        }
     }
     // A bar under the open panes' icons follows the panes as they move.
     let spread = (state.slots - 1) as f32;
