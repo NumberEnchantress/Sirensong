@@ -20272,11 +20272,22 @@ impl App {
         if let Some(slot) = &self.control_frame_rate {
             let yes = |flag: bool| if flag { "yes" } else { "no" };
             let snapshot = format!(
-                "{:.1}\t{}\t{}\t{}",
+                "{:.1}\t{}\t{}\t{}\t{}",
                 self.frame_clock.per_second(Instant::now()),
                 yes(focused),
                 yes(shown),
                 yes(self.full_speed.held()),
+                // What a moving visualizer asks for now: a rate, "screen"
+                // for the display's own, or "none".
+                match self.visualiser_fps() {
+                    None => "none".to_owned(),
+                    Some(rate)
+                        if crate::theme::display_paces(rate, self.visualiser_screen_hz()) =>
+                    {
+                        "screen".to_owned()
+                    }
+                    Some(rate) => rate.to_string(),
+                },
             );
             *slot.lock().unwrap_or_else(|p| p.into_inner()) = snapshot;
         }

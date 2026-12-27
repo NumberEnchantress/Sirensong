@@ -315,7 +315,13 @@ fn format_frame_rate(snapshot: &str) -> String {
     let focused = flag("in focus", "out of focus");
     let shown = flag("shown", "not shown");
     let full = flag("held at full speed", "left to the system's power choices");
-    format!("{rate} frames a second, {focused}, {shown}, {full}")
+    let asked = match fields.next() {
+        Some("screen") => ", a visualizer would ask for the screen's own rate".to_owned(),
+        Some("none") => ", a visualizer would ask for no frames".to_owned(),
+        Some(rate) => format!(", a visualizer would ask for {rate} a second"),
+        None => String::new(),
+    };
+    format!("{rate} frames a second, {focused}, {shown}, {full}{asked}")
 }
 
 /// Writes a command's reply to standard output. A reader that stops early,
@@ -1438,6 +1444,7 @@ impl Shell {
             .and_then(|monitor| monitor.refresh_rate_millihertz())
             .and_then(spotifast::milkdrop::screen_hz)
             .unwrap_or(0);
+        spotifast::theme::note_screen_hz(ctx, self.app.screen_hz);
     }
 
     /// One pass of the window's logic, run under the stall watch.

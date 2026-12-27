@@ -1348,9 +1348,12 @@ pub fn visualiser_frame(ctx: &egui::Context, rate: Option<u32>) {
     };
     let pass = ctx.cumulative_pass_nr();
     ctx.data_mut(|data| data.insert_temp(egui::Id::new(VISUALISER_MOVED), pass));
-    if rate == 0 {
+    if display_paces(rate, screen_hz(ctx)) {
         // The display paces it, through the vsync swap or, on Wayland, the
-        // compositor's frame callback that eframe waits for.
+        // compositor's frame callback that eframe waits for. A rate at or
+        // past the screen's is the screen's own: a timer for it would land
+        // just after one composition now and then and wait out the next,
+        // dropping to half the rate (60 asked of a 59 Hz screen).
         ctx.request_repaint();
         return;
     }
@@ -1371,6 +1374,28 @@ pub fn visualiser_frame(ctx: &egui::Context, rate: Option<u32>) {
     } else {
         repaint_after(ctx, std::time::Duration::from_secs_f64(wait));
     }
+}
+
+/// Where the window notes the refresh rate of the screen showing it.
+const SCREEN_HZ: &str = "screen-hz";
+
+/// Notes the refresh rate of the screen showing the window, in whole hertz,
+/// 0 while unknown, for [`visualiser_frame`].
+pub fn note_screen_hz(ctx: &egui::Context, hz: u32) {
+    ctx.data_mut(|data| data.insert_temp(egui::Id::new(SCREEN_HZ), hz));
+}
+
+fn screen_hz(ctx: &egui::Context) -> u32 {
+    ctx.data(|data| data.get_temp::<u32>(egui::Id::new(SCREEN_HZ)))
+        .unwrap_or(0)
+}
+
+/// Whether frames asked for at `rate` a second (0 uncapped) are best left
+/// to the display's own pace on a screen refreshing at `screen_hz` (0
+/// unknown): when the rate is uncapped, or within a hertz of the screen's
+/// or past it, since the screen shows no more frames than its own.
+pub fn display_paces(rate: u32, screen_hz: u32) -> bool {
+    rate == 0 || (screen_hz > 0 && rate + 1 >= screen_hz)
 }
 
 /// When the frame after one drawn at `now` is due, when this one was `due`.
@@ -1980,6 +2005,33 @@ mod tests {
         assert_eq!(delays.len(), 1);
         let ms = delays[0].as_secs_f64() * 1_000.0;
         assert!((ms - 33.0).abs() < 0.5, "{ms} ms");
+    }
+
+    /// A visualizer asking for the screen's own rate is paced by the display,
+    /// not by a timer that lands past a composition now and then and halves
+    /// the rate; slower rates keep their timer.
+    #[test]
+    fn a_visualiser_at_the_screens_rate_is_paced_by_the_display() {
+        assert!(display_paces(0, 0));
+        assert!(display_paces(60, 59));
+        assert!(display_paces(60, 60));
+        assert!(display_paces(60, 61));
+        assert!(display_paces(144, 60));
+        assert!(!display_paces(30, 60));
+        assert!(!display_paces(60, 144));
+        assert!(!display_paces(60, 0), "an unknown screen keeps the timer");
+
+        let ctx = egui::Context::default();
+        let delays = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen = std::sync::Arc::clone(&delays);
+        ctx.set_request_repaint_callback(move |info| seen.lock().unwrap().push(info.delay));
+        note_screen_hz(&ctx, 59);
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            visualiser_frame(ctx, Some(60))
+        });
+        let asked = delays.lock().unwrap().clone();
+        assert!(!asked.is_empty());
+        assert!(asked.iter().all(|delay| delay.is_zero()), "{asked:?}");
     }
 
     /// A visualiser that asks for frames counts as moving; one nobody can
