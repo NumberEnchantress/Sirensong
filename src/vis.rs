@@ -881,7 +881,7 @@ mod tests {
             out = gain.step(&loud, 1.0 / 60.0);
         }
         assert!(
-            out[0] <= 1.0 && out[0] < 0.75,
+            out[0] < 0.75,
             "a loud one is held: {}",
             out[0]
         );
