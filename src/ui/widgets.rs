@@ -3920,7 +3920,19 @@ fn triangle_value(from: f32, moved: f32, fine: bool) -> f32 {
 }
 
 /// How far either side of the playhead a moving seek bar follows the sound.
-const STRIP_REACH: f32 = 48.0;
+const STRIP_REACH: f32 = 96.0;
+/// How much of the motion stays while the pointer is on the seek bar, so
+/// where it points reads steadily.
+const STRIP_CALM: f32 = 0.35;
+
+/// A seek-bar bar's height, from 0 to 1, with the sound moving it: the
+/// song's own `section` height far from the playhead, and near it, `near`
+/// from 0 to 1, the band's `level`, calmer while `active`.
+pub(crate) fn strip_height(section: f32, level: f32, near: f32, active: bool) -> f32 {
+    let motion = near * if active { STRIP_CALM } else { 1.0 };
+    let live = 0.12 + 0.88 * level.clamp(0.0, 1.0);
+    (section * (1.0 - motion) + live * motion).clamp(0.0, 1.0)
+}
 
 /// The seek bar drawn as the song's waveform, `height` points tall:
 /// mirrored rounded bars, tall where the song is loud and short where it is
@@ -3991,11 +4003,17 @@ pub fn wave_slider(
             (false, false) => 0.3,
         };
         let height = match live.filter(|live| !live.is_empty()) {
-            // Near the playhead, the bars follow the sound playing now.
+            // Near the playhead, the bars follow the sound playing now: the
+            // bass at the playhead, the treble further out on both sides.
             Some(live) => {
-                let near = (-((x - played_x) / STRIP_REACH).powi(2)).exp();
-                let level = live[index * live.len() / count].abs().min(1.0);
-                (section.height * (1.0 - near) + near * (0.15 + 1.1 * level)).min(1.0)
+                let distance = ((x + bar / 2.0 - played_x) / STRIP_REACH).abs();
+                if distance < 1.0 {
+                    let near = (1.0 - distance * distance).powi(2);
+                    let band = ((distance * live.len() as f32) as usize).min(live.len() - 1);
+                    strip_height(section.height, live[band], near, active)
+                } else {
+                    section.height
+                }
             }
             None => section.height,
         };
@@ -4857,6 +4875,59 @@ mod tests {
     use crate::model::{Action, Page};
     use crate::paths::AppDirs;
     use crate::settings::Settings;
+
+    #[test]
+    fn the_moving_seek_bar_keeps_the_song_far_off_and_calms_under_the_pointer() {
+        // Far from the playhead, the song's own bar.
+        assert_eq!(strip_height(0.4, 1.0, 0.0, false), 0.4);
+        // At the playhead, the sound: quiet low, loud high.
+        assert!(strip_height(0.4, 0.0, 1.0, false) < 0.2);
+        assert!(strip_height(0.4, 1.0, 1.0, false) > 0.95);
+        // Under the pointer, most of the motion stays out.
+        let calm = strip_height(0.4, 1.0, 1.0, true);
+        assert!((calm - 0.4).abs() < 0.25, "{calm}");
+        assert!(calm > 0.4);
+        // Never past the bar.
+        assert!(strip_height(1.0, 5.0, 1.0, false) <= 1.0);
+    }
+
+    #[test]
+    fn the_moving_seek_bar_settles_over_a_few_frames_after_a_pause() {
+        let mut app = test_app();
+        // As if it had been playing: the bands lifted.
+        let sound: Vec<f32> = (0..crate::vis::WIDE_SAMPLES)
+            .map(|i| (i as f32 * 0.05).sin() * 0.8)
+            .collect();
+        app.player_bar_analyser
+            .step(&sound, std::time::Instant::now());
+        assert!(!app.player_bar_analyser.settled());
+        let mut frames = 0;
+        let mut last = f32::MAX;
+        while crate::ui::player_bar::strip_step(&mut app, false) {
+            let levels = app.strip_levels.clone().expect("bands while settling");
+            let loudest = levels.iter().copied().fold(0.0, f32::max);
+            assert!(loudest <= last + 1e-6, "only falls: {loudest} after {last}");
+            last = loudest;
+            frames += 1;
+            assert!(frames < 400, "settles");
+            std::thread::sleep(std::time::Duration::from_millis(8));
+        }
+        assert!(frames > 3, "falls over frames, not at once: {frames}");
+        assert!(app.strip_levels.is_none());
+        // At rest it asks for nothing.
+        assert!(!crate::ui::player_bar::strip_step(&mut app, false));
+        app.backend.shutdown();
+    }
+
+    #[test]
+    fn the_moving_seek_bar_asks_fewer_frames_behind_a_game() {
+        use crate::ui::player_bar::strip_fps;
+        assert_eq!(strip_fps(Some(144), true), Some(144));
+        assert_eq!(strip_fps(Some(144), false), Some(30));
+        assert_eq!(strip_fps(Some(0), false), Some(30));
+        assert_eq!(strip_fps(Some(20), false), Some(20));
+        assert_eq!(strip_fps(None, false), None);
+    }
 
     #[test]
     fn a_menu_opens_beside_its_button_away_from_the_nearest_edges() {

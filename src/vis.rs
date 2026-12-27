@@ -744,6 +744,60 @@ impl WideAnalyser {
     }
 }
 
+/// Evens out how loud a song plays for the seek bar that moves with it, so
+/// a quiet song still moves and a loud one doesn't jump: the bands' levels
+/// are lifted by a gain that follows the song's loudness, quickly when it
+/// grows and slowly when it falls, so a quiet bar inside a loud song stays
+/// quiet. Silence is never lifted into motion.
+#[derive(Debug, Clone)]
+pub struct StripGain {
+    /// The loudness followed: the mean of the louder half of the bands.
+    loud: f32,
+}
+
+impl Default for StripGain {
+    fn default() -> Self {
+        Self { loud: STRIP_TARGET }
+    }
+}
+
+/// The loudness the gain brings a song to.
+const STRIP_TARGET: f32 = 0.6;
+/// The most a quiet song is lifted.
+const STRIP_MOST_GAIN: f32 = 3.0;
+/// Below this loudness it is silence, and is not followed.
+const STRIP_SILENCE: f32 = 0.04;
+/// How fast the followed loudness rises and falls, in seconds to get most
+/// of the way.
+const STRIP_RISE: f32 = 0.25;
+const STRIP_FALL: f32 = 4.0;
+
+impl StripGain {
+    /// The bands' `levels`, evened out, after `elapsed` seconds.
+    pub fn step(&mut self, levels: &[f32], elapsed: f32) -> Vec<f32> {
+        let mut sorted: Vec<f32> = levels.to_vec();
+        sorted.sort_by(|a, b| b.total_cmp(a));
+        let half = &sorted[..sorted.len().div_ceil(2).max(1).min(sorted.len())];
+        let loud = if half.is_empty() {
+            0.0
+        } else {
+            half.iter().sum::<f32>() / half.len() as f32
+        };
+        if loud > STRIP_SILENCE {
+            let time = if loud > self.loud {
+                STRIP_RISE
+            } else {
+                STRIP_FALL
+            };
+            let share = 1.0 - (-elapsed.max(0.0) / time).exp();
+            self.loud += (loud - self.loud) * share;
+        }
+        let gain =
+            (STRIP_TARGET / self.loud.max(1e-3)).clamp(1.0 / STRIP_MOST_GAIN, STRIP_MOST_GAIN);
+        levels.iter().map(|level| (level * gain).min(1.0)).collect()
+    }
+}
+
 /// The player bar's waveform: Winamp's scope, every seventh sample with
 /// nothing smoothed or lined up, so it trembles as Winamp's does, for
 /// `points` columns instead of seventy-five. Each value runs from -1 to 1
@@ -809,6 +863,38 @@ mod tests {
                 &mut Converter::new(None),
             )
             .unwrap();
+    }
+
+    #[test]
+    fn the_strip_gain_lifts_a_quiet_song_and_holds_a_loud_one() {
+        let quiet = [0.15_f32; WIDE_BANDS];
+        let loud = [0.95_f32; WIDE_BANDS];
+        let mut gain = StripGain::default();
+        let mut out = Vec::new();
+        // The gain rises slowly, over some seconds of a quiet song.
+        for _ in 0..1200 {
+            out = gain.step(&quiet, 1.0 / 60.0);
+        }
+        assert!(out[0] > 0.4, "a quiet song moves: {}", out[0]);
+        let mut gain = StripGain::default();
+        for _ in 0..300 {
+            out = gain.step(&loud, 1.0 / 60.0);
+        }
+        assert!(
+            out[0] <= 1.0 && out[0] < 0.75,
+            "a loud one is held: {}",
+            out[0]
+        );
+        // A sudden loud bar after quiet is not lifted past the top.
+        let mut gain = StripGain::default();
+        for _ in 0..300 {
+            gain.step(&quiet, 1.0 / 60.0);
+        }
+        let burst = gain.step(&loud, 1.0 / 60.0);
+        assert!(burst[0] <= 1.0);
+        // Silence stays still.
+        let silent = gain.step(&[0.0; WIDE_BANDS], 1.0 / 60.0);
+        assert!(silent.iter().all(|level| *level == 0.0));
     }
 
     #[test]

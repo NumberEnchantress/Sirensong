@@ -12489,6 +12489,57 @@ mod tests {
         }
     }
 
+    /// Not a test: the player bar for the visualizer ideas sheet, dark, the
+    /// demo playing with the waveform seek bar, at her window (1920 by 1040
+    /// pixels at zoom 0.8) and a small one (1000 by 640 pixels), with no
+    /// visualizer (`bare`) and with the seek bar moving (`strip`).
+    #[test]
+    #[ignore]
+    #[cfg(feature = "demo")]
+    fn dump_the_player_bar_for_ideas() {
+        let Some(dir) = std::env::var_os("SHOT_DUMP") else {
+            return;
+        };
+        let dir = std::path::PathBuf::from(dir);
+        let ppp = 0.8_f32;
+        for (size_name, pixels) in [
+            ("her", egui::vec2(1920.0, 1040.0)),
+            ("small", egui::vec2(1000.0, 640.0)),
+        ] {
+            for (look, strip) in [("bare", false), ("strip", true)] {
+                let (ctx, mut app) = accessible_app("bar-ideas");
+                ctx.set_pixels_per_point(ppp);
+                apply_flags(&mut app, Some("home"), None);
+                app.show_queue_panel = false;
+                app.show_lyrics_panel = false;
+                app.show_friends_panel = false;
+                app.settings.waveform_seek = true;
+                app.settings.player_bar_vis = if strip {
+                    crate::settings::PlayerBarVis::Both
+                } else {
+                    crate::settings::PlayerBarVis::Off
+                };
+                app.settings.vis_with_wave = crate::settings::VisWithWave::Strip;
+                if let Some(now) = app.now_playing() {
+                    let recorder = &app.winamp.tap.wave;
+                    recorder.set_on(true);
+                    recorder.mark(crate::waveform::Mark::Track {
+                        uri: now.uri.clone(),
+                        duration_ms: now.duration_ms,
+                    });
+                    recorder.mark(crate::waveform::Mark::At { position_ms: 0 });
+                    let sound = demo_sound();
+                    for _ in 0..240 {
+                        recorder.record(&sound, 1.0);
+                    }
+                }
+                let name = format!("bar-{size_name}-{look}");
+                dump_frames(&ctx, &mut app, &dir, &name, ppp, pixels / ppp);
+                app.backend.shutdown();
+            }
+        }
+    }
+
     /// Runs `app` for 24 frames in a window `size` points wide at `ppp`,
     /// then writes the last frame's triangles and textures to `dir` as
     /// `name`, for a script to paint.

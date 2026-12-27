@@ -1490,6 +1490,15 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **The devices tile is in the top bar**, after the lyrics, queue and listening activity tiles, and the player bar's is gone. It opens the devices list under it, with room to show the list rather than a row or two. When the bar is short of room the devices tile stays longest; in a narrow window, where the player bar holds the pane tiles, it stays there with them.
 - **The top bar's buttons follow the search field** on the left: the tiles, the mini player, the visualiser, Settings and the account, then the spinner, the badges and the version. The rest of the bar is empty and still moves the window.
 
+### The seek bar that moves with the music, smoother, 27 December 2026 (round 150)
+
+- **"Seek bar moves" (Shift+V) now follows the music's spectrum instead of its raw wave**: the bass at the playhead, the treble further out on both sides, within about 100 points of it, fading smoothly into the song's own waveform. The bars rise at once and fall by the clock, so they no longer flicker from frame to frame.
+- **A quiet song still moves and a loud one doesn't jump**: the motion is evened out by a gain that follows the song's loudness, quickly when it grows and slowly (over about four seconds) when it falls, so a quiet passage inside a loud song stays quiet. Silence is never lifted into motion.
+- **On a pause and between songs the bars settle back into the waveform** instead of snapping, and stop asking for frames once they have.
+- **While the pointer is on the seek bar the motion calms to about a third**, so the place a click lands reads steadily; the playhead and the played part stay as they were, and a click still seeks to exactly where it is.
+- **While the window is not in front (a game, say), the moving seek bar asks for at most 30 frames a second.**
+- Code: `vis::StripGain`, `player_bar::strip_step`, `player_bar::strip_fps`, `widgets::strip_height`.
+
 ### A click opens in its own pane, Ctrl+click in the other, 27 December 2026 (round 149)
 
 - **A plain click opens a page in the pane it was made in**: the Library's list and its pages, Home's tiles, search, artist and album names, playlists, the map, in pane 1, the Library's pane (pane 2) or any added pane. Until now a click in the Library's list opened in pane 1, and with the Library or Home's map in pane 1 a click there opened in pane 2. That beside-it behaviour stays as a setting, **"Library opens pages beside it"** (Settings, Appearance), off by default. What is asked for outside every pane (the top bar, the play bar, the queue, lyrics, Recents, a shortcut such as Ctrl+L) opens in the pane in use: the one last clicked, with the accent line on top.

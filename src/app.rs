@@ -1427,6 +1427,11 @@ pub struct App {
     pub winamp: crate::winamp::WinampState,
     /// The spectrum behind the player bar, when that is chosen.
     pub player_bar_analyser: crate::vis::WideAnalyser,
+    /// The seek bar that moves with the sound: its loudness gain, when it
+    /// last stepped, and the bands it shows this frame (none at rest).
+    pub(crate) strip_gain: crate::vis::StripGain,
+    pub(crate) strip_last: Option<std::time::Instant>,
+    pub(crate) strip_levels: Option<Vec<f32>>,
     /// The window's pixels per point when it last drew, so artwork chosen
     /// away from the drawing code fits the display it lands on.
     pub pixels_per_point: f32,
@@ -2192,6 +2197,9 @@ impl App {
             update_quiet_since: None,
             winamp: crate::winamp::WinampState::new(session.winamp_pos, tap, eq),
             player_bar_analyser: crate::vis::WideAnalyser::default(),
+            strip_gain: crate::vis::StripGain::default(),
+            strip_last: None,
+            strip_levels: None,
             pixels_per_point: 1.0,
         };
         app.local.volume = app.settings.volume;
@@ -22324,7 +22332,7 @@ fn moved_index(index: usize, from: usize, to: usize) -> usize {
     }
 }
 
-pub const FORK_VERSION: &str = "v149";
+pub const FORK_VERSION: &str = "v150";
 
 #[cfg(test)]
 #[test]

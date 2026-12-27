@@ -234,7 +234,14 @@ fn show_bar(app: &mut App, ui: &mut egui::Ui, fill: Color32) {
             // The whole bar, margins included, behind everything else.
             let behind = rect.expand2(vec2(16.0, 0.0));
             if visualizer(app, ui, behind, now.as_ref()) {
-                theme::visualiser_frame(ui.ctx(), app.visualiser_fps());
+                let mut rate = app.visualiser_fps();
+                if app.strip_levels.is_some() {
+                    let focused = ui
+                        .ctx()
+                        .input(|input| input.viewport().focused != Some(false));
+                    rate = strip_fps(rate, focused);
+                }
+                theme::visualiser_frame(ui.ctx(), rate);
             }
             // Room just over the visualizer, under everything else, for
             // the seek bar to fade it out around itself.
@@ -391,19 +398,61 @@ fn fade_veil(seek: Rect, fill: Color32) -> egui::Mesh {
     mesh
 }
 
+/// Steps the bands the moving seek bar shows: the spectrum of the sound
+/// playing now, evened out for loudness, falling smoothly to rest on a
+/// pause or between songs. Returns whether they still move.
+pub(crate) fn strip_step(app: &mut App, sounding: bool) -> bool {
+    let now = std::time::Instant::now();
+    if !sounding && app.player_bar_analyser.settled() {
+        app.strip_levels = None;
+        app.strip_last = None;
+        return false;
+    }
+    let samples = if sounding {
+        app.winamp
+            .tap
+            .window(crate::vis::WIDE_SAMPLES, app.visualizer_lag())
+    } else {
+        Vec::new()
+    };
+    let levels = app.player_bar_analyser.step(&samples, now);
+    let elapsed = app
+        .strip_last
+        .map_or(1.0 / 60.0, |last| {
+            now.saturating_duration_since(last).as_secs_f32()
+        })
+        .min(0.25);
+    app.strip_last = Some(now);
+    app.strip_levels = Some(app.strip_gain.step(&levels, elapsed));
+    true
+}
+
+/// The frame rate the moving seek bar asks for: the visualizers' own, but
+/// no more than 30 a second while the window is not in front, such as
+/// while a game is.
+pub(crate) fn strip_fps(rate: Option<u32>, focused: bool) -> Option<u32> {
+    const AWAY: u32 = 30;
+    match rate {
+        Some(rate) if !focused && (rate == 0 || rate > AWAY) => Some(AWAY),
+        rate => rate,
+    }
+}
+
 /// Draws the chosen spectrum or waveform of the song playing on this
 /// computer across `rect`, in colours drawn from the cover. It reads the
 /// same post-equalizer, pre-volume sound as the mini player's visualizer,
 /// so the volume never moves it. Returns whether it is still moving.
 fn visualizer(app: &mut App, ui: &egui::Ui, rect: Rect, now: Option<&NowPlaying>) -> bool {
-    use crate::vis;
     use crate::settings::VisWithWave;
+    use crate::vis;
     let mode = app.settings.player_bar_vis;
     let sounding = app.visualizer_sounding(now);
-    // The seek bar moves in its place, and needs the frames.
+    // The seek bar moves in its place, and needs the frames until its
+    // bars have settled.
     if alongside_wave(app, now) == Some(VisWithWave::Strip) {
-        return sounding;
+        return strip_step(app, sounding);
     }
+    app.strip_levels = None;
     let rect = vis_box(rect, ui.ctx().pixels_per_point());
     let dark = ui.visuals().dark_mode;
     let art = app.now_playing_palette();
@@ -1486,15 +1535,9 @@ fn progress(
                 ui.painter()
                     .set(veil.0, egui::Shape::mesh(fade_veil(slider_rect, veil.1)));
             }
-            let live = (alongside == Some(VisWithWave::Strip) && app.visualizer_sounding(now))
-                .then(|| {
-                    let count = (slider_rect.width() / 8.0).clamp(24.0, 320.0) as usize;
-                    let samples = app
-                        .winamp
-                        .tap
-                        .window(count * crate::vis::SCOPE_STEP, app.visualizer_lag());
-                    crate::vis::scope_line(&samples, count)
-                });
+            let live = (alongside == Some(VisWithWave::Strip))
+                .then(|| app.strip_levels.clone())
+                .flatten();
             // The theme's colours, whatever the cover: the song's own
             // colours come only with the mode that asks for them.
             let accent = (!app.settings.waveform_rainbow).then_some(palette.accent);
