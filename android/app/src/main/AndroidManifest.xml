@@ -10,6 +10,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Only whether the connection is Wi-Fi or mobile data: full copies of
+         playlists are read on Wi-Fi alone, never over mobile data. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- No backup: Auto Backup would copy files/ (settings, the sign-in
          store, caches) to the user's cloud storage, and a device transfer

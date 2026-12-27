@@ -6604,3 +6604,13 @@ msgstr "La musica sale come un bagliore tenue sopra il bordo superiore della bar
 #: src/ui/settings.rs
 msgid "When the mouse has been still for a few seconds while a song plays, the player bar dims and the music fills it as moving bars. Move the mouse or press a key and the controls come straight back."
 msgstr "Quando il mouse resta fermo per qualche secondo mentre suona un brano, la barra di riproduzione si attenua e la musica la riempie di barre in movimento. Muovi il mouse o premi un tasto e i comandi tornano subito."
+
+#. Translators: A row under Storage on a phone: full copies of playlists are read on Wi-Fi only.
+#: src/ui/settings.rs
+msgid "Full copies on Wi-Fi only"
+msgstr "Copie complete solo con Wi-Fi"
+
+#. Translators: Explains the row Full copies on Wi-Fi only, and the one thing Android lets Sirensong see for it.
+#: src/ui/settings.rs
+msgid "Sirensong sees only whether the phone is on Wi-Fi or mobile data, so playlists kept as a full copy are read on Wi-Fi and never use your mobile data."
+msgstr "Sirensong vede solo se il telefono è in Wi-Fi o su dati mobili, così le playlist tenute come copia completa vengono lette in Wi-Fi e non usano mai i tuoi dati mobili."

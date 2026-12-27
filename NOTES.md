@@ -1605,6 +1605,10 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **The middle page and the Library's pane are pane 1 and pane 2**, with the same powers. Either holds any page but the Library, Home, Search, Settings, the Queue and the game included; pane 2 starts at the Library as before. Both have the same row over their page: the Library, back, forward and "Swap the panes"; pane 2's also hides it. Whichever pane shows the Library has its "Show as" buttons.
 - **Names follow**: "Open in pane 2", "Show pane 2" and "Hide pane 2" (Ctrl+B), "Show or hide pane 2" among the shortcuts, "Compact library list" in Settings, in every language. Settings keep their keys, so nothing she set changes.
 
+### Full copies on the phone, 27 December 2026 (phone, on round 151)
+
+- **The phone asks Android whether it is on Wi-Fi** (the network-state permission, which needs no prompt). That is all it lets the app see, and full copies need it so they never use mobile data. With it, a playlist's menu offers Keep a full copy on the phone too, and its songs are read only on Wi-Fi. Settings, under Storage, says so in one line: Full copies on Wi-Fi only.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

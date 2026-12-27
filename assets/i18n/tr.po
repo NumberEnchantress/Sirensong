@@ -6587,3 +6587,13 @@ msgstr "Müzik, çalar çubuğunun üst kenarının üzerinde yumuşak bir ış�
 #: src/ui/settings.rs
 msgid "When the mouse has been still for a few seconds while a song plays, the player bar dims and the music fills it as moving bars. Move the mouse or press a key and the controls come straight back."
 msgstr "Bir şarkı çalarken fare birkaç saniye hareketsiz kalınca çalar çubuğu kararır ve müzik onu hareketli çubuklarla doldurur. Fareyi oynatın veya bir tuşa basın, düğmeler hemen geri gelir."
+
+#. Translators: A row under Storage on a phone: full copies of playlists are read on Wi-Fi only.
+#: src/ui/settings.rs
+msgid "Full copies on Wi-Fi only"
+msgstr "Tam kopyalar yalnızca Wi-Fi'da"
+
+#. Translators: Explains the row Full copies on Wi-Fi only, and the one thing Android lets Sirensong see for it.
+#: src/ui/settings.rs
+msgid "Sirensong sees only whether the phone is on Wi-Fi or mobile data, so playlists kept as a full copy are read on Wi-Fi and never use your mobile data."
+msgstr "Sirensong yalnızca telefonun Wi-Fi'da mı mobil veride mi olduğunu görür; böylece tam kopyası tutulan çalma listeleri Wi-Fi'da okunur ve mobil verinizi asla kullanmaz."

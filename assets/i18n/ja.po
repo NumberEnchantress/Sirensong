@@ -6563,3 +6563,13 @@ msgstr "再生バーの上端の上に、音楽がやわらかな光として立
 #: src/ui/settings.rs
 msgid "When the mouse has been still for a few seconds while a song plays, the player bar dims and the music fills it as moving bars. Move the mouse or press a key and the controls come straight back."
 msgstr "曲の再生中にマウスを数秒動かさないでいると、再生バーが暗くなり、音楽が動くバーとなってバーを満たします。マウスを動かすかキーを押すと、操作ボタンがすぐに戻ります。"
+
+#. Translators: A row under Storage on a phone: full copies of playlists are read on Wi-Fi only.
+#: src/ui/settings.rs
+msgid "Full copies on Wi-Fi only"
+msgstr "完全なコピーはWi-Fiのみ"
+
+#. Translators: Explains the row Full copies on Wi-Fi only, and the one thing Android lets Sirensong see for it.
+#: src/ui/settings.rs
+msgid "Sirensong sees only whether the phone is on Wi-Fi or mobile data, so playlists kept as a full copy are read on Wi-Fi and never use your mobile data."
+msgstr "Sirensong が見るのは、スマートフォンが Wi-Fi かモバイルデータかだけです。完全なコピーを保存するプレイリストは Wi-Fi で読み込まれ、モバイルデータは使いません。"

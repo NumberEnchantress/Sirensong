@@ -1922,6 +1922,16 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 "Sign-ins are saved in the system credential store when available.",
             ),
         ),
+        RowText::new(
+            // Translators: A row under Storage on a phone: full copies of playlists are read on Wi-Fi only.
+            gettext(locale, "Full copies on Wi-Fi only"),
+            gettext(
+                locale,
+                // Translators: Explains the row Full copies on Wi-Fi only, and the one thing Android lets Sirensong see for it.
+                "Sirensong sees only whether the phone is on Wi-Fi or mobile data, so playlists kept as a full copy are read on Wi-Fi and never use your mobile data.",
+            ),
+        )
+        .when(crate::ui::phone::panes::enabled()),
     ];
     // Translators: A setting under Storage: how long unused artwork, lyrics and playlists' songs stay on this computer.
     let keep_title = gettext(locale, "Keep on this computer");
@@ -5206,6 +5216,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 });
             }
             filtered_row(ui, &palette, &needle, &storage, &storage_rows[4], |_| {});
+            filtered_row(ui, &palette, &needle, &storage, &storage_rows[5], |_| {});
         });
     }
 
