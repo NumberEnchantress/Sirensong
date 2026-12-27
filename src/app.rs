@@ -1045,6 +1045,9 @@ pub struct App {
     pub toasts: Vec<Toast>,
     pub actions: Vec<Action>,
     volume_before_mute: Option<u8>,
+    /// The sleep timer, and its fade once it fades (crate::sleep).
+    sleep: crate::sleep::SleepTimer,
+    sleep_fade: Option<crate::sleep::Fade>,
     /// Context and track URIs whose pending play buttons show a spinner.
     pending_play_keys: Vec<String>,
     pending_play_at: Option<Instant>,
@@ -2000,6 +2003,8 @@ impl App {
             toasts: Vec::new(),
             actions: Vec::new(),
             volume_before_mute: None,
+            sleep: crate::sleep::SleepTimer::default(),
+            sleep_fade: None,
             pending_play_keys: Vec::new(),
             pending_play_at: None,
             queued_play: None,
@@ -20013,6 +20018,86 @@ impl App {
 
 impl App {
     /// Runs background work with or without a main window.
+    /// The sleep timer, for the player bar's moon.
+    pub fn sleep_timer(&self) -> &crate::sleep::SleepTimer {
+        &self.sleep
+    }
+
+    /// Fades out and pauses `minutes` from now.
+    pub fn set_sleep_minutes(&mut self, minutes: u32) {
+        self.end_sleep_fade();
+        self.sleep.set_minutes(Instant::now(), minutes);
+    }
+
+    /// Fades out and pauses as the song playing ends.
+    pub fn set_sleep_end_of_song(&mut self) {
+        self.end_sleep_fade();
+        let uri = self.now_playing().map(|now| now.uri);
+        self.sleep.set_end_of_song(uri);
+    }
+
+    pub fn clear_sleep_timer(&mut self) {
+        self.end_sleep_fade();
+        self.sleep.clear();
+    }
+
+    /// Puts back the volume a fade took down.
+    fn end_sleep_fade(&mut self) {
+        if let Some(fade) = self.sleep_fade.take() {
+            self.actions.push(Action::SetVolume(fade.from));
+        }
+    }
+
+    /// Fades the music out, then pauses it, when the sleep timer says so.
+    /// Runs with or without a window, as the music plays on without one.
+    fn step_sleep_timer(&mut self, ctx: &egui::Context) {
+        if !self.sleep.is_set() {
+            return;
+        }
+        let now = Instant::now();
+        let playing = self.now_playing();
+        let left = playing.as_ref().filter(|song| song.playing).map(|song| {
+            Duration::from_millis(u64::from(song.duration_ms.saturating_sub(song.position_ms)))
+        });
+        let uri = playing.as_ref().map(|song| song.uri.clone());
+        match self.sleep.step(now, uri.as_deref(), left) {
+            crate::sleep::Step::Wait => {
+                // A fade under way when the song changed or the timer moved:
+                // the volume goes back up.
+                self.end_sleep_fade();
+                ctx.request_repaint_after(Duration::from_secs(1));
+            }
+            crate::sleep::Step::Fade(share) => {
+                let volume = playing.as_ref().map_or_else(
+                    || volume_to_percent(self.local.volume),
+                    |song| song.volume_percent,
+                );
+                // A remote device gets settled writes, each a request to
+                // Spotify, so about one a second; this phone or computer
+                // follows every frame.
+                let remote = playing.as_ref().is_some_and(|song| !song.local)
+                    && !self.previews_remote_volume();
+                let fade = self
+                    .sleep_fade
+                    .get_or_insert(crate::sleep::Fade::starting_at(volume));
+                if let Some(target) = fade.next(now, share, remote) {
+                    self.actions.push(if remote {
+                        Action::SetVolume(target)
+                    } else {
+                        Action::PreviewVolume(target)
+                    });
+                }
+                ctx.request_repaint_after(Duration::from_millis(100));
+            }
+            crate::sleep::Step::Pause => {
+                if playing.as_ref().is_some_and(|song| song.playing) {
+                    self.actions.push(Action::TogglePlay);
+                }
+                self.end_sleep_fade();
+            }
+        }
+    }
+
     pub fn background_frame(&mut self, ctx: &egui::Context) {
         if self.autoscroll.cancel_if_unfocused(ctx) {
             self.scrolling.stop();
@@ -20030,6 +20115,7 @@ impl App {
         #[cfg(target_os = "macos")]
         self.handle_notch_commands();
         self.tick(ctx);
+        self.step_sleep_timer(ctx);
         self.note_listening();
         self.sync_game(ctx);
         // MilkDrop runs in a child process and can outlive the main window.
@@ -42913,6 +42999,43 @@ mod tests {
             .unwrap()
             .volume_percent = Some(40);
         app
+    }
+
+    /// The sleep timer's last seconds take a remote device's volume down
+    /// in settled steps, then pause and put the volume back; turned off
+    /// mid-fade, the volume comes back too.
+    #[test]
+    fn the_sleep_timer_fades_pauses_and_puts_the_volume_back() {
+        let ctx = egui::Context::default();
+        let mut app = remote_volume_app();
+        let playing = app.now_playing().expect("a demo song").playing;
+        let now = Instant::now();
+
+        app.sleep.set_minutes(now - Duration::from_secs(55), 1);
+        app.actions.clear();
+        app.step_sleep_timer(&ctx);
+        match app.actions.as_slice() {
+            [Action::SetVolume(volume)] => assert!((18..=22).contains(volume), "{volume}"),
+            other => panic!("halfway through the fade: {other:?}"),
+        }
+        app.actions.clear();
+        app.clear_sleep_timer();
+        assert!(matches!(app.actions.as_slice(), [Action::SetVolume(40)]));
+        assert!(!app.sleep_timer().is_set());
+
+        app.sleep.set_minutes(now - Duration::from_secs(55), 1);
+        app.step_sleep_timer(&ctx);
+        app.sleep.set_minutes(now - Duration::from_secs(61), 1);
+        app.actions.clear();
+        app.step_sleep_timer(&ctx);
+        let pause = usize::from(playing);
+        assert_eq!(app.actions.len(), pause + 1, "{:?}", app.actions);
+        if playing {
+            assert!(matches!(app.actions[0], Action::TogglePlay));
+        }
+        assert!(matches!(app.actions.last(), Some(Action::SetVolume(40))));
+        assert!(!app.sleep_timer().is_set(), "the timer is over");
+        app.backend.shutdown();
     }
 
     fn report_remote_volume(app: &mut App, seq: u64, percent: Option<u8>) {

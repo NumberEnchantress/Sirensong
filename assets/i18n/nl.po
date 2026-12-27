@@ -6519,3 +6519,31 @@ msgstr "Niemand kan beloven hoe Spotify daarmee omgaat. Er wordt niets verzonden
 #: src/ui/dialogs.rs
 msgid "Continue"
 msgstr "Doorgaan"
+
+#: src/ui/player_bar.rs
+msgid "Sleep timer"
+msgstr "Slaaptimer"
+
+#. Translators: Keep {count} exactly as written. It becomes a number of minutes, in the sleep timer's menu.
+#: src/ui/player_bar.rs
+#, rust-format
+msgid "{count} minute"
+msgid_plural "{count} minutes"
+msgstr[0] "{count} minuut"
+msgstr[1] "{count} minuten"
+
+#: src/ui/player_bar.rs
+msgid "End of this song"
+msgstr "Einde van dit nummer"
+
+#. Translators: Keep {count} exactly as written. It becomes the minutes left until the sleep timer pauses the music.
+#: src/ui/player_bar.rs
+#, rust-format
+msgid "Stops in {count} minute"
+msgid_plural "Stops in {count} minutes"
+msgstr[0] "Stopt over {count} minuut"
+msgstr[1] "Stopt over {count} minuten"
+
+#: src/ui/player_bar.rs
+msgid "Stops after this song"
+msgstr "Stopt na dit nummer"

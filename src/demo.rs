@@ -9655,6 +9655,13 @@ mod tests {
             // Shuffle to Repeat, the progress, mute and devices; the
             // volume where there's room, and a phone's pane tiles.
             assert!(found.len() >= 8, "{width}: {found:?}");
+            // A computer's bar has room for the sleep timer's moon.
+            if width >= 760.0 {
+                assert!(
+                    found.iter().any(|(label, _)| label == "Sleep timer"),
+                    "{width}: {found:?}"
+                );
+            }
             for (label, bounds) in &found {
                 assert!(
                     bounds.x0 >= 0.0 && bounds.x1 <= f64::from(width) && bounds.y1 <= 800.0,
