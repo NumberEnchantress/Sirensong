@@ -6401,3 +6401,13 @@ msgstr "在此開啟"
 #: src/ui/widgets.rs
 msgid "Open in pane {number}"
 msgstr "在窗格 {number} 中開啟"
+
+#. Translators: A setting: the line of lyrics being sung fills with colour word by word, as in karaoke.
+#: src/ui/settings.rs
+msgid "Lyrics fill word by word"
+msgstr "歌詞逐字填色"
+
+#. None
+#: src/ui/settings.rs
+msgid "The line being sung fills with colour word by word, as in karaoke: by each word's time where the lyrics give one, or else spread over the line by the length of its words. Off, the whole line lights at once."
+msgstr "正在唱的那一行像卡拉 OK 一樣逐字填色：歌詞給出每個詞的時間時按時間，否則按詞的長度分佈在整行上。關閉後整行一次點亮。"

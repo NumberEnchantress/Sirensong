@@ -1490,6 +1490,14 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **The devices tile is in the top bar**, after the lyrics, queue and listening activity tiles, and the player bar's is gone. It opens the devices list under it, with room to show the list rather than a row or two. When the bar is short of room the devices tile stays longest; in a narrow window, where the player bar holds the pane tiles, it stays there with them.
 - **The top bar's buttons follow the search field** on the left: the tiles, the mini player, the visualiser, Settings and the account, then the spinner, the badges and the version. The rest of the bar is empty and still moves the window.
 
+### Lyrics that fill word by word, 27 December 2026 (round 151)
+
+- **The line being sung fills with the accent word by word, as in karaoke**, in the Lyrics panel and full screen. The line waits in the plain text colour and takes the accent from its start as it is sung, the word being sung filling part way. The lines before and after look as they did.
+- **Where the lyrics time their words, the fill follows those times.** Enhanced LRC's word stamps (`[00:12.00] <00:12.00>Hold <00:12.40>me`) are read now, from LRCLIB, a `.lrc` file beside a local song, or its tags, and the stamps no longer show in the words. A transcript timed word by word beside a local song (`song.lyrics.json` for `song.mp3`, as a transcribing tool writes it: `{lines: [{start, end, text, words: [{start, end, text}]}]}`, times in seconds) comes first, before a `.lrc` file; a pause of more than three seconds between its lines shows as the band playing on.
+- **Lyrics timed only by the line are spread over the line's words by their length**, each word lasting at most 0.65 seconds, so a line held long before the next fills as it's sung and then waits, rather than crawling until the next line.
+- **The setting "Lyrics fill word by word"** (Settings, Appearance), on by default, turns it off: then the whole line lights at once, as before. Words written right to left keep lighting all at once.
+- Code: `lyrics::WordAt`, `Line::words`, `Lyrics::sung_chars`, `lyrics::from_word_json`, `ui::lyrics::sung_clips`; the setting is `lyrics_word_fill`.
+
 ### The seek bar that moves with the music, smoother, 27 December 2026 (round 150)
 
 - **"Seek bar moves" (Shift+V) now follows the music's spectrum instead of its raw wave**: the bass at the playhead, the treble further out on both sides, within about 100 points of it, fading smoothly into the song's own waveform. The bars rise at once and fall by the clock, so they no longer flicker from frame to frame.

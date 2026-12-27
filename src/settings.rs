@@ -1068,6 +1068,10 @@ pub struct Settings {
     /// Ask LRCLIB for lyrics when Spotify has none for a song. On by
     /// default; off stops every request to it, a game's included.
     pub lyrics_from_lrclib: bool,
+    /// The sung line fills with the accent word by word, as the words are
+    /// sung: by their own times where the lyrics give them, or else spread
+    /// over the line's. Off, the whole line lights at once. On by default.
+    pub lyrics_word_fill: bool,
     /// Explicit order per Library shelf. Missing shelves keep their previous
     /// behaviour; selecting another order never deletes the local arrangement.
     pub library_sort: std::collections::BTreeMap<LibraryShelf, LibrarySort>,
@@ -1319,6 +1323,7 @@ impl Default for Settings {
             any_number_of_panes: false,
             lyrics_scale: 1.0,
             lyrics_from_lrclib: true,
+            lyrics_word_fill: true,
             menu_items: MenuItems::default(),
             start_in_folder: false,
             start_folder: None,

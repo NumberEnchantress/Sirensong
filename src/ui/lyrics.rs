@@ -52,6 +52,72 @@ fn drawn_from(grown: f32) -> (f32, f32) {
 
 /// `galley` drawn `scale` times as large, from the letters it already has
 /// in the font atlas.
+/// Where the first `sung` characters of `galley`, drawn at `pos`, lie: a
+/// rectangle a row, the last ending inside the character being sung, so a
+/// line painted again within them fills from its start as it's sung.
+fn sung_clips(galley: &egui::Galley, pos: egui::Pos2, sung: f32) -> Vec<Rect> {
+    let mut clips = Vec::new();
+    let mut start = 0.0;
+    for placed in &galley.rows {
+        if sung <= start {
+            break;
+        }
+        let glyphs = &placed.row.glyphs;
+        let count = glyphs.len() as f32;
+        let filled = (sung - start).min(count);
+        let row = placed.rect().translate(pos.to_vec2());
+        let right = match glyphs.get(filled as usize) {
+            Some(glyph) if filled < count => {
+                row.left() + glyph.pos.x + glyph.advance_width * filled.fract()
+            }
+            _ => row.right(),
+        };
+        // Letters may lean a little past their start.
+        clips.push(Rect::from_min_max(
+            pos2(row.left() - 2.0, row.top()),
+            pos2(right, row.bottom()),
+        ));
+        start += count + if placed.ends_with_newline { 1.0 } else { 0.0 };
+    }
+    clips
+}
+
+/// How the line `index` fills as it's sung: how many characters of the
+/// `shown` text have been, or `None` when it lights all at once: the fill
+/// turned off, lyrics without timing, a line without words, or words
+/// written right to left, whose rows aren't laid in reading order.
+fn sung_part(
+    app: &App,
+    lyrics: &crate::lyrics::Lyrics,
+    index: usize,
+    shown: &str,
+    position_ms: u32,
+) -> Option<f32> {
+    if !app.settings.lyrics_word_fill || crate::bidi::has_rtl(shown) {
+        return None;
+    }
+    let sung = lyrics.sung_chars(index, position_ms)?;
+    // Vacuum's stand-ins may be longer or shorter than the names.
+    let written = lyrics.lines[index].text.chars().count().max(1) as f32;
+    Some(sung * shown.chars().count() as f32 / written)
+}
+
+/// Paints `galley`, drawn at `pos`, again in `color` over its first `sung`
+/// characters.
+fn paint_sung(
+    painter: &egui::Painter,
+    pos: egui::Pos2,
+    galley: &std::sync::Arc<egui::Galley>,
+    sung: f32,
+    color: Color32,
+) {
+    for clip in sung_clips(galley, pos, sung) {
+        painter
+            .with_clip_rect(clip.intersect(painter.clip_rect()))
+            .galley_with_override_text_color(pos, galley.clone(), color);
+    }
+}
+
 fn scaled(galley: std::sync::Arc<egui::Galley>, scale: f32) -> std::sync::Arc<egui::Galley> {
     if scale == 1.0 {
         return galley;
@@ -497,7 +563,6 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
                     is_active,
                     crate::motion::seconds(ui.ctx(), LIGHT_UP_SECONDS),
                 );
-                let color = blend(quiet, palette.accent, lit);
                 let font = if lit > 0.5 {
                     theme::bold(line_size)
                 } else {
@@ -511,12 +576,45 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
                 } else {
                     shown.as_ref()
                 };
+                // A line filling word by word waits in the plain text colour
+                // and takes the accent as it's sung.
+                let sung = (lit > 0.0)
+                    .then(|| sung_part(app, &lyrics, index, text, now.position_ms))
+                    .flatten();
+                let color = if sung.is_some() {
+                    blend(quiet, palette.text, lit)
+                } else {
+                    blend(quiet, palette.accent, lit)
+                };
                 let sense = if lyrics.synced {
                     Sense::click()
                 } else {
                     Sense::hover()
                 };
-                let response = if crate::bidi::is_rtl(text) {
+                let response = if let Some(sung) = sung {
+                    let galley = crate::bidi::layout(
+                        ui.painter(),
+                        text,
+                        font,
+                        color,
+                        ui.available_width(),
+                        usize::MAX,
+                        None,
+                    );
+                    let response = ui.add(egui::Label::new(galley.clone()).sense(sense));
+                    paint_sung(
+                        ui.painter(),
+                        response.rect.min,
+                        &galley,
+                        sung,
+                        palette.accent.gamma_multiply(lit),
+                    );
+                    if is_active && now.playing && sung < text.chars().count() as f32 {
+                        ui.ctx()
+                            .request_repaint_after(std::time::Duration::from_millis(33));
+                    }
+                    response
+                } else if crate::bidi::is_rtl(text) {
                     let galley = crate::bidi::layout(
                         ui.painter(),
                         text,
@@ -1245,7 +1343,16 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
                     is_active,
                     crate::motion::seconds(ui.ctx(), 0.3),
                 );
-                let color = if lyrics.synced {
+                // Vacuum: names in the words are swapped for their stand-ins.
+                let shown = crate::vacuum::gate::text(&line.text);
+                // A line filling word by word waits in the plain text colour
+                // and takes the accent as it's sung.
+                let sung = (lyrics.synced && lit > 0.0)
+                    .then(|| sung_part(app, &lyrics, index, &shown, now.position_ms))
+                    .flatten();
+                let color = if sung.is_some() {
+                    blend(quiet, palette.text, lit)
+                } else if lyrics.synced {
                     blend(quiet, app.palette.accent, lit)
                 } else {
                     palette.text
@@ -1261,8 +1368,6 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
                 let wrap = ui.available_width() / SUNG_LINE_GROWTH * drawn;
                 let font = theme::bold(size * drawn);
                 // A timed line with no words is the band playing on.
-                // Vacuum: names in the words are swapped for their stand-ins.
-                let shown = crate::vacuum::gate::text(&line.text);
                 let text = if line.text.is_empty() && lyrics.synced {
                     "\u{266a}"
                 } else {
@@ -1281,7 +1386,21 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
                 let response = ui
                     .scope(|ui| {
                         ui.multiply_opacity(edge * edge * (3.0 - 2.0 * edge));
-                        ui.add(egui::Label::new(galley).sense(sense))
+                        let response = ui.add(egui::Label::new(galley.clone()).sense(sense));
+                        if let Some(sung) = sung {
+                            paint_sung(
+                                ui.painter(),
+                                response.rect.min,
+                                &galley,
+                                sung,
+                                app.palette.accent.gamma_multiply(lit),
+                            );
+                            if is_active && now.playing && sung < text.chars().count() as f32 {
+                                ui.ctx()
+                                    .request_repaint_after(std::time::Duration::from_millis(33));
+                            }
+                        }
+                        response
                     })
                     .inner;
                 let rect = response.rect;
@@ -1338,6 +1457,38 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
 #[cfg(test)]
 mod tests {
     use super::{fullscreen_content_width, lyrics_zoom_factor, preferred_backdrop_art};
+
+    /// The fill covers the rows already sung and ends inside the character
+    /// being sung.
+    #[test]
+    fn the_fill_ends_inside_the_character_being_sung() {
+        let ctx = egui::Context::default();
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            let galley = ctx.fonts_mut(|fonts| {
+                fonts.layout_job(egui::text::LayoutJob::simple(
+                    "aaaa bbbb cccc".to_owned(),
+                    egui::FontId::proportional(20.0),
+                    egui::Color32::WHITE,
+                    70.0,
+                ))
+            });
+            assert!(galley.rows.len() > 1, "the words wrap");
+            let at = egui::pos2(100.0, 50.0);
+            assert!(super::sung_clips(&galley, at, 0.0).is_empty());
+            let first = &galley.rows[0];
+            let glyph = &first.row.glyphs[1];
+            let half = super::sung_clips(&galley, at, 1.5);
+            assert_eq!(half.len(), 1);
+            let middle = at.x + first.pos.x + glyph.pos.x + glyph.advance_width * 0.5;
+            assert!((half[0].right() - middle).abs() < 0.01, "{:?}", half[0]);
+            let all = super::sung_clips(&galley, at, 14.0);
+            assert_eq!(all.len(), galley.rows.len());
+            for (clip, placed) in all.iter().zip(&galley.rows) {
+                assert_eq!(clip.right(), placed.rect().right() + at.x);
+                assert_eq!(clip.top(), placed.rect().top() + at.y);
+            }
+        });
+    }
 
     #[test]
     fn one_wheel_notch_sizes_the_lyrics_by_a_tenth() {

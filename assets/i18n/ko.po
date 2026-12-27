@@ -6483,3 +6483,13 @@ msgstr "여기에서 열기"
 #: src/ui/widgets.rs
 msgid "Open in pane {number}"
 msgstr "패널 {number}에서 열기"
+
+#. Translators: A setting: the line of lyrics being sung fills with colour word by word, as in karaoke.
+#: src/ui/settings.rs
+msgid "Lyrics fill word by word"
+msgstr "가사를 단어마다 채우기"
+
+#. None
+#: src/ui/settings.rs
+msgid "The line being sung fills with colour word by word, as in karaoke: by each word's time where the lyrics give one, or else spread over the line by the length of its words. Off, the whole line lights at once."
+msgstr "부르는 줄이 노래방처럼 단어마다 색으로 채워집니다. 가사에 단어별 시간이 있으면 그 시간에 따르고, 없으면 단어 길이에 따라 줄 전체에 나눕니다. 끄면 줄 전체가 한 번에 밝아집니다."

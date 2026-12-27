@@ -887,6 +887,7 @@ fn sample_lyrics() -> crate::lyrics::Lyrics {
             .map(|(at_ms, text)| crate::lyrics::Line {
                 at_ms: Some(*at_ms),
                 text: (*text).to_string(),
+                words: Vec::new(),
             })
             .collect(),
         synced: true,
@@ -7417,6 +7418,7 @@ mod tests {
                 lines: vec![crate::lyrics::Line {
                     at_ms: Some(0),
                     text: "Words".into(),
+                    words: Vec::new(),
                 }],
                 synced: true,
                 ..Default::default()

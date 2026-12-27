@@ -6573,3 +6573,13 @@ msgstr "Abrir aquí"
 #: src/ui/widgets.rs
 msgid "Open in pane {number}"
 msgstr "Abrir en el panel {number}"
+
+#. Translators: A setting: the line of lyrics being sung fills with colour word by word, as in karaoke.
+#: src/ui/settings.rs
+msgid "Lyrics fill word by word"
+msgstr "La letra se colorea palabra a palabra"
+
+#. None
+#: src/ui/settings.rs
+msgid "The line being sung fills with colour word by word, as in karaoke: by each word's time where the lyrics give one, or else spread over the line by the length of its words. Off, the whole line lights at once."
+msgstr "La línea que se canta se llena de color palabra a palabra, como en el karaoke: según el tiempo de cada palabra cuando la letra lo indica, o si no repartida por la línea según la longitud de sus palabras. Desactivado, toda la línea se ilumina a la vez."

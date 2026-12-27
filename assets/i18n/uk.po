@@ -6606,3 +6606,13 @@ msgstr "Відкрити тут"
 #: src/ui/widgets.rs
 msgid "Open in pane {number}"
 msgstr "Відкрити на панелі {number}"
+
+#. Translators: A setting: the line of lyrics being sung fills with colour word by word, as in karaoke.
+#: src/ui/settings.rs
+msgid "Lyrics fill word by word"
+msgstr "Текст заповнюється по словах"
+
+#. None
+#: src/ui/settings.rs
+msgid "The line being sung fills with colour word by word, as in karaoke: by each word's time where the lyrics give one, or else spread over the line by the length of its words. Off, the whole line lights at once."
+msgstr "Рядок, що співається, заповнюється кольором слово за словом, як у караоке: за часом кожного слова, якщо текст його вказує, інакше розподіляючись по рядку за довжиною слів. Якщо вимкнено, увесь рядок загоряється одразу."

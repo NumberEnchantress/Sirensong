@@ -94,9 +94,15 @@ pub fn picture(path: &Path) -> Option<Vec<u8>> {
     embedded(path).picture
 }
 
-/// The words for the local file at `path`: a `.lrc` file of the same name
-/// beside it first, then the lyrics in its tags.
+/// The words for the local file at `path`: a transcript timed word by word
+/// beside it first (`song.lyrics.json` for `song.mp3`), then a `.lrc` file
+/// of the same name, then the lyrics in its tags.
 pub fn lyrics(path: &Path) -> Option<crate::lyrics::Lyrics> {
+    if let Ok(text) = std::fs::read_to_string(path.with_extension("lyrics.json"))
+        && let Some(found) = crate::lyrics::from_word_json(text.trim_start_matches('\u{feff}'))
+    {
+        return Some(found);
+    }
     let sidecar = path.with_extension("lrc");
     if let Ok(bytes) = std::fs::read(&sidecar) {
         // A `.lrc` file saved on Windows often starts with a byte order
@@ -215,8 +221,9 @@ pub(crate) mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    /// A `.lrc` file beside the song comes first, then the lyrics in its
-    /// tags, timed when they carry LRC stamps.
+    /// A transcript timed word by word beside the song comes first, then a
+    /// `.lrc` file, then the lyrics in its tags, timed when they carry LRC
+    /// stamps.
     #[test]
     fn a_local_file_reads_its_own_lyrics() {
         let dir = folder("lyrics");
@@ -231,6 +238,18 @@ pub(crate) mod tests {
         let sidecar = lyrics(&song).unwrap();
         assert_eq!(sidecar.lines[0].text, "Sidecar line");
         assert_eq!(sidecar.lines[0].at_ms, Some(2_500));
+
+        // A transcript timed word by word comes before both.
+        std::fs::write(
+            dir.join("song.lyrics.json"),
+            r#"{"lines": [{"start": 3.0, "end": 4.0, "text": "Two words", "words": [
+                {"start": 3.0, "end": 3.4, "text": "Two"},
+                {"start": 3.5, "end": 4.0, "text": "words"}]}]}"#,
+        )
+        .unwrap();
+        let timed = lyrics(&song).unwrap();
+        assert_eq!(timed.lines[0].text, "Two words");
+        assert_eq!(timed.lines[0].words.len(), 3);
 
         let plain = dir.join("plain.mp3");
         std::fs::write(&plain, mp3_with(&[uslt(3, "First\nSecond")])).unwrap();

@@ -1140,6 +1140,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let queue_flipped = gettext(locale, "Queue the other way up");
     // Translators: A setting: ask LRCLIB, a lyrics service not run by Spotify, for lyrics Spotify does not have. LRCLIB is a name.
     let lyrics_from_lrclib = gettext(locale, "Lyrics from LRCLIB");
+    // Translators: A setting: the line of lyrics being sung fills with colour word by word, as in karaoke.
+    let lyrics_word_fill = gettext(locale, "Lyrics fill word by word");
     // Translators: A setting: whether menus offer Pin to top and Unpin.
     let menu_pin = gettext(locale, "Pin in menus");
     // Translators: A setting: whether menus offer to go to a song's, playlist's, album's or artist's radio.
@@ -1481,6 +1483,13 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             ),
         )
         .when(!cfg!(target_os = "android") && !super::phone::panes::enabled()),
+        RowText::new(
+            lyrics_word_fill.clone(),
+            gettext(
+                locale,
+                "The line being sung fills with colour word by word, as in karaoke: by each word's time where the lyrics give one, or else spread over the line by the length of its words. Off, the whole line lights at once.",
+            ),
+        ),
     ];
     for index in [8, 9, 10] {
         appearance_rows[index].available &= visualizers;
@@ -3733,6 +3742,19 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     let mut on = app.settings.lyrics_from_lrclib;
                     if widgets::switch(ui, &palette, &lyrics_from_lrclib, &mut on).changed() {
                         app.actions.push(Action::SetLyricsFromLrclib(on));
+                    }
+                },
+            );
+            filtered_row(
+                ui,
+                &palette,
+                &needle,
+                &appearance,
+                &appearance_rows[32],
+                |ui| {
+                    let mut on = app.settings.lyrics_word_fill;
+                    if widgets::switch(ui, &palette, &lyrics_word_fill, &mut on).changed() {
+                        app.actions.push(Action::SetLyricsWordFill(on));
                     }
                 },
             );

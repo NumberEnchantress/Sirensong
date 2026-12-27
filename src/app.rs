@@ -18905,6 +18905,10 @@ impl App {
                 // The panel asks again by the new choice.
                 self.lyrics = Loadable::NotLoaded;
             }
+            Action::SetLyricsWordFill(on) => {
+                self.settings.lyrics_word_fill = on;
+                self.settings_dirty = true;
+            }
             Action::PlaceSidePanel { panel, edge, index } => {
                 let index = self.place_among_all(panel, edge, index);
                 self.settings.side_panels = crate::settings::place_side_panel(
@@ -22334,7 +22338,7 @@ fn moved_index(index: usize, from: usize, to: usize) -> usize {
     }
 }
 
-pub const FORK_VERSION: &str = "v150";
+pub const FORK_VERSION: &str = "v151";
 
 #[cfg(test)]
 #[test]
@@ -23302,6 +23306,7 @@ mod tests {
                     .map(|i| crate::lyrics::Line {
                         at_ms: Some(i * 5000),
                         text: format!("Autoscroll lyric line {i}"),
+                        words: Vec::new(),
                     })
                     .collect(),
                 synced: true,
@@ -24377,6 +24382,23 @@ mod tests {
                 serde_json::from_str(&serde_json::to_string(&app.settings).unwrap()).unwrap();
             assert_eq!(kept.lyrics_from_lrclib, on);
         }
+        app.backend.shutdown();
+    }
+
+    /// The word fill is on by default, older settings included, and kept.
+    #[test]
+    fn the_lyrics_fill_word_by_word_until_turned_off() {
+        let older: Settings = serde_json::from_str("{}").unwrap();
+        assert!(older.lyrics_word_fill);
+        let mut app = headless_app();
+        let ctx = egui::Context::default();
+        app.settings_dirty = false;
+        app.apply(Action::SetLyricsWordFill(false), &ctx);
+        assert!(!app.settings.lyrics_word_fill);
+        assert!(app.settings_dirty, "the choice is kept");
+        let kept: Settings =
+            serde_json::from_str(&serde_json::to_string(&app.settings).unwrap()).unwrap();
+        assert!(!kept.lyrics_word_fill);
         app.backend.shutdown();
     }
 

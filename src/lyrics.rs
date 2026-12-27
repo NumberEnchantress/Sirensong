@@ -49,7 +49,26 @@ pub struct Line {
     /// When the line starts; `None` in lyrics that carry no timing.
     pub at_ms: Option<u32>,
     pub text: String,
+    /// When each word is sung, where the lyrics say: enhanced LRC's
+    /// `<mm:ss.xx>` stamps. Empty for lyrics timed only by the line.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub words: Vec<WordAt>,
 }
+
+/// A moment inside a line: from `at_ms`, the singing has reached the
+/// character `char` of its text (the line's length for its end).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WordAt {
+    pub at_ms: u32,
+    pub char: usize,
+}
+
+/// The longest an estimated word lasts: past it, the rest of the gap to
+/// the next line is the band playing on, not the word held.
+const WORD_MOST_MS: u32 = 650;
+/// How long the last word of a line timed by its words is held, when the
+/// lyrics don't say, at most.
+const LAST_WORD_MS: u32 = 500;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Lyrics {
@@ -61,6 +80,70 @@ pub struct Lyrics {
 }
 
 impl Lyrics {
+    /// How far the singing has reached into line `index` at `position_ms`,
+    /// in characters of its text, between 0 and its length: from its words'
+    /// times when the lyrics give them, or else the line's time spread over
+    /// its words by their length, a word lasting at most
+    /// [`WORD_MOST_MS`]. `None` for lyrics without timing and lines
+    /// without words.
+    pub fn sung_chars(&self, index: usize, position_ms: u32) -> Option<f32> {
+        if !self.synced {
+            return None;
+        }
+        let line = self.lines.get(index)?;
+        let at = line.at_ms?;
+        let length = line.text.chars().count();
+        if length == 0 {
+            return None;
+        }
+        let next = self.lines[index + 1..]
+            .iter()
+            .find_map(|line| line.at_ms.filter(|next| *next > at));
+        let mut stamps: Vec<(u32, f32)> = Vec::new();
+        if line.words.is_empty() {
+            let words = word_starts(&line.text);
+            let weight = |start: usize, end: usize| (end - start + 1) as f32;
+            let total: f32 = words.iter().map(|(start, end)| weight(*start, *end)).sum();
+            let most = WORD_MOST_MS.saturating_mul(words.len() as u32);
+            let budget = next.map_or(most, |next| (next - at).min(most)).max(1) as f32;
+            let mut sung = 0.0;
+            for (start, end) in &words {
+                stamps.push((at + (budget * sung / total) as u32, *start as f32));
+                sung += weight(*start, *end);
+            }
+            stamps.push((at + budget as u32, length as f32));
+        } else {
+            if line.words[0].char > 0 || line.words[0].at_ms > at {
+                stamps.push((at, 0.0));
+            }
+            stamps.extend(
+                line.words
+                    .iter()
+                    .map(|word| (word.at_ms, word.char.min(length) as f32)),
+            );
+            let (last_at, last_char) = *stamps.last()?;
+            if last_char < length as f32 {
+                let held = last_at.saturating_add(LAST_WORD_MS);
+                stamps.push((
+                    next.map_or(held, |next| next.min(held)).max(last_at + 1),
+                    length as f32,
+                ));
+            }
+        }
+        let first = stamps.first()?;
+        if position_ms <= first.0 {
+            return Some(first.1);
+        }
+        for pair in stamps.windows(2) {
+            let ((from, start), (to, end)) = (pair[0], pair[1]);
+            if position_ms < to {
+                let share = (position_ms - from) as f32 / (to - from).max(1) as f32;
+                return Some(start + (end - start) * share.clamp(0.0, 1.0));
+            }
+        }
+        Some(length as f32)
+    }
+
     /// The line being sung at `position_ms`, or `None` before the first one
     /// starts and for lyrics without timing.
     pub fn active_line(&self, position_ms: u32) -> Option<usize> {
@@ -99,6 +182,7 @@ pub fn from_spotify(json: &serde_json::Value) -> Option<Lyrics> {
             Some(Line {
                 at_ms,
                 text: text.to_string(),
+                words: Vec::new(),
             })
         })
         .collect();
@@ -373,6 +457,7 @@ impl Record {
                 .map(|line| Line {
                     at_ms: None,
                     text: line.trim_end().to_string(),
+                    words: Vec::new(),
                 })
                 .collect(),
             synced: false,
@@ -670,9 +755,124 @@ pub fn from_text(text: &str) -> Option<Lyrics> {
             .map(|line| Line {
                 at_ms: None,
                 text: line.trim_end().to_string(),
+                words: Vec::new(),
             })
             .collect(),
         synced: false,
+        instrumental: false,
+    })
+}
+
+/// Where each word of `text` starts and ends, in characters.
+fn word_starts(text: &str) -> Vec<(usize, usize)> {
+    let mut words = Vec::new();
+    let mut start = None;
+    for (index, c) in text.chars().enumerate() {
+        match (c.is_whitespace(), start) {
+            (false, None) => start = Some(index),
+            (true, Some(from)) => {
+                words.push((from, index));
+                start = None;
+            }
+            _ => {}
+        }
+    }
+    if let Some(from) = start {
+        words.push((from, text.chars().count()));
+    }
+    words
+}
+
+// ---- word-timed JSON -------------------------------------------------------
+
+/// The longest pause between two lines that isn't marked: past it, an empty
+/// line shows the band playing on.
+const MARKED_PAUSE_MS: u32 = 3_000;
+
+#[derive(Deserialize)]
+struct TimedSong {
+    lines: Vec<TimedLine>,
+}
+
+#[derive(Deserialize)]
+struct TimedLine {
+    start: f64,
+    #[serde(default)]
+    end: Option<f64>,
+    text: String,
+    #[serde(default)]
+    words: Vec<TimedWord>,
+}
+
+#[derive(Deserialize)]
+struct TimedWord {
+    start: f64,
+    #[serde(default)]
+    end: Option<f64>,
+    text: String,
+}
+
+fn ms(seconds: f64) -> u32 {
+    (seconds.max(0.0) * 1000.0).round().min(f64::from(u32::MAX)) as u32
+}
+
+/// Lyrics timed word by word from a transcript in JSON:
+/// `{lines: [{start, end, text, words: [{start, end, text}]}]}`, times in
+/// seconds on the song's clock, as a transcribing tool writes it. Each word
+/// is found in its line's text in turn; one that isn't starts where the
+/// last one ended. `None` for other JSON.
+pub fn from_word_json(text: &str) -> Option<Lyrics> {
+    let song: TimedSong = serde_json::from_str(text).ok()?;
+    let mut lines: Vec<Line> = Vec::new();
+    for (index, timed) in song.lines.iter().enumerate() {
+        let body = timed.text.trim();
+        let mut words = Vec::new();
+        let mut cursor = 0;
+        for word in &timed.words {
+            let found = body[cursor..].find(word.text.trim()).map(|at| cursor + at);
+            let char = body[..found.unwrap_or(cursor)].chars().count();
+            words.push(WordAt {
+                at_ms: ms(word.start),
+                char,
+            });
+            if let Some(at) = found {
+                cursor = at + word.text.trim().len();
+            }
+        }
+        if let Some(last) = timed.words.last() {
+            let end = last.end.unwrap_or(last.start);
+            words.push(WordAt {
+                at_ms: ms(end),
+                char: body.chars().count(),
+            });
+        }
+        words.sort_by_key(|word| word.at_ms);
+        if words.len() < 2 {
+            words.clear();
+        }
+        lines.push(Line {
+            at_ms: Some(ms(timed.start)),
+            text: body.to_string(),
+            words,
+        });
+        let next = song.lines.get(index + 1).map(|next| ms(next.start));
+        if let (Some(end), Some(next)) = (timed.end.map(ms), next)
+            && next > end.saturating_add(MARKED_PAUSE_MS)
+        {
+            lines.push(Line {
+                at_ms: Some(end),
+                text: String::new(),
+                words: Vec::new(),
+            });
+        }
+    }
+    if lines.is_empty() {
+        return None;
+    }
+    lines.sort_by_key(|line| line.at_ms);
+    Some(Lyrics {
+        lines,
+        synced: true,
         instrumental: false,
     })
 }
@@ -694,11 +894,12 @@ pub fn parse_lrc(text: &str) -> Vec<Line> {
         if times.is_empty() {
             continue;
         }
-        let body = rest.trim();
+        let (body, words) = word_stamps(rest.trim());
         for at_ms in times {
             lines.push(Line {
                 at_ms: Some(at_ms),
-                text: body.to_string(),
+                text: body.clone(),
+                words: words.clone(),
             });
         }
     }
@@ -706,10 +907,48 @@ pub fn parse_lrc(text: &str) -> Vec<Line> {
     lines
 }
 
+/// Enhanced LRC's word stamps taken out of a line's `body`: its words, and
+/// where in them each stamp stood. A line with a single stamp, or none,
+/// gives no words: the line's own time says as much.
+fn word_stamps(body: &str) -> (String, Vec<WordAt>) {
+    let mut text = String::new();
+    let mut words = Vec::new();
+    let mut chars = 0;
+    let mut rest = body;
+    while !rest.is_empty() {
+        if let Some((at_ms, length)) = stamp_in(rest, '<', '>') {
+            words.push(WordAt { at_ms, char: chars });
+            rest = &rest[length..];
+            continue;
+        }
+        let c = rest.chars().next().expect("not empty");
+        text.push(c);
+        chars += 1;
+        rest = &rest[c.len_utf8()..];
+    }
+    // Stamps sit next to spaces, which the line trims away.
+    let leading = text.chars().take_while(|c| c.is_whitespace()).count();
+    let trimmed = text.trim().to_string();
+    let length = trimmed.chars().count();
+    for word in &mut words {
+        word.char = word.char.saturating_sub(leading).min(length);
+    }
+    words.sort_by_key(|word| word.at_ms);
+    if words.len() < 2 {
+        words.clear();
+    }
+    (trimmed, words)
+}
+
 /// A timestamp at the head of `text`: its milliseconds and its length.
 fn leading_stamp(text: &str) -> Option<(u32, usize)> {
-    let inner = text.strip_prefix('[')?;
-    let close = inner.find(']')?;
+    stamp_in(text, '[', ']')
+}
+
+/// A timestamp between `open` and `close` at the head of `text`.
+fn stamp_in(text: &str, open: char, close: char) -> Option<(u32, usize)> {
+    let inner = text.strip_prefix(open)?;
+    let close = inner.find(close)?;
     let stamp = &inner[..close];
     let (minutes, seconds) = stamp.split_once(':')?;
     let (seconds, fraction) = match seconds.find(['.', ':']) {
@@ -1059,6 +1298,93 @@ mod tests {
         assert_eq!(lines[0].text, "Early");
         assert_eq!(lines[2].text, "Twice");
         assert_eq!(lines[3].text, "Twice");
+    }
+
+    #[test]
+    fn enhanced_lrc_word_stamps_time_the_words_and_leave_the_text() {
+        let lines = parse_lrc(
+            "[00:10.00] <00:10.00>Hold <00:10.50>me <00:11.00>close <00:12.00>\n[00:20.00]Next",
+        );
+        assert_eq!(lines[0].text, "Hold me close");
+        let starts: Vec<(u32, usize)> = lines[0].words.iter().map(|w| (w.at_ms, w.char)).collect();
+        assert_eq!(
+            starts,
+            vec![(10_000, 0), (10_500, 5), (11_000, 8), (12_000, 13)]
+        );
+        let lyrics = Lyrics {
+            lines,
+            synced: true,
+            instrumental: false,
+        };
+        assert_eq!(lyrics.sung_chars(0, 9_000), Some(0.0));
+        assert_eq!(lyrics.sung_chars(0, 10_500), Some(5.0));
+        let middle = lyrics.sung_chars(0, 10_750).unwrap();
+        assert!((middle - 6.5).abs() < 0.01, "{middle}");
+        assert_eq!(lyrics.sung_chars(0, 12_000), Some(13.0));
+        assert_eq!(lyrics.sung_chars(0, 15_000), Some(13.0));
+        // A line with one stamp or none is timed by the line.
+        assert!(lyrics.lines[1].words.is_empty());
+        assert!(parse_lrc("[00:01]<00:01.00>Alone")[0].words.is_empty());
+        assert_eq!(parse_lrc("[00:01]<00:01.00>Alone")[0].text, "Alone");
+    }
+
+    #[test]
+    fn a_word_timed_transcript_times_each_word() {
+        let json = r#"{"title": "t", "lang": "en", "duration": 60, "lines": [
+            {"start": 1.0, "end": 2.5, "text": "Hold me close", "sure": "yes", "words": [
+                {"start": 1.0, "end": 1.4, "text": "Hold", "prob": 0.9},
+                {"start": 1.5, "end": 1.8, "text": " me"},
+                {"start": 1.9, "end": 2.5, "text": "close"}]},
+            {"start": 9.0, "end": 10.0, "text": "Again", "words": []}
+        ]}"#;
+        let lyrics = from_word_json(json).unwrap();
+        assert!(lyrics.synced);
+        let texts: Vec<&str> = lyrics.lines.iter().map(|line| line.text.as_str()).collect();
+        // The six seconds between the lines are marked as the band playing.
+        assert_eq!(texts, vec!["Hold me close", "", "Again"]);
+        assert_eq!(lyrics.lines[1].at_ms, Some(2_500));
+        let words: Vec<(u32, usize)> = lyrics.lines[0]
+            .words
+            .iter()
+            .map(|w| (w.at_ms, w.char))
+            .collect();
+        assert_eq!(words, vec![(1_000, 0), (1_500, 5), (1_900, 8), (2_500, 13)]);
+        assert_eq!(lyrics.sung_chars(0, 1_500), Some(5.0));
+        assert_eq!(lyrics.sung_chars(0, 3_000), Some(13.0));
+        assert!(from_word_json("{\"lines\": []}").is_none());
+        assert!(from_word_json("[00:01]not json").is_none());
+    }
+
+    #[test]
+    fn a_line_without_word_times_is_spread_over_its_words() {
+        let lyrics = Lyrics {
+            lines: parse_lrc("[00:10]aa bb\n[00:30]next"),
+            synced: true,
+            instrumental: false,
+        };
+        // Two words, at most 650 ms each, though the next line is 20 s off.
+        assert_eq!(lyrics.sung_chars(0, 10_000), Some(0.0));
+        assert_eq!(lyrics.sung_chars(0, 10_650), Some(3.0));
+        assert_eq!(lyrics.sung_chars(0, 11_300), Some(5.0));
+        assert_eq!(lyrics.sung_chars(0, 20_000), Some(5.0));
+        // A quick line shares the time to the next one.
+        let quick = Lyrics {
+            lines: parse_lrc("[00:10]aa bb\n[00:10.400]next"),
+            synced: true,
+            instrumental: false,
+        };
+        assert_eq!(quick.sung_chars(0, 10_400), Some(5.0));
+        let half = quick.sung_chars(0, 10_200).unwrap();
+        assert!((half - 3.0).abs() < 0.01, "{half}");
+        // Untimed lyrics and empty lines have nothing to fill.
+        let plain = from_text("just words").unwrap();
+        assert_eq!(plain.sung_chars(0, 1_000), None);
+        let gap = Lyrics {
+            lines: parse_lrc("[00:01]"),
+            synced: true,
+            instrumental: false,
+        };
+        assert_eq!(gap.sung_chars(0, 2_000), None);
     }
 
     #[test]
