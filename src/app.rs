@@ -18355,6 +18355,26 @@ impl App {
             Action::VacuumShowAnyway(page) => {
                 self.vacuum_shown_anyway.insert(page);
             }
+            Action::NextVisWithWave => {
+                use crate::settings::VisWithWave;
+                let next = match self.settings.vis_with_wave {
+                    VisWithWave::Fade => VisWithWave::Strip,
+                    VisWithWave::Strip => VisWithWave::Edge,
+                    VisWithWave::Edge => VisWithWave::Fade,
+                };
+                self.settings.vis_with_wave = next;
+                self.mark_settings_dirty();
+                let ctx = "visualizer with the waveform";
+                let look = match next {
+                    VisWithWave::Fade => crate::i18n::pgettext(self.locale, ctx, "Fade"),
+                    VisWithWave::Strip => crate::i18n::pgettext(self.locale, ctx, "Seek bar moves"),
+                    VisWithWave::Edge => crate::i18n::pgettext(self.locale, ctx, "Top edge"),
+                };
+                self.toast(format!(
+                    "{}: {look}",
+                    gettext(self.locale, "Visualizer with the waveform")
+                ));
+            }
             Action::SetVacuum(on) => {
                 self.settings.vacuum.on = on;
                 self.mark_settings_dirty();
@@ -21431,7 +21451,7 @@ fn unix_now() -> u64 {
 /// This fork's own version: `v` and the round of changes it ships. A test
 /// holds it to the newest round in NOTES.md. Spotifast's version, which it
 /// is built on, shows beside it only in Settings.
-pub const FORK_VERSION: &str = "v141";
+pub const FORK_VERSION: &str = "v142";
 
 #[cfg(test)]
 #[test]
@@ -45917,6 +45937,27 @@ mod tests {
         app.open(Page::Home);
         app.settings.home.both_maps = true;
         assert!(app.sidebar_map_shown());
+        app.backend.shutdown();
+    }
+
+    /// Shift+V steps the visualizer beside the waveform through its three
+    /// looks and says which one it is on (temporary, round 142).
+    #[test]
+    fn the_visualizer_key_steps_through_the_looks_and_names_each() {
+        use crate::settings::VisWithWave;
+        let mut app = pins_app();
+        let ctx = egui::Context::default();
+        assert_eq!(app.settings.vis_with_wave, VisWithWave::Edge);
+        for (look, name) in [
+            (VisWithWave::Fade, "Fade"),
+            (VisWithWave::Strip, "Seek bar moves"),
+            (VisWithWave::Edge, "Top edge"),
+        ] {
+            app.apply(Action::NextVisWithWave, &ctx);
+            assert_eq!(app.settings.vis_with_wave, look);
+            let said = format!("Visualizer with the waveform: {name}");
+            assert!(toast_texts(&app).contains(&said.as_str()), "{said}");
+        }
         app.backend.shutdown();
     }
 

@@ -150,6 +150,9 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
             key(Modifiers::SHIFT, Key::ArrowLeft, Action::SeekBy(-10_000));
             key(Modifiers::SHIFT, Key::ArrowRight, Action::SeekBy(10_000));
             key(Modifiers::NONE, Key::M, Action::ToggleMute);
+            // Temporary (round 142), until a look is picked: remove with
+            // Action::NextVisWithWave and its row in `shortcuts`.
+            key(Modifiers::SHIFT, Key::V, Action::NextVisWithWave);
             key(Modifiers::NONE, Key::S, Action::ToggleShuffle);
             key(Modifiers::NONE, Key::R, Action::CycleRepeat);
             if !queue_key_is_the_lists {
@@ -368,6 +371,11 @@ pub fn shortcuts(locale: Locale) -> Vec<(Cow<'static, str>, Cow<'static, str>)> 
         ),
         (keys("Alt+←  /  Alt+→"), gettext(locale, "Back or forward")),
         (keys("Alt+Shift+D"), gettext(locale, "Vacuum on or off")),
+        // Temporary (round 142): goes with Action::NextVisWithWave.
+        (
+            keys("Shift+V"),
+            gettext(locale, "Visualizer with the waveform"),
+        ),
         (
             keys("Page Up  /  Page Down"),
             gettext(locale, "Scroll the page"),
@@ -577,6 +585,13 @@ mod tests {
         assert_eq!(frame(&mut app, &mut text, space), "[]");
         assert_eq!(text, "find this song ");
 
+        // Shift+V types a capital V into the field, and steps no look.
+        caret_at(end + 1);
+        let mut shift_v = press(Key::V, Modifiers::SHIFT);
+        shift_v.push(egui::Event::Text("V".into()));
+        assert_eq!(frame(&mut app, &mut text, shift_v), "[]");
+        assert_eq!(text, "find this song V");
+
         // With nothing being typed into, the shortcuts are the app's again.
         ctx.memory_mut(|memory| memory.surrender_focus(field));
         frame(&mut app, &mut text, vec![]);
@@ -587,6 +602,10 @@ mod tests {
         assert_eq!(
             frame(&mut app, &mut text, press(Key::ArrowLeft, Modifiers::ALT)),
             format!("{:?}", [Action::Back])
+        );
+        assert_eq!(
+            frame(&mut app, &mut text, press(Key::V, Modifiers::SHIFT)),
+            format!("{:?}", [Action::NextVisWithWave])
         );
         // A focused non-text row still receives player/navigation shortcuts.
         ctx.memory_mut(|memory| memory.request_focus(row));
