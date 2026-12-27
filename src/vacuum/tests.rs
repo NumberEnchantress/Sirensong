@@ -470,8 +470,11 @@ fn playlist_rules_read_text_as_javascript_does() {
         ..Default::default()
     };
     assert_eq!(verdict(evidence), Verdict::Theme);
+    // About 2 s in a debug build on a quiet machine, and 7 s while builds
+    // share it; a rule that went quadratic over the 2000 names would take
+    // minutes.
     assert!(
-        started.elapsed() < std::time::Duration::from_secs(2),
+        started.elapsed() < std::time::Duration::from_secs(20),
         "{:?}",
         started.elapsed()
     );
