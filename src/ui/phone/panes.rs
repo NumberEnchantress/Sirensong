@@ -1,14 +1,15 @@
-//! The phone's layout: listening activity, the devices list, the two menus
-//! (menu 1 the page, menu 2 the Library) and the lyrics and queue fill the
+//! The phone's layout: listening activity, the devices list, the two panes
+//! (pane 1, where the app opens, and pane 2, which starts at the Library) and the lyrics and queue fill the
 //! screen between the top bar and the player bar, one at a time (two side
-//! by side on a wide screen), and a swipe moves between them. The two menus
+//! by side on a wide screen), and a swipe moves between them. The two panes
 //! are equals: either shows any page, and what one opens stays in it. The player bar stays under every pane, so it
 //! is the phone's mini player.
 //!
-//! A swipe starts on the row of pane icons above the player bar, or
-//! sideways in a band just inside either edge of the screen. The middle of
-//! a pane keeps its own drags, and Android keeps the very edge for its Back
-//! gesture.
+//! A swipe starts anywhere on the panes, or on the row of pane icons above
+//! the player bar, once the finger goes sideways; the pane follows the
+//! finger. What scrolls sideways itself (a shelf of cards, a row of chips,
+//! a slider, the map) keeps its own drags ([`keeps_sideways`]), and so does
+//! what moves up and down. Android keeps the very edge for its Back gesture.
 //! Back first closes what is open over the panes (a menu, a dialog, the
 //! devices list, full-screen lyrics), the way Escape does on a computer.
 //! Then it goes to the page, then to the system. On the Library pane
@@ -28,7 +29,7 @@ use crate::model::{Action, Page};
 
 use super::pager::Pager;
 
-/// The panes. `Page` is menu 1, where the app opens; `Library` is menu 2,
+/// The panes. `Page` is pane 1, where the app opens; `Library` is pane 2,
 /// the Library that can hold a page of its own. The two are equals: either
 /// shows any page, and what one opens stays in it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,8 +42,8 @@ enum Pane {
     Devices,
 }
 
-/// Left to right by default: listening activity, devices, menu 1, menu 2,
-/// lyrics, the queue. Settings can change the order and hide any but menu 1.
+/// Left to right by default: listening activity, devices, pane 1, pane 2,
+/// lyrics, the queue. Settings can change the order and hide any but pane 1.
 const PANES: [Pane; 6] = [
     Pane::Friends,
     Pane::Devices,
@@ -52,7 +53,7 @@ const PANES: [Pane; 6] = [
     Pane::Queue,
 ];
 
-/// Menu 1 in the default order.
+/// Pane 1 in the default order.
 #[cfg(test)]
 const HOME: usize = 2;
 
@@ -79,8 +80,8 @@ impl Pane {
         match self {
             Pane::Friends => "Listening activity",
             Pane::Devices => "Devices",
-            Pane::Page => "Menu 1",
-            Pane::Library => "Menu 2",
+            Pane::Page => "Pane 1",
+            Pane::Library => "Pane 2",
             Pane::Lyrics => "Lyrics",
             Pane::Queue => "Queue",
         }
@@ -89,7 +90,7 @@ impl Pane {
 
 /// The panes shown, left to right, from the setting: the default order when
 /// it names none. Names it doesn't know, and a second mention, are skipped;
-/// menu 1 is always shown, first if the setting leaves it out.
+/// pane 1 is always shown, first if the setting leaves it out.
 fn order(setting: &[String]) -> Vec<Pane> {
     let mut panes: Vec<Pane> = Vec::new();
     for pane in setting.iter().filter_map(|key| Pane::from_key(key)) {
@@ -106,7 +107,7 @@ fn order(setting: &[String]) -> Vec<Pane> {
     panes
 }
 
-/// Whether Settings hide the pane of side panel `panel` (menu 2 for the
+/// Whether Settings hide the pane of side panel `panel` (pane 2 for the
 /// Library) on this phone. Nothing offers such a panel then: its pane can't
 /// come, so a tap on it would seem to do nothing.
 pub(crate) fn hides(app: &App, panel: crate::settings::SidePanel) -> bool {
@@ -250,12 +251,11 @@ const DOTS_HEIGHT: f32 = 40.0;
 const DOT_SPACING: f32 = 48.0;
 const ICON_SIZE: f32 = 20.0;
 
-/// The band inside each edge where a sideways drag moves between panes.
-/// Android's Back gesture takes about the outer 24 of these points.
-const EDGE_BAND: f32 = 48.0;
+/// How far a finger moves before its way counts.
+const DECIDE_DISTANCE: f32 = 8.0;
 
-/// How far a finger in the band moves before its way counts.
-const DECIDE_DISTANCE: f32 = 10.0;
+/// Where widgets that take sideways drags themselves were this pass.
+const KEEPS_SIDEWAYS: &str = "phone-keeps-sideways";
 
 const STATE: &str = "phone-panes";
 const PANE_WIDTH: &str = "phone-pane-width";
@@ -361,11 +361,21 @@ enum EdgeTouch {
     Leave,
 }
 
-/// A finger that went down at `origin` in `panes` and has `moved` since.
-fn edge_touch(panes: Rect, origin: Pos2, moved: Vec2) -> EdgeTouch {
-    let in_band = panes.contains(origin)
-        && (origin.x < panes.left() + EDGE_BAND || origin.x > panes.right() - EDGE_BAND);
-    if !in_band {
+/// A widget at `rect` scrolls or slides sideways itself: a sideways drag
+/// that starts on it is its own, not the panes'. Called as it is drawn,
+/// each pass.
+pub(crate) fn keeps_sideways(ctx: &Context, rect: Rect) {
+    ctx.data_mut(|data| {
+        data.get_temp_mut_or_default::<Vec<Rect>>(Id::new(KEEPS_SIDEWAYS))
+            .push(rect);
+    });
+}
+
+/// A finger that went down at `origin` in `panes`, not on any of `kept`,
+/// and has `moved` since.
+fn edge_touch(panes: Rect, kept: &[Rect], origin: Pos2, moved: Vec2) -> EdgeTouch {
+    let free = panes.contains(origin) && !kept.iter().any(|rect| rect.contains(origin));
+    if !free {
         EdgeTouch::Leave
     } else if moved.length() < DECIDE_DISTANCE {
         EdgeTouch::Wait
@@ -432,7 +442,7 @@ struct State {
     /// Over the leftmost pane on screen: with two side by side it stops
     /// one before the last pane.
     pager: Pager,
-    /// The panes shown, left to right, and the pager's stop for menu 1.
+    /// The panes shown, left to right, and the pager's stop for pane 1.
     order: Vec<Pane>,
     home: usize,
     /// How many panes show side by side.
@@ -504,7 +514,7 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui) {
         if let Some(i) = place(&shown, state.place) {
             state.pager.jump(i.min(stops - 1));
         } else {
-            // The pane the user was on is hidden now: back to menu 1.
+            // The pane the user was on is hidden now: back to pane 1.
             state.place = Pane::Page;
         }
         state.order = shown;
@@ -669,15 +679,15 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui) {
     ctx.data_mut(|data| data.insert_temp(id, state));
 }
 
-/// The top bar, for the menu the user is on: on menu 2 its search, Home
+/// The top bar, for the pane the user is on: on pane 2 its search, Home
 /// and Settings open there, and Back and Forward go through that pane's
 /// pages.
 pub(crate) fn top_bar(app: &mut App, ui: &mut Ui) {
-    let on_menu_2 = ui
+    let on_pane_2 = ui
         .ctx()
         .data(|data| data.get_temp::<State>(Id::new(STATE)))
         .is_some_and(|state| state.place == Pane::Library);
-    if !on_menu_2 {
+    if !on_pane_2 {
         crate::ui::topbar::panel(app, ui);
     } else if app
         .with_library_page(|app| crate::ui::topbar::panel(app, ui))
@@ -691,7 +701,7 @@ pub(crate) fn top_bar(app: &mut App, ui: &mut Ui) {
 
 fn draw(app: &mut App, ui: &mut Ui, pane: Pane) {
     match pane {
-        // Menu 2 showing the Library: what it opens opens in it.
+        // Pane 2 showing the Library: what it opens opens in it.
         Pane::Library => {
             let before = app.actions.len();
             crate::ui::sidebar::show(app, ui);
@@ -829,12 +839,16 @@ pub fn back_stays_in_app(ctx: &Context) -> bool {
             })
 }
 
-/// A sideways drag that started in a band inside either edge moves the
-/// panes. Up to `DECIDE_DISTANCE` it is nobody's in particular; once it
-/// goes sideways the panes take it from whatever had it, such as a list
-/// scrolling.
+/// A sideways drag that started on the panes, off anything that keeps its
+/// sideways drags, moves the panes. Up to `DECIDE_DISTANCE` it is nobody's
+/// in particular; once it goes sideways the panes take it from whatever had
+/// it, such as a list scrolling or a song row about to be carried.
 fn edge_swipe(ctx: &Context, state: &mut State, panes: Rect, width: f32) {
     let id = Id::new(EDGE);
+    // Last pass's: this pass's panes are drawn after this.
+    let kept = ctx.data_mut(|data| {
+        std::mem::take(data.get_temp_mut_or_default::<Vec<Rect>>(Id::new(KEEPS_SIDEWAYS)))
+    });
     if ctx.is_being_dragged(id) && touch_cancelled(ctx) {
         // Android took the finger for its own gesture (Back, Home).
         ctx.stop_dragging();
@@ -867,11 +881,13 @@ fn edge_swipe(ctx: &Context, state: &mut State, panes: Rect, width: f32) {
     let (Some(origin), Some(latest), false) = (origin, latest, state.edge_left) else {
         return;
     };
-    match edge_touch(panes, origin, latest - origin) {
+    match edge_touch(panes, &kept, origin, latest - origin) {
         EdgeTouch::Wait => {}
         EdgeTouch::Leave => state.edge_left = true,
         EdgeTouch::Swipe => {
             ctx.set_dragged_id(id);
+            // A song or playlist picked up to be carried is put down.
+            egui::DragAndDrop::clear_payload(ctx);
             state.pager.drag(latest.x - origin.x, width);
         }
     }
@@ -884,6 +900,23 @@ fn edge_swipe(ctx: &Context, state: &mut State, panes: Rect, width: f32) {
 /// is a cancelled one.
 fn touch_cancelled(ctx: &Context) -> bool {
     ctx.input(|input| input.pointer.latest_pos().is_none() && !input.pointer.any_released())
+}
+
+/// The icon of the device the music plays on, when that is another device
+/// than this phone: the devices pane's icon in the row shows it.
+fn playing_elsewhere(app: &App) -> Option<crate::theme::Icon> {
+    elsewhere_icon(app.now_playing_shown().as_ref(), app.targets_own_soloist())
+}
+
+/// The icon of the device playing `now`, unless that is this phone (or its
+/// own player, `own`).
+fn elsewhere_icon(now: Option<&crate::app::NowPlaying>, own: bool) -> Option<crate::theme::Icon> {
+    let now = now?;
+    (!now.local && !own).then(|| {
+        now.device_kind
+            .as_deref()
+            .map_or(crate::theme::Icon::Speaker, crate::ui::devices::device_icon)
+    })
 }
 
 /// The row of pane icons, the one on screen in the accent colour with a
@@ -913,6 +946,7 @@ fn dots(app: &App, ui: &mut Ui, state: &mut State, rect: Rect, width: f32) {
     let y = rect.center().y;
     let on = state.pager.pane()..state.pager.pane() + state.slots;
     let count = state.order.len();
+    let elsewhere = playing_elsewhere(app);
     for (i, pane) in state.order.iter().enumerate() {
         let center = pos2(dot_x(rect.center().x, i as f32, count), y);
         let color = if on.contains(&i) {
@@ -920,9 +954,21 @@ fn dots(app: &App, ui: &mut Ui, state: &mut State, rect: Rect, width: f32) {
         } else {
             palette.dim
         };
-        pane.icon()
-            .image(color, ICON_SIZE)
+        let icon = match (pane, elsewhere) {
+            (Pane::Devices, Some(device)) => device,
+            _ => pane.icon(),
+        };
+        icon.image(color, ICON_SIZE)
             .paint_at(ui, Rect::from_center_size(center, Vec2::splat(ICON_SIZE)));
+        if *pane == Pane::Devices && elsewhere.is_some() {
+            // Playing on another device: a lit mark beside its icon, as
+            // the computer's device tile shows pressed in.
+            painter.circle_filled(
+                center + vec2(ICON_SIZE / 2.0 + 2.0, -ICON_SIZE / 2.0 + 2.0),
+                3.0,
+                palette.accent,
+            );
+        }
     }
     // A bar under the open panes' icons follows the panes as they move.
     let spread = (state.slots - 1) as f32;
@@ -960,6 +1006,46 @@ mod tests {
         assert_eq!(back_step(true, false, true, None), Some(BackStep::Page));
         // On the first page it leaves the app.
         assert_eq!(back_step(true, false, false, None), None);
+    }
+
+    /// The devices icon shows the device the music plays on, only when that
+    /// is another one.
+    #[test]
+    fn the_devices_icon_shows_the_device_playing_elsewhere() {
+        use crate::theme::Icon;
+        let mut now = crate::app::NowPlaying {
+            local: false,
+            device_name: Some("Kitchen".into()),
+            device_kind: Some("Smartphone".into()),
+            uri: "spotify:track:x".into(),
+            id: None,
+            title: String::new(),
+            artists: Vec::new(),
+            subtitle: String::new(),
+            album_name: String::new(),
+            album_id: None,
+            show_id: None,
+            art_url: None,
+            art_small: None,
+            duration_ms: 1000,
+            position_ms: 0,
+            playing: true,
+            loading: false,
+            shuffle: false,
+            repeat: crate::player::RepeatMode::Off,
+            volume_percent: 50,
+            can_control: true,
+            can_set_volume: true,
+            is_episode: false,
+            resuming: false,
+        };
+        assert_eq!(elsewhere_icon(Some(&now), false), Some(Icon::Smartphone));
+        assert_eq!(elsewhere_icon(Some(&now), true), None, "its own player");
+        now.device_kind = None;
+        assert_eq!(elsewhere_icon(Some(&now), false), Some(Icon::Speaker));
+        now.local = true;
+        assert_eq!(elsewhere_icon(Some(&now), false), None, "this phone");
+        assert_eq!(elsewhere_icon(None, false), None, "nothing playing");
     }
 
     fn test_app() -> App {
@@ -1153,19 +1239,28 @@ mod tests {
     }
 
     #[test]
-    fn edge_band_takes_sideways_drags_only() {
+    fn the_whole_pane_takes_sideways_drags_only() {
         let panes = Rect::from_min_size(pos2(0.0, 100.0), vec2(400.0, 600.0));
         let left = pos2(20.0, 300.0);
         let right = pos2(380.0, 300.0);
         let middle = pos2(200.0, 300.0);
-        assert_eq!(edge_touch(panes, left, vec2(4.0, 1.0)), EdgeTouch::Wait);
-        assert_eq!(edge_touch(panes, left, vec2(30.0, 5.0)), EdgeTouch::Swipe);
-        assert_eq!(edge_touch(panes, right, vec2(-30.0, 5.0)), EdgeTouch::Swipe);
-        assert_eq!(edge_touch(panes, left, vec2(5.0, 30.0)), EdgeTouch::Leave);
-        assert_eq!(edge_touch(panes, middle, vec2(60.0, 0.0)), EdgeTouch::Leave);
-        // Above the panes (the top bar) is not the band.
+        assert_eq!(edge_touch(panes, &[], left, vec2(4.0, 1.0)), EdgeTouch::Wait);
+        assert_eq!(edge_touch(panes, &[], left, vec2(30.0, 5.0)), EdgeTouch::Swipe);
+        assert_eq!(edge_touch(panes, &[], right, vec2(-30.0, 5.0)), EdgeTouch::Swipe);
+        assert_eq!(edge_touch(panes, &[], left, vec2(5.0, 30.0)), EdgeTouch::Leave);
+        // The middle too, and a short move is enough.
+        assert_eq!(edge_touch(panes, &[], middle, vec2(-9.0, 2.0)), EdgeTouch::Swipe);
+        assert_eq!(edge_touch(panes, &[], middle, vec2(3.0, 20.0)), EdgeTouch::Leave);
+        // A shelf that scrolls sideways keeps its drags; beside it is free.
+        let shelf = Rect::from_min_size(pos2(0.0, 280.0), vec2(400.0, 60.0));
+        assert_eq!(edge_touch(panes, &[shelf], middle, vec2(60.0, 0.0)), EdgeTouch::Leave);
         assert_eq!(
-            edge_touch(panes, pos2(20.0, 50.0), vec2(60.0, 0.0)),
+            edge_touch(panes, &[shelf], pos2(200.0, 400.0), vec2(60.0, 0.0)),
+            EdgeTouch::Swipe
+        );
+        // Above the panes (the top bar) is not theirs.
+        assert_eq!(
+            edge_touch(panes, &[], pos2(20.0, 50.0), vec2(60.0, 0.0)),
             EdgeTouch::Leave
         );
     }
@@ -1246,7 +1341,7 @@ mod tests {
         names.iter().map(|name| name.to_string()).collect()
     }
 
-    /// Settings keeps the shown panes by name, in order; menu 1 can't go.
+    /// Settings keeps the shown panes by name, in order; pane 1 can't go.
     #[test]
     fn the_settings_order_and_hide_the_panes() {
         assert_eq!(order(&[]), PANES.to_vec());
@@ -1257,7 +1352,7 @@ mod tests {
         assert_eq!(
             order(&keys(&["lyrics", "nonsense", "lyrics"])),
             [Pane::Page, Pane::Lyrics],
-            "menu 1 comes back, first"
+            "pane 1 comes back, first"
         );
         assert_eq!(order(&keys(&["nonsense"])), PANES.to_vec());
         for pane in PANES {
@@ -1280,7 +1375,7 @@ mod tests {
         assert!(!hidden(&shown, SidePanel::Lyrics));
         assert!(hidden(&shown, SidePanel::Queue));
         assert!(hidden(&shown, SidePanel::Friends));
-        assert!(hidden(&shown, SidePanel::Library), "menu 2");
+        assert!(hidden(&shown, SidePanel::Library), "pane 2");
         // Off a phone nothing is hidden.
         let mut app = test_app();
         app.settings.phone_panes = shown;
@@ -1308,10 +1403,10 @@ mod tests {
         assert_eq!(state.order[state.pager.pane()], Pane::Page);
     }
 
-    /// The order asked for, left to right, opening on menu 1; each pane its own
+    /// The order asked for, left to right, opening on pane 1; each pane its own
     /// icon in the row that took the dots' place.
     #[test]
-    fn the_panes_run_in_her_order_and_open_on_menu_1() {
+    fn the_panes_run_in_her_order_and_open_on_pane_1() {
         assert_eq!(
             PANES,
             [
@@ -1350,7 +1445,7 @@ mod tests {
         assert_eq!(slots(false, 900.0, 6), 1, "switched off");
         assert_eq!(slots(true, 400.0, 6), 1, "a phone held upright");
         assert_eq!(slots(true, 900.0, 6), 2);
-        assert_eq!(slots(true, 900.0, 1), 1, "only menu 1 shown");
+        assert_eq!(slots(true, 900.0, 1), 1, "only pane 1 shown");
         assert_eq!(
             slots(true, 700.0, 6),
             1,
@@ -1400,7 +1495,7 @@ mod tests {
         crate::theme::install(&ctx);
         let mut state = panes_pass(&ctx, &mut app, 900.0);
         let left = state.pager.pane();
-        assert_eq!(state.order[left], Pane::Page, "menu 1 on the left at start");
+        assert_eq!(state.order[left], Pane::Page, "pane 1 on the left at start");
         bring(&mut state, left + 1, 450.0);
         assert_eq!(state.pager.pane(), left);
         assert!(!state.pager.moving());
@@ -1457,7 +1552,7 @@ mod tests {
             output.textures_delta.clear();
         };
         pass(&mut app);
-        assert!(!app.show_devices, "menu 1 first");
+        assert!(!app.show_devices, "pane 1 first");
         let go = |pane: Pane| {
             let mut state = ctx
                 .data(|data| data.get_temp::<State>(Id::new(STATE)))
@@ -1505,10 +1600,10 @@ mod tests {
         (app, ctx)
     }
 
-    /// Menu 2 holds any page menu 1 can, and what its page opens stays in
+    /// Pane 2 holds any page pane 1 can, and what its page opens stays in
     /// it; the Library opened there is that pane holding no page.
     #[test]
-    fn menu_2_holds_any_page_and_keeps_what_it_opens() {
+    fn pane_2_holds_any_page_and_keeps_what_it_opens() {
         let (mut app, ctx) = phone_app();
         for page in [
             Page::Home,
@@ -1526,7 +1621,7 @@ mod tests {
         app.with_library_page(|app| app.actions.push(Action::Open(Page::Search)));
         app.apply_actions(&ctx);
         assert_eq!(app.library_pane_page(), Some(&Page::Search));
-        assert_eq!(*app.middle_page(), Page::Home, "menu 1 stays");
+        assert_eq!(*app.middle_page(), Page::Home, "pane 1 stays");
         app.with_library_page(|app| app.actions.push(Action::Back));
         app.apply_actions(&ctx);
         assert_eq!(app.library_pane_page(), Some(&Page::Settings));
@@ -1545,7 +1640,7 @@ mod tests {
         let (mut app, ctx) = phone_app();
         let one = Page::Playlist("one".into());
         let two = Page::Playlist("two".into());
-        // Menu 2's Library; it has no pages to go back through.
+        // Pane 2's Library; it has no pages to go back through.
         let before = app.actions.len();
         app.actions.push(Action::Open(one.clone()));
         app.actions.push(Action::Back);
@@ -1557,7 +1652,7 @@ mod tests {
         app.apply_actions(&ctx);
         assert_eq!(app.library_pane_page(), Some(&one));
         assert_eq!(*app.middle_page(), Page::Home);
-        // Menu 1's Library.
+        // Pane 1's Library.
         app.apply(Action::Open(Page::Library), &ctx);
         assert_eq!(*app.middle_page(), Page::Library);
         let before = app.actions.len();
@@ -1565,7 +1660,7 @@ mod tests {
         app.open_beside_the_middle(before);
         app.apply_actions(&ctx);
         assert_eq!(*app.middle_page(), two);
-        assert_eq!(app.library_pane_page(), Some(&one), "menu 2 kept its page");
+        assert_eq!(app.library_pane_page(), Some(&one), "pane 2 kept its page");
     }
 
     /// Two panels side by side stay open together, whatever the setting
@@ -1588,8 +1683,8 @@ mod tests {
         assert_eq!(state.place, Pane::Queue);
     }
 
-    /// With both menus side by side, Back goes back in the one the user is
-    /// on: menu 1's pages there, menu 2's held page there.
+    /// With both panes side by side, Back goes back in the one the user is
+    /// on: pane 1's pages there, pane 2's held page there.
     #[test]
     fn back_follows_the_menu_the_user_is_on() {
         let (mut app, ctx) = phone_app();
@@ -1601,21 +1696,21 @@ mod tests {
         let mut state = pass_with(&ctx, &mut app, 900.0, Default::default());
         let left = state.pager.pane();
         assert_eq!(&state.order[left..left + 2], [Pane::Page, Pane::Library]);
-        assert_eq!(state.place, Pane::Library, "the page held brought menu 2");
+        assert_eq!(state.place, Pane::Library, "the page held brought pane 2");
         state.place = Pane::Page;
         set_state(&ctx, state);
         pass_with(&ctx, &mut app, 900.0, back_pressed());
-        assert_eq!(*app.middle_page(), Page::Home, "menu 1 went back");
-        assert_eq!(app.library_pane_page(), Some(&two), "menu 2 kept its page");
+        assert_eq!(*app.middle_page(), Page::Home, "pane 1 went back");
+        assert_eq!(app.library_pane_page(), Some(&two), "pane 2 kept its page");
         let mut state = pass_with(&ctx, &mut app, 900.0, Default::default());
         state.place = Pane::Library;
         set_state(&ctx, state);
         pass_with(&ctx, &mut app, 900.0, Default::default());
         pass_with(&ctx, &mut app, 900.0, back_pressed());
-        assert_eq!(app.library_pane_page(), None, "menu 2 shows its Library");
+        assert_eq!(app.library_pane_page(), None, "pane 2 shows its Library");
         assert_eq!(*app.middle_page(), Page::Home);
         let state = pass_with(&ctx, &mut app, 900.0, back_pressed());
-        assert_eq!(state.place, Pane::Page, "then Back goes to menu 1");
+        assert_eq!(state.place, Pane::Page, "then Back goes to pane 1");
     }
 
     /// A press in a pane makes it the one the user is on.
@@ -1641,7 +1736,7 @@ mod tests {
         assert_eq!(state.place, Pane::Library);
     }
 
-    /// A panel closed elsewhere while it shows beside menu 1 goes out of
+    /// A panel closed elsewhere while it shows beside pane 1 goes out of
     /// view, so the panes don't open it again.
     #[test]
     fn a_panel_closed_beside_the_page_leaves_the_screen() {
@@ -1662,9 +1757,9 @@ mod tests {
         assert!(!app.show_lyrics_panel, "and stays closed");
     }
 
-    /// Hiding the pane the user is on goes back to menu 1.
+    /// Hiding the pane the user is on goes back to pane 1.
     #[test]
-    fn hiding_the_pane_the_user_is_on_goes_to_menu_1() {
+    fn hiding_the_pane_the_user_is_on_goes_to_pane_1() {
         let (mut app, ctx) = phone_app();
         app.settings.phone_panes = keys(&["queue", "lyrics", "menu1"]);
         let mut state = pass_with(&ctx, &mut app, 400.0, Default::default());
@@ -1678,10 +1773,10 @@ mod tests {
         assert_eq!(state.order[state.pager.pane()], Pane::Page);
     }
 
-    /// The top bar on menu 2 is that pane's: Search typed there opens in it,
+    /// The top bar on pane 2 is that pane's: Search typed there opens in it,
     /// with or without a page held.
     #[test]
-    fn the_top_bar_on_menu_2_opens_there() {
+    fn the_top_bar_on_pane_2_opens_there() {
         let (mut app, ctx) = phone_app();
         let mut state = pass_with(&ctx, &mut app, 900.0, Default::default());
         state.place = Pane::Library;
@@ -1713,7 +1808,7 @@ mod tests {
     fn a_stop_without_a_pane() {
         assert_eq!(stop_without(1, 0, 2, 2), Some(1));
         assert_eq!(stop_without(1, 2, 2, 2), Some(0));
-        assert_eq!(stop_without(0, 1, 2, 2), None, "menu 1 first");
+        assert_eq!(stop_without(0, 1, 2, 2), None, "pane 1 first");
         assert_eq!(stop_without(3, 0, 1, 6), Some(3));
     }
 }
