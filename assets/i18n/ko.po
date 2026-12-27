@@ -6437,3 +6437,29 @@ msgstr "Spotify가 이를 어떻게 처리할지는 누구도 장담할 수 없�
 #: src/ui/dialogs.rs
 msgid "Continue"
 msgstr "계속"
+
+#: src/ui/player_bar.rs
+msgid "Sleep timer"
+msgstr "취침 타이머"
+
+#. Translators: Keep {count} exactly as written. It becomes a number of minutes, in the sleep timer's menu.
+#: src/ui/player_bar.rs
+#, rust-format
+msgid "{count} minute"
+msgid_plural "{count} minutes"
+msgstr[0] "{count}분"
+
+#: src/ui/player_bar.rs
+msgid "End of this song"
+msgstr "이 곡이 끝날 때"
+
+#. Translators: Keep {count} exactly as written. It becomes the minutes left until the sleep timer pauses the music.
+#: src/ui/player_bar.rs
+#, rust-format
+msgid "Stops in {count} minute"
+msgid_plural "Stops in {count} minutes"
+msgstr[0] "{count}분 후 정지"
+
+#: src/ui/player_bar.rs
+msgid "Stops after this song"
+msgstr "이 곡이 끝나면 정지"

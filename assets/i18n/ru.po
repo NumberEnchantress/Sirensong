@@ -6545,3 +6545,33 @@ msgstr "Никто не может обещать, как Spotify к этому 
 #: src/ui/dialogs.rs
 msgid "Continue"
 msgstr "Продолжить"
+
+#: src/ui/player_bar.rs
+msgid "Sleep timer"
+msgstr "Таймер сна"
+
+#. Translators: Keep {count} exactly as written. It becomes a number of minutes, in the sleep timer's menu.
+#: src/ui/player_bar.rs
+#, rust-format
+msgid "{count} minute"
+msgid_plural "{count} minutes"
+msgstr[0] "{count} минута"
+msgstr[1] "{count} минуты"
+msgstr[2] "{count} минут"
+
+#: src/ui/player_bar.rs
+msgid "End of this song"
+msgstr "Конец этой песни"
+
+#. Translators: Keep {count} exactly as written. It becomes the minutes left until the sleep timer pauses the music.
+#: src/ui/player_bar.rs
+#, rust-format
+msgid "Stops in {count} minute"
+msgid_plural "Stops in {count} minutes"
+msgstr[0] "Остановится через {count} минуту"
+msgstr[1] "Остановится через {count} минуты"
+msgstr[2] "Остановится через {count} минут"
+
+#: src/ui/player_bar.rs
+msgid "Stops after this song"
+msgstr "Остановится после этой песни"

@@ -6486,3 +6486,31 @@ msgstr "Ingen kan lova hur Spotify behandlar det. Inget skickas om du inte forts
 #: src/ui/dialogs.rs
 msgid "Continue"
 msgstr "Fortsätt"
+
+#: src/ui/player_bar.rs
+msgid "Sleep timer"
+msgstr "Insomningstimer"
+
+#. Translators: Keep {count} exactly as written. It becomes a number of minutes, in the sleep timer's menu.
+#: src/ui/player_bar.rs
+#, rust-format
+msgid "{count} minute"
+msgid_plural "{count} minutes"
+msgstr[0] "{count} minut"
+msgstr[1] "{count} minuter"
+
+#: src/ui/player_bar.rs
+msgid "End of this song"
+msgstr "Slutet av den här låten"
+
+#. Translators: Keep {count} exactly as written. It becomes the minutes left until the sleep timer pauses the music.
+#: src/ui/player_bar.rs
+#, rust-format
+msgid "Stops in {count} minute"
+msgid_plural "Stops in {count} minutes"
+msgstr[0] "Stannar om {count} minut"
+msgstr[1] "Stannar om {count} minuter"
+
+#: src/ui/player_bar.rs
+msgid "Stops after this song"
+msgstr "Stannar efter den här låten"

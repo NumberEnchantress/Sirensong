@@ -3,7 +3,7 @@
 use egui::{Align, Color32, Frame, Layout, Margin, Rect, Sense, UiBuilder, Vec2, pos2, vec2};
 
 use crate::app::{App, NowPlaying};
-use crate::i18n::gettext;
+use crate::i18n::{gettext, ngettext};
 use crate::model::{Action, DragTrack, Page};
 use crate::player::RepeatMode;
 use crate::theme::{self, Icon};
@@ -1170,7 +1170,8 @@ const VOLUME_TRIANGLE: egui::Vec2 = egui::vec2(150.0, 28.0);
 const VOLUME_ROOM: f32 = VOLUME_TRIANGLE.x + 10.0;
 /// The volume's percent box's room, the % beside it and its gap.
 const VOLUME_BOX_ROOM: f32 = 52.0;
-const EXTRA_TILES: f32 = TILE;
+/// The mute tile and the sleep timer's moon, with the gap between them.
+const EXTRA_TILES: f32 = 2.0 * TILE + 6.0;
 /// The least the seek bar is given with the times beside it; narrower, the
 /// volume slider gives way, then the song's words, which go over it.
 const PROGRESS_LEAST: f32 = 320.0;
@@ -1762,6 +1763,92 @@ fn device_tile(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, tile:
 fn desktop_extras(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, volume: bool) {
     ui.spacing_mut().item_spacing.x = 6.0;
     volume_controls(app, ui, now, volume, true, TILE);
+    sleep_tile(app, ui, TILE);
+}
+
+/// The sleep timer's moon, lit while it runs, and its menu: a time, the
+/// end of the song playing, or off. The menu's first line says when the
+/// music stops.
+fn sleep_tile(app: &mut App, ui: &mut egui::Ui, tile: f32) {
+    let palette = app.palette;
+    let locale = app.locale;
+    let status = sleep_status(app);
+    let tip = status
+        .clone()
+        .unwrap_or_else(|| gettext(locale, "Sleep timer").to_string());
+    let moon = theme::tile_button(
+        ui,
+        &palette,
+        Icon::Moon,
+        tile,
+        if status.is_some() {
+            theme::Tile::On
+        } else {
+            theme::Tile::Off
+        },
+        &tip,
+    );
+    moon.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), &tip));
+    egui::Popup::menu(&moon)
+        .id(ui.id().with("sleep-timer"))
+        .frame(super::widgets::menu_frame(&palette))
+        .show(|ui| {
+            if let Some(status) = &status {
+                super::widgets::menu_item_enabled(ui, &palette, Some(Icon::Moon), status, false);
+                super::widgets::menu_separator(ui, &palette);
+            }
+            for minutes in crate::sleep::MINUTES {
+                let label = ngettext(
+                    locale,
+                    // Translators: Keep {count} exactly as written. It becomes a number of minutes, in the sleep timer's menu.
+                    "{count} minute",
+                    "{count} minutes",
+                    minutes,
+                )
+                .replace("{count}", &minutes.to_string());
+                if super::widgets::menu_item(ui, &palette, None, &label) {
+                    app.set_sleep_minutes(minutes);
+                }
+            }
+            let song = app.now_playing().is_some();
+            if super::widgets::menu_item_enabled(
+                ui,
+                &palette,
+                None,
+                &gettext(locale, "End of this song"),
+                song,
+            ) {
+                app.set_sleep_end_of_song();
+            }
+            if status.is_some()
+                && super::widgets::menu_item(ui, &palette, None, &gettext(locale, "Turn off"))
+            {
+                app.clear_sleep_timer();
+            }
+        });
+}
+
+/// When the sleep timer stops the music, or `None` while it is off.
+fn sleep_status(app: &App) -> Option<String> {
+    let timer = app.sleep_timer();
+    match timer.until()? {
+        crate::sleep::Until::At(_) => {
+            let minutes = timer.minutes_left(std::time::Instant::now()).unwrap_or(0);
+            Some(
+                ngettext(
+                    app.locale,
+                    // Translators: Keep {count} exactly as written. It becomes the minutes left until the sleep timer pauses the music.
+                    "Stops in {count} minute",
+                    "Stops in {count} minutes",
+                    minutes,
+                )
+                .replace("{count}", &minutes.to_string()),
+            )
+        }
+        crate::sleep::Until::SongEnds(_) => {
+            Some(gettext(app.locale, "Stops after this song").to_string())
+        }
+    }
 }
 
 /// The buttons right of a phone's song, kept clear of `song_least`: the
@@ -1772,6 +1859,10 @@ fn extras(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, song_least
     // and the mute tile stays.
     let room = ui.max_rect().right() - song_least;
     volume_controls(app, ui, now, room >= EXTRAS_WIDTH, false, STACKED_TILE);
+    // The moon, where the song keeps its least room.
+    if ui.min_rect().left() - (STACKED_TILE + ui.spacing().item_spacing.x) >= song_least {
+        sleep_tile(app, ui, STACKED_TILE);
+    }
     // A phone's panes, the devices among them, open from their own row of
     // icons above the bar: the devices have that one button. A narrow
     // window on a computer keeps the device tile and the panes' tiles here,

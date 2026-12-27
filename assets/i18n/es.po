@@ -6525,3 +6525,31 @@ msgstr "Nadie puede prometer cómo lo tratará Spotify. No se envía nada a meno
 #: src/ui/dialogs.rs
 msgid "Continue"
 msgstr "Continuar"
+
+#: src/ui/player_bar.rs
+msgid "Sleep timer"
+msgstr "Temporizador de apagado"
+
+#. Translators: Keep {count} exactly as written. It becomes a number of minutes, in the sleep timer's menu.
+#: src/ui/player_bar.rs
+#, rust-format
+msgid "{count} minute"
+msgid_plural "{count} minutes"
+msgstr[0] "{count} minuto"
+msgstr[1] "{count} minutos"
+
+#: src/ui/player_bar.rs
+msgid "End of this song"
+msgstr "Final de esta canción"
+
+#. Translators: Keep {count} exactly as written. It becomes the minutes left until the sleep timer pauses the music.
+#: src/ui/player_bar.rs
+#, rust-format
+msgid "Stops in {count} minute"
+msgid_plural "Stops in {count} minutes"
+msgstr[0] "Se detiene en {count} minuto"
+msgstr[1] "Se detiene en {count} minutos"
+
+#: src/ui/player_bar.rs
+msgid "Stops after this song"
+msgstr "Se detiene tras esta canción"
