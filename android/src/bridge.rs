@@ -285,33 +285,38 @@ fn key_for(code: i32) -> Option<egui::Key> {
 pub struct Keyboard {
     /// The text field the keyboard is shown for.
     shown_for: Option<egui::Id>,
-    /// A finger went down since the last frame.
-    touched: bool,
+    /// Where fingers went down since the last frame, in points.
+    presses: Vec<egui::Pos2>,
 }
 
 impl Keyboard {
-    /// Notes a touch in this frame's input: tapping a field that still has
-    /// the focus shows the keyboard again after the user put it away.
+    /// Notes the touches in this frame's input: tapping a field that still
+    /// has the focus shows the keyboard again after the user put it away.
     pub fn note_input(&mut self, raw_input: &egui::RawInput) {
-        self.touched |= raw_input.events.iter().any(|event| {
-            matches!(
-                event,
-                egui::Event::PointerButton { pressed: true, .. }
-                    | egui::Event::Touch {
-                        phase: egui::TouchPhase::Start,
-                        ..
-                    }
-            )
-        });
+        self.presses
+            .extend(raw_input.events.iter().filter_map(|event| match event {
+                egui::Event::PointerButton {
+                    pos, pressed: true, ..
+                }
+                | egui::Event::Touch {
+                    pos,
+                    phase: egui::TouchPhase::Start,
+                    ..
+                } => Some(*pos),
+                _ => None,
+            }));
     }
 
     /// After the frame is drawn: what egui asked of the keyboard.
     pub fn sync(&mut self, ctx: &egui::Context) {
         let ime = ctx.output(|output| output.ime);
         let focused = ctx.memory(|memory| memory.focused());
-        let touched = std::mem::take(&mut self.touched);
+        let presses = std::mem::take(&mut self.presses);
         match (ime, focused) {
             (Some(ime), Some(field)) => {
+                // Only a touch on the field: one that scrolls the results
+                // leaves the keyboard put away.
+                let touched = spotifast::ui::phone::reopens_keyboard(&presses, ime.rect);
                 // A new field, a tap in the field (which may move the
                 // cursor, or ask for the keyboard back after Back put it
                 // away), or egui ending the word in progress: the keyboard

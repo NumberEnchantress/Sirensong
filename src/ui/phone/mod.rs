@@ -8,4 +8,4 @@ pub mod panes;
 mod touch;
 
 pub(crate) use touch::selecting;
-pub use touch::{play_gesture, touch_screen};
+pub use touch::{play_gesture, reopens_keyboard, touch_screen};
