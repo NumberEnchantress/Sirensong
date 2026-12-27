@@ -34,9 +34,44 @@ fn play_gesture_for(touch: bool, clicked: bool, double_clicked: bool) -> bool {
     }
 }
 
+/// How far around a text field a finger may land and still mean the
+/// field, in points.
+const FIELD_SLACK: f32 = 8.0;
+
+/// Whether a finger put down at `presses` asks for the keyboard again for
+/// the text field at `field`, after Back put the keyboard away and left the
+/// field focused: only a touch on the field does, not one that scrolls the
+/// results below it.
+pub fn reopens_keyboard(presses: &[egui::Pos2], field: egui::Rect) -> bool {
+    let field = field.expand(FIELD_SLACK);
+    presses.iter().any(|press| field.contains(*press))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_touch_on_the_field_reopens_the_keyboard() {
+        let field = egui::Rect::from_min_size(egui::pos2(16.0, 40.0), egui::vec2(300.0, 36.0));
+        assert!(
+            reopens_keyboard(&[egui::pos2(100.0, 58.0)], field),
+            "on the field"
+        );
+        assert!(
+            reopens_keyboard(&[egui::pos2(100.0, 80.0)], field),
+            "just under its edge"
+        );
+        assert!(
+            !reopens_keyboard(&[egui::pos2(100.0, 300.0)], field),
+            "on the results"
+        );
+        assert!(!reopens_keyboard(&[], field), "no touch");
+        assert!(
+            reopens_keyboard(&[egui::pos2(100.0, 300.0), egui::pos2(20.0, 45.0)], field),
+            "a second finger on the field"
+        );
+    }
 
     #[test]
     fn a_tap_plays_on_a_touch_screen_and_a_double_click_with_a_mouse() {

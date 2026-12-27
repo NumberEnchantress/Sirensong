@@ -223,7 +223,14 @@ mod android {
         }
 
         fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-            lock(&self.core).frame(ctx, |app| app.background_frame(ctx));
+            lock(&self.core).frame(ctx, |app| {
+                // A Spotify link shared with the app (MainActivity).
+                if let Some(uri) = spotifast::ui::phone::share::take() {
+                    log::info!("opening a shared link");
+                    app.open_link(uri);
+                }
+                app.background_frame(ctx);
+            });
         }
 
         fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {

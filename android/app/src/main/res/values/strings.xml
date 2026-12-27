@@ -7,4 +7,8 @@
     <string name="play">Play</string>
     <string name="pause">Pause</string>
     <string name="next">Next</string>
+    <!-- The home screen widget: its name in the widget list, what it does, and its line while nothing plays. -->
+    <string name="widget_label">Now playing</string>
+    <string name="widget_description">The song playing, with Play and Skip</string>
+    <string name="widget_idle">Tap to open</string>
 </resources>

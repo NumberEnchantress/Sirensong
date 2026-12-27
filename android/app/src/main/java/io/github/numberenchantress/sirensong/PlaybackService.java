@@ -5,6 +5,8 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -24,6 +26,8 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
+import android.view.View;
+import android.widget.RemoteViews;
 
 import java.util.Objects;
 
@@ -52,6 +56,7 @@ public class PlaybackService extends Service {
     private static final long PAUSED_FOR = 10 * 60 * 1000;
     /** The cover's longest side for the notification and the lock screen. */
     private static final int ART_SIZE = 720;
+    private static final int WIDGET_ART_SIZE = 192;
 
     private static final String ACTION_PLAY = "play";
     private static final String ACTION_PAUSE = "pause";
@@ -80,6 +85,8 @@ public class PlaybackService extends Service {
         long at;
         String artPath;
         Bitmap art;
+        /** The cover small enough for the widget, which goes through a binder call. */
+        Bitmap smallArt;
     }
 
     private static final Handler main = new Handler(Looper.getMainLooper());
@@ -113,7 +120,9 @@ public class PlaybackService extends Service {
         next.at = SystemClock.elapsedRealtime();
         next.artPath = artPath;
         Song last = song;
-        next.art = Objects.equals(artPath, last.artPath) ? last.art : decode(artPath);
+        boolean same = Objects.equals(artPath, last.artPath);
+        next.art = same ? last.art : decode(artPath);
+        next.smallArt = same ? last.smallArt : shrink(next.art);
         main.post(() -> apply(next));
     }
 
@@ -135,6 +144,92 @@ public class PlaybackService extends Service {
             Log.w(TAG, "the cover could not be read");
         }
         return art;
+    }
+
+    private static Bitmap shrink(Bitmap art) {
+        if (art == null) {
+            return null;
+        }
+        float scale = (float) WIDGET_ART_SIZE / Math.max(art.getWidth(), art.getHeight());
+        if (scale >= 1f) {
+            return art;
+        }
+        return Bitmap.createScaledBitmap(art, Math.max(1, Math.round(art.getWidth() * scale)),
+                Math.max(1, Math.round(art.getHeight() * scale)), true);
+    }
+
+    /** What the widget last showed, so it is redrawn only on a change. */
+    private static String widgetShows;
+
+    /**
+     * Draws the home screen widget as the song now is, or idle (the app's
+     * name, and a tap opens it) when nothing plays or {@code idle}.
+     */
+    static void showWidget(Context context, boolean idle) {
+        Song now = song;
+        boolean active = now.active && !idle;
+        String shows = active
+                ? now.playing + "\n" + now.title + "\n" + now.artist + "\n" + now.artPath
+                : "";
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        ComponentName widget = new ComponentName(context, NowPlayingWidget.class);
+        try {
+            if (manager.getAppWidgetIds(widget).length == 0) {
+                widgetShows = null;
+                return;
+            }
+            if (shows.equals(widgetShows)) {
+                return;
+            }
+            RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget);
+            PendingIntent open = PendingIntent.getActivity(context, 0,
+                    new Intent(context, MainActivity.class).setAction(Intent.ACTION_MAIN)
+                            .addCategory(Intent.CATEGORY_LAUNCHER),
+                    PendingIntent.FLAG_IMMUTABLE);
+            views.setOnClickPendingIntent(android.R.id.background, open);
+            if (active) {
+                views.setTextViewText(R.id.widget_title, now.title);
+                views.setTextViewText(R.id.widget_artist, now.artist);
+                if (now.smallArt != null) {
+                    views.setImageViewBitmap(R.id.widget_art, now.smallArt);
+                } else {
+                    views.setImageViewResource(R.id.widget_art, R.mipmap.ic_launcher);
+                }
+                views.setImageViewResource(R.id.widget_play, now.playing
+                        ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play);
+                views.setContentDescription(R.id.widget_play,
+                        context.getString(now.playing ? R.string.pause : R.string.play));
+                views.setOnClickPendingIntent(R.id.widget_play,
+                        action(context, now.playing ? ACTION_PAUSE : ACTION_PLAY));
+                views.setOnClickPendingIntent(R.id.widget_previous,
+                        action(context, ACTION_PREVIOUS));
+                views.setOnClickPendingIntent(R.id.widget_next, action(context, ACTION_NEXT));
+                views.setViewVisibility(R.id.widget_previous, View.VISIBLE);
+                views.setViewVisibility(R.id.widget_next, View.VISIBLE);
+            } else {
+                // Nothing plays here: Play opens the app, where the queue is.
+                // Every view is set: the home screen keeps what a drawing
+                // leaves out from the one before.
+                views.setTextViewText(R.id.widget_title, context.getString(R.string.app_name));
+                views.setTextViewText(R.id.widget_artist, context.getString(R.string.widget_idle));
+                views.setImageViewResource(R.id.widget_art, R.mipmap.ic_launcher);
+                views.setImageViewResource(R.id.widget_play, android.R.drawable.ic_media_play);
+                views.setContentDescription(R.id.widget_play, context.getString(R.string.play));
+                views.setOnClickPendingIntent(R.id.widget_play, open);
+                views.setViewVisibility(R.id.widget_previous, View.GONE);
+                views.setViewVisibility(R.id.widget_next, View.GONE);
+            }
+            manager.updateAppWidget(widget, views);
+            widgetShows = shows;
+        } catch (RuntimeException e) {
+            Log.w(TAG, "the widget could not be drawn: " + e);
+        }
+    }
+
+    /** A press for this service, from the notification or the widget. */
+    private static PendingIntent action(Context context, String action) {
+        Intent intent = new Intent(context, PlaybackService.class).setAction(action);
+        return PendingIntent.getService(context, 0, intent, PendingIntent.FLAG_IMMUTABLE);
     }
 
     /** From the activity's onCreate, before the library can call {@link #update}. */
@@ -168,6 +263,7 @@ public class PlaybackService extends Service {
             if (!starting) {
                 app.stopService(new Intent(app, PlaybackService.class));
             }
+            showWidget(app, false);
             return;
         }
         MediaSession session = session();
@@ -230,6 +326,7 @@ public class PlaybackService extends Service {
         if (running != null) {
             running.post();
         }
+        showWidget(app, false);
     }
 
     /** Ends the notification after a long pause. */
@@ -425,6 +522,9 @@ public class PlaybackService extends Service {
             if (promised && running == null) {
                 comeForwardToEnd();
             }
+            // A widget drawn before this process began: idle now, so its
+            // next press opens the app.
+            showWidget(this, false);
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -523,8 +623,7 @@ public class PlaybackService extends Service {
     }
 
     private PendingIntent action(String action) {
-        Intent intent = new Intent(this, PlaybackService.class).setAction(action);
-        return PendingIntent.getService(this, 0, intent, PendingIntent.FLAG_IMMUTABLE);
+        return action(this, action);
     }
 
     @Override
