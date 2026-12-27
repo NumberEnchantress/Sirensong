@@ -136,6 +136,28 @@ pub extern "system" fn Java_io_github_numberenchantress_sirensong_MainActivity_n
     push(|pending| pending.ime.push(input));
 }
 
+/// `MainActivity.nativeNetwork(connection)`, from Android's network
+/// callback: 1 no connection, 2 a free one (Wi-Fi), 3 a metered one.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_numberenchantress_sirensong_MainActivity_nativeNetwork(
+    _env: JNIEnv,
+    _class: JClass,
+    connection: jint,
+) {
+    use spotifast::ui::phone::network::{self, Connection};
+    let connection = match connection {
+        1 => Connection::None,
+        2 => Connection::Unmetered,
+        3 => Connection::Metered,
+        _ => Connection::Unknown,
+    };
+    // Android calls again for every change in signal strength.
+    if network::connection() != connection {
+        log::info!("the network: {connection:?}");
+        network::set(connection);
+    }
+}
+
 /// `MainActivity.nativeInsets(left, top, right, bottom)` in pixels, on
 /// Android's UI thread, whenever the window's insets change.
 #[unsafe(no_mangle)]

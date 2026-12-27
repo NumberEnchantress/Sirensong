@@ -121,11 +121,11 @@ const FULL_COPY_RETRY: Duration = Duration::from_secs(5 * 60);
 /// log names it.
 const FULL_COPY_STALL: Duration = Duration::from_secs(2 * 60);
 
-/// Whether this build offers full copies. Not on a phone yet: Android
-/// doesn't report a metered connection here, so the reader couldn't
-/// wait for Wi-Fi and would read over mobile data.
+/// Whether this build offers full copies. On a phone, only once Android
+/// tells Wi-Fi from mobile data ([`crate::ui::phone::network`]), so the
+/// reader can wait for Wi-Fi rather than read over mobile data.
 pub(crate) fn full_copies_offered() -> bool {
-    !crate::ui::phone::panes::enabled()
+    !crate::ui::phone::panes::enabled() || crate::ui::phone::network::known()
 }
 /// How often coming back to the window reads the playlist tree again.
 const ROOTLIST_REFRESH: Duration = Duration::from_secs(5);
@@ -19865,7 +19865,9 @@ impl App {
     /// internet where Spotify and GitHub still answer.
     fn downloads_wait(&self) -> bool {
         let conditions = self.power.conditions();
-        conditions.metered || (self.follows_reachability && !conditions.online)
+        conditions.metered
+            || (self.follows_reachability && !conditions.online)
+            || crate::ui::phone::network::downloads_wait()
     }
 
     /// How the release [`App::update`] names reaches this copy, if it can

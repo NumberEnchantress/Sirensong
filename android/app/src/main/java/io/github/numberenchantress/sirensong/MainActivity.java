@@ -8,6 +8,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.graphics.Insets;
 import android.os.Bundle;
 import android.os.Handler;
@@ -114,6 +117,13 @@ public class MainActivity extends NativeActivity {
     /** Saves what the app remembers, before the process ends. */
     private static native void nativeSave();
 
+    /**
+     * The connection in use: 1 none, 2 free (Wi-Fi), 3 metered (mobile
+     * data); see src/ui/phone/network.rs. Never called while the app may
+     * not read the network state, which leaves it unknown.
+     */
+    private static native void nativeNetwork(int connection);
+
     /** This process's activity was destroyed while music played on. */
     static boolean gone;
 
@@ -131,6 +141,7 @@ public class MainActivity extends NativeActivity {
             // Before super.onCreate starts the library, which shows both.
             keepJavaCrashes(this);
             recordLastExit(this);
+            watchNetwork(getApplicationContext());
         }
         started = true;
         gone = false;
@@ -163,6 +174,44 @@ public class MainActivity extends NativeActivity {
             nativeInsets(covered.left, covered.top, covered.right, covered.bottom);
             return view.onApplyWindowInsets(insets);
         });
+    }
+
+    /**
+     * Tells the library, for as long as the process lives, whether the
+     * connection in use is free or metered, so full copies wait for Wi-Fi.
+     * Only where the manifest lets the app read the network state; without
+     * that the library hears nothing and offers no full copies.
+     */
+    private static void watchNetwork(Context context) {
+        if (context.checkSelfPermission(Manifest.permission.ACCESS_NETWORK_STATE)
+                != PackageManager.PERMISSION_GRANTED) {
+            Log.i(TAG, "the network state can't be read; full copies stay off");
+            return;
+        }
+        // Until the first callback, which comes at once where there is a
+        // connection: none known to be free.
+        nativeNetwork(1);
+        try {
+            context.getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(
+                    new ConnectivityManager.NetworkCallback() {
+                        @Override
+                        public void onCapabilitiesChanged(Network network,
+                                NetworkCapabilities capabilities) {
+                            boolean free = capabilities.hasCapability(
+                                    NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+                                    || capabilities.hasCapability(
+                                    NetworkCapabilities.NET_CAPABILITY_TEMPORARILY_NOT_METERED);
+                            nativeNetwork(free ? 2 : 3);
+                        }
+
+                        @Override
+                        public void onLost(Network network) {
+                            nativeNetwork(1);
+                        }
+                    });
+        } catch (RuntimeException e) {
+            Log.w(TAG, "unable to follow the network state", e);
+        }
     }
 
     /** Shows the keyboard for the view holding its focus. */

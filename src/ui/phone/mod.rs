@@ -3,6 +3,7 @@
 //! it. `panes::enabled()` and `touch_screen()` are false on every build
 //! but Android's, and the shared code reaches the phone only through them.
 
+pub mod network;
 pub mod pager;
 pub mod panes;
 mod touch;
