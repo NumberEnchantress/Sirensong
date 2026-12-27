@@ -486,6 +486,8 @@ public class MainActivity extends NativeActivity {
     static void endProcess(Context context) {
         Log.i(TAG, "ending the process");
         nativeSave();
+        // Nothing will play: a widget left playing would press a dead app.
+        PlaybackService.showWidget(context, true);
         context.stopService(new Intent(context, PlaybackService.class));
         Process.killProcess(Process.myPid());
     }
