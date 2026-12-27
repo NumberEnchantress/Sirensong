@@ -1463,6 +1463,18 @@ pub enum Action {
     InPane(usize, Box<Action>),
     /// Opens a page in a pane of its own after the others.
     OpenInNewPane(Page),
+    /// A click or Enter in `pane` asked for `page`: it opens there, or with
+    /// Ctrl in another pane, with Ctrl+Shift in a new one.
+    OpenFrom {
+        pane: Pane,
+        page: Page,
+    },
+    /// Opens a page in the pane named, whatever keys are held: a menu's
+    /// "Open in pane N".
+    OpenInPane {
+        pane: Pane,
+        page: Page,
+    },
     /// Closes an extra pane.
     CloseExtraPane(usize),
     /// Moves an extra pane to another place among them.
@@ -2159,4 +2171,27 @@ pub struct Picker {
     pub target: PickTarget,
     pub view: PickView,
     pub query: String,
+}
+
+/// One of the panes pages stand in, on the desktop.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pane {
+    /// Pane 1, in the middle.
+    Middle,
+    /// Pane 2, the Library's.
+    Library,
+    /// A pane opened after the others, by its place among them.
+    Extra(usize),
+}
+
+impl Pane {
+    /// The number the pane goes by in menus: 1 in the middle, 2 the
+    /// Library's, 3 on for those after.
+    pub fn number(self) -> usize {
+        match self {
+            Pane::Middle => 1,
+            Pane::Library => 2,
+            Pane::Extra(index) => index + 3,
+        }
+    }
 }

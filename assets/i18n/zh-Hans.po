@@ -6375,3 +6375,23 @@ msgstr[0] "{count} 分钟后停止"
 #: src/ui/player_bar.rs
 msgid "Stops after this song"
 msgstr "本曲结束后停止"
+
+#. Translators: A setting: a click in the Library opens the page in the other pane, beside the Library, instead of in the Library's own pane.
+#: src/ui/settings.rs
+msgid "Library opens pages beside it"
+msgstr "音乐库在旁边打开页面"
+
+#. Translators: The explanation under Library opens pages beside it. Ctrl and Shift are keys.
+#: src/ui/settings.rs
+msgid "A click in the Library opens the page in the other pane, so the Library stays in view. Off, a click opens the page where you clicked, as everywhere else. Ctrl+click opens in another pane, Ctrl+Shift+click in a new one."
+msgstr "在音乐库中单击会在另一个窗格打开页面，让音乐库保持可见。关闭时，单击会像其他地方一样在单击处打开页面。Ctrl+单击在另一个窗格打开，Ctrl+Shift+单击在新窗格打开。"
+
+#. Translators: Menu item of a playlist, album, artist or podcast: opens it in the pane the menu was opened in, in place of what that pane shows.
+#: src/ui/widgets.rs
+msgid "Open here"
+msgstr "在此打开"
+
+#. Translators: Menu item of a playlist, album, artist or podcast: shows it in the pane with that number. {number} is 1, 2, 3 and on.
+#: src/ui/widgets.rs
+msgid "Open in pane {number}"
+msgstr "在窗格 {number} 中打开"

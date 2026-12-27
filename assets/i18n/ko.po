@@ -6463,3 +6463,23 @@ msgstr[0] "{count}분 후 정지"
 #: src/ui/player_bar.rs
 msgid "Stops after this song"
 msgstr "이 곡이 끝나면 정지"
+
+#. Translators: A setting: a click in the Library opens the page in the other pane, beside the Library, instead of in the Library's own pane.
+#: src/ui/settings.rs
+msgid "Library opens pages beside it"
+msgstr "보관함이 페이지를 옆에 열기"
+
+#. Translators: The explanation under Library opens pages beside it. Ctrl and Shift are keys.
+#: src/ui/settings.rs
+msgid "A click in the Library opens the page in the other pane, so the Library stays in view. Off, a click opens the page where you clicked, as everywhere else. Ctrl+click opens in another pane, Ctrl+Shift+click in a new one."
+msgstr "보관함에서 클릭하면 보관함이 계속 보이도록 다른 패널에 페이지가 열립니다. 끄면 다른 곳처럼 클릭한 곳에서 페이지가 열립니다. Ctrl+클릭은 다른 패널에서, Ctrl+Shift+클릭은 새 패널에서 엽니다."
+
+#. Translators: Menu item of a playlist, album, artist or podcast: opens it in the pane the menu was opened in, in place of what that pane shows.
+#: src/ui/widgets.rs
+msgid "Open here"
+msgstr "여기에서 열기"
+
+#. Translators: Menu item of a playlist, album, artist or podcast: shows it in the pane with that number. {number} is 1, 2, 3 and on.
+#: src/ui/widgets.rs
+msgid "Open in pane {number}"
+msgstr "패널 {number}에서 열기"

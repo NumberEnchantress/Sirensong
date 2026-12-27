@@ -6587,3 +6587,23 @@ msgstr[1] "S’arrête dans {count} minutes"
 #: src/ui/player_bar.rs
 msgid "Stops after this song"
 msgstr "S’arrête après ce titre"
+
+#. Translators: A setting: a click in the Library opens the page in the other pane, beside the Library, instead of in the Library's own pane.
+#: src/ui/settings.rs
+msgid "Library opens pages beside it"
+msgstr "La bibliothèque ouvre les pages à côté"
+
+#. Translators: The explanation under Library opens pages beside it. Ctrl and Shift are keys.
+#: src/ui/settings.rs
+msgid "A click in the Library opens the page in the other pane, so the Library stays in view. Off, a click opens the page where you clicked, as everywhere else. Ctrl+click opens in another pane, Ctrl+Shift+click in a new one."
+msgstr "Un clic dans la bibliothèque ouvre la page dans l'autre panneau, pour que la bibliothèque reste visible. Désactivé, un clic ouvre la page là où vous avez cliqué, comme partout ailleurs. Ctrl+clic ouvre dans un autre panneau, Ctrl+Maj+clic dans un nouveau."
+
+#. Translators: Menu item of a playlist, album, artist or podcast: opens it in the pane the menu was opened in, in place of what that pane shows.
+#: src/ui/widgets.rs
+msgid "Open here"
+msgstr "Ouvrir ici"
+
+#. Translators: Menu item of a playlist, album, artist or podcast: shows it in the pane with that number. {number} is 1, 2, 3 and on.
+#: src/ui/widgets.rs
+msgid "Open in pane {number}"
+msgstr "Ouvrir dans le panneau {number}"

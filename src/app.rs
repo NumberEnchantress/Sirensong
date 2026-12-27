@@ -575,6 +575,15 @@ impl PageView {
     }
 }
 
+/// How a click asks for a page: in its own pane, in another, or in a new
+/// one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum OpenHow {
+    Here,
+    Other,
+    New,
+}
+
 /// A pane after the middle's, with more panes on: its page and its width.
 pub(crate) struct ExtraPane {
     view: PageView,
@@ -954,6 +963,13 @@ pub struct App {
     in_extra_pane: Option<usize>,
     /// The extra pane last clicked, whose page a list's keys are for.
     pub(crate) extra_pane_keys: Option<usize>,
+    /// The panes used, the latest last, for where Ctrl+click opens: the
+    /// pane used before the one clicked in.
+    pane_trail: Vec<Pane>,
+    /// Where each pane was drawn this frame, for the outline Ctrl shows.
+    pub(crate) pane_rects: Vec<(Pane, egui::Rect)>,
+    /// The pane outlined this frame while Ctrl is held.
+    pub(crate) ctrl_outline: Option<Pane>,
 
     pub saved: HashMap<String, bool>,
     saved_pending: HashSet<String>,
@@ -1952,6 +1968,9 @@ impl App {
                 .collect(),
             in_extra_pane: None,
             extra_pane_keys: None,
+            pane_trail: Vec::new(),
+            pane_rects: Vec::new(),
+            ctrl_outline: None,
             saved: HashMap::new(),
             saved_pending: HashSet::new(),
             track_recordings: HashMap::new(),
@@ -2714,14 +2733,18 @@ impl App {
         let before = self.actions.len();
         let result = self.in_extra_pane(index, act)?;
         for action in self.actions.iter_mut().skip(before) {
-            let here = match action {
-                Action::Open(page) => *page != Page::Library,
-                Action::OpenUri(_)
-                | Action::OpenSongRadio { .. }
-                | Action::Back
-                | Action::Forward => true,
-                _ => false,
-            };
+            if let Action::Open(page) = action {
+                let page = std::mem::replace(page, Page::Home);
+                *action = Action::OpenFrom {
+                    pane: Pane::Extra(index),
+                    page,
+                };
+                continue;
+            }
+            let here = matches!(
+                action,
+                Action::OpenUri(_) | Action::OpenSongRadio { .. } | Action::Back | Action::Forward
+            );
             if here {
                 let inner = std::mem::replace(action, Action::Back);
                 *action = Action::InPane(index, Box::new(inner));
@@ -2781,6 +2804,14 @@ impl App {
             return;
         }
         self.extra_panes.remove(index);
+        self.pane_trail.retain(|pane| *pane != Pane::Extra(index));
+        for pane in &mut self.pane_trail {
+            if let Pane::Extra(later) = pane
+                && *later > index
+            {
+                *later -= 1;
+            }
+        }
         self.extra_pane_keys = match self.extra_pane_keys {
             Some(keys) if keys == index => None,
             Some(keys) if keys > index => Some(keys - 1),
@@ -2799,6 +2830,11 @@ impl App {
         self.extra_panes.insert(to, pane);
         // The keys stay with the pane they were for, wherever it now stands.
         self.extra_pane_keys = self.extra_pane_keys.map(|keys| moved_index(keys, from, to));
+        for pane in &mut self.pane_trail {
+            if let Pane::Extra(index) = pane {
+                *index = moved_index(*index, from, to);
+            }
+        }
         self.session_dirty = true;
     }
 
@@ -2823,6 +2859,16 @@ impl App {
                 *action = Action::LeaveLibraryPage;
                 continue;
             }
+            if let Action::Open(page) = action
+                && !self.phone
+            {
+                let page = std::mem::replace(page, Page::Home);
+                *action = Action::OpenFrom {
+                    pane: Pane::Library,
+                    page,
+                };
+                continue;
+            }
             let here = match action {
                 Action::Open(page) => page.fits_library_pane(),
                 Action::OpenUri(_)
@@ -2845,8 +2891,9 @@ impl App {
     /// actions since `before`, opens in the pane, and the middle stays.
     pub(crate) fn open_beside_the_middle(&mut self, before: usize) {
         // On a phone the middle is menu 1, the pane's equal: what it opens
-        // stays in it.
-        if self.phone {
+        // stays in it. Elsewhere a click opens where it was made, unless the
+        // Library is set to open pages beside it.
+        if self.phone || !self.settings.library_opens_beside {
             return;
         }
         let map = self.home_map_shown()
@@ -2890,6 +2937,247 @@ impl App {
     /// and the panes say which are open.
     fn panels_stack(&self) -> bool {
         self.settings.stack_side_panels || self.phone
+    }
+
+    /// The pane in use: the one last clicked in, with the accent line, that
+    /// takes the list keys. What is asked for outside every pane (the top
+    /// bar, the play bar, the side panels) opens there.
+    pub(crate) fn current_pane(&self) -> Pane {
+        if let Some(index) = self.extra_pane_has_keys() {
+            return Pane::Extra(index);
+        }
+        if self.library_pane_keys && self.library_pane_shown() && !self.phone {
+            return Pane::Library;
+        }
+        Pane::Middle
+    }
+
+    /// The panes shown now, left to right: the Library's, the middle, then
+    /// those after.
+    pub(crate) fn shown_panes(&self) -> Vec<Pane> {
+        let mut panes = Vec::new();
+        if self.library_pane_shown() {
+            panes.push(Pane::Library);
+        }
+        panes.push(Pane::Middle);
+        panes.extend((0..self.extra_panes.len()).map(Pane::Extra));
+        panes
+    }
+
+    /// Where Ctrl+click in `from` opens: with two panes the other one; with
+    /// one, the Library's, which then shows; with more, the pane used
+    /// before `from`.
+    pub(crate) fn other_pane(&self, from: Pane) -> Pane {
+        let shown = self.shown_panes();
+        let others: Vec<Pane> = shown.iter().copied().filter(|pane| *pane != from).collect();
+        match others.as_slice() {
+            [] => {
+                if from == Pane::Library {
+                    Pane::Middle
+                } else {
+                    Pane::Library
+                }
+            }
+            [only] => *only,
+            _ => self
+                .pane_trail
+                .iter()
+                .rev()
+                .copied()
+                .find(|pane| *pane != from && shown.contains(pane))
+                .unwrap_or(if from == Pane::Middle {
+                    others[0]
+                } else {
+                    Pane::Middle
+                }),
+        }
+    }
+
+    /// Notes the pane in use, for [`Self::other_pane`].
+    pub(crate) fn note_pane_use(&mut self) {
+        let pane = self.current_pane();
+        if self.pane_trail.last() != Some(&pane) {
+            self.pane_trail.retain(|used| *used != pane);
+            self.pane_trail.push(pane);
+            if self.pane_trail.len() > 16 {
+                self.pane_trail.remove(0);
+            }
+        }
+    }
+
+    /// How a click or Enter this frame asks for a page: plainly, with Ctrl
+    /// for another pane, or with Ctrl+Shift for a new one. Without a click
+    /// or Enter (a shortcut such as Ctrl+L), plainly.
+    fn open_how(ctx: &egui::Context) -> OpenHow {
+        ctx.input(|input| {
+            let asked = input.pointer.any_click()
+                || input.events.iter().any(|event| {
+                    matches!(
+                        event,
+                        egui::Event::Key {
+                            key: egui::Key::Enter,
+                            pressed: true,
+                            ..
+                        }
+                    )
+                });
+            match (asked, input.modifiers.command, input.modifiers.shift) {
+                (true, true, true) => OpenHow::New,
+                (true, true, false) => OpenHow::Other,
+                _ => OpenHow::Here,
+            }
+        })
+    }
+
+    /// Opens `page`, asked for in `from` by a click or Enter, where the keys
+    /// held say.
+    fn open_from(&mut self, from: Pane, page: Page, ctx: &egui::Context) {
+        if self.phone {
+            match from {
+                Pane::Library => {
+                    self.in_library_pane(|app| app.open(page));
+                }
+                _ => self.open(page),
+            }
+            return;
+        }
+        let how = Self::open_how(ctx);
+        // The Library in its own pane, set to open beside it, opens in the
+        // middle, as it always had.
+        let from = if from == Pane::Library
+            && self.library_pane_page().is_none()
+            && self.settings.library_opens_beside
+            && how == OpenHow::Here
+        {
+            Pane::Middle
+        } else {
+            from
+        };
+        match how {
+            OpenHow::Here => self.open_in(from, page),
+            OpenHow::Other => {
+                let to = self.other_pane(from);
+                self.open_in(to, page);
+            }
+            OpenHow::New if self.settings.more_panes && page != Page::Library => {
+                let width = ctx.content_rect().width();
+                self.open_in_new_pane(page, width);
+            }
+            OpenHow::New => {
+                let to = self.other_pane(from);
+                self.open_in(to, page);
+            }
+        }
+    }
+
+    /// While Ctrl is held, a soft outline round the pane a Ctrl+click would
+    /// open in: the other pane from the one under the pointer, or from the
+    /// pane in use when the pointer is over none. Ctrl+Shift opens a new
+    /// pane, which is not there to outline.
+    fn outline_where_ctrl_opens(&mut self, ctx: &egui::Context) {
+        const AFTER: f64 = 0.15;
+        self.ctrl_outline = None;
+        let id = egui::Id::new("ctrl-held-since");
+        let (command, shift, other, pointer, now) = ctx.input(|input| {
+            (
+                input.modifiers.command,
+                input.modifiers.shift,
+                input.modifiers.alt,
+                input.pointer.hover_pos(),
+                input.time,
+            )
+        });
+        if !command || shift || other || self.phone || self.pane_rects.is_empty() {
+            ctx.data_mut(|data| data.remove::<f64>(id));
+            return;
+        }
+        let since = ctx.data_mut(|data| *data.get_temp_mut_or_insert_with(id, || now));
+        // A shortcut such as Ctrl+F is over before the outline shows.
+        if now - since < AFTER {
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(AFTER - (now - since)));
+            return;
+        }
+        let from = pointer
+            .and_then(|at| {
+                self.pane_rects
+                    .iter()
+                    .rev()
+                    .find(|(_, rect)| rect.contains(at))
+                    .map(|(pane, _)| *pane)
+            })
+            .unwrap_or_else(|| self.current_pane());
+        let to = self.other_pane(from);
+        let Some(rect) = self
+            .pane_rects
+            .iter()
+            .find(|(pane, _)| *pane == to)
+            .map(|(_, rect)| *rect)
+        else {
+            return;
+        };
+        let painter = ctx.layer_painter(egui::LayerId::new(
+            egui::Order::Foreground,
+            egui::Id::new("ctrl-open-outline"),
+        ));
+        let accent = self.palette.accent;
+        painter.rect_filled(rect.shrink(2.0), 8.0, accent.gamma_multiply(0.06));
+        painter.rect_stroke(
+            rect.shrink(2.0),
+            8.0,
+            egui::Stroke::new(2.0, accent.gamma_multiply(0.7)),
+            egui::StrokeKind::Inside,
+        );
+        self.ctrl_outline = Some(to);
+    }
+
+    /// Opens `page` in `pane`, or in the middle where that pane cannot hold
+    /// it (the Library's own page) or is gone.
+    pub(crate) fn open_in(&mut self, pane: Pane, page: Page) {
+        match pane {
+            Pane::Library if self.library_pane_fits(&page) => self.open_in_library_pane(page),
+            Pane::Extra(index) if index < self.extra_panes.len() && page != Page::Library => {
+                self.in_extra_pane(index, |app| app.open(page));
+                self.session_dirty = true;
+            }
+            _ => self.open(page),
+        }
+    }
+
+    /// What the middle asked to open, among the actions since `before`,
+    /// opens there, or where the keys held say.
+    pub(crate) fn open_from_the_middle(&mut self, before: usize) {
+        if self.phone {
+            return;
+        }
+        for action in self.actions.iter_mut().skip(before) {
+            if let Action::Open(page) = action {
+                let page = std::mem::replace(page, Page::Home);
+                *action = Action::OpenFrom {
+                    pane: Pane::Middle,
+                    page,
+                };
+            }
+        }
+    }
+
+    /// What the Library in its own pane asked to open, among the actions
+    /// since `before`: there, or beside it when it is set to open pages
+    /// beside it.
+    pub(crate) fn open_from_the_library(&mut self, before: usize) {
+        if self.phone {
+            return;
+        }
+        for action in self.actions.iter_mut().skip(before) {
+            if let Action::Open(page) = action
+                && page.fits_library_pane()
+            {
+                let page = std::mem::replace(page, Page::Home);
+                *action = Action::OpenFrom {
+                    pane: Pane::Library,
+                    page,
+                };
+            }
+        }
     }
 
     /// Opens `page` in the Library's pane, showing the pane if it is hidden.
@@ -17495,7 +17783,16 @@ impl App {
             self.supersede_play_search();
         }
         match action {
-            Action::Open(page) => self.open(page),
+            Action::Open(page) => {
+                if self.phone || self.in_extra_pane.is_some() || self.in_library_pane {
+                    self.open(page);
+                } else {
+                    let pane = self.current_pane();
+                    self.open_from(pane, page, ctx);
+                }
+            }
+            Action::OpenFrom { pane, page } => self.open_from(pane, page, ctx),
+            Action::OpenInPane { pane, page } => self.open_in(pane, page),
             Action::OpenInLibraryPane(page) => self.open_in_library_pane(page),
             Action::InLibraryPane(inner) => {
                 self.in_library_pane(|app| app.apply(*inner, ctx));
@@ -21254,7 +21551,10 @@ impl App {
         if self.settings.winamp_window {
             crate::ui::winamp::show(self, ui);
         } else {
+            self.pane_rects.clear();
             crate::ui::show(self, ui);
+            self.note_pane_use();
+            self.outline_where_ctrl_opens(ctx);
             if self.mini_beside && !needs_sign_in && !self.window_hidden {
                 crate::ui::winamp::beside(self, ctx);
             }
@@ -22024,7 +22324,7 @@ fn moved_index(index: usize, from: usize, to: usize) -> usize {
     }
 }
 
-pub const FORK_VERSION: &str = "v148";
+pub const FORK_VERSION: &str = "v149";
 
 #[cfg(test)]
 #[test]
@@ -32197,6 +32497,383 @@ mod tests {
         app.backend.shutdown();
     }
 
+    /// One frame of input: a click at the middle of the window with Ctrl
+    /// and Shift as given, or with `click` false just the keys held.
+    fn keys_frame(ctx: &egui::Context, app: &mut App, ctrl: bool, shift: bool, click: bool) {
+        let modifiers = egui::Modifiers {
+            ctrl,
+            command: ctrl,
+            shift,
+            ..Default::default()
+        };
+        let at = egui::pos2(5.0, 5.0);
+        let mut events = vec![
+            egui::Event::ModifiersChanged(modifiers),
+            egui::Event::PointerMoved(at),
+        ];
+        if click {
+            for pressed in [true, false] {
+                events.push(egui::Event::PointerButton {
+                    pos: at,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers,
+                });
+            }
+        }
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1600.0, 800.0),
+                )),
+                events,
+                ..Default::default()
+            },
+            |_| {},
+        );
+        output.textures_delta.clear();
+        let _ = app;
+    }
+
+    fn panes_app(name: &str) -> (egui::Context, App) {
+        let ctx = egui::Context::default();
+        let mut app = test_app(name);
+        app.attach(&ctx);
+        crate::demo::populate(&mut app);
+        app.settings.sidebar_visible = true;
+        app.settings.more_panes = true;
+        app.settings.any_number_of_panes = true;
+        app.settings.home.playlist_map = false;
+        app.open(Page::Home);
+        (ctx, app)
+    }
+
+    #[test]
+    fn a_plain_click_opens_in_the_pane_it_was_made_in() {
+        let (ctx, mut app) = panes_app("click-opens-here");
+        let playlist = |id: &str| Page::Playlist(id.into());
+        assert!(!app.settings.library_opens_beside, "off by default");
+        app.open_in_new_pane(Page::Search, 1600.0);
+        app.extra_pane_keys = None;
+        keys_frame(&ctx, &mut app, false, false, true);
+
+        app.apply(
+            Action::OpenFrom {
+                pane: Pane::Middle,
+                page: playlist("a"),
+            },
+            &ctx,
+        );
+        assert_eq!(app.page(), &playlist("a"));
+        assert_eq!(app.library_pane_page(), None);
+
+        app.apply(
+            Action::OpenFrom {
+                pane: Pane::Library,
+                page: playlist("b"),
+            },
+            &ctx,
+        );
+        assert_eq!(
+            app.library_pane_page(),
+            Some(&playlist("b")),
+            "the Library's pane"
+        );
+        assert_eq!(app.page(), &playlist("a"));
+
+        app.apply(
+            Action::OpenFrom {
+                pane: Pane::Extra(0),
+                page: playlist("c"),
+            },
+            &ctx,
+        );
+        assert_eq!(app.extra_panes[0].view.page(), &playlist("c"));
+        assert_eq!(app.page(), &playlist("a"));
+
+        // The Library's own page cannot stand in the Library's pane.
+        app.apply(
+            Action::OpenFrom {
+                pane: Pane::Library,
+                page: Page::Library,
+            },
+            &ctx,
+        );
+        assert_eq!(app.page(), &Page::Library);
+        app.backend.shutdown();
+    }
+
+    #[test]
+    fn what_opens_outside_the_panes_opens_in_the_one_in_use() {
+        let (ctx, mut app) = panes_app("outside-opens-current");
+        app.open_in_new_pane(Page::Search, 1600.0);
+        keys_frame(&ctx, &mut app, false, false, false);
+
+        app.extra_pane_keys = Some(0);
+        assert_eq!(app.current_pane(), Pane::Extra(0));
+        app.apply(Action::Open(Page::Settings), &ctx);
+        assert_eq!(app.extra_panes[0].view.page(), &Page::Settings);
+        assert_eq!(app.page(), &Page::Home);
+
+        app.extra_pane_keys = None;
+        app.library_pane_keys = true;
+        assert_eq!(app.current_pane(), Pane::Library);
+        app.apply(Action::Open(Page::LikedSongs), &ctx);
+        assert_eq!(app.library_pane_page(), Some(&Page::LikedSongs));
+
+        app.library_pane_keys = false;
+        assert_eq!(app.current_pane(), Pane::Middle);
+        app.apply(Action::Open(Page::Search), &ctx);
+        assert_eq!(app.page(), &Page::Search);
+        app.backend.shutdown();
+    }
+
+    #[test]
+    fn ctrl_click_opens_in_the_other_pane() {
+        let (ctx, mut app) = panes_app("ctrl-click-other");
+        let playlist = |id: &str| Page::Playlist(id.into());
+        // Two panes: the Library's list and the middle.
+        assert_eq!(app.shown_panes(), [Pane::Library, Pane::Middle]);
+        keys_frame(&ctx, &mut app, true, false, true);
+        app.apply(
+            Action::OpenFrom {
+                pane: Pane::Middle,
+                page: playlist("a"),
+            },
+            &ctx,
+        );
+        assert_eq!(app.library_pane_page(), Some(&playlist("a")));
+        assert_eq!(app.page(), &Page::Home, "the middle keeps its page");
+        app.apply(
+            Action::OpenFrom {
+                pane: Pane::Library,
+                page: playlist("b"),
+            },
+            &ctx,
+        );
+        assert_eq!(app.page(), &playlist("b"));
+        assert_eq!(app.library_pane_page(), Some(&playlist("a")));
+        // Focus stays in the pane clicked in.
+        assert_eq!(app.current_pane(), Pane::Middle);
+
+        // One pane: Ctrl+click opens a second, the Library's.
+        app.settings.sidebar_visible = false;
+        app.apply(Action::LeaveLibraryPage, &ctx);
+        assert_eq!(app.shown_panes(), [Pane::Middle]);
+        app.apply(
+            Action::OpenFrom {
+                pane: Pane::Middle,
+                page: playlist("c"),
+            },
+            &ctx,
+        );
+        assert!(app.settings.sidebar_visible, "the pane opens");
+        assert_eq!(app.library_pane_page(), Some(&playlist("c")));
+        assert_eq!(app.page(), &playlist("b"));
+        app.backend.shutdown();
+    }
+
+    #[test]
+    fn with_three_panes_ctrl_click_opens_in_the_one_used_before() {
+        let (ctx, mut app) = panes_app("ctrl-click-trail");
+        let playlist = |id: &str| Page::Playlist(id.into());
+        app.open_in_new_pane(Page::Search, 1600.0);
+        app.open_in_new_pane(Page::Settings, 1600.0);
+        // Used: the second extra pane, then the Library's, then the middle.
+        for keys in [(None, false), (Some(1), false), (None, true), (None, false)] {
+            app.extra_pane_keys = keys.0;
+            app.library_pane_keys = keys.1;
+            app.note_pane_use();
+        }
+        assert_eq!(app.other_pane(Pane::Middle), Pane::Library);
+        assert_eq!(app.other_pane(Pane::Library), Pane::Middle);
+        assert_eq!(app.other_pane(Pane::Extra(0)), Pane::Middle);
+        keys_frame(&ctx, &mut app, true, false, true);
+        app.apply(
+            Action::OpenFrom {
+                pane: Pane::Middle,
+                page: playlist("a"),
+            },
+            &ctx,
+        );
+        assert_eq!(app.library_pane_page(), Some(&playlist("a")));
+
+        // Closing a pane takes it off the trail; those after it move up.
+        app.extra_pane_keys = Some(1);
+        app.note_pane_use();
+        assert_eq!(app.other_pane(Pane::Middle), Pane::Extra(1));
+        app.close_extra_pane(0);
+        assert_eq!(app.other_pane(Pane::Middle), Pane::Extra(0));
+        assert_eq!(app.other_pane(Pane::Extra(0)), Pane::Middle);
+        app.backend.shutdown();
+    }
+
+    #[test]
+    fn ctrl_shift_click_opens_a_new_pane() {
+        let (ctx, mut app) = panes_app("ctrl-shift-new");
+        let playlist = |id: &str| Page::Playlist(id.into());
+        keys_frame(&ctx, &mut app, true, true, true);
+        app.apply(
+            Action::OpenFrom {
+                pane: Pane::Middle,
+                page: playlist("a"),
+            },
+            &ctx,
+        );
+        assert_eq!(app.extra_panes.len(), 1);
+        assert_eq!(app.extra_panes[0].view.page(), &playlist("a"));
+        assert_eq!(app.page(), &Page::Home);
+        // Without more panes, Ctrl+Shift does what Ctrl does.
+        app.settings.more_panes = false;
+        app.apply(
+            Action::OpenFrom {
+                pane: Pane::Middle,
+                page: playlist("b"),
+            },
+            &ctx,
+        );
+        assert_eq!(app.extra_panes.len(), 1);
+        assert_ne!(app.page(), &playlist("b"));
+        app.backend.shutdown();
+    }
+
+    #[test]
+    fn a_ctrl_shortcut_without_a_click_opens_where_it_always_did() {
+        let (ctx, mut app) = panes_app("ctrl-shortcut");
+        // Ctrl+L held, no click and no Enter: Liked Songs opens in the pane in use.
+        keys_frame(&ctx, &mut app, true, false, false);
+        app.apply(Action::Open(Page::LikedSongs), &ctx);
+        assert_eq!(app.page(), &Page::LikedSongs);
+        assert_eq!(app.library_pane_page(), None);
+        // Ctrl+Enter is a Ctrl+click.
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                events: vec![
+                    egui::Event::ModifiersChanged(egui::Modifiers::COMMAND),
+                    egui::Event::Key {
+                        key: egui::Key::Enter,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers: egui::Modifiers::COMMAND,
+                    },
+                ],
+                ..Default::default()
+            },
+            |_| {},
+        );
+        output.textures_delta.clear();
+        app.apply(
+            Action::OpenFrom {
+                pane: Pane::Middle,
+                page: Page::Search,
+            },
+            &ctx,
+        );
+        assert_eq!(app.library_pane_page(), Some(&Page::Search));
+        assert_eq!(app.page(), &Page::LikedSongs);
+        app.backend.shutdown();
+    }
+
+    #[test]
+    fn the_library_can_still_open_pages_beside_it() {
+        let (ctx, mut app) = panes_app("library-opens-beside");
+        let playlist = |id: &str| Page::Playlist(id.into());
+        keys_frame(&ctx, &mut app, false, false, true);
+        app.settings.library_opens_beside = true;
+        // The Library's list in its pane opens in the middle, as before.
+        app.apply(
+            Action::OpenFrom {
+                pane: Pane::Library,
+                page: playlist("a"),
+            },
+            &ctx,
+        );
+        assert_eq!(app.page(), &playlist("a"));
+        assert_eq!(app.library_pane_page(), None);
+        app.settings.library_opens_beside = false;
+        app.apply(
+            Action::OpenFrom {
+                pane: Pane::Library,
+                page: playlist("b"),
+            },
+            &ctx,
+        );
+        assert_eq!(app.library_pane_page(), Some(&playlist("b")));
+        app.backend.shutdown();
+    }
+
+    #[test]
+    fn the_ctrl_outline_marks_where_a_ctrl_click_lands() {
+        let (ctx, mut app) = panes_app("ctrl-outline");
+        let frame = |app: &mut App, ctrl: bool, at: egui::Pos2, time: f64| {
+            let modifiers = egui::Modifiers {
+                ctrl,
+                command: ctrl,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1400.0, 800.0),
+                    )),
+                    time: Some(time),
+                    events: vec![
+                        egui::Event::ModifiersChanged(modifiers),
+                        egui::Event::PointerMoved(at),
+                    ],
+                    ..Default::default()
+                },
+                |ui| app.frame_ui(ui),
+            );
+            output.textures_delta.clear();
+            app.ctrl_outline
+        };
+        for time in 0..3 {
+            frame(
+                &mut app,
+                false,
+                egui::pos2(700.0, 400.0),
+                f64::from(time) * 0.1,
+            );
+        }
+        let library = app
+            .pane_rects
+            .iter()
+            .find(|(pane, _)| *pane == Pane::Library)
+            .map(|(_, rect)| *rect)
+            .expect("the Library's pane was drawn");
+        let middle = app
+            .pane_rects
+            .iter()
+            .find(|(pane, _)| *pane == Pane::Middle)
+            .map(|(_, rect)| *rect)
+            .expect("the middle was drawn");
+        assert_eq!(
+            frame(&mut app, true, middle.center(), 1.0),
+            None,
+            "not at once"
+        );
+        assert_eq!(
+            frame(&mut app, true, middle.center(), 1.3),
+            Some(Pane::Library),
+            "held, it shows"
+        );
+        assert_eq!(app.other_pane(Pane::Middle), Pane::Library);
+        assert_eq!(
+            frame(&mut app, true, library.center(), 1.4),
+            Some(Pane::Middle)
+        );
+        assert_eq!(
+            frame(&mut app, false, library.center(), 1.5),
+            None,
+            "let go, it goes"
+        );
+        app.backend.shutdown();
+    }
+
     /// The Library and the middle page change places and back. It stands in
     /// one place at a time, and what is opened in it opens beside it.
     #[test]
@@ -32206,6 +32883,7 @@ mod tests {
         let mut app = test_app("library-in-the-middle");
         app.attach(&ctx);
         crate::demo::populate(&mut app);
+        app.settings.library_opens_beside = true;
         app.settings.sidebar_visible = true;
         app.settings.home.playlist_map = false;
         let playlist = |id: &str| Page::Playlist(id.into());

@@ -1048,6 +1048,10 @@ pub struct Settings {
     pub more_panes: bool,
     /// With `more_panes`, any number: those that do not fit scroll sideways.
     pub any_number_of_panes: bool,
+    /// A click in the Library opens the page beside it: from the Library's
+    /// pane in pane 1, from the Library in pane 1 in pane 2. Off, a click
+    /// opens where it was made, as everywhere else.
+    pub library_opens_beside: bool,
     /// Where each side panel stands ([`side_panel_places`] reads it).
     pub side_panels: Vec<PanelPlace>,
     /// Which optional items the menus show.
@@ -1311,6 +1315,7 @@ impl Default for Settings {
             search_log_button: false,
             stack_side_panels: true,
             more_panes: false,
+            library_opens_beside: false,
             any_number_of_panes: false,
             lyrics_scale: 1.0,
             lyrics_from_lrclib: true,

@@ -1729,7 +1729,23 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         if page {
             held_page(app, ui);
         } else {
+            // The Library in its own pane: a press there makes it the pane
+            // in use, and what it opens opens in it.
+            let rect = ui.max_rect();
+            if ui.input(|input| {
+                input.pointer.any_pressed()
+                    && input
+                        .pointer
+                        .interact_pos()
+                        .is_some_and(|at| rect.contains(at))
+            }) {
+                app.library_pane_keys = true;
+                app.extra_pane_keys = None;
+            }
+            app.pane_rects.push((crate::model::Pane::Library, rect));
+            let before = app.actions.len();
             contents(app, ui, art_rect.filter(|_| floating_art));
+            app.open_from_the_library(before);
         }
         if let Some(rect) = art_rect {
             if floating_art {

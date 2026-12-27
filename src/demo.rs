@@ -3362,7 +3362,8 @@ mod tests {
             &mut app,
             vec![accessible_action(liked, Action::Click, None)],
         );
-        assert_eq!(app.page(), &Page::LikedSongs);
+        // Clicked in the Library's pane, it opens there.
+        assert_eq!(app.library_pane_page(), Some(&Page::LikedSongs));
         let tree = accessible_frame(&ctx, &mut app, vec![]);
         let pause = accessible_node(&tree, "Pause", Role::Button);
         assert!(app.believed_playing());
@@ -3693,7 +3694,9 @@ mod tests {
                 &mut app,
                 vec![keyboard(egui::Key::Enter, egui::Modifiers::NONE)],
             );
-            assert_eq!(app.page(), &Page::LikedSongs);
+            // Enter in the Library's pane opens there; back shows the list.
+            assert_eq!(app.library_pane_page(), Some(&Page::LikedSongs));
+            app.apply(crate::model::Action::LeaveLibraryPage, &ctx);
 
             let tree = accessible_frame(&ctx, &mut app, vec![]);
             let library_search =
@@ -5507,8 +5510,11 @@ mod tests {
             &mut app,
             vec![accessible_action(card, AccessibleAction::Click, None)],
         );
-        assert_eq!(app.page(), &Page::Playlist("pl2".into()));
+        // A click in the Library's pane opens there; the middle keeps its page.
+        assert_eq!(app.library_pane_page(), Some(&Page::Playlist("pl2".into())));
+        assert_eq!(app.page(), &Page::Search);
         assert_eq!(app.playing_context_uri(), previous_context);
+        app.apply(Action::LeaveLibraryPage, &ctx);
 
         let tree = accessible_frame(&ctx, &mut app, vec![]);
         let play = accessible_node(&tree, "Play Sunday morning", Role::Button);
@@ -5521,7 +5527,7 @@ mod tests {
             app.playing_context_uri().as_deref(),
             Some("spotify:playlist:pl2")
         );
-        assert_eq!(app.page(), &Page::Playlist("pl2".into()));
+        assert_eq!(app.library_pane_page(), None, "playing opens nothing");
         app.backend.shutdown();
     }
 
@@ -5544,7 +5550,7 @@ mod tests {
         assert!(
             app.actions
                 .iter()
-                .any(|action| matches!(action, Action::Open(Page::Playlist(id)) if id == "pl2"))
+                .any(|action| matches!(action, Action::OpenFrom { page: Page::Playlist(id), .. } if id == "pl2"))
         );
         app.backend.shutdown();
     }
@@ -7820,6 +7826,7 @@ mod tests {
         for held in [true, false] {
             let (ctx, mut app) = accessible_app(&format!("map-beside-a-page-{held}"));
             app.settings.sidebar_visible = held;
+            app.settings.library_opens_beside = true;
             apply_flags(&mut app, None, Some("playlist-map"));
             if held {
                 app.actions
@@ -12494,6 +12501,19 @@ mod tests {
         ppp: f32,
         size: egui::Vec2,
     ) {
+        dump_frames_with(ctx, app, dir, name, ppp, size, Vec::new());
+    }
+
+    /// [`dump_frames`] with `events` sent every frame, such as a key held.
+    fn dump_frames_with(
+        ctx: &egui::Context,
+        app: &mut App,
+        dir: &std::path::Path,
+        name: &str,
+        ppp: f32,
+        size: egui::Vec2,
+        events: Vec<egui::Event>,
+    ) {
         use std::io::Write as _;
         let key = |id: egui::TextureId| match id {
             egui::TextureId::Managed(n) => n,
@@ -12508,6 +12528,7 @@ mod tests {
                 egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                     time: Some(f64::from(frame) / 60.0),
+                    events: events.clone(),
                     ..Default::default()
                 },
                 |ui| app.frame_ui(ui),
@@ -12620,6 +12641,29 @@ mod tests {
             }
             app.extra_pane_keys = Some(0);
             dump_frames(&ctx, &mut app, &dir, &format!("panes-{count}"), ppp, size);
+            if count == 3 {
+                // Ctrl held with the pointer over pane 1, after pane 3 was
+                // used: the outline marks pane 3, where a Ctrl+click lands.
+                let over = app
+                    .pane_rects
+                    .iter()
+                    .find(|(pane, _)| *pane == crate::model::Pane::Middle)
+                    .map(|(_, rect)| rect.center())
+                    .expect("pane 1 was drawn");
+                dump_frames_with(
+                    &ctx,
+                    &mut app,
+                    &dir,
+                    "ctrl-outline",
+                    ppp,
+                    size,
+                    vec![
+                        egui::Event::ModifiersChanged(egui::Modifiers::COMMAND),
+                        egui::Event::PointerMoved(over),
+                    ],
+                );
+                assert_eq!(app.ctrl_outline, Some(crate::model::Pane::Extra(0)));
+            }
             // How long a frame takes with them all drawn, once settled.
             for _ in 0..10 {
                 let mut output = ctx.run_ui(
@@ -13570,6 +13614,7 @@ mod tests {
     fn the_map_moves_playlists_opens_their_menus_and_stands_in_for_the_library() {
         use crate::folders::Row;
         let (ctx, mut app) = accessible_app("map-library");
+        app.settings.library_opens_beside = true;
         apply_flags(&mut app, None, Some("playlist-map,folders"));
         // Folders change over a playback session, signed in.
         app.local_ready = true;
@@ -16321,7 +16366,7 @@ mod tests {
             assert_eq!(played_contexts(&app), ["spotify:playlist:pl2"]);
             assert!(
                 app.actions.iter().any(
-                    |action| matches!(action, Action::Open(Page::Playlist(id)) if id == "pl2")
+                    |action| matches!(action, Action::OpenFrom { page: Page::Playlist(id), .. } if id == "pl2")
                 ),
                 "double click must still open the page"
             );
@@ -16348,7 +16393,7 @@ mod tests {
         assert!(
             app.actions
                 .iter()
-                .any(|action| matches!(action, Action::Open(Page::Playlist(id)) if id == "pl2"))
+                .any(|action| matches!(action, Action::OpenFrom { page: Page::Playlist(id), .. } if id == "pl2"))
         );
         app.backend.shutdown();
     }

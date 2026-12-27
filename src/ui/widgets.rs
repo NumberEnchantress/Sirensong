@@ -1669,6 +1669,10 @@ pub fn context_menu_items(
 /// the middle; none where it is there already, or where a phone's Settings
 /// hide that pane.
 pub(crate) fn open_in_library_pane_item(ui: &mut Ui, app: &mut App, page: &Page) {
+    if !app.phone {
+        open_in_pane_items(ui, app, page);
+        return;
+    }
     if app.library_pane_fits(page)
         && app.library_pane_page() != Some(page)
         && !super::phone::panes::hides(app, crate::settings::SidePanel::Library)
@@ -1681,6 +1685,63 @@ pub(crate) fn open_in_library_pane_item(ui: &mut Ui, app: &mut App, page: &Page)
         )
     {
         app.actions.push(Action::OpenInLibraryPane(page.clone()));
+    }
+    open_in_new_pane_item(ui, app, page);
+}
+
+/// The desktop's menu items that open `page`: here, in each other pane by
+/// its number, and in a new pane.
+fn open_in_pane_items(ui: &mut Ui, app: &mut App, page: &Page) {
+    use crate::model::Pane;
+    let here = match app.drawing_extra_pane() {
+        Some(index) => Pane::Extra(index),
+        None if app.drawing_library_pane() => Pane::Library,
+        None => app.current_pane(),
+    };
+    let fits = |pane: Pane| match pane {
+        Pane::Middle => true,
+        Pane::Library => app.library_pane_fits(page),
+        Pane::Extra(_) => *page != Page::Library,
+    };
+    let mut panes: Vec<Pane> = app
+        .shown_panes()
+        .into_iter()
+        .filter(|pane| *pane != here && fits(*pane))
+        .collect();
+    // With the Library's pane hidden, it opens to show the page.
+    if !panes.contains(&Pane::Library) && here != Pane::Library && fits(Pane::Library) {
+        panes.push(Pane::Library);
+    }
+    panes.sort_by_key(|pane| pane.number());
+    let palette = app.palette;
+    let locale = app.locale;
+    // Translators: Menu item of a playlist, album, artist or podcast: opens it in the pane the menu was opened in, in place of what that pane shows.
+    if menu_item(
+        ui,
+        &palette,
+        Some(Icon::ArrowRight),
+        &gettext(locale, "Open here"),
+    ) {
+        app.actions.push(Action::OpenInPane {
+            pane: here,
+            page: page.clone(),
+        });
+    }
+    for pane in panes {
+        // Translators: Menu item of a playlist, album, artist or podcast: shows it in the pane with that number. {number} is 1, 2, 3 and on.
+        let label = gettext(locale, "Open in pane {number}")
+            .replace("{number}", &pane.number().to_string());
+        let icon = if pane.number() < here.number() {
+            Icon::PanelLeft
+        } else {
+            Icon::PanelRight
+        };
+        if menu_item(ui, &palette, Some(icon), &label) {
+            app.actions.push(Action::OpenInPane {
+                pane,
+                page: page.clone(),
+            });
+        }
     }
     open_in_new_pane_item(ui, app, page);
 }

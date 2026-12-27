@@ -660,6 +660,7 @@ fn central(app: &mut App, ui: &mut egui::Ui) {
                 panes::show(app, ui);
             }
             app.open_beside_the_middle(before);
+            app.open_from_the_middle(before);
         });
 }
 
@@ -703,6 +704,12 @@ pub(crate) fn page_view(app: &mut App, ui: &mut egui::Ui) {
         app.library_pane_keys = in_library_pane;
         app.extra_pane_keys = in_extra_pane;
     }
+    let this_pane = match (in_extra_pane, in_library_pane) {
+        (Some(index), _) => crate::model::Pane::Extra(index),
+        (None, true) => crate::model::Pane::Library,
+        (None, false) => crate::model::Pane::Middle,
+    };
+    app.pane_rects.push((this_pane, rect));
     let page = app.page().clone();
     let overview = matches!(
         page,

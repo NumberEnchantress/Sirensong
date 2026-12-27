@@ -1134,6 +1134,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let more_panes = gettext(locale, "Allow as many panes as can fit");
     // Translators: A setting under "Allow as many panes as can fit": no limit, the panes that do not fit scroll sideways.
     let any_number_of_panes = gettext(locale, "Allow any number of panes");
+    // Translators: A setting: a click in the Library opens the page in the other pane, beside the Library, instead of in the Library's own pane.
+    let library_opens_beside = gettext(locale, "Library opens pages beside it");
     // Translators: A setting: turn the queue panel the other way up, the playing song on top of the queue.
     let queue_flipped = gettext(locale, "Queue the other way up");
     // Translators: A setting: ask LRCLIB, a lyrics service not run by Spotify, for lyrics Spotify does not have. LRCLIB is a name.
@@ -1468,6 +1470,14 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             gettext(
                 locale,
                 "No limit on panes: those that don't fit scroll sideways.",
+            ),
+        )
+        .when(!cfg!(target_os = "android") && !super::phone::panes::enabled()),
+        RowText::new(
+            library_opens_beside.clone(),
+            gettext(
+                locale,
+                "A click in the Library opens the page in the other pane, so the Library stays in view. Off, a click opens the page where you clicked, as everywhere else. Ctrl+click opens in another pane, Ctrl+Shift+click in a new one.",
             ),
         )
         .when(!cfg!(target_os = "android") && !super::phone::panes::enabled()),
@@ -3678,12 +3688,16 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     }
                 },
             );
-            for (index, label) in [(29, &more_panes), (30, &any_number_of_panes)] {
+            for (index, label) in [
+                (29, &more_panes),
+                (30, &any_number_of_panes),
+                (31, &library_opens_beside),
+            ] {
                 filtered_row(ui, &palette, &needle, &appearance, &appearance_rows[index], |ui| {
-                    let value = if index == 29 {
-                        &mut app.settings.more_panes
-                    } else {
-                        &mut app.settings.any_number_of_panes
+                    let value = match index {
+                        29 => &mut app.settings.more_panes,
+                        30 => &mut app.settings.any_number_of_panes,
+                        _ => &mut app.settings.library_opens_beside,
                     };
                     if widgets::switch(ui, &palette, label, value).changed() {
                         changed = true;
