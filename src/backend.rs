@@ -5884,13 +5884,16 @@ impl Worker {
         let events = self.events.clone();
         let waker = self.waker.clone();
         let cache_dir = self.dirs.lyrics_cache_dir();
+        let transcripts = self.dirs.transcripts_dir();
         let engine = self.engine.clone();
         tokio::spawn(async move {
             // A local file's own words go first, then Spotify's: they
             // follow the recording exactly. Everything else, a signed-out
             // session included, falls back to LRCLIB.
             let own = match request.local_file {
-                Some(file) => tokio::task::spawn_blocking(move || crate::local_tags::lyrics(&file))
+                Some(file) => tokio::task::spawn_blocking(move || {
+                    crate::local_tags::lyrics_with(&file, Some(&transcripts))
+                })
                     .await
                     .ok()
                     .flatten(),

@@ -22356,7 +22356,7 @@ fn moved_index(index: usize, from: usize, to: usize) -> usize {
     }
 }
 
-pub const FORK_VERSION: &str = "v152";
+pub const FORK_VERSION: &str = "v153";
 
 #[cfg(test)]
 #[test]

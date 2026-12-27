@@ -191,6 +191,12 @@ impl AppDirs {
         self.config.join("skins")
     }
 
+    /// Transcripts timed word by word, made on this computer for local
+    /// songs: `<file name>.<bytes>.lyrics.json`, never beside the songs.
+    pub fn transcripts_dir(&self) -> PathBuf {
+        self.config.join("transcripts")
+    }
+
     /// MilkDrop presets, as `.milk` files, in folders or not, with any
     /// textures they use in a `textures` folder inside.
     pub fn milkdrop_dir(&self) -> PathBuf {

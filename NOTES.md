@@ -1490,6 +1490,13 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **The devices tile is in the top bar**, after the lyrics, queue and listening activity tiles, and the player bar's is gone. It opens the devices list under it, with room to show the list rather than a row or two. When the bar is short of room the devices tile stays longest; in a narrow window, where the player bar holds the pane tiles, it stays there with them.
 - **The top bar's buttons follow the search field** on the left: the tiles, the mini player, the visualiser, Settings and the account, then the spinner, the badges and the version. The rest of the bar is empty and still moves the window.
 
+### Transcripts made on this computer, 27 December 2026 (round 153)
+
+- **Word-timed transcripts made on this computer for local songs are read from their own folder**, `transcripts` beside `settings.json`, never beside the songs: `<file name>.<bytes>.lyrics.json`, for instance `song.mp3.4823904.lyrics.json`, in the format of round 151. The size in the name means another file with the same name, or this one changed, finds nothing.
+- **The listener's own lyrics still come first**: a `.lyrics.json` or `.lrc` file beside the song, then timed lyrics in its tags. A transcript made here comes next, before lyrics in its tags with no times, which come last.
+- **A line marked `"sure": "no"`** keeps its words and its time but fills as a whole, with no word times. `"yes"` and `"some"` fill word by word. Keys the reader doesn't know, such as `source` or a word's `prob`, are passed over.
+- Code: `paths::AppDirs::transcripts_dir`, `local_tags::{lyrics_with, transcript_name}`; `lyrics::from_word_json` reads `sure`.
+
 ### The horizon glow and the idle stage, 27 December 2026 (round 152)
 
 - **The music glows above the player bar** ("Horizon glow", Settings, Visualizers; on by default): a soft skyline rises from the bar's top edge into the page above, up to 40 points, the bass in the middle and the treble out towards the ends, in the cover's colours, and the edge itself brightens on the bass. It lies over the page and under every window and menu, and comes and goes over 0.3 seconds when a song starts or stops.

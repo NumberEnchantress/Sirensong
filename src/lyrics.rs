@@ -802,6 +802,9 @@ struct TimedLine {
     text: String,
     #[serde(default)]
     words: Vec<TimedWord>,
+    /// How sure the transcriber is of the line: `yes`, `some` or `no`.
+    #[serde(default)]
+    sure: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -820,7 +823,9 @@ fn ms(seconds: f64) -> u32 {
 /// `{lines: [{start, end, text, words: [{start, end, text}]}]}`, times in
 /// seconds on the song's clock, as a transcribing tool writes it. Each word
 /// is found in its line's text in turn; one that isn't starts where the
-/// last one ended. `None` for other JSON.
+/// last one ended. A line marked `"sure": "no"` keeps its time and words
+/// but no word times, so it fills as a whole. Keys it doesn't know are
+/// passed over. `None` for other JSON.
 pub fn from_word_json(text: &str) -> Option<Lyrics> {
     let song: TimedSong = serde_json::from_str(text).ok()?;
     let mut lines: Vec<Line> = Vec::new();
@@ -847,7 +852,7 @@ pub fn from_word_json(text: &str) -> Option<Lyrics> {
             });
         }
         words.sort_by_key(|word| word.at_ms);
-        if words.len() < 2 {
+        if words.len() < 2 || timed.sure.as_deref() == Some("no") {
             words.clear();
         }
         lines.push(Line {
@@ -1353,6 +1358,37 @@ mod tests {
         assert_eq!(lyrics.sung_chars(0, 3_000), Some(13.0));
         assert!(from_word_json("{\"lines\": []}").is_none());
         assert!(from_word_json("[00:01]not json").is_none());
+    }
+
+    /// A line the transcriber isn't sure of keeps its words and its time
+    /// but fills as a whole; keys this reader doesn't know are passed over.
+    #[test]
+    fn a_transcript_line_marked_unsure_has_no_word_times() {
+        let json = r#"{"source": "offline", "lines": [
+            {"start": 1.0, "end": 2.0, "text": "Sure of this", "sure": "yes", "words": [
+                {"start": 1.0, "end": 1.3, "text": "Sure", "prob": 0.95},
+                {"start": 1.4, "end": 2.0, "text": "of this"}]},
+            {"start": 2.5, "end": 3.5, "text": "Not of this", "sure": "no", "words": [
+                {"start": 2.5, "end": 3.0, "text": "Not", "prob": 0.2},
+                {"start": 3.1, "end": 3.5, "text": "of this"}]},
+            {"start": 4.0, "end": 5.0, "text": "Half of this", "sure": "some", "words": [
+                {"start": 4.0, "end": 4.5, "text": "Half"},
+                {"start": 4.6, "end": 5.0, "text": "of this"}]}
+        ]}"#;
+        let lyrics = from_word_json(json).unwrap();
+        let lines: Vec<(Option<u32>, &str, usize)> = lyrics
+            .lines
+            .iter()
+            .map(|line| (line.at_ms, line.text.as_str(), line.words.len()))
+            .collect();
+        assert_eq!(
+            lines,
+            vec![
+                (Some(1_000), "Sure of this", 3),
+                (Some(2_500), "Not of this", 0),
+                (Some(4_000), "Half of this", 3),
+            ]
+        );
     }
 
     #[test]

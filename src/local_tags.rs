@@ -98,9 +98,16 @@ pub fn picture(path: &Path) -> Option<Vec<u8>> {
 /// beside it first (`song.lyrics.json` for `song.mp3`), then a `.lrc` file
 /// of the same name, then the lyrics in its tags.
 pub fn lyrics(path: &Path) -> Option<crate::lyrics::Lyrics> {
-    if let Ok(text) = std::fs::read_to_string(path.with_extension("lyrics.json"))
-        && let Some(found) = crate::lyrics::from_word_json(text.trim_start_matches('\u{feff}'))
-    {
+    lyrics_with(path, None)
+}
+
+/// [`lyrics`], with `transcripts` the folder of transcripts made on this
+/// computer ([`transcript_name`]). The listener's own files come first: a
+/// transcript or `.lrc` file beside the song, then timed lyrics in its
+/// tags. A transcript made here comes next, before lyrics in its tags with
+/// no times.
+pub fn lyrics_with(path: &Path, transcripts: Option<&Path>) -> Option<crate::lyrics::Lyrics> {
+    if let Some(found) = word_json(&path.with_extension("lyrics.json")) {
         return Some(found);
     }
     let sidecar = path.with_extension("lrc");
@@ -115,9 +122,31 @@ pub fn lyrics(path: &Path) -> Option<crate::lyrics::Lyrics> {
             return Some(found);
         }
     }
-    embedded(path)
+    let tagged = embedded(path)
         .lyrics
-        .and_then(|text| crate::lyrics::from_text(&restore_lrc_lines(&text)))
+        .and_then(|text| crate::lyrics::from_text(&restore_lrc_lines(&text)));
+    if tagged.as_ref().is_some_and(|found| found.synced) {
+        return tagged;
+    }
+    transcripts
+        .and_then(|dir| Some(dir.join(transcript_name(path)?)))
+        .and_then(|file| word_json(&file))
+        .or(tagged)
+}
+
+/// The name a transcript made on this computer has for the local file at
+/// `path`: `song.mp3.4823904.lyrics.json`, its name and its size in bytes,
+/// so another file of the same name, or this one changed, doesn't match.
+pub fn transcript_name(path: &Path) -> Option<String> {
+    let name = path.file_name()?.to_str()?;
+    let bytes = std::fs::metadata(path).ok()?.len();
+    Some(format!("{name}.{bytes}.lyrics.json"))
+}
+
+/// A transcript timed word by word, from the file at `file`.
+fn word_json(file: &Path) -> Option<crate::lyrics::Lyrics> {
+    let text = std::fs::read_to_string(file).ok()?;
+    crate::lyrics::from_word_json(text.trim_start_matches('\u{feff}'))
 }
 
 /// The tag reader drops the line breaks from ISO-8859-1 tags, so LRC lyrics
@@ -283,6 +312,68 @@ pub(crate) mod tests {
         let bare = dir.join("bare.mp3");
         std::fs::write(&bare, mp3_with(&[])).unwrap();
         assert!(lyrics(&bare).is_none());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A transcript made on this computer is found in its own folder by the
+    /// song's name and size, after the listener's own files beside the song
+    /// and timed lyrics in its tags, before tags with no times.
+    #[test]
+    fn a_transcript_made_here_is_found_by_name_and_size() {
+        let dir = folder("transcripts");
+        let made = dir.join("made");
+        std::fs::create_dir_all(&made).unwrap();
+        let transcript = |words: &str| {
+            format!(
+                r#"{{"lines": [{{"start": 3.0, "end": 4.0, "text": "{words}", "words": [
+                    {{"start": 3.0, "end": 3.4, "text": "Made"}},
+                    {{"start": 3.5, "end": 4.0, "text": "here"}}]}}]}}"#
+            )
+        };
+
+        // Lyrics in its tags with no times: the transcript comes first.
+        let song = dir.join("song.mp3");
+        std::fs::write(&song, mp3_with(&[uslt(3, "Plain words")])).unwrap();
+        let name = transcript_name(&song).unwrap();
+        let bytes = std::fs::metadata(&song).unwrap().len();
+        assert_eq!(name, format!("song.mp3.{bytes}.lyrics.json"));
+        assert_eq!(lyrics_with(&song, Some(&made)).unwrap().lines[0].text, "Plain words");
+        std::fs::write(made.join(&name), transcript("Made here")).unwrap();
+        let found = lyrics_with(&song, Some(&made)).unwrap();
+        assert_eq!(found.lines[0].text, "Made here");
+        assert_eq!(found.lines[0].words.len(), 3);
+        // Without the folder, as before.
+        assert_eq!(lyrics(&song).unwrap().lines[0].text, "Plain words");
+
+        // The song changed: its size no longer matches, so neither does
+        // the transcript.
+        std::fs::write(&song, mp3_with(&[uslt(3, "Plain words, longer now")])).unwrap();
+        assert_ne!(transcript_name(&song).unwrap(), name);
+        assert_eq!(
+            lyrics_with(&song, Some(&made)).unwrap().lines[0].text,
+            "Plain words, longer now"
+        );
+
+        // Timed lyrics in its tags come before it.
+        let timed = dir.join("timed.mp3");
+        std::fs::write(&timed, mp3_with(&[uslt(3, "[00:01.00]Tagged line")])).unwrap();
+        std::fs::write(made.join(transcript_name(&timed).unwrap()), transcript("Made here")).unwrap();
+        assert_eq!(lyrics_with(&timed, Some(&made)).unwrap().lines[0].text, "Tagged line");
+
+        // So do the listener's own files beside the song.
+        let own = dir.join("own.mp3");
+        std::fs::write(&own, mp3_with(&[])).unwrap();
+        std::fs::write(made.join(transcript_name(&own).unwrap()), transcript("Made here")).unwrap();
+        assert_eq!(lyrics_with(&own, Some(&made)).unwrap().lines[0].text, "Made here");
+        std::fs::write(dir.join("own.lrc"), "[00:02.50]Her own line\n").unwrap();
+        assert_eq!(lyrics_with(&own, Some(&made)).unwrap().lines[0].text, "Her own line");
+
+        // A song with nothing anywhere has no lyrics, and a missing file no
+        // transcript name.
+        let bare = dir.join("bare.mp3");
+        std::fs::write(&bare, mp3_with(&[])).unwrap();
+        assert!(lyrics_with(&bare, Some(&made)).is_none());
+        assert!(transcript_name(&dir.join("gone.mp3")).is_none());
         let _ = std::fs::remove_dir_all(dir);
     }
 
