@@ -1490,9 +1490,10 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **The devices tile is in the top bar**, after the lyrics, queue and listening activity tiles, and the player bar's is gone. It opens the devices list under it, with room to show the list rather than a row or two. When the bar is short of room the devices tile stays longest; in a narrow window, where the player bar holds the pane tiles, it stays there with them.
 - **The top bar's buttons follow the search field** on the left: the tiles, the mini player, the visualiser, Settings and the account, then the spinner, the badges and the version. The rest of the bar is empty and still moves the window.
 
-### A visualizer at the screen's rate is paced by the screen, 27 December 2026 (round 148)
+### A sleep timer, and a visualizer at the screen's rate is paced by the screen, 27 December 2026 (round 148)
 
 - **A visualizer asking for the screen's own rate** (60 frames a second on a 59 or 60 Hz screen, or more than the screen shows) is now paced by the display, as Uncapped is, instead of a timer. The timer's deadline now and then fell just after the screen had composed a frame, so that frame waited for the next one and the rate dropped. Slower rates keep their timer. Code: `theme::display_paces`, `theme::note_screen_hz`.
+- **A sleep timer**: a moon beside the volume stops the music after 15, 30, 45 or 60 minutes, or at the end of the song playing; the same menu turns it off. On a phone it is among the player's extras. Code: `sleep.rs`.
 - **`sirensong frame-rate`** also says what a moving visualizer asks for: a rate, the screen's own, or none. A low reading while the app asks for the screen's own rate means frames are lost below the app: for instance, a graphics driver's limit on windows in the background (NVIDIA's "Background Application Max Frame Rate").
 
 ### Every pane's dots move it, Home's tiles keep whole names, 27 December 2026 (round 147)
