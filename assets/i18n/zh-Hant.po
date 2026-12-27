@@ -6265,3 +6265,93 @@ msgstr "同一首歌連續播放的紀錄在最近播放中顯示為一列，並
 #: src/ui/widgets.rs
 msgid "Plays in a row: {count}"
 msgstr "連續播放：{count} 次"
+
+#. Translators: A setting: more pages may stand side by side in the middle of the window, as many as fit.
+#: src/ui/settings.rs
+msgid "Allow as many panes as can fit"
+msgstr "允許放下盡可能多的窗格"
+
+#. Translators: A setting under "Allow as many panes as can fit": no limit, the panes that do not fit scroll sideways.
+#: src/ui/settings.rs
+msgid "Allow any number of panes"
+msgstr "允許任意數量的窗格"
+
+#. Translators: The explanation under Allow as many panes as can fit. "Open in a new pane" is a menu item; Queue, Lyrics and Listening activity are panels.
+#: src/ui/settings.rs
+msgid "Menus offer Open in a new pane: the page stands beside the others in the middle, each with its own back, forward and width. As many fit as the window holds at their narrowest with the Library open; the Queue, Lyrics and Listening activity don't count. Turning this off closes no pane."
+msgstr "選單中會出現「在新窗格中開啟」：頁面會在中間與其他頁面並排，各自有自己的上一頁、下一頁和寬度。在音樂庫開啟時，按最窄寬度計算，視窗放得下多少就能開多少；待播清單、歌詞和收聽動態不計算在內。關閉此項不會關閉任何窗格。"
+
+#. Translators: The explanation under Allow any number of panes.
+#: src/ui/settings.rs
+msgid "No limit on panes: those that don't fit scroll sideways."
+msgstr "窗格數量不限：放不下的可以橫向捲動。"
+
+#. Translators: Menu item of a playlist, album, artist or podcast: shows it in a pane of its own, beside the others.
+#: src/ui/widgets.rs
+msgid "Open in a new pane"
+msgstr "在新窗格中開啟"
+
+#. Translators: A pane did not open. {count} is how many panes fit. "Allow any number of panes" is a setting's name.
+#: src/app.rs
+msgid "No room for another pane: this window fits {count} at their narrowest. Close a pane, widen the window, or turn on Allow any number of panes in Settings."
+msgstr "沒有空間再開一個窗格：此視窗按最窄寬度可放 {count} 個。請關閉一個窗格、拉寬視窗，或在設定中開啟「允許任意數量的窗格」。"
+
+#. Translators: Button over a page in a pane of its own: closes that pane.
+#: src/ui/panes.rs
+msgid "Close this pane"
+msgstr "關閉此窗格"
+
+#. Translators: Button over a page in a pane of its own: it changes places with the pane to its right.
+#: src/ui/panes.rs
+msgid "Move right"
+msgstr "右移"
+
+#. Translators: Button over a page in a pane of its own: it changes places with the pane to its left.
+#: src/ui/panes.rs
+msgid "Move left"
+msgstr "左移"
+
+#. Translators: Title of the note shown before music first plays on a phone itself.
+#: src/ui/dialogs.rs
+msgid "Play on this phone?"
+msgstr "在這支手機上播放？"
+
+#. Translators: In the note before music first plays on a phone itself.
+#: src/ui/dialogs.rs
+msgid "You don't need this to browse, or to play on your other devices."
+msgstr "瀏覽或在你的其他裝置上播放都不需要這個。"
+
+#. Translators: In the note before music first plays on a phone itself; a list of what it tells Spotify follows. librespot is a name.
+#: src/ui/dialogs.rs
+msgid "Playing here is a second Spotify sign-in, made through librespot, which is not an official player. It tells Spotify:"
+msgstr "在這裡播放，是透過 librespot（並非官方播放器）再登入一次 Spotify。它會告訴 Spotify："
+
+#. Translators: In the list of what playing on a phone tells Spotify. Client ID is the name of a Spotify developer setting.
+#: src/ui/dialogs.rs
+msgid "Spotify's own app IDs, not your Client ID"
+msgstr "Spotify 自己的應用程式 ID，而不是你的 Client ID"
+
+#. Translators: In the list of what playing on a phone tells Spotify: it says it is the official Android app, on a Pixel phone that is not real. Pixel is a phone's name.
+#: src/ui/dialogs.rs
+msgid "the official Android app's version, and a made-up Pixel phone"
+msgstr "官方 Android 應用程式的版本，以及一支虛構的 Pixel 手機"
+
+#. Translators: In the list of what playing on a phone tells Spotify: it also says plainly that it is librespot. librespot is a name.
+#: src/ui/dialogs.rs
+msgid "also, openly, that it is librespot"
+msgstr "同時也公開表明它是 librespot"
+
+#. Translators: In the list of what playing on a phone tells Spotify.
+#: src/ui/dialogs.rs
+msgid "your Android version, this device's name, and what you play"
+msgstr "你的 Android 版本、這台裝置的名稱，以及你播放的內容"
+
+#. Translators: The end of the note before music first plays on a phone itself; Continue is the button under it.
+#: src/ui/dialogs.rs
+msgid "Nobody can promise how Spotify treats that. Nothing is sent unless you continue."
+msgstr "沒人能保證 Spotify 會如何對待這些。除非你繼續，否則不會傳送任何內容。"
+
+#. Translators: Button under the note before music first plays on a phone itself: it goes on and signs in to play.
+#: src/ui/dialogs.rs
+msgid "Continue"
+msgstr "繼續"

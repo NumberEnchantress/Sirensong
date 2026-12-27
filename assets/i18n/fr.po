@@ -6469,3 +6469,93 @@ msgstr "Les écoutes d’affilée d’un même titre apparaissent dans Récents 
 #: src/ui/widgets.rs
 msgid "Plays in a row: {count}"
 msgstr "Écoutes d’affilée : {count}"
+
+#. Translators: A setting: more pages may stand side by side in the middle of the window, as many as fit.
+#: src/ui/settings.rs
+msgid "Allow as many panes as can fit"
+msgstr "Autoriser autant de volets que possible"
+
+#. Translators: A setting under "Allow as many panes as can fit": no limit, the panes that do not fit scroll sideways.
+#: src/ui/settings.rs
+msgid "Allow any number of panes"
+msgstr "Autoriser un nombre illimité de volets"
+
+#. Translators: The explanation under Allow as many panes as can fit. "Open in a new pane" is a menu item; Queue, Lyrics and Listening activity are panels.
+#: src/ui/settings.rs
+msgid "Menus offer Open in a new pane: the page stands beside the others in the middle, each with its own back, forward and width. As many fit as the window holds at their narrowest with the Library open; the Queue, Lyrics and Listening activity don't count. Turning this off closes no pane."
+msgstr "Les menus proposent Ouvrir dans un nouveau volet : la page se place à côté des autres au centre, chacune avec ses propres retour, avance et largeur. Il en tient autant que la fenêtre peut en contenir à leur largeur minimale, Bibliothèque ouverte ; la File d’attente, les Paroles et l’Activité d’écoute ne comptent pas. Désactiver ce réglage ne ferme aucun volet."
+
+#. Translators: The explanation under Allow any number of panes.
+#: src/ui/settings.rs
+msgid "No limit on panes: those that don't fit scroll sideways."
+msgstr "Aucune limite de volets : ceux qui ne tiennent pas défilent sur le côté."
+
+#. Translators: Menu item of a playlist, album, artist or podcast: shows it in a pane of its own, beside the others.
+#: src/ui/widgets.rs
+msgid "Open in a new pane"
+msgstr "Ouvrir dans un nouveau volet"
+
+#. Translators: A pane did not open. {count} is how many panes fit. "Allow any number of panes" is a setting's name.
+#: src/app.rs
+msgid "No room for another pane: this window fits {count} at their narrowest. Close a pane, widen the window, or turn on Allow any number of panes in Settings."
+msgstr "Pas de place pour un autre volet : cette fenêtre en contient {count} à leur largeur minimale. Fermez un volet, élargissez la fenêtre ou activez Autoriser un nombre illimité de volets dans les Paramètres."
+
+#. Translators: Button over a page in a pane of its own: closes that pane.
+#: src/ui/panes.rs
+msgid "Close this pane"
+msgstr "Fermer ce volet"
+
+#. Translators: Button over a page in a pane of its own: it changes places with the pane to its right.
+#: src/ui/panes.rs
+msgid "Move right"
+msgstr "Déplacer vers la droite"
+
+#. Translators: Button over a page in a pane of its own: it changes places with the pane to its left.
+#: src/ui/panes.rs
+msgid "Move left"
+msgstr "Déplacer vers la gauche"
+
+#. Translators: Title of the note shown before music first plays on a phone itself.
+#: src/ui/dialogs.rs
+msgid "Play on this phone?"
+msgstr "Lire sur ce téléphone ?"
+
+#. Translators: In the note before music first plays on a phone itself.
+#: src/ui/dialogs.rs
+msgid "You don't need this to browse, or to play on your other devices."
+msgstr "Ce n’est pas nécessaire pour parcourir, ni pour lire sur vos autres appareils."
+
+#. Translators: In the note before music first plays on a phone itself; a list of what it tells Spotify follows. librespot is a name.
+#: src/ui/dialogs.rs
+msgid "Playing here is a second Spotify sign-in, made through librespot, which is not an official player. It tells Spotify:"
+msgstr "Lire ici est une seconde connexion à Spotify, faite via librespot, qui n’est pas un lecteur officiel. Elle indique à Spotify :"
+
+#. Translators: In the list of what playing on a phone tells Spotify. Client ID is the name of a Spotify developer setting.
+#: src/ui/dialogs.rs
+msgid "Spotify's own app IDs, not your Client ID"
+msgstr "les identifiants d’application de Spotify lui-même, pas votre Client ID"
+
+#. Translators: In the list of what playing on a phone tells Spotify: it says it is the official Android app, on a Pixel phone that is not real. Pixel is a phone's name.
+#: src/ui/dialogs.rs
+msgid "the official Android app's version, and a made-up Pixel phone"
+msgstr "la version de l’application Android officielle, et un téléphone Pixel inventé"
+
+#. Translators: In the list of what playing on a phone tells Spotify: it also says plainly that it is librespot. librespot is a name.
+#: src/ui/dialogs.rs
+msgid "also, openly, that it is librespot"
+msgstr "et aussi, ouvertement, qu’il s’agit de librespot"
+
+#. Translators: In the list of what playing on a phone tells Spotify.
+#: src/ui/dialogs.rs
+msgid "your Android version, this device's name, and what you play"
+msgstr "votre version d’Android, le nom de cet appareil et ce que vous écoutez"
+
+#. Translators: The end of the note before music first plays on a phone itself; Continue is the button under it.
+#: src/ui/dialogs.rs
+msgid "Nobody can promise how Spotify treats that. Nothing is sent unless you continue."
+msgstr "Personne ne peut garantir la façon dont Spotify le traitera. Rien n’est envoyé si vous ne continuez pas."
+
+#. Translators: Button under the note before music first plays on a phone itself: it goes on and signs in to play.
+#: src/ui/dialogs.rs
+msgid "Continue"
+msgstr "Continuer"

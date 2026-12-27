@@ -6224,3 +6224,93 @@ msgstr ""
 #: src/ui/widgets.rs
 msgid "Plays in a row: {count}"
 msgstr ""
+
+#. Translators: A setting: more pages may stand side by side in the middle of the window, as many as fit.
+#: src/ui/settings.rs
+msgid "Allow as many panes as can fit"
+msgstr ""
+
+#. Translators: A setting under "Allow as many panes as can fit": no limit, the panes that do not fit scroll sideways.
+#: src/ui/settings.rs
+msgid "Allow any number of panes"
+msgstr ""
+
+#. Translators: The explanation under Allow as many panes as can fit. "Open in a new pane" is a menu item; Queue, Lyrics and Listening activity are panels.
+#: src/ui/settings.rs
+msgid "Menus offer Open in a new pane: the page stands beside the others in the middle, each with its own back, forward and width. As many fit as the window holds at their narrowest with the Library open; the Queue, Lyrics and Listening activity don't count. Turning this off closes no pane."
+msgstr ""
+
+#. Translators: The explanation under Allow any number of panes.
+#: src/ui/settings.rs
+msgid "No limit on panes: those that don't fit scroll sideways."
+msgstr ""
+
+#. Translators: Menu item of a playlist, album, artist or podcast: shows it in a pane of its own, beside the others.
+#: src/ui/widgets.rs
+msgid "Open in a new pane"
+msgstr ""
+
+#. Translators: A pane did not open. {count} is how many panes fit. "Allow any number of panes" is a setting's name.
+#: src/app.rs
+msgid "No room for another pane: this window fits {count} at their narrowest. Close a pane, widen the window, or turn on Allow any number of panes in Settings."
+msgstr ""
+
+#. Translators: Button over a page in a pane of its own: closes that pane.
+#: src/ui/panes.rs
+msgid "Close this pane"
+msgstr ""
+
+#. Translators: Button over a page in a pane of its own: it changes places with the pane to its right.
+#: src/ui/panes.rs
+msgid "Move right"
+msgstr ""
+
+#. Translators: Button over a page in a pane of its own: it changes places with the pane to its left.
+#: src/ui/panes.rs
+msgid "Move left"
+msgstr ""
+
+#. Translators: Title of the note shown before music first plays on a phone itself.
+#: src/ui/dialogs.rs
+msgid "Play on this phone?"
+msgstr ""
+
+#. Translators: In the note before music first plays on a phone itself.
+#: src/ui/dialogs.rs
+msgid "You don't need this to browse, or to play on your other devices."
+msgstr ""
+
+#. Translators: In the note before music first plays on a phone itself; a list of what it tells Spotify follows. librespot is a name.
+#: src/ui/dialogs.rs
+msgid "Playing here is a second Spotify sign-in, made through librespot, which is not an official player. It tells Spotify:"
+msgstr ""
+
+#. Translators: In the list of what playing on a phone tells Spotify. Client ID is the name of a Spotify developer setting.
+#: src/ui/dialogs.rs
+msgid "Spotify's own app IDs, not your Client ID"
+msgstr ""
+
+#. Translators: In the list of what playing on a phone tells Spotify: it says it is the official Android app, on a Pixel phone that is not real. Pixel is a phone's name.
+#: src/ui/dialogs.rs
+msgid "the official Android app's version, and a made-up Pixel phone"
+msgstr ""
+
+#. Translators: In the list of what playing on a phone tells Spotify: it also says plainly that it is librespot. librespot is a name.
+#: src/ui/dialogs.rs
+msgid "also, openly, that it is librespot"
+msgstr ""
+
+#. Translators: In the list of what playing on a phone tells Spotify.
+#: src/ui/dialogs.rs
+msgid "your Android version, this device's name, and what you play"
+msgstr ""
+
+#. Translators: The end of the note before music first plays on a phone itself; Continue is the button under it.
+#: src/ui/dialogs.rs
+msgid "Nobody can promise how Spotify treats that. Nothing is sent unless you continue."
+msgstr ""
+
+#. Translators: Button under the note before music first plays on a phone itself: it goes on and signs in to play.
+#: src/ui/dialogs.rs
+msgid "Continue"
+msgstr ""

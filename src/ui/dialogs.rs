@@ -404,14 +404,35 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     });
                 }
                 Dialog::PlaybackNotice => {
-                    theme::text(ui, "Play on this phone?", theme::bold(20.0), palette.text);
+                    theme::text(
+                        ui,
+                        // Translators: Title of the note shown before music first plays on a phone itself.
+                        gettext(locale, "Play on this phone?"),
+                        theme::bold(20.0),
+                        palette.text,
+                    );
                     ui.add_space(8.0);
-                    // In English only for now, as the rest of the phone's own words.
+                    // What is sent, one line each, as a list.
+                    let told = [
+                        // Translators: In the list of what playing on a phone tells Spotify. Client ID is the name of a Spotify developer setting.
+                        gettext(locale, "Spotify's own app IDs, not your Client ID"),
+                        // Translators: In the list of what playing on a phone tells Spotify: it says it is the official Android app, on a Pixel phone that is not real. Pixel is a phone's name.
+                        gettext(locale, "the official Android app's version, and a made-up Pixel phone"),
+                        // Translators: In the list of what playing on a phone tells Spotify: it also says plainly that it is librespot. librespot is a name.
+                        gettext(locale, "also, openly, that it is librespot"),
+                        // Translators: In the list of what playing on a phone tells Spotify.
+                        gettext(locale, "your Android version, this device's name, and what you play"),
+                    ]
+                    .map(|line| format!("\u{2022} {line}"))
+                    .join("\n");
                     for text in [
-                        "You don't need this to browse, or to play on your other devices.",
-                        "Playing here is a second Spotify sign-in, made through librespot, which is not an official player. It tells Spotify:",
-                        "\u{2022} Spotify's own app IDs, not your Client ID\n\u{2022} the official Android app's version, and a made-up Pixel phone\n\u{2022} also, openly, that it is librespot\n\u{2022} your Android version, this device's name, and what you play",
-                        "Nobody can promise how Spotify treats that. Nothing is sent unless you continue.",
+                        // Translators: In the note before music first plays on a phone itself.
+                        gettext(locale, "You don't need this to browse, or to play on your other devices."),
+                        // Translators: In the note before music first plays on a phone itself; a list of what it tells Spotify follows. librespot is a name.
+                        gettext(locale, "Playing here is a second Spotify sign-in, made through librespot, which is not an official player. It tells Spotify:"),
+                        told.into(),
+                        // Translators: The end of the note before music first plays on a phone itself; Continue is the button under it.
+                        gettext(locale, "Nobody can promise how Spotify treats that. Nothing is sent unless you continue."),
                     ] {
                         ui.add(
                             egui::Label::new(
@@ -438,10 +459,15 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     }
                     ui.add_space(12.0);
                     buttons(ui, |ui| {
-                        if theme::pill_button(ui, &palette, "Not now", true).clicked() {
+                        if theme::pill_button(ui, &palette, &gettext(locale, "Not now"), true)
+                            .clicked()
+                        {
                             app.actions.push(Action::CloseDialog);
                         }
-                        if theme::pill_button(ui, &palette, "Continue", false).clicked() {
+                        // Translators: Button under the note before music first plays on a phone itself: it goes on and signs in to play.
+                        if theme::pill_button(ui, &palette, &gettext(locale, "Continue"), false)
+                            .clicked()
+                        {
                             app.actions.push(Action::ConfirmPlayback);
                         }
                     });

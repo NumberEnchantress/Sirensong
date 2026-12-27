@@ -1458,6 +1458,18 @@ pub enum Action {
     /// What the page in the Library's pane asked for: it opens and goes back
     /// there, not in the middle.
     InLibraryPane(Box<Action>),
+    /// What the page in an extra pane asked for: it opens and goes back
+    /// there.
+    InPane(usize, Box<Action>),
+    /// Opens a page in a pane of its own after the others.
+    OpenInNewPane(Page),
+    /// Closes an extra pane.
+    CloseExtraPane(usize),
+    /// Moves an extra pane to another place among them.
+    MoveExtraPane {
+        from: usize,
+        to: usize,
+    },
     /// A change to how the Library looks, asked for in pane 1: it applies to
     /// pane 1's look, not pane 2's.
     InMiddleLibrary(Box<Action>),

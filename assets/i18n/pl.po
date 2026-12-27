@@ -6458,3 +6458,93 @@ msgstr "Odtworzenia tego samego utworu pod rząd są w Ostatnich jednym wierszem
 #: src/ui/widgets.rs
 msgid "Plays in a row: {count}"
 msgstr "Odtworzenia pod rząd: {count}"
+
+#. Translators: A setting: more pages may stand side by side in the middle of the window, as many as fit.
+#: src/ui/settings.rs
+msgid "Allow as many panes as can fit"
+msgstr "Zezwalaj na tyle paneli, ile się zmieści"
+
+#. Translators: A setting under "Allow as many panes as can fit": no limit, the panes that do not fit scroll sideways.
+#: src/ui/settings.rs
+msgid "Allow any number of panes"
+msgstr "Zezwalaj na dowolną liczbę paneli"
+
+#. Translators: The explanation under Allow as many panes as can fit. "Open in a new pane" is a menu item; Queue, Lyrics and Listening activity are panels.
+#: src/ui/settings.rs
+msgid "Menus offer Open in a new pane: the page stands beside the others in the middle, each with its own back, forward and width. As many fit as the window holds at their narrowest with the Library open; the Queue, Lyrics and Listening activity don't count. Turning this off closes no pane."
+msgstr "Menu oferują Otwórz w nowym panelu: strona staje obok pozostałych pośrodku, każda z własnym wstecz, dalej i szerokością. Mieści się ich tyle, ile okno pomieści przy najmniejszej szerokości z otwartą Biblioteką; Kolejka, Tekst i Aktywność słuchania się nie liczą. Wyłączenie nie zamyka żadnego panelu."
+
+#. Translators: The explanation under Allow any number of panes.
+#: src/ui/settings.rs
+msgid "No limit on panes: those that don't fit scroll sideways."
+msgstr "Bez limitu paneli: te, które się nie mieszczą, przewijają się w bok."
+
+#. Translators: Menu item of a playlist, album, artist or podcast: shows it in a pane of its own, beside the others.
+#: src/ui/widgets.rs
+msgid "Open in a new pane"
+msgstr "Otwórz w nowym panelu"
+
+#. Translators: A pane did not open. {count} is how many panes fit. "Allow any number of panes" is a setting's name.
+#: src/app.rs
+msgid "No room for another pane: this window fits {count} at their narrowest. Close a pane, widen the window, or turn on Allow any number of panes in Settings."
+msgstr "Brak miejsca na kolejny panel: to okno mieści {count} przy najmniejszej szerokości. Zamknij panel, poszerz okno lub włącz w Ustawieniach Zezwalaj na dowolną liczbę paneli."
+
+#. Translators: Button over a page in a pane of its own: closes that pane.
+#: src/ui/panes.rs
+msgid "Close this pane"
+msgstr "Zamknij ten panel"
+
+#. Translators: Button over a page in a pane of its own: it changes places with the pane to its right.
+#: src/ui/panes.rs
+msgid "Move right"
+msgstr "Przenieś w prawo"
+
+#. Translators: Button over a page in a pane of its own: it changes places with the pane to its left.
+#: src/ui/panes.rs
+msgid "Move left"
+msgstr "Przenieś w lewo"
+
+#. Translators: Title of the note shown before music first plays on a phone itself.
+#: src/ui/dialogs.rs
+msgid "Play on this phone?"
+msgstr "Odtwarzać na tym telefonie?"
+
+#. Translators: In the note before music first plays on a phone itself.
+#: src/ui/dialogs.rs
+msgid "You don't need this to browse, or to play on your other devices."
+msgstr "Nie jest to potrzebne do przeglądania ani do odtwarzania na innych urządzeniach."
+
+#. Translators: In the note before music first plays on a phone itself; a list of what it tells Spotify follows. librespot is a name.
+#: src/ui/dialogs.rs
+msgid "Playing here is a second Spotify sign-in, made through librespot, which is not an official player. It tells Spotify:"
+msgstr "Odtwarzanie tutaj to drugie logowanie do Spotify, przez librespot, który nie jest oficjalnym odtwarzaczem. Przekazuje Spotify:"
+
+#. Translators: In the list of what playing on a phone tells Spotify. Client ID is the name of a Spotify developer setting.
+#: src/ui/dialogs.rs
+msgid "Spotify's own app IDs, not your Client ID"
+msgstr "własne identyfikatory aplikacji Spotify, a nie Twój Client ID"
+
+#. Translators: In the list of what playing on a phone tells Spotify: it says it is the official Android app, on a Pixel phone that is not real. Pixel is a phone's name.
+#: src/ui/dialogs.rs
+msgid "the official Android app's version, and a made-up Pixel phone"
+msgstr "wersję oficjalnej aplikacji na Androida i zmyślony telefon Pixel"
+
+#. Translators: In the list of what playing on a phone tells Spotify: it also says plainly that it is librespot. librespot is a name.
+#: src/ui/dialogs.rs
+msgid "also, openly, that it is librespot"
+msgstr "a także otwarcie, że to librespot"
+
+#. Translators: In the list of what playing on a phone tells Spotify.
+#: src/ui/dialogs.rs
+msgid "your Android version, this device's name, and what you play"
+msgstr "Twoją wersję Androida, nazwę tego urządzenia i to, czego słuchasz"
+
+#. Translators: The end of the note before music first plays on a phone itself; Continue is the button under it.
+#: src/ui/dialogs.rs
+msgid "Nobody can promise how Spotify treats that. Nothing is sent unless you continue."
+msgstr "Nikt nie może obiecać, jak Spotify to potraktuje. Nic nie zostanie wysłane, dopóki nie przejdziesz dalej."
+
+#. Translators: Button under the note before music first plays on a phone itself: it goes on and signs in to play.
+#: src/ui/dialogs.rs
+msgid "Continue"
+msgstr "Dalej"

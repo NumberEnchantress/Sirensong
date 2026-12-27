@@ -12408,15 +12408,10 @@ mod tests {
     #[ignore]
     #[cfg(feature = "demo")]
     fn dump_the_window_for_pictures() {
-        use std::io::Write as _;
         let Some(dir) = std::env::var_os("SHOT_DUMP") else {
             return;
         };
         let dir = std::path::PathBuf::from(dir);
-        let key = |id: egui::TextureId| match id {
-            egui::TextureId::Managed(n) => n,
-            egui::TextureId::User(n) => n | (1 << 40),
-        };
         for (look, look_name) in [
             (crate::settings::VisWithWave::Fade, "fade"),
             (crate::settings::VisWithWave::Strip, "strip"),
@@ -12443,96 +12438,179 @@ mod tests {
                         recorder.record(&sound, 1.0);
                     }
                 }
-                let mut textures: std::collections::HashMap<u64, egui::ColorImage> =
-                    std::collections::HashMap::new();
-                let mut shapes = Vec::new();
-                for frame in 0..24 {
-                    app.winamp.tap.push(&demo_sound(), 1.0);
-                    let mut output = ctx.run_ui(
-                        egui::RawInput {
-                            screen_rect: Some(egui::Rect::from_min_size(
-                                egui::Pos2::ZERO,
-                                egui::vec2(1600.0, 900.0),
-                            )),
-                            time: Some(f64::from(frame) / 60.0),
-                            ..Default::default()
-                        },
-                        |ui| app.frame_ui(ui),
-                    );
-                    for (id, delta) in output
-                        .textures_delta
-                        .set
-                        .iter()
-                        .flat_map(|(id, deltas)| deltas.iter().map(move |delta| (id, delta)))
-                    {
-                        let egui::ImageData::Color(image) = &delta.image;
-                        match delta.pos {
-                            None => {
-                                textures.insert(key(*id), (**image).clone());
-                            }
-                            Some([x, y]) => {
-                                if let Some(whole) = textures.get_mut(&key(*id)) {
-                                    for row in 0..image.size[1] {
-                                        for column in 0..image.size[0] {
-                                            whole.pixels[(y + row) * whole.size[0] + x + column] =
-                                                image.pixels[row * image.size[0] + column];
-                                        }
-                                    }
+                let name = format!("{look_name}-{scale}");
+                dump_frames(&ctx, &mut app, &dir, &name, ppp, egui::vec2(1600.0, 900.0));
+                app.backend.shutdown();
+            }
+        }
+    }
+
+    /// Runs `app` for 24 frames in a window `size` points wide at `ppp`,
+    /// then writes the last frame's triangles and textures to `dir` as
+    /// `name`, for a script to paint.
+    #[cfg(feature = "demo")]
+    fn dump_frames(
+        ctx: &egui::Context,
+        app: &mut App,
+        dir: &std::path::Path,
+        name: &str,
+        ppp: f32,
+        size: egui::Vec2,
+    ) {
+        use std::io::Write as _;
+        let key = |id: egui::TextureId| match id {
+            egui::TextureId::Managed(n) => n,
+            egui::TextureId::User(n) => n | (1 << 40),
+        };
+        let mut textures: std::collections::HashMap<u64, egui::ColorImage> =
+            std::collections::HashMap::new();
+        let mut shapes = Vec::new();
+        for frame in 0..24 {
+            app.winamp.tap.push(&demo_sound(), 1.0);
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                    time: Some(f64::from(frame) / 60.0),
+                    ..Default::default()
+                },
+                |ui| app.frame_ui(ui),
+            );
+            for (id, delta) in output
+                .textures_delta
+                .set
+                .iter()
+                .flat_map(|(id, deltas)| deltas.iter().map(move |delta| (id, delta)))
+            {
+                let egui::ImageData::Color(image) = &delta.image;
+                match delta.pos {
+                    None => {
+                        textures.insert(key(*id), (**image).clone());
+                    }
+                    Some([x, y]) => {
+                        if let Some(whole) = textures.get_mut(&key(*id)) {
+                            for row in 0..image.size[1] {
+                                for column in 0..image.size[0] {
+                                    whole.pixels[(y + row) * whole.size[0] + x + column] =
+                                        image.pixels[row * image.size[0] + column];
                                 }
                             }
                         }
                     }
-                    for id in &output.textures_delta.free {
-                        textures.remove(&key(*id));
-                    }
-                    output.textures_delta.clear();
-                    shapes = output.shapes;
-                    std::thread::sleep(std::time::Duration::from_millis(16));
                 }
-                let name = format!("{look_name}-{scale}");
-                let mut file = std::io::BufWriter::new(
-                    std::fs::File::create(dir.join(format!("{name}.mesh"))).unwrap(),
-                );
-                for value in [ppp, 1600.0, 900.0] {
+            }
+            for id in &output.textures_delta.free {
+                textures.remove(&key(*id));
+            }
+            output.textures_delta.clear();
+            shapes = output.shapes;
+            std::thread::sleep(std::time::Duration::from_millis(16));
+        }
+        let mut file = std::io::BufWriter::new(
+            std::fs::File::create(dir.join(format!("{name}.mesh"))).unwrap(),
+        );
+        for value in [ppp, size.x, size.y] {
+            file.write_all(&value.to_le_bytes()).unwrap();
+        }
+        for primitive in ctx.tessellate(shapes, ppp) {
+            let egui::epaint::Primitive::Mesh(mesh) = primitive.primitive else {
+                continue;
+            };
+            let clip = primitive.clip_rect;
+            for value in [clip.min.x, clip.min.y, clip.max.x, clip.max.y] {
+                file.write_all(&value.to_le_bytes()).unwrap();
+            }
+            file.write_all(&key(mesh.texture_id).to_le_bytes()).unwrap();
+            file.write_all(&(mesh.vertices.len() as u32).to_le_bytes())
+                .unwrap();
+            file.write_all(&(mesh.indices.len() as u32).to_le_bytes())
+                .unwrap();
+            for vertex in &mesh.vertices {
+                for value in [vertex.pos.x, vertex.pos.y, vertex.uv.x, vertex.uv.y] {
                     file.write_all(&value.to_le_bytes()).unwrap();
                 }
-                for primitive in ctx.tessellate(shapes, ppp) {
-                    let egui::epaint::Primitive::Mesh(mesh) = primitive.primitive else {
-                        continue;
-                    };
-                    let clip = primitive.clip_rect;
-                    for value in [clip.min.x, clip.min.y, clip.max.x, clip.max.y] {
-                        file.write_all(&value.to_le_bytes()).unwrap();
-                    }
-                    file.write_all(&key(mesh.texture_id).to_le_bytes()).unwrap();
-                    file.write_all(&(mesh.vertices.len() as u32).to_le_bytes())
-                        .unwrap();
-                    file.write_all(&(mesh.indices.len() as u32).to_le_bytes())
-                        .unwrap();
-                    for vertex in &mesh.vertices {
-                        for value in [vertex.pos.x, vertex.pos.y, vertex.uv.x, vertex.uv.y] {
-                            file.write_all(&value.to_le_bytes()).unwrap();
-                        }
-                        file.write_all(&vertex.color.to_array()).unwrap();
-                    }
-                    for index in &mesh.indices {
-                        file.write_all(&index.to_le_bytes()).unwrap();
-                    }
-                }
-                for (id, image) in &textures {
-                    let mut file = std::io::BufWriter::new(
-                        std::fs::File::create(dir.join(format!("{name}.tex{id}"))).unwrap(),
-                    );
-                    file.write_all(&(image.size[0] as u32).to_le_bytes())
-                        .unwrap();
-                    file.write_all(&(image.size[1] as u32).to_le_bytes())
-                        .unwrap();
-                    for pixel in &image.pixels {
-                        file.write_all(&pixel.to_array()).unwrap();
-                    }
-                }
-                app.backend.shutdown();
+                file.write_all(&vertex.color.to_array()).unwrap();
             }
+            for index in &mesh.indices {
+                file.write_all(&index.to_le_bytes()).unwrap();
+            }
+        }
+        for (id, image) in &textures {
+            let mut file = std::io::BufWriter::new(
+                std::fs::File::create(dir.join(format!("{name}.tex{id}"))).unwrap(),
+            );
+            file.write_all(&(image.size[0] as u32).to_le_bytes())
+                .unwrap();
+            file.write_all(&(image.size[1] as u32).to_le_bytes())
+                .unwrap();
+            for pixel in &image.pixels {
+                file.write_all(&pixel.to_array()).unwrap();
+            }
+        }
+    }
+
+    /// SHOT_DUMP=dir: her window, 1920 by 1080 pixels at her zoom 0.8, with
+    /// three and six pages side by side, for pictures of more panes.
+    #[test]
+    #[ignore]
+    #[cfg(feature = "demo")]
+    fn dump_the_panes_for_pictures() {
+        let Some(dir) = std::env::var_os("SHOT_DUMP") else {
+            return;
+        };
+        let dir = std::path::PathBuf::from(dir);
+        let ppp = 0.8_f32;
+        let size = egui::vec2(1920.0 / ppp, 1040.0 / ppp);
+        for count in [2_usize, 3, 6] {
+            let (ctx, mut app) = accessible_app("pane-pictures");
+            ctx.set_pixels_per_point(ppp);
+            apply_flags(&mut app, Some("home"), None);
+            app.settings.sidebar_visible = true;
+            app.settings.more_panes = true;
+            app.settings.any_number_of_panes = true;
+            app.show_queue_panel = false;
+            app.show_lyrics_panel = false;
+            app.show_friends_panel = false;
+            let pages = [
+                Page::Playlist("pl0".into()),
+                Page::Album("alb0".into()),
+                Page::Artist("art0".into()),
+                Page::Playlist("pl1".into()),
+                Page::Playlist("pl2".into()),
+            ];
+            app.apply(Action::OpenInLibraryPane(pages[0].clone()), &ctx);
+            for page in pages.iter().skip(1).take(count - 2) {
+                app.apply(Action::OpenInNewPane(page.clone()), &ctx);
+            }
+            app.extra_pane_keys = Some(0);
+            dump_frames(&ctx, &mut app, &dir, &format!("panes-{count}"), ppp, size);
+            // How long a frame takes with them all drawn, once settled.
+            for _ in 0..10 {
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                        ..Default::default()
+                    },
+                    |ui| app.frame_ui(ui),
+                );
+                output.textures_delta.clear();
+            }
+            let start = Instant::now();
+            for _ in 0..60 {
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                        ..Default::default()
+                    },
+                    |ui| app.frame_ui(ui),
+                );
+                output.textures_delta.clear();
+                let _ = ctx.tessellate(output.shapes, ppp);
+            }
+            eprintln!(
+                "panes-{count}: {:.2} ms a frame",
+                start.elapsed().as_secs_f64() * 1000.0 / 60.0
+            );
+            app.backend.shutdown();
         }
     }
 

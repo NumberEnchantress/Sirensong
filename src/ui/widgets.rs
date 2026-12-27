@@ -1682,6 +1682,25 @@ pub(crate) fn open_in_library_pane_item(ui: &mut Ui, app: &mut App, page: &Page)
     {
         app.actions.push(Action::OpenInLibraryPane(page.clone()));
     }
+    open_in_new_pane_item(ui, app, page);
+}
+
+/// The menu item that shows `page` in a pane of its own after the others,
+/// with more panes on.
+pub(crate) fn open_in_new_pane_item(ui: &mut Ui, app: &mut App, page: &Page) {
+    if app.settings.more_panes
+        && !app.phone
+        && *page != Page::Library
+        && menu_item(
+            ui,
+            &app.palette,
+            Some(Icon::PanelRight),
+            // Translators: Menu item of a playlist, album, artist or podcast: shows it in a pane of its own, beside the others.
+            &gettext(app.locale, "Open in a new pane"),
+        )
+    {
+        app.actions.push(Action::OpenInNewPane(page.clone()));
+    }
 }
 
 /// The menu of a playlist, album, artist or show. With `library_rows`, one

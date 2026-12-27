@@ -1130,6 +1130,10 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let request_counter = gettext(locale, "Request counter");
     // Translators: A setting: the Queue, Lyrics and Listening activity panels may stay open side by side instead of one closing the others.
     let stack_panels = gettext(locale, "Side panels side by side");
+    // Translators: A setting: more pages may stand side by side in the middle of the window, as many as fit.
+    let more_panes = gettext(locale, "Allow as many panes as can fit");
+    // Translators: A setting under "Allow as many panes as can fit": no limit, the panes that do not fit scroll sideways.
+    let any_number_of_panes = gettext(locale, "Allow any number of panes");
     // Translators: A setting: turn the queue panel the other way up, the playing song on top of the queue.
     let queue_flipped = gettext(locale, "Queue the other way up");
     // Translators: A setting: ask LRCLIB, a lyrics service not run by Spotify, for lyrics Spotify does not have. LRCLIB is a name.
@@ -1450,6 +1454,23 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 "Play runs up the queue panel instead of down: the playing song on top of Queue with what comes next below it, under Recent's history, and in Both what played above it and what comes next below. Off, the next song sits just above the playing one and what played lies below it.",
             ),
         ),
+        RowText::new(
+            more_panes.clone(),
+            gettext(
+                locale,
+                "Menus offer Open in a new pane: the page stands beside the others in the middle, each with its own back, forward and width. As many fit as the window holds at their narrowest with the Library open; the Queue, Lyrics and Listening activity don't count. Turning this off closes no pane.",
+            ),
+        )
+        // A phone shows one pane at a time.
+        .when(!cfg!(target_os = "android") && !super::phone::panes::enabled()),
+        RowText::new(
+            any_number_of_panes.clone(),
+            gettext(
+                locale,
+                "No limit on panes: those that don't fit scroll sideways.",
+            ),
+        )
+        .when(!cfg!(target_os = "android") && !super::phone::panes::enabled()),
     ];
     for index in [8, 9, 10] {
         appearance_rows[index].available &= visualizers;
@@ -2026,6 +2047,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     }
     if !app.settings.home.playlist_map {
         appearance_rows[18].needs = Some(needs_on(locale, &playlist_map));
+    }
+    if !app.settings.more_panes {
+        appearance_rows[30].needs = Some(needs_on(locale, &more_panes));
     }
     if !show_pair {
         let follow = ThemeChoice::System.label(locale);
@@ -3654,6 +3678,18 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     }
                 },
             );
+            for (index, label) in [(29, &more_panes), (30, &any_number_of_panes)] {
+                filtered_row(ui, &palette, &needle, &appearance, &appearance_rows[index], |ui| {
+                    let value = if index == 29 {
+                        &mut app.settings.more_panes
+                    } else {
+                        &mut app.settings.any_number_of_panes
+                    };
+                    if widgets::switch(ui, &palette, label, value).changed() {
+                        changed = true;
+                    }
+                });
+            }
             filtered_row(
                 ui,
                 &palette,

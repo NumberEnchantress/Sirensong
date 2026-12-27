@@ -1043,6 +1043,11 @@ pub struct Settings {
     /// The Queue, Lyrics and Friends panels may stand open side by side;
     /// off, opening one closes the others.
     pub stack_side_panels: bool,
+    /// More pages may stand side by side in the middle, as many as fit at
+    /// their narrowest with the Library's pane open.
+    pub more_panes: bool,
+    /// With `more_panes`, any number: those that do not fit scroll sideways.
+    pub any_number_of_panes: bool,
     /// Where each side panel stands ([`side_panel_places`] reads it).
     pub side_panels: Vec<PanelPlace>,
     /// Which optional items the menus show.
@@ -1305,6 +1310,8 @@ impl Default for Settings {
             search_log: false,
             search_log_button: false,
             stack_side_panels: true,
+            more_panes: false,
+            any_number_of_panes: false,
             lyrics_scale: 1.0,
             lyrics_from_lrclib: true,
             menu_items: MenuItems::default(),
@@ -2902,6 +2909,14 @@ pub struct CachedPins {
     pub uris: Vec<String>,
 }
 
+/// A pane after the middle's, as the session keeps it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedPane {
+    pub page: String,
+    pub width: f32,
+}
+
 /// Restorable UI session: what was open when the app last closed.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -2920,6 +2935,9 @@ pub struct SessionState {
     /// The page the Library's pane held in place of the Library.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub library_page: Option<String>,
+    /// The panes after the middle's, in their order: their pages and widths.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub extra_panes: Vec<SavedPane>,
     /// Context URIs most recently played, newest first.
     pub recent_contexts: Vec<String>,
     /// What was playing when the app closed, to resume from a cold start.

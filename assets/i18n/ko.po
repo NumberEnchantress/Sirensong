@@ -6347,3 +6347,93 @@ msgstr "같은 곡을 연달아 재생하면 최근 항목에 ×3처럼 횟수�
 #: src/ui/widgets.rs
 msgid "Plays in a row: {count}"
 msgstr "연속 재생: {count}회"
+
+#. Translators: A setting: more pages may stand side by side in the middle of the window, as many as fit.
+#: src/ui/settings.rs
+msgid "Allow as many panes as can fit"
+msgstr "들어갈 수 있는 만큼 창 허용"
+
+#. Translators: A setting under "Allow as many panes as can fit": no limit, the panes that do not fit scroll sideways.
+#: src/ui/settings.rs
+msgid "Allow any number of panes"
+msgstr "창 개수 제한 없음"
+
+#. Translators: The explanation under Allow as many panes as can fit. "Open in a new pane" is a menu item; Queue, Lyrics and Listening activity are panels.
+#: src/ui/settings.rs
+msgid "Menus offer Open in a new pane: the page stands beside the others in the middle, each with its own back, forward and width. As many fit as the window holds at their narrowest with the Library open; the Queue, Lyrics and Listening activity don't count. Turning this off closes no pane."
+msgstr "메뉴에 '새 창에서 열기'가 생깁니다. 페이지가 가운데에서 다른 페이지 옆에 놓이고, 각각 뒤로·앞으로와 너비를 따로 가집니다. 라이브러리를 연 상태에서 가장 좁은 너비로 창에 들어가는 만큼 열 수 있으며, 재생목록·가사·청취 활동은 세지 않습니다. 끄더라도 창은 닫히지 않습니다."
+
+#. Translators: The explanation under Allow any number of panes.
+#: src/ui/settings.rs
+msgid "No limit on panes: those that don't fit scroll sideways."
+msgstr "창 개수에 제한이 없습니다. 들어가지 않는 창은 옆으로 스크롤됩니다."
+
+#. Translators: Menu item of a playlist, album, artist or podcast: shows it in a pane of its own, beside the others.
+#: src/ui/widgets.rs
+msgid "Open in a new pane"
+msgstr "새 창에서 열기"
+
+#. Translators: A pane did not open. {count} is how many panes fit. "Allow any number of panes" is a setting's name.
+#: src/app.rs
+msgid "No room for another pane: this window fits {count} at their narrowest. Close a pane, widen the window, or turn on Allow any number of panes in Settings."
+msgstr "창을 더 열 공간이 없습니다. 이 창에는 가장 좁은 너비로 {count}개가 들어갑니다. 창을 하나 닫거나, 창을 넓히거나, 설정에서 '창 개수 제한 없음'을 켜세요."
+
+#. Translators: Button over a page in a pane of its own: closes that pane.
+#: src/ui/panes.rs
+msgid "Close this pane"
+msgstr "이 창 닫기"
+
+#. Translators: Button over a page in a pane of its own: it changes places with the pane to its right.
+#: src/ui/panes.rs
+msgid "Move right"
+msgstr "오른쪽으로 이동"
+
+#. Translators: Button over a page in a pane of its own: it changes places with the pane to its left.
+#: src/ui/panes.rs
+msgid "Move left"
+msgstr "왼쪽으로 이동"
+
+#. Translators: Title of the note shown before music first plays on a phone itself.
+#: src/ui/dialogs.rs
+msgid "Play on this phone?"
+msgstr "이 휴대폰에서 재생할까요?"
+
+#. Translators: In the note before music first plays on a phone itself.
+#: src/ui/dialogs.rs
+msgid "You don't need this to browse, or to play on your other devices."
+msgstr "둘러보거나 다른 기기에서 재생할 때는 필요하지 않습니다."
+
+#. Translators: In the note before music first plays on a phone itself; a list of what it tells Spotify follows. librespot is a name.
+#: src/ui/dialogs.rs
+msgid "Playing here is a second Spotify sign-in, made through librespot, which is not an official player. It tells Spotify:"
+msgstr "여기서 재생하면 공식 플레이어가 아닌 librespot을 통해 Spotify에 두 번째로 로그인합니다. Spotify에 다음을 알립니다."
+
+#. Translators: In the list of what playing on a phone tells Spotify. Client ID is the name of a Spotify developer setting.
+#: src/ui/dialogs.rs
+msgid "Spotify's own app IDs, not your Client ID"
+msgstr "내 Client ID가 아닌 Spotify 자체의 앱 ID"
+
+#. Translators: In the list of what playing on a phone tells Spotify: it says it is the official Android app, on a Pixel phone that is not real. Pixel is a phone's name.
+#: src/ui/dialogs.rs
+msgid "the official Android app's version, and a made-up Pixel phone"
+msgstr "공식 Android 앱의 버전과 가상의 Pixel 휴대폰"
+
+#. Translators: In the list of what playing on a phone tells Spotify: it also says plainly that it is librespot. librespot is a name.
+#: src/ui/dialogs.rs
+msgid "also, openly, that it is librespot"
+msgstr "그리고 librespot이라는 사실도 숨김없이"
+
+#. Translators: In the list of what playing on a phone tells Spotify.
+#: src/ui/dialogs.rs
+msgid "your Android version, this device's name, and what you play"
+msgstr "내 Android 버전, 이 기기의 이름, 재생하는 음악"
+
+#. Translators: The end of the note before music first plays on a phone itself; Continue is the button under it.
+#: src/ui/dialogs.rs
+msgid "Nobody can promise how Spotify treats that. Nothing is sent unless you continue."
+msgstr "Spotify가 이를 어떻게 처리할지는 누구도 장담할 수 없습니다. 계속하지 않으면 아무것도 전송되지 않습니다."
+
+#. Translators: Button under the note before music first plays on a phone itself: it goes on and signs in to play.
+#: src/ui/dialogs.rs
+msgid "Continue"
+msgstr "계속"

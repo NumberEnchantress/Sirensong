@@ -14,6 +14,7 @@ pub mod library;
 pub mod login;
 pub(crate) mod lyrics;
 pub mod new_releases;
+mod panes;
 pub mod phone;
 mod picker;
 pub mod player_bar;
@@ -302,7 +303,13 @@ fn side_panel_grips(app: &mut App, ui: &mut egui::Ui) {
         .map(|(place, rect)| (Some(place.panel), *rect))
         .collect();
     if !open.is_empty() {
-        grips.push((None, page));
+        // With panes after pane 1, its grip stands over pane 1.
+        let middle = if app.extra_panes.is_empty() {
+            None
+        } else {
+            panes::middle_rect(&ctx).filter(|rect| rect.width() > GRIP_SIZE.x)
+        };
+        grips.push((None, middle.unwrap_or(page)));
     }
     for (panel, rect) in grips {
         let ppp = ctx.pixels_per_point();
@@ -647,29 +654,34 @@ fn central(app: &mut App, ui: &mut egui::Ui) {
         .frame(Frame::new().fill(app.palette.window))
         .show(ui, |ui| {
             let before = app.actions.len();
-            // The row is for two pages side by side; beside the Library,
-            // the top bar has pane 1's back and forward, and the Library's
-            // own grip swaps the panes.
-            if app.library_in_middle()
-                || !app.library_pane_shown()
-                || app.library_pane_page().is_none()
-            {
-                page_view(app, ui);
+            if app.extra_panes.is_empty() {
+                middle_pane(app, ui);
             } else {
-                // Pane 1's row, as pane 2 has over a page, with the page
-                // under it.
-                ui.add_space(4.0);
-                sidebar::pane_row(app, ui, false);
-                ui.add_space(4.0);
-                let rest = ui.available_rect_before_wrap();
-                let mut child =
-                    ui.new_child(egui::UiBuilder::new().id_salt("pane-1-page").max_rect(rest));
-                child.set_clip_rect(rest.intersect(ui.clip_rect()));
-                page_view(app, &mut child);
-                ui.advance_cursor_after_rect(ui.available_rect_before_wrap());
+                panes::show(app, ui);
             }
             app.open_beside_the_middle(before);
         });
+}
+
+/// Pane 1: the page in the middle, with its own row over it when a page
+/// stands in the Library's pane too.
+fn middle_pane(app: &mut App, ui: &mut egui::Ui) {
+    // The row is for two pages side by side; beside the Library, the top
+    // bar has pane 1's back and forward, and the Library's own grip swaps
+    // the panes.
+    if app.library_in_middle() || !app.library_pane_shown() || app.library_pane_page().is_none() {
+        page_view(app, ui);
+    } else {
+        // Pane 1's row, as pane 2 has over a page, with the page under it.
+        ui.add_space(4.0);
+        sidebar::pane_row(app, ui, false);
+        ui.add_space(4.0);
+        let rest = ui.available_rect_before_wrap();
+        let mut child = ui.new_child(egui::UiBuilder::new().id_salt("pane-1-page").max_rect(rest));
+        child.set_clip_rect(rest.intersect(ui.clip_rect()));
+        page_view(app, &mut child);
+        ui.advance_cursor_after_rect(ui.available_rect_before_wrap());
+    }
 }
 
 /// The page `app.page()` names, filling `ui`: in the middle of the window,
@@ -678,6 +690,8 @@ pub(crate) fn page_view(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     let tint = page_tint(app);
     let in_library_pane = app.drawing_library_pane();
+    let in_extra_pane = app.drawing_extra_pane();
+    let pane = app.pane_salt();
     let rect = ui.max_rect();
     if ui.input(|input| {
         input.pointer.any_pressed()
@@ -687,6 +701,7 @@ pub(crate) fn page_view(app: &mut App, ui: &mut egui::Ui) {
                 .is_some_and(|at| rect.contains(at))
     }) {
         app.library_pane_keys = in_library_pane;
+        app.extra_pane_keys = in_extra_pane;
     }
     let page = app.page().clone();
     let overview = matches!(
@@ -696,7 +711,7 @@ pub(crate) fn page_view(app: &mut App, ui: &mut egui::Ui) {
     // The wash belongs to the page's hero, so it scrolls away with
     // it. The page's offset is known once it has been laid out, so
     // the previous frame's serves.
-    let scrolled_id = Id::new(("page-scrolled", page.encode(), in_library_pane));
+    let scrolled_id = Id::new(("page-scrolled", page.encode(), pane));
     let scrolled = ui
         .ctx()
         .data(|data| data.get_temp::<f32>(scrolled_id))
@@ -715,7 +730,8 @@ pub(crate) fn page_view(app: &mut App, ui: &mut egui::Ui) {
     ui.spacing_mut().scroll.fade.strength = 0.0;
     // One banner at a time: a song that will not play matters more
     // than a slow app, which waits its turn. The middle shows them.
-    if app.dialog.is_none() && page != Page::Settings && !in_library_pane {
+    if app.dialog.is_none() && page != Page::Settings && !in_library_pane && in_extra_pane.is_none()
+    {
         if app.soloist_waiting() {
             soloist::banner(app, ui);
         } else if app.audio_key_banner {
@@ -916,7 +932,7 @@ pub(crate) fn jump_button(app: &mut App, ui: &mut egui::Ui, center: egui::Pos2, 
     };
     let response = ui.interact(
         rect,
-        Id::new(("jump", jump == Jump::Top, app.drawing_library_pane())),
+        Id::new(("jump", jump == Jump::Top, app.pane_salt())),
         sense,
     );
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, !there, &*label));

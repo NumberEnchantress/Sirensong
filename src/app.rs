@@ -575,6 +575,15 @@ impl PageView {
     }
 }
 
+/// A pane after the middle's, with more panes on: its page and its width.
+pub(crate) struct ExtraPane {
+    view: PageView,
+    pub(crate) width: f32,
+}
+
+/// A new pane's width, until it is dragged.
+pub(crate) const EXTRA_PANE_WIDTH: f32 = 480.0;
+
 pub struct App {
     pub dirs: AppDirs,
     pub(crate) storage_usage: crate::storage::Usage,
@@ -938,6 +947,13 @@ pub struct App {
     /// The Library pane's page was the last one clicked, so a list's keys
     /// are its own rather than the middle's.
     pub(crate) library_pane_keys: bool,
+    /// The panes after the middle's, with more panes on, in their order.
+    /// While one is drawn, or acts, it holds the middle's view instead.
+    pub(crate) extra_panes: Vec<ExtraPane>,
+    /// `page` and what goes with it are this extra pane's now.
+    in_extra_pane: Option<usize>,
+    /// The extra pane last clicked, whose page a list's keys are for.
+    pub(crate) extra_pane_keys: Option<usize>,
 
     pub saved: HashMap<String, bool>,
     saved_pending: HashSet<String>,
@@ -1916,6 +1932,23 @@ impl App {
                 .map(PageView::at),
             in_library_pane: false,
             library_pane_keys: false,
+            extra_panes: session
+                .extra_panes
+                .iter()
+                .filter_map(|pane| {
+                    let page = Page::decode(&pane.page)?;
+                    (page != Page::Library).then(|| ExtraPane {
+                        view: PageView::at(page),
+                        width: if pane.width > 0.0 {
+                            pane.width
+                        } else {
+                            EXTRA_PANE_WIDTH
+                        },
+                    })
+                })
+                .collect(),
+            in_extra_pane: None,
+            extra_pane_keys: None,
             saved: HashMap::new(),
             saved_pending: HashSet::new(),
             track_recordings: HashMap::new(),
@@ -2479,9 +2512,37 @@ impl App {
 
     /// The page in the middle of the window.
     pub(crate) fn middle_page(&self) -> &Page {
+        if let Some(pane) = self
+            .in_extra_pane
+            .and_then(|index| self.extra_panes.get(index))
+        {
+            return pane.view.page();
+        }
         match &self.library_page {
             Some(view) if self.in_library_pane => view.page(),
             _ => self.page(),
+        }
+    }
+
+    /// The page extra pane `index` holds.
+    pub(crate) fn extra_pane_page(&self, index: usize) -> Option<&Page> {
+        if self.in_extra_pane == Some(index) {
+            return Some(self.page());
+        }
+        self.extra_panes.get(index).map(|pane| pane.view.page())
+    }
+
+    /// The extra pane being drawn, or acting, if one is.
+    pub(crate) fn drawing_extra_pane(&self) -> Option<usize> {
+        self.in_extra_pane
+    }
+
+    /// Which pane is being drawn, for the ids of what it draws: 0 for the
+    /// middle, 1 for the Library's pane and 2 on for the panes after.
+    pub(crate) fn pane_salt(&self) -> usize {
+        match self.in_extra_pane {
+            Some(index) => index + 2,
+            None => usize::from(self.in_library_pane),
         }
     }
 
@@ -2497,6 +2558,9 @@ impl App {
     fn open_pages(&self) -> Vec<Page> {
         let mut pages = vec![self.middle_page().clone()];
         pages.extend(self.library_pane_page().cloned());
+        pages.extend(
+            (0..self.extra_panes.len()).filter_map(|index| self.extra_pane_page(index).cloned()),
+        );
         pages
     }
 
@@ -2519,11 +2583,27 @@ impl App {
     /// Whether the list keys are for the page being drawn, of the two that
     /// may be open.
     pub(crate) fn page_has_keys(&self) -> bool {
-        self.in_library_pane == self.library_pane_has_keys()
+        match (self.in_extra_pane, self.extra_pane_has_keys()) {
+            (Some(index), keys) => keys == Some(index),
+            (None, Some(_)) => false,
+            (None, None) => self.in_library_pane == self.library_pane_has_keys(),
+        }
+    }
+
+    /// The extra pane a list's keys are for, if one was clicked last.
+    fn extra_pane_has_keys(&self) -> Option<usize> {
+        self.extra_pane_keys
+            .filter(|index| *index < self.extra_panes.len())
     }
 
     /// The page the list keys are for.
     pub(crate) fn keys_page(&self) -> &Page {
+        if let Some(page) = self
+            .extra_pane_has_keys()
+            .and_then(|index| self.extra_pane_page(index))
+        {
+            return page;
+        }
         self.library_pane_page()
             .filter(|_| self.library_pane_has_keys())
             .unwrap_or_else(|| self.middle_page())
@@ -2536,6 +2616,15 @@ impl App {
             return Some(act(self));
         }
         self.library_page.as_ref()?;
+        // Out of an extra pane first, so the middle's view is the one swapped.
+        if let Some(index) = self.in_extra_pane {
+            self.in_extra_pane = None;
+            self.change_extra_pane(index);
+            let result = self.in_library_pane(act);
+            self.change_extra_pane(index);
+            self.in_extra_pane = Some(index);
+            return result;
+        }
         self.change_pane();
         self.in_library_pane = true;
         let result = act(self);
@@ -2555,6 +2644,167 @@ impl App {
         std::mem::swap(&mut self.list_end_y, &mut view.list_end_y);
         std::mem::swap(&mut self.list_end, &mut view.list_end);
         std::mem::swap(&mut self.scroll_return, &mut view.scroll_return);
+    }
+
+    fn change_extra_pane(&mut self, index: usize) {
+        let Some(pane) = self.extra_panes.get_mut(index) else {
+            return;
+        };
+        let view = &mut pane.view;
+        std::mem::swap(&mut self.history, &mut view.history);
+        std::mem::swap(&mut self.history_index, &mut view.history_index);
+        std::mem::swap(&mut self.page_scroll, &mut view.page_scroll);
+        std::mem::swap(&mut self.restore_scroll, &mut view.restore_scroll);
+        std::mem::swap(&mut self.list_end_y, &mut view.list_end_y);
+        std::mem::swap(&mut self.list_end, &mut view.list_end);
+        std::mem::swap(&mut self.scroll_return, &mut view.scroll_return);
+    }
+
+    /// Runs `act` with extra pane `index`'s page, history and place standing
+    /// for the middle's; nothing happens when there is no such pane.
+    pub(crate) fn in_extra_pane<R>(
+        &mut self,
+        index: usize,
+        act: impl FnOnce(&mut Self) -> R,
+    ) -> Option<R> {
+        if self.in_extra_pane == Some(index) {
+            return Some(act(self));
+        }
+        if index >= self.extra_panes.len() {
+            return None;
+        }
+        // Out of the pane standing in now, so the middle's view is swapped.
+        let library = std::mem::replace(&mut self.in_library_pane, false);
+        if library {
+            self.change_pane();
+        }
+        let other = self.in_extra_pane.take();
+        if let Some(other) = other {
+            self.change_extra_pane(other);
+        }
+        self.change_extra_pane(index);
+        self.in_extra_pane = Some(index);
+        let result = act(self);
+        self.in_extra_pane = None;
+        self.change_extra_pane(index);
+        if let Some(other) = other {
+            self.change_extra_pane(other);
+            self.in_extra_pane = Some(other);
+        }
+        if library {
+            self.change_pane();
+            self.in_library_pane = true;
+        }
+        Some(result)
+    }
+
+    /// Draws or handles something of extra pane `index`'s page: what it asks
+    /// to open, or to go back to, opens there, save the Library, which opens
+    /// in the middle.
+    pub(crate) fn with_extra_page<R>(
+        &mut self,
+        index: usize,
+        act: impl FnOnce(&mut Self) -> R,
+    ) -> Option<R> {
+        let before = self.actions.len();
+        let result = self.in_extra_pane(index, act)?;
+        for action in self.actions.iter_mut().skip(before) {
+            let here = match action {
+                Action::Open(page) => *page != Page::Library,
+                Action::OpenUri(_)
+                | Action::OpenSongRadio { .. }
+                | Action::Back
+                | Action::Forward => true,
+                _ => false,
+            };
+            if here {
+                let inner = std::mem::replace(action, Action::Back);
+                *action = Action::InPane(index, Box::new(inner));
+            }
+        }
+        Some(result)
+    }
+
+    /// How many panes may show pages side by side in a window `width` wide,
+    /// each at its narrowest, with the Library's pane open if it is shown.
+    /// The Queue, Lyrics and Listening activity are left out: they close.
+    pub(crate) fn panes_that_fit(&self, width: f32) -> usize {
+        let library = if self.settings.sidebar_visible {
+            crate::ui::SIDEBAR_PAGE_MIN_WIDTH
+        } else {
+            0.0
+        };
+        let pages = ((width - library) / crate::ui::PAGE_MIN_WIDTH)
+            .floor()
+            .max(1.0) as usize;
+        pages + usize::from(self.settings.sidebar_visible)
+    }
+
+    /// Opens `page` in a pane of its own after the others, when more panes
+    /// are on and, unless any number are, the window has room for it.
+    fn open_in_new_pane(&mut self, page: Page, width: f32) {
+        if page == Page::Library || self.phone || !self.settings.more_panes {
+            return;
+        }
+        // The Library's pane counts though it holds no page: it is there.
+        let open = 1 + usize::from(self.settings.sidebar_visible) + self.extra_panes.len();
+        let fit = self.panes_that_fit(width);
+        if !self.settings.any_number_of_panes && open >= fit {
+            self.toast(
+                // Translators: A pane did not open. {count} is how many panes fit. "Allow any number of panes" is a setting's name.
+                gettext(
+                    self.locale,
+                    "No room for another pane: this window fits {count} at their narrowest. Close a pane, widen the window, or turn on Allow any number of panes in Settings.",
+                )
+                .replace("{count}", &fit.to_string()),
+            );
+            return;
+        }
+        self.extra_panes.push(ExtraPane {
+            view: PageView::at(page.clone()),
+            width: EXTRA_PANE_WIDTH,
+        });
+        let index = self.extra_panes.len() - 1;
+        self.in_extra_pane(index, |app| app.open(page));
+        self.extra_pane_keys = Some(index);
+        self.session_dirty = true;
+    }
+
+    /// Closes extra pane `index`; those after it move up one.
+    fn close_extra_pane(&mut self, index: usize) {
+        if index >= self.extra_panes.len() {
+            return;
+        }
+        self.extra_panes.remove(index);
+        self.extra_pane_keys = match self.extra_pane_keys {
+            Some(keys) if keys == index => None,
+            Some(keys) if keys > index => Some(keys - 1),
+            keys => keys,
+        };
+        self.session_dirty = true;
+    }
+
+    /// Moves extra pane `from` to stand at `to`.
+    fn move_extra_pane(&mut self, from: usize, to: usize) {
+        let count = self.extra_panes.len();
+        if from >= count || to >= count || from == to {
+            return;
+        }
+        let pane = self.extra_panes.remove(from);
+        self.extra_panes.insert(to, pane);
+        if self.extra_pane_keys == Some(from) {
+            self.extra_pane_keys = Some(to);
+        }
+        self.session_dirty = true;
+    }
+
+    /// Closes the extra panes that hold `page`.
+    fn close_extra_panes_with(&mut self, page: &Page) {
+        for index in (0..self.extra_panes.len()).rev() {
+            if self.extra_pane_page(index) == Some(page) {
+                self.close_extra_pane(index);
+            }
+        }
     }
 
     /// Draws or handles something of the Library pane's page. What it asks
@@ -12306,6 +12556,9 @@ impl App {
                     {
                         self.leave_library_page();
                     }
+                    if !followed {
+                        self.close_extra_panes_with(&Page::Playlist(id.clone()));
+                    }
                 }
                 Err(error) => {
                     self.settle_playlist_edit(&format!("spotify:playlist:{id}"), false);
@@ -17243,6 +17496,15 @@ impl App {
             Action::InLibraryPane(inner) => {
                 self.in_library_pane(|app| app.apply(*inner, ctx));
             }
+            Action::InPane(index, inner) => {
+                self.in_extra_pane(index, |app| app.apply(*inner, ctx));
+            }
+            Action::OpenInNewPane(page) => {
+                let width = ctx.content_rect().width();
+                self.open_in_new_pane(page, width);
+            }
+            Action::CloseExtraPane(index) => self.close_extra_pane(index),
+            Action::MoveExtraPane { from, to } => self.move_extra_pane(from, to),
             Action::InMiddleLibrary(inner) => {
                 // Pane 1 starts from pane 2's look the first time it changes.
                 let settings = &mut self.settings;
@@ -18213,6 +18475,8 @@ impl App {
                 self.scroll_return = None;
                 self.history_index = 0;
                 self.leave_library_page();
+                self.extra_panes.clear();
+                self.extra_pane_keys = None;
             }
             Action::ToggleSidebar => {
                 self.settings.sidebar_visible = !self.settings.sidebar_visible;
@@ -21101,6 +21365,14 @@ impl App {
                 device_history: self.device_history.clone(),
                 last_page: Some(self.page().encode()),
                 library_page: self.library_pane_page().map(Page::encode),
+                extra_panes: (0..self.extra_panes.len())
+                    .filter_map(|index| {
+                        Some(crate::settings::SavedPane {
+                            page: self.extra_pane_page(index)?.encode(),
+                            width: self.extra_panes[index].width,
+                        })
+                    })
+                    .collect(),
                 recent_contexts: self.recent_contexts.clone(),
                 last_context: self.resume_context.clone(),
                 last_track: self.resume_track.clone(),
@@ -21643,7 +21915,7 @@ fn unix_now() -> u64 {
 /// This fork's own version: `v` and the round of changes it ships. A test
 /// holds it to the newest round in NOTES.md. Spotifast's version, which it
 /// is built on, shows beside it only in Settings.
-pub const FORK_VERSION: &str = "v144";
+pub const FORK_VERSION: &str = "v146";
 
 #[cfg(test)]
 #[test]
@@ -31394,6 +31666,139 @@ mod tests {
         assert_eq!(start(), Some(Page::Home), "pane 2 holds Home too");
         std::fs::write(dirs.session_file(), r#"{"library_page":"library"}"#).unwrap();
         assert_eq!(start(), None, "only a page the pane can hold");
+        let _ = std::fs::remove_dir_all(dirs.config.parent().unwrap());
+    }
+
+    /// With more panes on, pages open in panes of their own after pane 1,
+    /// each with its own history; as many as fit, or any number.
+    #[test]
+    fn more_panes_hold_pages_of_their_own() {
+        let ctx = egui::Context::default();
+        let mut app = test_app("more-panes");
+        let playlist = |id: &str| Page::Playlist(id.into());
+        app.settings.sidebar_visible = true;
+        app.open(playlist("middle"));
+        let pages = |app: &App| -> Vec<Page> {
+            (0..app.extra_panes.len())
+                .filter_map(|index| app.extra_pane_page(index).cloned())
+                .collect()
+        };
+
+        // #given more panes off, none opens
+        app.open_in_new_pane(playlist("one"), 3000.0);
+        assert!(app.extra_panes.is_empty(), "off by default");
+
+        // #when on, a window 1500 wide fits the Library's pane and three
+        // pages at their narrowest: pane 1 and two more
+        app.settings.more_panes = true;
+        assert_eq!(app.panes_that_fit(1500.0), 4);
+        app.open_in_new_pane(playlist("one"), 1500.0);
+        app.open_in_new_pane(playlist("two"), 1500.0);
+        assert_eq!(pages(&app), [playlist("one"), playlist("two")]);
+        app.open_in_new_pane(playlist("three"), 1500.0);
+        assert_eq!(app.extra_panes.len(), 2, "no room for a third");
+        assert_eq!(app.page(), &playlist("middle"));
+
+        // #when any number are allowed, the rest scroll sideways
+        app.settings.any_number_of_panes = true;
+        for id in ["three", "four", "five"] {
+            app.open_in_new_pane(playlist(id), 1500.0);
+        }
+        assert_eq!(app.extra_panes.len(), 5, "six pages side by side");
+        assert_eq!(app.open_pages().len(), 6, "the middle and five");
+
+        // What a pane's page asks for opens there; Back goes back there.
+        app.with_extra_page(1, |app| {
+            assert_eq!(app.page(), &playlist("two"));
+            assert_eq!(app.middle_page(), &playlist("middle"));
+            assert_eq!(app.pane_salt(), 3);
+            app.actions.push(Action::Open(Page::Album("a".into())));
+        });
+        app.apply_actions(&ctx);
+        assert_eq!(app.extra_pane_page(1), Some(&Page::Album("a".into())));
+        assert_eq!(app.page(), &playlist("middle"));
+        app.apply(Action::InPane(1, Box::new(Action::Back)), &ctx);
+        assert_eq!(app.extra_pane_page(1), Some(&playlist("two")));
+
+        // The Library pane and an extra one, one inside the other, each
+        // keep their own pages.
+        app.open_in_library_pane(playlist("side"));
+        app.with_library_page(|app| {
+            app.in_extra_pane(0, |app| {
+                assert_eq!(app.page(), &playlist("one"));
+                assert_eq!(app.middle_page(), &playlist("middle"));
+            });
+            assert_eq!(app.page(), &playlist("side"));
+        });
+        assert_eq!(app.page(), &playlist("middle"));
+        assert_eq!(app.library_pane_page(), Some(&playlist("side")));
+
+        // The keys follow the pane last clicked, and its moves.
+        app.extra_pane_keys = Some(0);
+        assert_eq!(app.keys_page(), &playlist("one"));
+        assert!(!app.page_has_keys(), "not the middle's");
+        assert_eq!(app.in_extra_pane(0, |app| app.page_has_keys()), Some(true));
+        app.apply(Action::MoveExtraPane { from: 0, to: 2 }, &ctx);
+        assert_eq!(
+            pages(&app),
+            [
+                playlist("two"),
+                playlist("three"),
+                playlist("one"),
+                playlist("four"),
+                playlist("five")
+            ]
+        );
+        assert_eq!(app.keys_page(), &playlist("one"));
+        app.apply(Action::CloseExtraPane(2), &ctx);
+        assert_eq!(app.extra_pane_keys, None, "its pane closed");
+        assert_eq!(app.keys_page(), &playlist("middle"));
+
+        // #when the settings go off, no pane closes
+        app.settings.more_panes = false;
+        app.settings.any_number_of_panes = false;
+        assert_eq!(app.extra_panes.len(), 4);
+        app.apply(Action::SignOutNow, &ctx);
+        assert!(app.extra_panes.is_empty(), "they go with the account");
+        app.backend.shutdown();
+    }
+
+    /// The panes after pane 1, their order and widths, are there after a
+    /// restart.
+    #[test]
+    fn more_panes_keep_their_pages_and_widths_across_a_restart() {
+        let mut app = test_app("more-panes-kept");
+        app.settings.more_panes = true;
+        app.settings.any_number_of_panes = true;
+        for id in ["one", "two", "three", "four"] {
+            app.open_in_new_pane(Page::Playlist(id.into()), 800.0);
+        }
+        app.extra_panes[1].width = 612.0;
+        app.save_session();
+        app.flush_files();
+        let dirs = app.dirs.clone();
+        app.backend.shutdown();
+        let mut app = App::new(
+            &Waker::default(),
+            dirs.clone(),
+            Settings::default(),
+            AppOptions {
+                media_controls: false,
+                restore_sign_in: false,
+                tray: false,
+                autostart: false,
+            },
+        );
+        app.backend.shutdown();
+        let pages: Vec<Page> = (0..app.extra_panes.len())
+            .filter_map(|index| app.extra_pane_page(index).cloned())
+            .collect();
+        assert_eq!(
+            pages,
+            ["one", "two", "three", "four"].map(|id| Page::Playlist(id.into()))
+        );
+        assert_eq!(app.extra_panes[1].width, 612.0);
+        assert_eq!(app.extra_panes[0].width, EXTRA_PANE_WIDTH);
         let _ = std::fs::remove_dir_all(dirs.config.parent().unwrap());
     }
 
