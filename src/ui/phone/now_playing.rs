@@ -42,14 +42,20 @@ const UNDER_COVER: f32 = 24.0 + 30.0 + 4.0 + 22.0 + 20.0 + 36.0 + 24.0 + 62.0 + 
 
 pub(crate) fn layout(rect: Rect) -> SheetLayout {
     let inner = rect.shrink2(vec2(SIDE, 0.0));
-    let close = Rect::from_min_size(pos2(inner.left() - 8.0, rect.top() + 8.0), Vec2::splat(44.0));
+    let close = Rect::from_min_size(
+        pos2(inner.left() - 8.0, rect.top() + 8.0),
+        Vec2::splat(44.0),
+    );
     let top = close.bottom() + 12.0;
     let side = (inner.width())
         .min(rect.bottom() - top - UNDER_COVER)
         .max(96.0);
     let cover = Rect::from_min_size(pos2(inner.center().x - side / 2.0, top), Vec2::splat(side));
     let title_top = cover.bottom() + 24.0;
-    let heart = Rect::from_min_size(pos2(inner.right() - 40.0, title_top - 5.0), Vec2::splat(40.0));
+    let heart = Rect::from_min_size(
+        pos2(inner.right() - 40.0, title_top - 5.0),
+        Vec2::splat(40.0),
+    );
     let title = Rect::from_min_max(
         pos2(inner.left(), title_top),
         pos2(heart.left() - 8.0, title_top + 30.0),
@@ -66,7 +72,10 @@ pub(crate) fn layout(rect: Rect) -> SheetLayout {
     let tiles_top = (transport.y + 31.0 + 28.0).max(rect.bottom() - 16.0 - TILE - 8.0);
     let tiles = Rect::from_min_max(
         pos2(inner.left(), tiles_top.min(rect.bottom() - TILE - 8.0)),
-        pos2(inner.right(), tiles_top.min(rect.bottom() - TILE - 8.0) + TILE),
+        pos2(
+            inner.right(),
+            tiles_top.min(rect.bottom() - TILE - 8.0) + TILE,
+        ),
     );
     SheetLayout {
         close,
@@ -103,11 +112,16 @@ fn sheet(app: &mut App, ui: &mut egui::Ui, fill: Color32) {
     // A swipe down anywhere the buttons don't take closes it. Added first,
     // so the buttons over it get their taps.
     let drag = ui.interact(rect, egui::Id::new(DRAG), Sense::drag());
+    // Read before `data_mut`: `drag_delta` reads the input, and the
+    // context is locked inside `data_mut`.
+    let delta = if drag.dragged() {
+        drag.drag_delta().y
+    } else {
+        0.0
+    };
     let pulled = ui.ctx().data_mut(|data| {
         let pulled = data.get_temp_mut_or_default::<f32>(egui::Id::new(DRAG));
-        if drag.dragged() {
-            *pulled += drag.drag_delta().y;
-        }
+        *pulled += delta;
         *pulled
     });
     if drag.drag_stopped() {
@@ -204,16 +218,31 @@ fn words(app: &mut App, ui: &mut egui::Ui, now: &NowPlaying, parts: &SheetLayout
     );
     line.spacing_mut().item_spacing.x = 0.0;
     if now.artists.is_empty() {
-        theme::text(&mut line, &now.subtitle, theme::regular(16.0), palette.secondary);
+        theme::text(
+            &mut line,
+            &now.subtitle,
+            theme::regular(16.0),
+            palette.secondary,
+        );
     }
     for (i, artist) in now.artists.iter().enumerate() {
         if i > 0 {
             theme::text(&mut line, ", ", theme::regular(16.0), palette.secondary);
         }
         let response = if artist.id.is_some() {
-            theme::link(&mut line, &artist.name, theme::regular(16.0), palette.secondary)
+            theme::link(
+                &mut line,
+                &artist.name,
+                theme::regular(16.0),
+                palette.secondary,
+            )
         } else {
-            theme::text(&mut line, &artist.name, theme::regular(16.0), palette.secondary)
+            theme::text(
+                &mut line,
+                &artist.name,
+                theme::regular(16.0),
+                palette.secondary,
+            )
         };
         if response.clicked()
             && let Some(id) = &artist.id
@@ -304,5 +333,81 @@ mod tests {
         assert!(!closes(20.0, 50.0));
         // Upwards, however fast, leaves it open.
         assert!(!closes(-200.0, CLOSE_SPEED + 100.0));
+    }
+
+    /// A real swipe through egui, frame by frame. It once locked the
+    /// context inside itself and froze the app, so it runs on its own
+    /// thread and fails, rather than hangs, if that comes back.
+    #[test]
+    fn swiping_the_sheet_down_closes_it_without_freezing() {
+        let (done, finished) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let root = std::env::temp_dir().join(format!(
+                "spotifast-sheet-test-{}-{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .expect("clock")
+                    .as_nanos()
+            ));
+            let mut app = App::new(
+                &crate::backend::Waker::default(),
+                crate::paths::AppDirs {
+                    config: root.join("config"),
+                    state: root.join("state"),
+                    cache: root.join("cache"),
+                },
+                crate::settings::Settings::default(),
+                crate::app::AppOptions {
+                    media_controls: false,
+                    restore_sign_in: false,
+                    tray: false,
+                    autostart: false,
+                },
+            );
+            app.now_playing_sheet = true;
+            let ctx = egui::Context::default();
+            crate::theme::install(&ctx);
+            let press = |pressed: bool, at: egui::Pos2| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            let start = egui::pos2(200.0, 300.0);
+            // egui finds what was pressed among the last frame's widgets,
+            // so the sheet is drawn once before the finger lands.
+            let mut frames = vec![
+                vec![egui::Event::PointerMoved(start)],
+                vec![press(true, start)],
+            ];
+            for step in 1..=10 {
+                frames.push(vec![egui::Event::PointerMoved(
+                    start + vec2(0.0, 30.0 * step as f32),
+                )]);
+            }
+            frames.push(vec![press(false, start + vec2(0.0, 300.0))]);
+            frames.push(Vec::new());
+            for (index, events) in frames.into_iter().enumerate() {
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            vec2(412.0, 915.0),
+                        )),
+                        time: Some(index as f64 / 60.0),
+                        events,
+                        ..Default::default()
+                    },
+                    |ui| show(&mut app, ui),
+                );
+                output.textures_delta.clear();
+            }
+            let _ = done.send(app.now_playing_sheet);
+        });
+        let open = finished
+            .recv_timeout(std::time::Duration::from_secs(60))
+            .expect("the sheet froze while being swiped");
+        assert!(!open, "a long swipe down closes the sheet");
     }
 }
