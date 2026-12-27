@@ -70,6 +70,16 @@ static HOST: OnceLock<Host> = OnceLock::new();
 /// Whether a new activity can be given to this process's event loop.
 static REOPENS: AtomicBool = AtomicBool::new(false);
 
+/// Whether eframe has made the app, at its first resume: see
+/// [`on_configuration_changed`].
+static APP_MADE: AtomicBool = AtomicBool::new(false);
+
+/// Called once eframe has made the app, which it does at the first resume,
+/// when the activity's window exists.
+pub fn app_made() {
+    APP_MADE.store(true, Ordering::Release);
+}
+
 /// The activity whose events reach the host, and what it has told of.
 #[derive(Clone, Copy)]
 struct Stage {
@@ -386,7 +396,22 @@ pass_on!(
     (rect: *const ARect),
     |_| ()
 );
-pass_on!(on_configuration_changed, onConfigurationChanged, (), |_| ());
+pass_on!(pass_on_configuration_changed, onConfigurationChanged, (), |_| ());
+
+/// A change of configuration (a turn of the phone, a new language) is
+/// passed on once eframe has made the app. winit tells of each one as a
+/// window event, and eframe ends its event loop, and so the app, at a window
+/// event that comes before the app is made: a phone turned in the first
+/// second of a launch closed the app. The window that comes next is made
+/// with the configuration as it is then, so nothing is lost.
+unsafe extern "C" fn on_configuration_changed(activity: *mut ANativeActivity) {
+    if APP_MADE.load(Ordering::Acquire) {
+        // SAFETY: Android's own call, passed on as it came.
+        unsafe { pass_on_configuration_changed(activity) };
+    } else {
+        log::info!("a change of configuration before the app was made, not passed on");
+    }
+}
 pass_on!(on_low_memory, onLowMemory, (), |_| ());
 
 unsafe extern "C" fn on_save_instance_state(
