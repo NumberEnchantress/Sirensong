@@ -31526,7 +31526,8 @@ mod tests {
         for _ in 0..3 {
             frame(&mut app, Vec::new());
         }
-        let grip = rect("sidebar").left_top() + egui::vec2(24.0, 6.0);
+        // The six dots sit at the top centre of the pane.
+        let grip = rect("sidebar").center_top() + egui::vec2(0.0, 6.0);
         let queue = rect("queue-panel").center();
         drag(&mut app, grip, queue, true);
         assert_eq!(library(&app), PanelEdge::Left, "Escape ended the drag");
@@ -31593,9 +31594,12 @@ mod tests {
         for _ in 0..3 {
             frame(&mut app, Vec::new());
         }
+        // The page's six dots sit at the top centre of the page, between
+        // the panels round it.
         let library = rect("sidebar");
-        let grip = egui::vec2(24.0, 6.0);
-        let at = egui::pos2(library.right(), library.top()) + grip;
+        let grip = egui::vec2(0.0, 6.0);
+        let middle = |left: f32, right: f32| egui::pos2((left + right) / 2.0, library.top());
+        let at = middle(library.right(), rect("queue-panel").left()) + grip;
         drag(&mut app, at, 990.0);
         assert_eq!(
             edges(&app),
@@ -31606,7 +31610,7 @@ mod tests {
         );
         let queue = rect("queue-panel");
         assert!((queue.left() - rect("sidebar").right()).abs() < 0.5);
-        let at = egui::pos2(queue.right(), queue.top()) + grip;
+        let at = middle(queue.right(), 1000.0) + grip;
         drag(&mut app, at, 5.0);
         assert_eq!(
             edges(&app),

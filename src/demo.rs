@@ -12940,12 +12940,13 @@ mod tests {
         app.backend.shutdown();
     }
 
-    /// The buttons follow the search field, on the left of the bar, and the
-    /// version comes after them, with the Library in its pane or swapped
-    /// into the middle. As the window narrows, or the interface zoom grows,
-    /// it goes before any button does.
+    /// Only the pane tiles follow the search field on the left of the bar;
+    /// the other buttons, the devices tile among them, are on the right,
+    /// with the version just before them, with the Library in its pane or
+    /// swapped into the middle. As the window narrows, or the interface
+    /// zoom grows, the version goes before any button does.
     #[test]
-    fn the_buttons_follow_the_field_and_the_version_gives_way_first() {
+    fn the_pane_tiles_follow_the_field_and_the_rest_keep_right() {
         let (ctx, mut app) = accessible_app("version-place");
         app.demo_windows_controls = true;
         app.settings.custom_titlebar = true;
@@ -12982,12 +12983,16 @@ mod tests {
             };
             let version = left(&|label| label == versions);
             let mini = left(&|label| label.starts_with("Mini player"));
-            // The tiles and the icon buttons, after the field.
-            let buttons: Vec<f64> = ["Connect to a device", "Lyrics", "Queue", "Settings"]
-            .iter()
-            .filter_map(|name| left(&|label| label == *name))
-            .collect();
-            (version, mini, buttons)
+            let named = |names: &[&str]| -> Vec<f64> {
+                names
+                    .iter()
+                    .filter_map(|name| left(&|label| label == *name))
+                    .collect()
+            };
+            // The pane tiles, after the field, and the buttons on the right.
+            let tiles = named(&["Lyrics", "Queue"]);
+            let right = named(&["Connect to a device", "Settings"]);
+            (version, mini, (tiles, right))
         };
         for swapped in [false, true] {
             if swapped {
@@ -12996,18 +13001,26 @@ mod tests {
             for _ in 0..2 {
                 place(&mut app, 1280.0);
             }
-            let (version, mini, buttons) = place(&mut app, 1280.0);
+            let (version, mini, (tiles, right)) = place(&mut app, 1280.0);
             let version = version.expect("the version is in a wide bar");
             let mini = mini.expect("the mini player button");
-            assert!(mini < version, "swapped {swapped}: {version} before {mini}");
+            assert_eq!(tiles.len(), 2, "swapped {swapped}: {tiles:?}");
+            assert_eq!(right.len(), 2, "swapped {swapped}: {right:?}");
             assert!(
-                mini < 1280.0 * 0.75,
-                "swapped {swapped}: the buttons at {mini} keep to the left"
+                tiles.iter().all(|&tile| tile < 1280.0 * 0.5),
+                "swapped {swapped}: the pane tiles at {tiles:?} keep to the left"
             );
-            assert_eq!(buttons.len(), 4, "swapped {swapped}: {buttons:?}");
             assert!(
-                buttons.iter().all(|&button| button < version),
-                "swapped {swapped}: a button at {buttons:?} after the version at {version}"
+                right
+                    .iter()
+                    .chain([&mini])
+                    .all(|&button| button > 1280.0 * 0.5),
+                "swapped {swapped}: {right:?} and {mini} keep to the right"
+            );
+            assert!(
+                tiles.iter().all(|&tile| tile < version)
+                    && right.iter().chain([&mini]).all(|&button| version < button),
+                "swapped {swapped}: the version at {version} is before the right buttons"
             );
             // Narrower, as at a larger zoom: once the version has gone the
             // mini player button is still there.
