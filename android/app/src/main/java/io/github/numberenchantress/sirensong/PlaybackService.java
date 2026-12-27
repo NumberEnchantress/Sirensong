@@ -208,6 +208,13 @@ public class PlaybackService extends Service {
                 views.setViewVisibility(R.id.widget_next, View.VISIBLE);
             } else {
                 // Nothing plays here: Play opens the app, where the queue is.
+                // Every view is set: the home screen keeps what a drawing
+                // leaves out from the one before.
+                views.setTextViewText(R.id.widget_title, context.getString(R.string.app_name));
+                views.setTextViewText(R.id.widget_artist, context.getString(R.string.widget_idle));
+                views.setImageViewResource(R.id.widget_art, R.mipmap.ic_launcher);
+                views.setImageViewResource(R.id.widget_play, android.R.drawable.ic_media_play);
+                views.setContentDescription(R.id.widget_play, context.getString(R.string.play));
                 views.setOnClickPendingIntent(R.id.widget_play, open);
                 views.setViewVisibility(R.id.widget_previous, View.GONE);
                 views.setViewVisibility(R.id.widget_next, View.GONE);
