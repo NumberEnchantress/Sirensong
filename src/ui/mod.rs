@@ -104,8 +104,15 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             ),
         );
     }
-    player_bar::show(app, ui);
-    if app.lyrics_fullscreen.is_some() {
+    // On a phone the Now Playing sheet takes the whole screen, the bar too.
+    let sheet = phone::panes::enabled() && app.now_playing_sheet;
+    if sheet {
+        phone::now_playing::show(app, ui);
+    } else {
+        player_bar::show(app, ui);
+    }
+    if sheet {
+    } else if app.lyrics_fullscreen.is_some() {
         lyrics::fullscreen(app, ui);
     } else if phone::panes::enabled() {
         phone::panes::top_bar(app, ui);

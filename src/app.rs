@@ -1059,6 +1059,9 @@ pub struct App {
     /// On a phone with a Devices pane, the list lives there and never opens
     /// as a popup.
     pub devices_in_pane: bool,
+    /// On a phone: the Now Playing sheet covers the panes and the player
+    /// bar, opened by tapping the song in the bar.
+    pub now_playing_sheet: bool,
     /// This is a phone: signing in for playback is explained first, and never
     /// offered ahead of the listener's other devices.
     pub phone: bool,
@@ -2040,6 +2043,7 @@ impl App {
             lyrics_line_shown: None,
             show_devices: false,
             devices_in_pane: false,
+            now_playing_sheet: false,
             phone: cfg!(target_os = "android"),
             toasts: Vec::new(),
             actions: Vec::new(),

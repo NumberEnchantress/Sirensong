@@ -139,6 +139,20 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     }
 }
 
+/// The bar's fill and, in song colours, the palette it draws in, for what
+/// stands in for the bar, such as the phone's Now Playing sheet.
+pub(super) fn colours(app: &App, ctx: &egui::Context) -> (Color32, Option<theme::Palette>) {
+    let theme = app.palette;
+    let fill = eased_fill(ctx, theme.panel, app.now_playing_tint());
+    let song = app
+        .settings
+        .song_colours
+        .then(|| app.song_art_palette())
+        .flatten()
+        .and_then(|art| song_palette(theme, art, fill));
+    (fill, song)
+}
+
 /// How strongly the song's colour must stand out from the bar behind it:
 /// the contrast asked of controls and large text.
 const SONG_CONTRAST: f32 = 3.0;
@@ -284,7 +298,7 @@ fn show_bar(app: &mut App, ui: &mut egui::Ui, fill: Color32) {
             grip(app, ui, behind);
             let layout = BarLayout::of(rect, app.settings.transport_side, app.settings.volume_box);
             now_playing_block(app, ui, layout.song, now.as_ref(), layout.compact);
-            transport_buttons(app, ui, now.as_ref(), layout.transport.center());
+            transport_buttons(app, ui, now.as_ref(), layout.transport.center(), 1.0);
             progress(app, ui, now.as_ref(), layout.progress, layout.compact, veil);
             let mut extras_ui = ui.new_child(
                 UiBuilder::new()
@@ -330,7 +344,7 @@ fn show_stacked(
         pos2(rect.left(), rect.bottom() - theme::PLAYER_BAR_HEIGHT),
         rect.max,
     );
-    transport_buttons(app, ui, now, pos2(bottom.center().x, bottom.top() + 26.0));
+    transport_buttons(app, ui, now, pos2(bottom.center().x, bottom.top() + 26.0), 1.0);
     let row = Rect::from_min_max(
         pos2(bottom.left(), bottom.top() + 50.0),
         pos2(bottom.right(), bottom.bottom() - 6.0),
@@ -1202,7 +1216,10 @@ fn now_playing_block(
     let offer_expand = art_available && !app.settings.art_expanded && app.settings.sidebar_visible;
     let over_expand = offer_expand && ui.rect_contains_pointer(expand_rect);
     if cover_response.clicked() && !over_expand {
-        if let Some(id) = &now.album_id {
+        // On a phone the song opens the Now Playing sheet, as phone players do.
+        if super::phone::panes::enabled() {
+            app.now_playing_sheet = true;
+        } else if let Some(id) = &now.album_id {
             app.actions.push(Action::Open(Page::Album(id.clone())));
         } else if let Some(id) = &now.show_id {
             app.actions.push(Action::Open(Page::Show(id.clone())));
@@ -1273,7 +1290,9 @@ fn now_playing_block(
         );
     }
     if title_response.clicked() {
-        if let Some(id) = &now.album_id {
+        if super::phone::panes::enabled() {
+            app.now_playing_sheet = true;
+        } else if let Some(id) = &now.album_id {
             app.actions.push(Action::Open(Page::Album(id.clone())));
         } else if let Some(id) = &now.show_id {
             app.actions.push(Action::Open(Page::Show(id.clone())));
@@ -1340,105 +1359,120 @@ fn now_playing_block(
     }
 
     if !now.is_episode {
-        let saved = app.is_saved(&now.uri).unwrap_or(false);
-        // A liked heart stays green under the pointer, like shuffle.
-        let (icon, color, hover, tooltip) = if saved {
-            (
-                Icon::HeartFilled,
-                palette.accent,
-                palette.accent_hover,
-                gettext(app.locale, "Add to playlist"),
-            )
-        } else {
-            (
-                Icon::Heart,
-                palette.secondary,
-                palette.text,
-                gettext(app.locale, "Save to Liked Songs"),
-            )
-        };
         // Sit the heart just past the actual text, not at the region's far
         // edge, so it stays visually attached to the title.
         let heart_x = (text_left + displayed_text_width + 21.0).min(region.right() - 21.0);
         let heart_rect = Rect::from_center_size(pos2(heart_x, cy), Vec2::splat(30.0));
-        let mut heart_ui = ui.new_child(
-            UiBuilder::new()
-                .max_rect(heart_rect)
-                .layout(Layout::centered_and_justified(egui::Direction::LeftToRight)),
-        );
-        let response = theme::icon_button(&mut heart_ui, icon, 17.0, color, hover, &tooltip);
-        let popup_id = egui::Id::new(LIKED_POPUP_ID);
-        let query_id = popup_id.with("query");
-        let checks_id = popup_id.with("checks");
-        // What the menu holds while open, dropped once it closes.
-        let forget = |ui: &mut egui::Ui| {
-            ui.data_mut(|data| {
-                data.remove::<String>(query_id);
-                data.remove::<PlaylistChecks>(checks_id);
-            });
-        };
-        // A liked song's heart opens a checklist of Liked Songs and the
-        // playlists, as Spotify's phone app does: checks change nothing
-        // until Done, and a click outside drops them. The first click on a
-        // song not yet liked still likes it at once (#792).
-        match song.as_ref().filter(|_| saved) {
-            None => {
-                egui::Popup::close_id(ui.ctx(), popup_id);
-                forget(ui);
-                if response.clicked() {
-                    app.actions.push(Action::ToggleSaved(now.uri.clone()));
-                }
+        heart(app, ui, now, song.as_ref(), heart_rect, 17.0);
+    }
+}
+
+/// The heart beside the playing song, in `heart_rect`: a song not yet
+/// liked is liked at once; a liked one opens the checklist of Liked Songs
+/// and the playlists.
+pub(super) fn heart(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    now: &NowPlaying,
+    song: Option<&crate::api::models::PlayableItem>,
+    heart_rect: Rect,
+    icon_size: f32,
+) {
+    let palette = app.palette;
+    let saved = app.is_saved(&now.uri).unwrap_or(false);
+    // A liked heart stays green under the pointer, like shuffle.
+    let (icon, color, hover, tooltip) = if saved {
+        (
+            Icon::HeartFilled,
+            palette.accent,
+            palette.accent_hover,
+            gettext(app.locale, "Add to playlist"),
+        )
+    } else {
+        (
+            Icon::Heart,
+            palette.secondary,
+            palette.text,
+            gettext(app.locale, "Save to Liked Songs"),
+        )
+    };
+    let mut heart_ui = ui.new_child(
+        UiBuilder::new()
+            .max_rect(heart_rect)
+            .layout(Layout::centered_and_justified(egui::Direction::LeftToRight)),
+    );
+    let response = theme::icon_button(&mut heart_ui, icon, icon_size, color, hover, &tooltip);
+    let popup_id = egui::Id::new(LIKED_POPUP_ID);
+    let query_id = popup_id.with("query");
+    let checks_id = popup_id.with("checks");
+    // What the menu holds while open, dropped once it closes.
+    let forget = |ui: &mut egui::Ui| {
+        ui.data_mut(|data| {
+            data.remove::<String>(query_id);
+            data.remove::<PlaylistChecks>(checks_id);
+        });
+    };
+    // A liked song's heart opens a checklist of Liked Songs and the
+    // playlists, as Spotify's phone app does: checks change nothing
+    // until Done, and a click outside drops them. The first click on a
+    // song not yet liked still likes it at once (#792).
+    match song.filter(|_| saved) {
+        None => {
+            egui::Popup::close_id(ui.ctx(), popup_id);
+            forget(ui);
+            if response.clicked() {
+                app.actions.push(Action::ToggleSaved(now.uri.clone()));
             }
-            Some(item) => {
-                let shown = egui::Popup::menu(&response)
-                    .id(popup_id)
-                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-                    .frame(super::widgets::menu_frame(&palette))
-                    .show(|ui| {
-                        let stored = ui.data(|data| data.get_temp::<String>(query_id));
-                        let fresh = stored.is_none();
-                        let mut query = stored.unwrap_or_default();
-                        let mut checks = ui
-                            .data(|data| data.get_temp::<PlaylistChecks>(checks_id))
-                            .filter(|checks| checks.uri == item.uri())
-                            .unwrap_or_else(|| PlaylistChecks::new(app, item));
-                        let before = app.actions.len();
-                        let field = super::widgets::playlist_picker(
-                            ui,
-                            app,
-                            std::slice::from_ref(item),
-                            &mut query,
-                            Some(&mut checks),
-                        );
-                        if fresh {
-                            field.request_focus();
+        }
+        Some(item) => {
+            let shown = egui::Popup::menu(&response)
+                .id(popup_id)
+                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                .frame(super::widgets::menu_frame(&palette))
+                .show(|ui| {
+                    let stored = ui.data(|data| data.get_temp::<String>(query_id));
+                    let fresh = stored.is_none();
+                    let mut query = stored.unwrap_or_default();
+                    let mut checks = ui
+                        .data(|data| data.get_temp::<PlaylistChecks>(checks_id))
+                        .filter(|checks| checks.uri == item.uri())
+                        .unwrap_or_else(|| PlaylistChecks::new(app, item));
+                    let before = app.actions.len();
+                    let field = super::widgets::playlist_picker(
+                        ui,
+                        app,
+                        std::slice::from_ref(item),
+                        &mut query,
+                        Some(&mut checks),
+                    );
+                    if fresh {
+                        field.request_focus();
+                    }
+                    super::widgets::menu_separator(ui, &palette);
+                    let done = ui
+                        .with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            theme::pill_button(ui, &palette, &gettext(app.locale, "Done"), true)
+                        })
+                        .inner
+                        .clicked();
+                    if done {
+                        if !checks.liked {
+                            app.actions.push(Action::ToggleSaved(now.uri.clone()));
                         }
-                        super::widgets::menu_separator(ui, &palette);
-                        let done = ui
-                            .with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                theme::pill_button(ui, &palette, &gettext(app.locale, "Done"), true)
-                            })
-                            .inner
-                            .clicked();
-                        if done {
-                            if !checks.liked {
-                                app.actions.push(Action::ToggleSaved(now.uri.clone()));
-                            }
-                            let changes = checks.changes(app, item);
-                            app.actions.extend(changes);
-                        }
-                        ui.data_mut(|data| {
-                            data.insert_temp(query_id, query);
-                            data.insert_temp(checks_id, checks);
-                        });
-                        // Done or New playlist closes it.
-                        if done || app.actions.len() > before {
-                            ui.close();
-                        }
+                        let changes = checks.changes(app, item);
+                        app.actions.extend(changes);
+                    }
+                    ui.data_mut(|data| {
+                        data.insert_temp(query_id, query);
+                        data.insert_temp(checks_id, checks);
                     });
-                if shown.is_none() {
-                    forget(ui);
-                }
+                    // Done or New playlist closes it.
+                    if done || app.actions.len() > before {
+                        ui.close();
+                    }
+                });
+            if shown.is_none() {
+                forget(ui);
             }
         }
     }
@@ -1473,7 +1507,7 @@ const TIME_ROOM: f32 = 48.0;
 /// The seek bar's room above and below, in a computer's bar.
 const PROGRESS_PAD: f32 = 12.0;
 
-fn transport_width() -> f32 {
+pub(super) fn transport_width() -> f32 {
     TRANSPORT_WIDTHS.iter().sum::<f32>() + TRANSPORT_GAP * 4.0
 }
 
@@ -1544,14 +1578,16 @@ impl BarLayout {
 }
 
 /// Shuffle, previous, play or pause, next and repeat, as tiles in a row
-/// centred on `centre`. Shuffle and repeat are switches: pressed in while
-/// on.
-fn transport_buttons(
+/// centred on `centre`, `scale` times their size in the bar. Shuffle and
+/// repeat are switches: pressed in while on.
+pub(super) fn transport_buttons(
     app: &mut App,
     ui: &mut egui::Ui,
     now: Option<&NowPlaying>,
     centre: egui::Pos2,
+    scale: f32,
 ) {
+    let widths = TRANSPORT_WIDTHS.map(|width| width * scale);
     let palette = app.palette;
     let enabled = now.is_some_and(|now| now.can_control) || app.is_connected();
     let playing = now.is_some_and(|now| now.playing);
@@ -1559,10 +1595,10 @@ fn transport_buttons(
     let shuffle = now.map_or_else(|| app.playing_context_shuffle(), |now| now.shuffle);
     let repeat = now.map(|now| now.repeat).unwrap_or_default();
 
-    let mut x = centre.x - transport_width() / 2.0;
+    let mut x = centre.x - transport_width() * scale / 2.0;
     let mut slot = |width: f32| {
         let rect = Rect::from_center_size(pos2(x + width / 2.0, centre.y), Vec2::splat(width));
-        x += width + TRANSPORT_GAP;
+        x += width + TRANSPORT_GAP * scale;
         rect
     };
     let centered = |ui: &mut egui::Ui, rect: Rect| {
@@ -1584,12 +1620,12 @@ fn transport_buttons(
         }
     };
 
-    let mut cell = centered(ui, slot(TRANSPORT_WIDTHS[0]));
+    let mut cell = centered(ui, slot(widths[0]));
     if theme::tile_button(
         &mut cell,
         &palette,
         Icon::Shuffle,
-        TRANSPORT_WIDTHS[0],
+        widths[0],
         switch(shuffle),
         &gettext(app.locale, "Shuffle"),
     )
@@ -1598,12 +1634,12 @@ fn transport_buttons(
         app.actions.push(Action::ToggleShuffle);
     }
 
-    let mut cell = centered(ui, slot(TRANSPORT_WIDTHS[1]));
+    let mut cell = centered(ui, slot(widths[1]));
     if theme::tile_button(
         &mut cell,
         &palette,
         Icon::SkipBackFilled,
-        TRANSPORT_WIDTHS[1],
+        widths[1],
         theme::Tile::Action,
         &gettext(app.locale, "Previous"),
     )
@@ -1612,12 +1648,12 @@ fn transport_buttons(
         app.actions.push(Action::Previous);
     }
 
-    let disc = slot(TRANSPORT_WIDTHS[2]);
+    let disc = slot(widths[2]);
     if loading || app.any_play_pending() {
         let mut cell = centered(ui, disc);
         theme::circle_spinner(
             &mut cell,
-            36.0,
+            36.0 * scale,
             palette.text,
             palette.window,
             &gettext(app.locale, "Loading…"),
@@ -1632,7 +1668,7 @@ fn transport_buttons(
             } else {
                 Icon::PlayFilled
             },
-            TRANSPORT_WIDTHS[2],
+            widths[2],
             theme::Tile::Main,
             &if playing {
                 gettext(app.locale, "Pause")
@@ -1646,12 +1682,12 @@ fn transport_buttons(
         }
     }
 
-    let mut cell = centered(ui, slot(TRANSPORT_WIDTHS[3]));
+    let mut cell = centered(ui, slot(widths[3]));
     if theme::tile_button(
         &mut cell,
         &palette,
         Icon::SkipForwardFilled,
-        TRANSPORT_WIDTHS[3],
+        widths[3],
         theme::Tile::Action,
         &gettext(app.locale, "Next"),
     )
@@ -1665,12 +1701,12 @@ fn transport_buttons(
         RepeatMode::Context => (Icon::Repeat, gettext(app.locale, "Repeat one")),
         RepeatMode::Track => (Icon::Repeat1, gettext(app.locale, "Repeat off")),
     };
-    let mut cell = centered(ui, slot(TRANSPORT_WIDTHS[4]));
+    let mut cell = centered(ui, slot(widths[4]));
     let repeat_tile = theme::tile_button(
         &mut cell,
         &palette,
         repeat_icon,
-        TRANSPORT_WIDTHS[4],
+        widths[4],
         switch(repeat != RepeatMode::Off),
         &tooltip,
     );
@@ -1686,7 +1722,7 @@ fn transport_buttons(
 /// The seek bar across `region`, with the times beside it, or, `compact`,
 /// with the song and the times over it. As tall as `region` when drawn as
 /// the song's waveform.
-fn progress(
+pub(super) fn progress(
     app: &mut App,
     ui: &mut egui::Ui,
     now: Option<&NowPlaying>,
@@ -2013,7 +2049,7 @@ fn typed_percent(text: &str) -> Option<u8> {
 
 /// The devices tile: pressed in while playing elsewhere, with that device's
 /// own icon.
-fn device_tile(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, tile: f32) {
+pub(super) fn device_tile(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, tile: f32) {
     let palette = app.palette;
     let remote = now.is_some_and(|now| !now.local) && !app.targets_own_soloist();
     let icon = now

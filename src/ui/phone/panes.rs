@@ -136,6 +136,17 @@ fn bring(state: &mut State, i: usize, width: f32) {
     state.place = state.order[i];
 }
 
+/// Whether the pane named `key` in the settings file is shown.
+pub(crate) fn shown(app: &App, key: &str) -> bool {
+    Pane::from_key(key).is_some_and(|pane| order(&app.settings.phone_panes).contains(&pane))
+}
+
+/// Brings the pane named `key` into view the next time the panes draw,
+/// for what opens a pane from over them, such as the Now Playing sheet.
+pub(crate) fn bring_soon(ctx: &Context, key: &'static str) {
+    ctx.data_mut(|data| data.insert_temp(Id::new(WANTED), key));
+}
+
 /// Where `pane` is in `order`.
 fn place(order: &[Pane], pane: Pane) -> Option<usize> {
     order.iter().position(|&p| p == pane)
@@ -261,6 +272,7 @@ const STATE: &str = "phone-panes";
 const PANE_WIDTH: &str = "phone-pane-width";
 const EDGE: &str = "phone-pane-edge";
 const OVERLAY: &str = "phone-overlay";
+const WANTED: &str = "phone-pane-wanted";
 
 /// Whether this build lays the app out as panes.
 pub(crate) fn enabled() -> bool {
@@ -553,6 +565,11 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui) {
     {
         bring(&mut state, i, width);
     }
+    if let Some(key) = ctx.data_mut(|data| data.remove_temp::<&'static str>(Id::new(WANTED)))
+        && let Some(i) = Pane::from_key(key).and_then(|pane| place(&state.order, pane))
+    {
+        bring(&mut state, i, width);
+    }
     if app.library_pane_page() != state.held_page.as_ref() {
         state.held_page = app.library_pane_page().cloned();
         if state.held_page.is_some()
@@ -754,6 +771,7 @@ enum Overlay {
     Dialog,
     Picker,
     Devices,
+    NowPlaying,
     FullScreenLyrics,
 }
 
@@ -763,6 +781,7 @@ fn overlay_on_top(
     dialog: bool,
     picker: bool,
     devices: bool,
+    now_playing: bool,
     lyrics: bool,
 ) -> Option<Overlay> {
     [
@@ -770,6 +789,7 @@ fn overlay_on_top(
         (dialog, Overlay::Dialog),
         (picker, Overlay::Picker),
         (devices, Overlay::Devices),
+        (now_playing, Overlay::NowPlaying),
         (lyrics, Overlay::FullScreenLyrics),
     ]
     .into_iter()
@@ -782,6 +802,7 @@ fn overlay(app: &App, ctx: &Context) -> Option<Overlay> {
         app.dialog.is_some(),
         app.picker.is_some(),
         app.show_devices && !app.devices_in_pane,
+        app.now_playing_sheet,
         app.lyrics_fullscreen.is_some(),
     )
 }
@@ -810,6 +831,7 @@ fn close_overlay_now(app: &mut App, ctx: &Context) {
         Overlay::Dialog => app.actions.push(Action::CloseDialog),
         Overlay::Picker => app.actions.push(Action::ClosePicker),
         Overlay::Devices => app.show_devices = false,
+        Overlay::NowPlaying => app.now_playing_sheet = false,
         Overlay::FullScreenLyrics => app.actions.push(Action::SetLyricsFullscreen(false)),
     }
     // The next frame tells the activity whether anything is left open.
@@ -1131,27 +1153,31 @@ mod tests {
 
     #[test]
     fn back_closes_what_is_on_top_first() {
-        assert_eq!(overlay_on_top(false, false, false, false, false), None);
-        // A menu opened over a dialog, over the full-screen lyrics, goes
+        assert_eq!(overlay_on_top(false, false, false, false, false, false), None);
+        // A menu opened over a dialog, over the Now Playing sheet, goes
         // first; then the dialog; and so on down.
         assert_eq!(
-            overlay_on_top(true, true, true, true, true),
+            overlay_on_top(true, true, true, true, true, true),
             Some(Overlay::Popup)
         );
         assert_eq!(
-            overlay_on_top(false, true, true, true, true),
+            overlay_on_top(false, true, true, true, true, true),
             Some(Overlay::Dialog)
         );
         assert_eq!(
-            overlay_on_top(false, false, true, true, true),
+            overlay_on_top(false, false, true, true, true, true),
             Some(Overlay::Picker)
         );
         assert_eq!(
-            overlay_on_top(false, false, false, true, true),
+            overlay_on_top(false, false, false, true, true, true),
             Some(Overlay::Devices)
         );
         assert_eq!(
-            overlay_on_top(false, false, false, false, true),
+            overlay_on_top(false, false, false, false, true, true),
+            Some(Overlay::NowPlaying)
+        );
+        assert_eq!(
+            overlay_on_top(false, false, false, false, false, true),
             Some(Overlay::FullScreenLyrics)
         );
     }

@@ -4,6 +4,7 @@
 //! but Android's, and the shared code reaches the phone only through them.
 
 pub mod network;
+pub mod now_playing;
 pub mod pager;
 pub mod panes;
 pub mod share;
