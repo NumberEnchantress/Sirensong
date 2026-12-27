@@ -12415,7 +12415,7 @@ mod tests {
             for (scale, ppp) in [(100, 0.8_f32), (150, 1.2)] {
                 let (ctx, mut app) = accessible_app("window-pictures");
                 ctx.set_pixels_per_point(ppp);
-                apply_flags(&mut app, None, Some("soloist-audio,queue,light"));
+                apply_flags(&mut app, None, Some("player-bar-both,queue,light"));
                 app.settings.player_bar_height = 150.0;
                 app.settings.player_bar_vis = crate::settings::PlayerBarVis::Both;
                 app.settings.vis_with_wave = look;
@@ -12429,7 +12429,7 @@ mod tests {
                     });
                     recorder.mark(crate::waveform::Mark::At { position_ms: 0 });
                     let sound = demo_sound();
-                    for _ in 0..40 {
+                    for _ in 0..240 {
                         recorder.record(&sound, 1.0);
                     }
                 }

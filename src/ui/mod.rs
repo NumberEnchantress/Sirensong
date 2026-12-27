@@ -305,9 +305,13 @@ fn side_panel_grips(app: &mut App, ui: &mut egui::Ui) {
         grips.push((None, page));
     }
     for (panel, rect) in grips {
+        let ppp = ctx.pixels_per_point();
         let grip = Rect::from_min_size(
-            egui::pos2(rect.left() + 12.0, rect.top() + 1.0),
-            vec2(GRIP_SIZE.x, GRIP_SIZE.y),
+            egui::pos2(
+                ((rect.center().x - GRIP_SIZE.x / 2.0) * ppp).round() / ppp,
+                ((rect.top() + 1.0) * ppp).round() / ppp,
+            ),
+            GRIP_SIZE,
         );
         let id = Id::new(("side-panel-grip", panel.map_or("page", SidePanel::id)));
         let mut child = ui.new_child(
@@ -323,11 +327,9 @@ fn side_panel_grips(app: &mut App, ui: &mut egui::Ui) {
                 } else {
                     palette.dim
                 };
-                for row in [-2.0, 2.0] {
-                    for column in [-6.0, 0.0, 6.0] {
-                        ui.painter()
-                            .circle_filled(rect.center() + vec2(column, row), 1.2, colour);
-                    }
+                let ppp = ui.ctx().pixels_per_point();
+                for dot in grip_dots(rect.center(), ppp) {
+                    ui.painter().circle_filled(dot, GRIP_DOT_RADIUS, colour);
                 }
                 response
             })
@@ -415,6 +417,36 @@ fn side_panel_grips(app: &mut App, ui: &mut egui::Ui) {
 
 /// The grip's size: two rows of three dots, in the panel's top margin.
 const GRIP_SIZE: egui::Vec2 = vec2(24.0, 10.0);
+/// How far apart the grip's dots are, across and down, before rounding to
+/// whole pixels.
+const GRIP_DOT_STEP: egui::Vec2 = vec2(6.0, 4.0);
+/// Each dot's radius.
+const GRIP_DOT_RADIUS: f32 = 1.2;
+
+/// The grip's six dots around `centre`: each on the middle of a pixel and
+/// the same whole number of pixels from the next, so they look even at any
+/// scaling.
+fn grip_dots(centre: egui::Pos2, pixels_per_point: f32) -> [egui::Pos2; 6] {
+    let ppp = pixels_per_point.max(0.1);
+    let step = (GRIP_DOT_STEP * ppp).round().max(vec2(2.0, 2.0));
+    let middle = egui::pos2((centre.x * ppp).floor() + 0.5, (centre.y * ppp).floor() + 0.5);
+    let mut dots = [egui::Pos2::ZERO; 6];
+    for (index, dot) in dots.iter_mut().enumerate() {
+        let column = (index % 3) as f32 - 1.0;
+        // Two rows, half a step either side of the middle, rounded down
+        // to whole pixels so both rows sit on pixel middles.
+        let row = if index < 3 {
+            -(step.y / 2.0).floor()
+        } else {
+            step.y - (step.y / 2.0).floor()
+        };
+        *dot = egui::pos2(
+            (middle.x + column * step.x) / ppp,
+            (middle.y + row) / ppp,
+        );
+    }
+    dots
+}
 
 /// The least the panels beside the page leave it. The top bar is over them
 /// all, so the page needs no room for its controls.
@@ -1464,6 +1496,30 @@ mod window_chrome_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The grip's dots sit on pixel middles, evenly spaced in whole pixels,
+    /// at every scaling.
+    #[test]
+    fn the_grip_dots_are_even_on_whole_pixels() {
+        for ppp in [1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0] {
+            for centre in [egui::pos2(100.0, 20.0), egui::pos2(333.37, 41.9)] {
+                let dots: Vec<egui::Pos2> = super::grip_dots(centre, ppp)
+                    .iter()
+                    .map(|dot| egui::pos2(dot.x * ppp, dot.y * ppp))
+                    .collect();
+                for dot in &dots {
+                    for value in [dot.x, dot.y] {
+                        assert!(((value - 0.5) - (value - 0.5).round()).abs() < 1e-3, "{dot:?} at {ppp}");
+                    }
+                }
+                let across = [dots[1].x - dots[0].x, dots[2].x - dots[1].x];
+                assert!((across[0] - across[1]).abs() < 1e-3, "{across:?} at {ppp}");
+                assert!((dots[3].x - dots[0].x).abs() < 1e-3);
+                assert!(dots[3].y > dots[0].y);
+                assert!((dots[4].y - dots[3].y).abs() < 1e-3);
+            }
+        }
+    }
 
     /// A page fades from its cover's colour while art tints the interface,
     /// otherwise from the palette's own wash, and from nothing when the

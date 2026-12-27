@@ -86,9 +86,9 @@ pub fn height(app: &App, ctx: &egui::Context) -> f32 {
 const GRIP_HEIGHT: f32 = 8.0;
 
 /// The grip along the bar's top edge, `rect` its outline: a drag sets the
-/// bar's height, a double click puts it back.
+/// bar's height, a double click puts it back. It draws nothing; the cursor
+/// shows it.
 fn grip(app: &mut App, ui: &egui::Ui, rect: Rect) {
-    let palette = app.palette;
     let band = Rect::from_min_max(
         pos2(rect.left(), rect.top() - GRIP_HEIGHT / 2.0),
         pos2(rect.right(), rect.top() + GRIP_HEIGHT / 2.0),
@@ -103,22 +103,7 @@ fn grip(app: &mut App, ui: &egui::Ui, rect: Rect) {
     let tip = gettext(app.locale, "Drag to change the player bar's height");
     response
         .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Other, ui.is_enabled(), &tip));
-    let active = response.hovered() || response.dragged();
-    let marks = if active {
-        palette.secondary
-    } else {
-        palette.dim
-    };
-    for row in 0..3 {
-        let y = rect.top() + 4.0 + row as f32 * 3.0;
-        ui.painter().line_segment(
-            [
-                pos2(rect.center().x - 14.0, y),
-                pos2(rect.center().x + 14.0, y),
-            ],
-            egui::Stroke::new(1.0, marks.gamma_multiply(if active { 1.0 } else { 0.7 })),
-        );
-    }
+    // No mark is drawn: the cursor says the edge resizes the bar.
     if response.dragged() {
         let size = ui.ctx().content_rect().size();
         let now = height_for(app.settings.player_bar_height, size);
@@ -353,6 +338,25 @@ fn alongside_wave(
     shown.then_some(app.settings.vis_with_wave)
 }
 
+/// How much of the bar's height the visualizer's box leaves clear above
+/// it, and again below.
+const VIS_CLEAR_SHARE: f32 = 1.0 / 6.0;
+/// How far a spectrum bar's glow reaches past the bar, up and down.
+const GLOW_SPREAD: f32 = 3.0;
+
+/// The invisible box the visualizer keeps to: as wide as `rect`, two thirds
+/// of its height and centred in it, its edges on whole pixels so nothing
+/// drawn inside can bleed a pixel past them at any scaling.
+fn vis_box(rect: Rect, pixels_per_point: f32) -> Rect {
+    let clear = rect.height() * VIS_CLEAR_SHARE;
+    let ppp = pixels_per_point.max(0.1);
+    let top = ((rect.top() + clear) * ppp).ceil() / ppp;
+    let bottom = ((rect.bottom() - clear) * ppp).floor() / ppp;
+    let left = (rect.left() * ppp).ceil() / ppp;
+    let right = (rect.right() * ppp).floor() / ppp;
+    Rect::from_min_max(pos2(left, top), pos2(right, bottom.max(top)))
+}
+
 /// A veil of the bar's own colour, whole over the seek bar and fading to
 /// nothing around it, so the visualizer is gone where the seek bar is and
 /// comes back softly around it.
@@ -400,6 +404,7 @@ fn visualizer(app: &mut App, ui: &egui::Ui, rect: Rect, now: Option<&NowPlaying>
     if alongside_wave(app, now) == Some(VisWithWave::Strip) {
         return sounding;
     }
+    let rect = vis_box(rect, ui.ctx().pixels_per_point());
     let dark = ui.visuals().dark_mode;
     let art = app.now_playing_palette();
     let accent = app.palette.accent;
@@ -693,16 +698,18 @@ fn spectrum(
     colours: &[Color32],
     strength: f32,
 ) {
+    // The glow reaches past each bar; keep it, and the caps, in `rect`.
+    let rect = rect.shrink2(vec2(SPECTRUM_GAP, GLOW_SPREAD));
     let bands = levels.len() as f32;
     let width = (rect.width() - SPECTRUM_GAP * (bands - 1.0)) / bands;
     // A full band reaches the top, with room above for its cap.
-    let reach = rect.height() - PEAK_GAP - PEAK_HEIGHT - 1.0;
+    let reach = (rect.height() - PEAK_GAP - PEAK_HEIGHT - 1.0).max(0.0);
     let mut mesh = egui::Mesh::default();
 
     for (index, (level, peak)) in levels.iter().zip(peaks).enumerate() {
         let left = rect.left() + index as f32 * (width + SPECTRUM_GAP);
         let colour = swept(colours, index as f32 / (bands - 1.0));
-        let height = level * reach;
+        let height = level.clamp(0.0, 1.0) * reach;
         if height >= 1.0 {
             let bar = Rect::from_min_max(
                 pos2(left, rect.bottom() - height),
@@ -711,7 +718,7 @@ fn spectrum(
             // The glow: the bar again, wider and fainter.
             shaded(
                 &mut mesh,
-                bar.expand2(vec2(SPECTRUM_GAP, 3.0)),
+                bar.expand2(vec2(SPECTRUM_GAP, GLOW_SPREAD)),
                 colour.gamma_multiply(GLOW_ALPHA * strength * 0.3),
                 colour.gamma_multiply(GLOW_ALPHA * strength),
             );
@@ -723,7 +730,7 @@ fn spectrum(
                 colour.gamma_multiply(foot),
             );
         }
-        let cap = peak * reach;
+        let cap = peak.clamp(0.0, 1.0) * reach;
         if cap >= 2.0 {
             let y = rect.bottom() - cap - PEAK_GAP;
             shaded(
@@ -750,11 +757,19 @@ fn waveform(
     if trace.len() < 2 {
         return;
     }
-    let reach = rect.height() * 0.46;
+    // The widest glow is a line `WAVE_LAYERS[0].0` across: half of it, and
+    // a pixel for its soft edge, stay inside `rect` at a full swing.
+    let spread = WAVE_LAYERS[0].0 / 2.0 + 1.0;
+    let rect = rect.shrink(spread);
+    let reach = (rect.height() / 2.0).max(0.0);
     let step = rect.width() / (trace.len() - 1) as f32;
     let midline = rect.center().y;
-    let point =
-        |index: usize, value: f32| pos2(rect.left() + index as f32 * step, midline - value * reach);
+    let point = |index: usize, value: f32| {
+        pos2(
+            rect.left() + index as f32 * step,
+            midline - value.clamp(-1.0, 1.0) * reach,
+        )
+    };
     let colour_at = |index: usize| swept(colours, index as f32 / (trace.len() - 1) as f32);
 
     // The shading between the wave and the midline.
@@ -1776,6 +1791,55 @@ fn extras(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, song_least
 #[cfg(test)]
 mod vis_with_wave_tests {
     use super::*;
+
+    /// The visualizer's box is two thirds of the bar, centred, on whole
+    /// pixels, and nothing the spectrum or the wave draws at full swing,
+    /// glow and caps included, leaves it, at any bar height or scaling.
+    #[test]
+    fn the_visualizer_keeps_to_its_box() {
+        let colours = [Color32::from_rgb(200, 80, 255), Color32::from_rgb(80, 200, 255)];
+        for ppp in [1.0, 1.25, 1.5, 1.75, 2.0, 3.0] {
+            for height in [64.0, 72.0, 88.0, 101.0, 120.0, 160.0, 240.0] {
+                let bar = Rect::from_min_size(pos2(0.0, 333.3), vec2(900.0, height));
+                let inside = vis_box(bar, ppp);
+                let clear = height / 6.0;
+                assert!(inside.top() >= bar.top() + clear - 1e-3, "{ppp} {height}");
+                assert!(inside.bottom() <= bar.bottom() - clear + 1e-3, "{ppp} {height}");
+                assert!(inside.height() >= height * 2.0 / 3.0 - 2.0 / ppp);
+                for edge in [inside.top(), inside.bottom()] {
+                    let px = edge * ppp;
+                    assert!((px - px.round()).abs() < 1e-3, "{edge} at {ppp}");
+                }
+                for (name, box_) in [("box", inside)] {
+                    let ctx = egui::Context::default();
+                    ctx.set_pixels_per_point(ppp);
+                    let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                        let painter = ui.painter().with_clip_rect(Rect::EVERYTHING);
+                        let full = vec![1.0; 40];
+                        spectrum(&painter, box_, &full, &full, &colours, LIGHT_STRENGTH);
+                        let swing: Vec<f32> = (0..200)
+                            .map(|i| if i % 2 == 0 { 1.0 } else { -1.0 })
+                            .collect();
+                        waveform(&painter, box_, &swing, &colours, LIGHT_STRENGTH);
+                    });
+                    let mut drawn = 0;
+                    for primitive in ctx.tessellate(output.shapes, ppp) {
+                        if let egui::epaint::Primitive::Mesh(mesh) = primitive.primitive {
+                            for vertex in mesh.vertices {
+                                drawn += 1;
+                                assert!(
+                                    box_.expand(1e-3).contains(vertex.pos),
+                                    "{name}: {:?} outside {box_:?} at {ppp}x, bar {height}",
+                                    vertex.pos
+                                );
+                            }
+                        }
+                    }
+                    assert!(drawn > 100, "{name}: nothing drawn");
+                }
+            }
+        }
+    }
 
     #[test]
     fn the_fade_hides_the_visualizer_over_the_seek_bar_and_softly_around_it() {
