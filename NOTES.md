@@ -1498,6 +1498,8 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **While the pointer is on the seek bar the motion calms to about a third**, so the place a click lands reads steadily; the playhead and the played part stay as they were, and a click still seeks to exactly where it is.
 - **While the window is not in front (a game, say), the moving seek bar asks for at most 30 frames a second.**
 - Code: `vis::StripGain`, `player_bar::strip_step`, `player_bar::strip_fps`, `widgets::strip_height`.
+- **The devices button moved to the left of the top bar**, after listening activity, the queue and lyrics, so every button that opens a pane is together. The account, settings, the mini player, MilkDrop and the version stay on the right.
+- **The sleep timer's moon moved from the player bar to the top bar**, after the pane buttons with a wider gap, since it opens a menu, not a pane. A phone, and a window narrower than 600 points, keep it in the player bar. The panels beside the page leave room for it. Code: `topbar::SLEEP_GAP`, `topbar::lead_tiles`, `player_bar::sleep_tile`.
 
 ### A click opens in its own pane, Ctrl+click in the other, 27 December 2026 (round 149)
 

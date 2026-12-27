@@ -1219,8 +1219,8 @@ const VOLUME_TRIANGLE: egui::Vec2 = egui::vec2(150.0, 28.0);
 const VOLUME_ROOM: f32 = VOLUME_TRIANGLE.x + 10.0;
 /// The volume's percent box's room, the % beside it and its gap.
 const VOLUME_BOX_ROOM: f32 = 52.0;
-/// The mute tile and the sleep timer's moon, with the gap between them.
-const EXTRA_TILES: f32 = 2.0 * TILE + 6.0;
+/// The mute tile. The sleep timer's moon is in the top bar.
+const EXTRA_TILES: f32 = TILE;
 /// The least the seek bar is given with the times beside it; narrower, the
 /// volume slider gives way, then the song's words, which go over it.
 const PROGRESS_LEAST: f32 = 320.0;
@@ -1802,17 +1802,16 @@ fn device_tile(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, tile:
 
 /// The right end of a computer's bar, laid from the right: the volume
 /// slider, when `volume`, then the mute tile. The devices, the queue,
-/// lyrics and listening activity open from the title bar.
+/// lyrics, listening activity and the sleep timer open from the top bar.
 fn desktop_extras(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, volume: bool) {
     ui.spacing_mut().item_spacing.x = 6.0;
     volume_controls(app, ui, now, volume, true, TILE);
-    sleep_tile(app, ui, TILE);
 }
 
 /// The sleep timer's moon, lit while it runs, and its menu: a time, the
 /// end of the song playing, or off. The menu's first line says when the
 /// music stops.
-fn sleep_tile(app: &mut App, ui: &mut egui::Ui, tile: f32) {
+pub(super) fn sleep_tile(app: &mut App, ui: &mut egui::Ui, tile: f32) {
     let palette = app.palette;
     let locale = app.locale;
     let status = sleep_status(app);

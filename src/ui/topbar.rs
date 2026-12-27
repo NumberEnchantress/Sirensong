@@ -47,6 +47,10 @@ const PANE_TILES: usize = 4;
 /// What one pane tile takes, with its gap, and the gap before the first.
 const PANE_TILE_WIDTH: f32 = ICON_BUTTON_SIZE + ITEM_SPACING;
 const PANE_TILES_GAP: f32 = 4.0;
+/// The gap between the pane tiles and the sleep timer's moon, and what the
+/// moon takes with it: the moon opens a menu, not a pane.
+const SLEEP_GAP: f32 = 16.0;
+const SLEEP_WIDTH: f32 = SLEEP_GAP + PANE_TILE_WIDTH;
 
 /// How many pane tiles fit in `room` beside `controls` and the badges as
 /// `icons`, keeping the field readable: they give way after the badges'
@@ -80,8 +84,8 @@ fn lead_id() -> egui::Id {
 }
 
 /// The narrowest the bar, and so the page under it, can be before its
-/// controls run into each other: the narrowest field, with the spinner and
-/// both badges as icons. Counting them even while they are away keeps the
+/// controls run into each other: the narrowest field, with the spinner, the
+/// sleep timer's moon and both badges as icons. Counting them even while they are away keeps the
 /// panels and the window from changing width as they come and go.
 pub fn least_width(ctx: &egui::Context) -> f32 {
     let lead = ctx
@@ -93,6 +97,7 @@ pub fn least_width(ctx: &egui::Context) -> f32 {
 fn least_width_after(lead: f32) -> f32 {
     lead + SEARCH_MIN
         + RIGHT_CONTROLS_WIDTH
+        + SLEEP_WIDTH
         + SPINNER_SIZE
         + ITEM_SPACING
         + 2.0 * (ITEM_SPACING + BADGE_CHIP)
@@ -428,6 +433,12 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     0.0
                 };
 
+            let controls = controls
+                + if super::player_bar::stacked(width) {
+                    0.0
+                } else {
+                    SLEEP_WIDTH
+                };
             let search_room = (ui.available_width() - window_controls.topbar_width).max(0.0);
             // A phone's player bar holds the pane tiles instead.
             let panes = if super::player_bar::stacked(width) {
@@ -440,6 +451,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             } else {
                 panes
             };
+            // A computer's sleep timer sits after the pane tiles; a phone's,
+            // and a narrow window's, stays in the player bar.
+            let moon = !super::player_bar::stacked(width);
             let controls = controls + pane_tiles_width(shown_panes);
             // What sits before the field: the page padding, the navigation
             // buttons, and any window buttons. The panels beside the page
@@ -550,12 +564,17 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 }
             }
 
-            // Only the pane tiles follow the field; the rest of the buttons
-            // sit at the right end, as they did before round 131.
+            // The pane tiles follow the field, the devices last, then the
+            // sleep timer's moon after a gap; the rest of the buttons sit at
+            // the right end.
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                if shown_panes > 1 {
+                if shown_panes > 0 {
                     ui.add_space(PANE_TILES_GAP);
                     lead_tiles(app, ui, shown_panes);
+                }
+                if moon {
+                    ui.add_space(SLEEP_GAP);
+                    super::player_bar::sleep_tile(app, ui, ICON_BUTTON_SIZE);
                 }
             });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -800,12 +819,6 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 {
                     app.actions.push(Action::ToggleWinampWindow);
                 }
-                // The devices tile leads the buttons at the right end, and
-                // gives way last.
-                if shown_panes > 0 {
-                    ui.add_space(PANE_TILES_GAP);
-                    tile(app, ui, Pane::Devices, ICON_BUTTON_SIZE);
-                }
                 // A quiet spinner once the app has been at something in the
                 // background for a while, long enough that fast requests
                 // never flash it.
@@ -1023,9 +1036,9 @@ fn pane_menu_items(app: &mut App, ui: &mut egui::Ui, shown: usize) {
 }
 
 /// The top bar's first `count` tiles, laid left to right so the one that
-/// gives way first stands furthest from the devices tile.
+/// gives way first stands furthest from the devices tile, which comes last.
 fn lead_tiles(app: &mut App, ui: &mut egui::Ui, count: usize) {
-    for &pane in PANES[1..count.min(PANE_TILES)].iter().rev() {
+    for &pane in PANES[..count.min(PANE_TILES)].iter().rev() {
         tile(app, ui, pane, ICON_BUTTON_SIZE);
     }
 }
@@ -1173,7 +1186,7 @@ mod topbar_fit_tests {
     fn the_least_width_holds_every_control_beside_the_field() {
         let lead = LEAD_GUESS;
         let room = least_width_after(lead) - lead;
-        let controls = RIGHT_CONTROLS_WIDTH + SPINNER_SIZE + ITEM_SPACING;
+        let controls = RIGHT_CONTROLS_WIDTH + SLEEP_WIDTH + SPINNER_SIZE + ITEM_SPACING;
         let fit = topbar_fit(room, controls, DEVICE + UPDATE, CHIP * 2.0);
         assert!(!fit.labels);
         assert_eq!(fit.search, SEARCH_MIN);

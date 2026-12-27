@@ -9662,10 +9662,10 @@ mod tests {
             // Shuffle to Repeat, the progress, mute and devices; the
             // volume where there's room, and a phone's pane tiles.
             assert!(found.len() >= 8, "{width}: {found:?}");
-            // A computer's bar has room for the sleep timer's moon.
+            // A computer's sleep timer is in the top bar, not here.
             if width >= 760.0 {
                 assert!(
-                    found.iter().any(|(label, _)| label == "Sleep timer"),
+                    !found.iter().any(|(label, _)| label == "Sleep timer"),
                     "{width}: {found:?}"
                 );
             }
@@ -13396,9 +13396,9 @@ mod tests {
         app.backend.shutdown();
     }
 
-    /// Only the pane tiles follow the search field on the left of the bar;
-    /// the other buttons, the devices tile among them, are on the right,
-    /// with the version just before them, with the Library in its pane or
+    /// The pane tiles follow the search field on the left of the bar, the
+    /// devices tile last, then the sleep timer's moon after a gap; the
+    /// other buttons are on the right, with the version just before them, with the Library in its pane or
     /// swapped into the middle. As the window narrows, or the interface
     /// zoom grows, the version goes before any button does.
     #[test]
@@ -13445,9 +13445,10 @@ mod tests {
                     .filter_map(|name| left(&|label| label == *name))
                     .collect()
             };
-            // The pane tiles, after the field, and the buttons on the right.
-            let tiles = named(&["Lyrics", "Queue"]);
-            let right = named(&["Connect to a device", "Settings"]);
+            // The pane tiles, after the field, the moon after them, and
+            // the buttons on the right.
+            let tiles = named(&["Queue", "Lyrics", "Connect to a device", "Sleep timer"]);
+            let right = named(&["Settings"]);
             (version, mini, (tiles, right))
         };
         for swapped in [false, true] {
@@ -13460,10 +13461,20 @@ mod tests {
             let (version, mini, (tiles, right)) = place(&mut app, 1280.0);
             let version = version.expect("the version is in a wide bar");
             let mini = mini.expect("the mini player button");
-            assert_eq!(tiles.len(), 2, "swapped {swapped}: {tiles:?}");
-            assert_eq!(right.len(), 2, "swapped {swapped}: {right:?}");
+            assert_eq!(tiles.len(), 4, "swapped {swapped}: {tiles:?}");
+            assert_eq!(right.len(), 1, "swapped {swapped}: {right:?}");
             assert!(
-                tiles.iter().all(|&tile| tile < 1280.0 * 0.5),
+                tiles.windows(2).all(|pair| pair[0] < pair[1]),
+                "swapped {swapped}: queue, lyrics, devices, moon in order: {tiles:?}"
+            );
+            // The moon stands apart from the tiles that open panes: they
+            // are 39 pt apart, the moon 16 pt more.
+            assert!(
+                tiles[2] - tiles[1] < 45.0 && tiles[3] - tiles[2] >= 50.0,
+                "swapped {swapped}: no gap before the moon: {tiles:?}"
+            );
+            assert!(
+                tiles.iter().all(|&tile| tile < 1280.0 * 0.6),
                 "swapped {swapped}: the pane tiles at {tiles:?} keep to the left"
             );
             assert!(
