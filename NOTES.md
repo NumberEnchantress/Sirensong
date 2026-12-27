@@ -1496,6 +1496,7 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **The listener's own lyrics still come first**: a `.lyrics.json` or `.lrc` file beside the song, then timed lyrics in its tags. A transcript made here comes next, before lyrics in its tags with no times, which come last.
 - **A line marked `"sure": "no"`** keeps its words and its time but fills as a whole, with no word times. `"yes"` and `"some"` fill word by word. Keys the reader doesn't know, such as `source` or a word's `prob`, are passed over.
 - Code: `paths::AppDirs::transcripts_dir`, `local_tags::{lyrics_with, transcript_name}`; `lyrics::from_word_json` reads `sure`.
+- **A pause is saved within moments.** Before, the saved session went on saying the song was playing until the next save, so if the app ended without a goodbye in the ten minutes after a pause (a crash, a forced close), the next start played the song by itself. A normal close, an update's included, already saved the pause; now an abrupt end does too. Code: `App::saved_as_playing`.
 
 ### The horizon glow and the idle stage, 27 December 2026 (round 152)
 

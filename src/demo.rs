@@ -12673,6 +12673,99 @@ mod tests {
         }
     }
 
+    /// Not a test: the horizon glow on and off by turns, a minute each, five
+    /// times, in one copy of the app paced at 60 frames a second, so the
+    /// machine's load is the same for both. GLOW_BLOCK_SECS and GLOW_TURNS
+    /// change the length and count.
+    #[test]
+    #[ignore]
+    #[cfg(feature = "demo")]
+    fn time_the_horizon_glow_by_turns() {
+        let secs: f64 = std::env::var("GLOW_BLOCK_SECS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(60.0);
+        let turns: usize = std::env::var("GLOW_TURNS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(5);
+        let ppp = 0.8_f32;
+        let size = egui::vec2(1920.0, 1040.0) / ppp;
+        let (ctx, mut app) = accessible_app("glow-turns");
+        ctx.set_pixels_per_point(ppp);
+        apply_flags(&mut app, Some("home"), Some("player-bar-spectrum"));
+        app.show_queue_panel = false;
+        app.show_lyrics_panel = false;
+        app.show_friends_panel = false;
+        app.settings.player_bar_vis = crate::settings::PlayerBarVis::Off;
+        let budget = std::time::Duration::from_secs_f64(1.0 / 60.0);
+        let begun = std::time::Instant::now();
+        let mut frame = 0u32;
+        let mut sums: [Vec<f64>; 2] = [Vec::new(), Vec::new()];
+        for turn in 0..turns * 2 {
+            let glow = turn % 2 == 0;
+            app.settings.horizon_glow = glow;
+            let block = std::time::Instant::now();
+            let mut ms = Vec::new();
+            let mut long = 0usize;
+            let mut skipped = 0;
+            while block.elapsed().as_secs_f64() < secs {
+                app.winamp.tap.push(&demo_sound(), 1.0);
+                let start = std::time::Instant::now();
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                        time: Some(begun.elapsed().as_secs_f64()),
+                        ..Default::default()
+                    },
+                    |ui| app.frame_ui(ui),
+                );
+                let shapes = std::mem::take(&mut output.shapes);
+                let _ = ctx.tessellate(shapes, ppp);
+                output.textures_delta.clear();
+                let took = start.elapsed();
+                frame += 1;
+                // The glow fades in and out over 0.3 s: skip the first second.
+                if skipped < 60 {
+                    skipped += 1;
+                } else {
+                    ms.push(took.as_secs_f64() * 1000.0);
+                    if took > budget {
+                        long += 1;
+                    }
+                }
+                if let Some(rest) = budget.checked_sub(took) {
+                    std::thread::sleep(rest);
+                }
+            }
+            let mut sorted = ms.clone();
+            sorted.sort_by(f64::total_cmp);
+            let pick = |q: f64| sorted[((sorted.len() - 1) as f64 * q) as usize];
+            let mean = ms.iter().sum::<f64>() / ms.len() as f64;
+            println!(
+                "TURN {:2} glow {}: {} frames in {:.0} s ({:.1} a second), median {:.3} ms, p95 {:.3} ms, mean {:.3} ms, over 16.7 ms {}",
+                turn + 1,
+                if glow { "on " } else { "off" },
+                ms.len() + skipped,
+                block.elapsed().as_secs_f64(),
+                (ms.len() + skipped) as f64 / block.elapsed().as_secs_f64(),
+                pick(0.5),
+                pick(0.95),
+                mean,
+                long
+            );
+            sums[usize::from(!glow)].push(pick(0.5));
+        }
+        let avg = |v: &Vec<f64>| v.iter().sum::<f64>() / v.len() as f64;
+        println!(
+            "GLOW TURNS: mean of the turn medians, on {:.3} ms, off {:.3} ms, over {} frames",
+            avg(&sums[0]),
+            avg(&sums[1]),
+            frame
+        );
+        app.backend.shutdown();
+    }
+
     /// Not a test: the horizon glow for a picture, dark, the demo playing in
     /// her window (1920 by 1040 pixels at zoom 0.8), with the glow on and
     /// off.

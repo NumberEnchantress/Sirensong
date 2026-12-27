@@ -775,6 +775,8 @@ pub struct App {
     /// should be written shortly, not only at exit.
     pub session_dirty: bool,
     last_session_save: Instant,
+    /// The session file last written says this computer was playing.
+    saved_as_playing: bool,
     /// Frames left to re-send the Winamp window's always-on-top level after the
     /// window opens. X11 window managers drop `_NET_WM_STATE_ABOVE` set before
     /// the window is mapped, so the creation-time level does not stick; a level
@@ -1847,6 +1849,7 @@ impl App {
             remote_poll_seq: 0,
             session_dirty: false,
             last_session_save: Instant::now(),
+            saved_as_playing: false,
             winamp_level_reassert: 0,
             page_scroll: None,
             restore_scroll: None,
@@ -6906,6 +6909,16 @@ impl App {
         // ends without a goodbye (a shutdown, a crash) resumes close by.
         if self.now_playing().is_some_and(|now| now.playing)
             && self.last_session_save.elapsed() > SESSION_REFRESH
+        {
+            self.session_dirty = true;
+        }
+        // A pause reaches the saved session too. Otherwise a run that ends
+        // without a goodbye soon after (a crash, a forced close) still reads
+        // as playing, and the next start plays the song by itself.
+        if self.saved_as_playing
+            && self
+                .now_playing_live()
+                .is_some_and(|now| !(now.local && now.playing))
         {
             self.session_dirty = true;
         }
@@ -21857,6 +21870,7 @@ impl App {
                     }
                 }),
             };
+            self.saved_as_playing = session.last_playing_at.is_some();
             if let Some(text) = session.encode() {
                 self.files.write(
                     &self.dirs.session_file(),
@@ -37704,6 +37718,38 @@ mod tests {
             app.last_session_save.elapsed() < SESSION_REFRESH,
             "saved again"
         );
+    }
+
+    /// A pause is saved within moments, so a run that ends without a goodbye
+    /// right after it (an update, a crash) does not start the song again by
+    /// itself on the next start.
+    #[test]
+    fn a_pause_reaches_the_saved_session_soon() {
+        let mut app = test_app("pause-saved");
+        app.local = playing_here(true, 61_000);
+        let ctx = egui::Context::default();
+        let pass = |app: &mut App| {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                app.background_frame(ui.ctx());
+            });
+            output.textures_delta.clear();
+        };
+        app.save_session();
+        assert!(app.saved_as_playing, "saved while playing");
+
+        // #when the song is paused here, and nothing else changes
+        app.local = playing_here(false, 61_000);
+        app.last_session_save = Instant::now() - Duration::from_secs(3);
+        pass(&mut app);
+
+        // #then the session is written again, no longer playing
+        assert!(!app.saved_as_playing, "the pause was saved");
+        app.flush_files();
+        let session = SessionState::load(&app.dirs.session_file());
+        app.backend.shutdown();
+        let _ = std::fs::remove_dir_all(app.dirs.config.parent().unwrap());
+        assert_eq!(session.last_playing_at, None);
+        assert_eq!(session.last_position_ms, 61_000);
     }
 
     /// eframe runs only the logic of a hidden, minimised or occluded window,
