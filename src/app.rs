@@ -2792,9 +2792,8 @@ impl App {
         }
         let pane = self.extra_panes.remove(from);
         self.extra_panes.insert(to, pane);
-        if self.extra_pane_keys == Some(from) {
-            self.extra_pane_keys = Some(to);
-        }
+        // The keys stay with the pane they were for, wherever it now stands.
+        self.extra_pane_keys = self.extra_pane_keys.map(|keys| moved_index(keys, from, to));
         self.session_dirty = true;
     }
 
@@ -21190,7 +21189,7 @@ impl App {
         if self.toasts.iter().any(|toast| {
             !toast.sticky() || toast.created.elapsed() < Duration::from_millis(200)
         }) {
-            ctx.request_repaint_after(TOAST_FRAME);
+            crate::theme::repaint_after(ctx, TOAST_FRAME);
         }
         if let Some(wait) = self.next_accent_retry(Instant::now()) {
             ctx.request_repaint_after(wait);
@@ -21915,6 +21914,19 @@ fn unix_now() -> u64 {
 /// This fork's own version: `v` and the round of changes it ships. A test
 /// holds it to the newest round in NOTES.md. Spotifast's version, which it
 /// is built on, shows beside it only in Settings.
+/// Where the item at `index` stands once the one at `from` moves to `to`.
+fn moved_index(index: usize, from: usize, to: usize) -> usize {
+    if index == from {
+        to
+    } else if from < index && index <= to {
+        index - 1
+    } else if to <= index && index < from {
+        index + 1
+    } else {
+        index
+    }
+}
+
 pub const FORK_VERSION: &str = "v146";
 
 #[cfg(test)]
@@ -31671,6 +31683,19 @@ mod tests {
 
     /// With more panes on, pages open in panes of their own after pane 1,
     /// each with its own history; as many as fit, or any number.
+    #[test]
+    fn the_keys_stay_with_their_pane_when_another_moves() {
+        // Four panes, keys on the third (2): the first moves to the end.
+        assert_eq!(moved_index(2, 0, 3), 1);
+        assert_eq!(moved_index(0, 0, 3), 3);
+        // The last moves to the front: the others step right.
+        assert_eq!(moved_index(2, 3, 0), 3);
+        assert_eq!(moved_index(3, 3, 0), 0);
+        // A move that does not pass it leaves it be.
+        assert_eq!(moved_index(3, 0, 1), 3);
+        assert_eq!(moved_index(0, 2, 3), 0);
+    }
+
     #[test]
     fn more_panes_hold_pages_of_their_own() {
         let ctx = egui::Context::default();

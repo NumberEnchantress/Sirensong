@@ -68,6 +68,7 @@ pub(super) fn show(app: &mut App, ui: &mut egui::Ui) {
                 super::middle_pane(app, &mut child);
             }
             x += middle;
+            let mut grips: Vec<(usize, Rect, egui::Response)> = Vec::new();
             for (index, width) in extra.into_iter().enumerate() {
                 let line = Rect::from_min_size(pos2(x, area.top()), vec2(DIVIDER, area.height()));
                 let grab = ui.interact(
@@ -103,10 +104,105 @@ pub(super) fn show(app: &mut App, ui: &mut egui::Ui) {
                     );
                     child.set_clip_rect(rect.intersect(clip));
                     extra_pane(app, &mut child, index);
+                    grips.push((index, rect, grip(app, ui, rect, index)));
                 }
                 x += width;
             }
+            dragging(app, ui, &grips);
         });
+}
+
+/// The six dots at the top centre of extra pane `rect`, as on the other
+/// panes, dragged to move the pane among the others.
+fn grip(app: &App, ui: &mut egui::Ui, rect: Rect, index: usize) -> egui::Response {
+    let ppp = ui.ctx().pixels_per_point();
+    let size = super::GRIP_SIZE;
+    let at = Rect::from_min_size(
+        pos2(
+            ((rect.center().x - size.x / 2.0) * ppp).round() / ppp,
+            ((rect.top() + 1.0) * ppp).round() / ppp,
+        ),
+        size,
+    );
+    let response = ui.interact(at, Id::new(("extra-pane-grip", index)), Sense::drag());
+    let colour = if response.hovered() || response.dragged() {
+        app.palette.text
+    } else {
+        app.palette.dim
+    };
+    if ui.is_rect_visible(at) {
+        for dot in super::grip_dots(at.center(), ppp) {
+            ui.painter().circle_filled(dot, super::GRIP_DOT_RADIUS, colour);
+        }
+    }
+    let label = gettext(app.locale, "Move panel").into_owned();
+    response.widget_info(move || {
+        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label.clone())
+    });
+    if response.hovered() && !response.dragged() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+    }
+    response
+}
+
+/// While a pane's dots are dragged, a line shows where it would land; let
+/// go, it moves there.
+fn dragging(app: &mut App, ui: &egui::Ui, grips: &[(usize, Rect, egui::Response)]) {
+    let Some((from, _, response)) = grips
+        .iter()
+        .find(|(_, _, response)| response.dragged() || response.drag_stopped())
+    else {
+        return;
+    };
+    let Some(pointer) = ui.ctx().pointer_latest_pos() else {
+        return;
+    };
+    let others: Vec<Rect> = grips
+        .iter()
+        .filter(|(index, _, _)| index != from)
+        .map(|(_, rect, _)| *rect)
+        .collect();
+    let to = landing(pointer.x, &others);
+    // The line stands at the left edge of the pane it would go before, or
+    // after the last.
+    let line = others
+        .get(to)
+        .map(|rect| rect.left())
+        .or_else(|| others.last().map(|rect| rect.right()));
+    let Some(line) = line else {
+        return;
+    };
+    if response.dragged() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+        let area = ui.clip_rect();
+        ui.ctx()
+            .layer_painter(egui::LayerId::new(
+                egui::Order::Foreground,
+                Id::new("extra-pane-landing"),
+            ))
+            .line_segment(
+                [pos2(line, area.top()), pos2(line, area.bottom())],
+                Stroke::new(3.0, app.palette.accent),
+            );
+    }
+    if response.drag_stopped() {
+        // Panes scrolled out of sight are not in `others`, so the landing
+        // place counts from the first one shown.
+        let first_shown = grips.first().map_or(0, |(index, _, _)| *index);
+        let to = (first_shown + to).min(app.extra_panes.len().saturating_sub(1));
+        if to != *from {
+            app.actions.push(Action::MoveExtraPane { from: *from, to });
+        }
+    }
+}
+
+/// Where a pane let go at `x` lands among the `others`, in order: before
+/// the first whose middle is right of `x`.
+fn landing(x: f32, others: &[Rect]) -> usize {
+    others
+        .iter()
+        .take_while(|rect| rect.center().x < x)
+        .count()
 }
 
 /// Extra pane `index`: its row, and its page under it.
@@ -189,4 +285,21 @@ fn row(app: &mut App, ui: &mut egui::Ui, index: usize) {
             }
         });
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_pane_let_go_lands_before_the_first_whose_middle_is_past_it() {
+        let pane = |left: f32| Rect::from_min_size(pos2(left, 0.0), vec2(100.0, 50.0));
+        let others = [pane(0.0), pane(100.0), pane(200.0)];
+        assert_eq!(landing(-10.0, &others), 0);
+        assert_eq!(landing(49.0, &others), 0);
+        assert_eq!(landing(51.0, &others), 1);
+        assert_eq!(landing(160.0, &others), 2);
+        assert_eq!(landing(400.0, &others), 3);
+        assert_eq!(landing(10.0, &[]), 0);
+    }
 }
