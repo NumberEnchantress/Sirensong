@@ -2026,9 +2026,7 @@ mod tests {
         let seen = std::sync::Arc::clone(&delays);
         ctx.set_request_repaint_callback(move |info| seen.lock().unwrap().push(info.delay));
         note_screen_hz(&ctx, 59);
-        let _ = ctx.run(egui::RawInput::default(), |ctx| {
-            visualiser_frame(ctx, Some(60))
-        });
+        visualiser_frame(&ctx, Some(60));
         let asked = delays.lock().unwrap().clone();
         assert!(!asked.is_empty());
         assert!(asked.iter().all(|delay| delay.is_zero()), "{asked:?}");
