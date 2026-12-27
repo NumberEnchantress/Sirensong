@@ -6405,3 +6405,23 @@ msgstr "歌词逐字填色"
 #: src/ui/settings.rs
 msgid "The line being sung fills with colour word by word, as in karaoke: by each word's time where the lyrics give one, or else spread over the line by the length of its words. Off, the whole line lights at once."
 msgstr "正在唱的那一行像卡拉 OK 一样逐字填色：歌词给出每个词的时间时按时间，否则按词的长度分布在整行上。关闭后整行一次点亮。"
+
+#. Translators: A setting: the music glows as a thin moving skyline along the player bar's top edge.
+#: src/ui/settings.rs
+msgid "Horizon glow"
+msgstr "地平线光晕"
+
+#. Translators: A setting: once the mouse has been still a while, the player bar dims and the music fills it as moving bars.
+#: src/ui/settings.rs
+msgid "Idle stage"
+msgstr "闲置舞台"
+
+#. Translators: Explains the setting Horizon glow.
+#: src/ui/settings.rs
+msgid "The music rises as a soft glow above the player bar's top edge, the bass in the middle and the treble out towards the ends. It rests while nothing plays, and while another window is in front or this one is hidden."
+msgstr "音乐化作柔和的光晕，从播放栏上沿升起，低音在中间，高音向两端。没有播放、其他窗口在前面或本窗口隐藏时，它会停下。"
+
+#. Translators: Explains the setting Idle stage.
+#: src/ui/settings.rs
+msgid "When the mouse has been still for a few seconds while a song plays, the player bar dims and the music fills it as moving bars. Move the mouse or press a key and the controls come straight back."
+msgstr "播放歌曲时，鼠标静止几秒后，播放栏会变暗，音乐化作跳动的柱条填满它。移动鼠标或按任意键，控件会立刻回来。"

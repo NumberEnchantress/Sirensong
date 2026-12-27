@@ -1432,6 +1432,17 @@ pub struct App {
     pub(crate) strip_gain: crate::vis::StripGain,
     pub(crate) strip_last: Option<std::time::Instant>,
     pub(crate) strip_levels: Option<Vec<f32>>,
+    /// The horizon glow and the idle stage share a spectrum of their own:
+    /// its loudness gain, when it last stepped, the bands this frame (none
+    /// at rest), how present the glow is and how far up the stage has come
+    /// (each 0 to 1), and when a key or click last came.
+    pub(crate) glow_analyser: crate::vis::WideAnalyser,
+    pub(crate) glow_gain: crate::vis::StripGain,
+    pub(crate) glow_last: Option<std::time::Instant>,
+    pub(crate) glow_levels: Option<Vec<f32>>,
+    pub(crate) glow_presence: f32,
+    pub(crate) stage_shown: f32,
+    pub(crate) stage_input_at: f64,
     /// The window's pixels per point when it last drew, so artwork chosen
     /// away from the drawing code fits the display it lands on.
     pub pixels_per_point: f32,
@@ -2200,6 +2211,13 @@ impl App {
             strip_gain: crate::vis::StripGain::default(),
             strip_last: None,
             strip_levels: None,
+            glow_analyser: crate::vis::WideAnalyser::default(),
+            glow_gain: crate::vis::StripGain::default(),
+            glow_last: None,
+            glow_levels: None,
+            glow_presence: 0.0,
+            stage_shown: 0.0,
+            stage_input_at: f64::NEG_INFINITY,
             pixels_per_point: 1.0,
         };
         app.local.volume = app.settings.volume;
@@ -22338,7 +22356,7 @@ fn moved_index(index: usize, from: usize, to: usize) -> usize {
     }
 }
 
-pub const FORK_VERSION: &str = "v151";
+pub const FORK_VERSION: &str = "v152";
 
 #[cfg(test)]
 #[test]

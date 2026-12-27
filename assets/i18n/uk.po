@@ -6616,3 +6616,23 @@ msgstr "Текст заповнюється по словах"
 #: src/ui/settings.rs
 msgid "The line being sung fills with colour word by word, as in karaoke: by each word's time where the lyrics give one, or else spread over the line by the length of its words. Off, the whole line lights at once."
 msgstr "Рядок, що співається, заповнюється кольором слово за словом, як у караоке: за часом кожного слова, якщо текст його вказує, інакше розподіляючись по рядку за довжиною слів. Якщо вимкнено, увесь рядок загоряється одразу."
+
+#. Translators: A setting: the music glows as a thin moving skyline along the player bar's top edge.
+#: src/ui/settings.rs
+msgid "Horizon glow"
+msgstr "Сяйво обрію"
+
+#. Translators: A setting: once the mouse has been still a while, the player bar dims and the music fills it as moving bars.
+#: src/ui/settings.rs
+msgid "Idle stage"
+msgstr "Сцена в спокої"
+
+#. Translators: Explains the setting Horizon glow.
+#: src/ui/settings.rs
+msgid "The music rises as a soft glow above the player bar's top edge, the bass in the middle and the treble out towards the ends. It rests while nothing plays, and while another window is in front or this one is hidden."
+msgstr "Музика здіймається м’яким сяйвом над верхнім краєм панелі плеєра: баси посередині, високі до країв. Воно відпочиває, поки нічого не грає, поки попереду інше вікно або це приховане."
+
+#. Translators: Explains the setting Idle stage.
+#: src/ui/settings.rs
+msgid "When the mouse has been still for a few seconds while a song plays, the player bar dims and the music fills it as moving bars. Move the mouse or press a key and the controls come straight back."
+msgstr "Коли миша кілька секунд не рухається під час пісні, панель плеєра тьмяніє, і музика заповнює її рухомими смугами. Поворушіть мишею або натисніть клавішу, і кнопки одразу повернуться."

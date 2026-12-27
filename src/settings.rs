@@ -853,6 +853,17 @@ pub struct Settings {
     pub player_bar_vis: PlayerBarVis,
     /// Allow clicks on the player bar background to cycle visualizer modes.
     pub player_bar_vis_click: bool,
+    /// The music as a thin skyline along the player bar's top edge, rising
+    /// into the page above it and fading out within 40 points, while a song
+    /// plays here and the window is in front. Nothing is drawn, and no frame
+    /// asked for, while it is paused, hidden or behind another window. On by
+    /// default.
+    pub horizon_glow: bool,
+    /// When the pointer has been still for a few seconds while a song plays
+    /// here and the window is in front, the player bar's controls dim and the
+    /// whole bar shows the music; they come straight back when the pointer
+    /// moves or a key is pressed. Off by default.
+    pub idle_stage: bool,
     /// How the player bar's visualizer and the waveform seek bar share the
     /// bar, while both are shown.
     pub vis_with_wave: VisWithWave,
@@ -1250,6 +1261,8 @@ impl Default for Settings {
             accent_from_art: true,
             player_bar_vis: PlayerBarVis::Off,
             player_bar_vis_click: true,
+            horizon_glow: true,
+            idle_stage: false,
             vis_with_wave: VisWithWave::Fade,
             waveform_seek: true,
             waveform_seek_offered: false,

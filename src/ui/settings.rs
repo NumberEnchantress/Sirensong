@@ -1211,6 +1211,10 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let song_colours = gettext(locale, "Player bar in the song's colours");
     // Translators: A setting: the visualizers keep their full frame rate while another window has focus.
     let full_rate_unfocused = gettext(locale, "Full frame rate when unfocused");
+    // Translators: A setting: the music glows as a thin moving skyline along the player bar's top edge.
+    let horizon_glow = gettext(locale, "Horizon glow");
+    // Translators: A setting: once the mouse has been still a while, the player bar dims and the music fills it as moving bars.
+    let idle_stage = gettext(locale, "Idle stage");
     // Follow system's own light and dark palettes. Omarchy's palette already
     // follows the desktop, so they are offered only without it.
     let show_pair = app.settings.custom_theme.is_none()
@@ -2332,6 +2336,23 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 "How the player bar's visualizer and the waveform seek bar share the bar. Fade: the visualizer fades out around the seek bar. Seek bar moves: no visualizer behind it; the seek bar's bars near the playhead move with the sound.",
             ),
         ),
+        RowText::new(
+            horizon_glow.clone(),
+            gettext(
+                locale,
+                // Translators: Explains the setting Horizon glow.
+                "The music rises as a soft glow above the player bar's top edge, the bass in the middle and the treble out towards the ends. It rests while nothing plays, and while another window is in front or this one is hidden.",
+            ),
+        ),
+        RowText::new(
+            idle_stage.clone(),
+            gettext(
+                locale,
+                // Translators: Explains the setting Idle stage.
+                "When the mouse has been still for a few seconds while a song plays, the player bar dims and the music fills it as moving bars. Move the mouse or press a key and the controls come straight back.",
+            ),
+        )
+        .when(!cfg!(target_os = "android")),
     ];
     // What Sirensong keeps of what you did, with Vacuum under Privacy.
     // Translators: A settings section under Privacy: the play history and the search log Sirensong keeps on this computer.
@@ -3975,6 +3996,34 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                         &mut app.settings.player_bar_vis_click,
                     )
                     .changed()
+                    {
+                        changed = true;
+                    }
+                },
+            );
+            filtered_row(
+                ui,
+                &palette,
+                &needle,
+                &visualizers_title,
+                &visualizer_rows[12],
+                |ui| {
+                    if widgets::switch(ui, &palette, &horizon_glow, &mut app.settings.horizon_glow)
+                        .changed()
+                    {
+                        changed = true;
+                    }
+                },
+            );
+            filtered_row(
+                ui,
+                &palette,
+                &needle,
+                &visualizers_title,
+                &visualizer_rows[13],
+                |ui| {
+                    if widgets::switch(ui, &palette, &idle_stage, &mut app.settings.idle_stage)
+                        .changed()
                     {
                         changed = true;
                     }

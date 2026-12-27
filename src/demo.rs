@@ -9483,6 +9483,72 @@ mod tests {
         );
     }
 
+    /// The horizon glow draws in its own layer while a song plays here and
+    /// the window is in front; behind another window it draws nothing and,
+    /// with the bar's own visualizer off, asks for no frames.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn the_horizon_glow_draws_only_in_front_and_playing() {
+        use crate::settings::PlayerBarVis;
+        let (ctx, mut app) = accessible_app("horizon-glow");
+        apply_flags(&mut app, None, Some("player-bar-spectrum"));
+        app.settings.player_bar_vis = PlayerBarVis::Off;
+        app.settings.horizon_glow = true;
+        // Only the player bar is drawn, along the window's foot: anything
+        // well above its top edge is the glow.
+        let bar_top = 800.0 - app.settings.player_bar_height;
+        let draw = |app: &mut App, focused: bool| {
+            let mut input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 800.0),
+                )),
+                ..Default::default()
+            };
+            input
+                .viewports
+                .entry(egui::ViewportId::ROOT)
+                .or_default()
+                .focused = Some(focused);
+            let mut output = ctx.run_ui(input, |ui| crate::ui::player_bar::show(app, ui));
+            output.textures_delta.clear();
+            output
+        };
+        let glows = |output: &egui::FullOutput| {
+            output.shapes.iter().any(|shape| {
+                matches!(&shape.shape, egui::Shape::Mesh(mesh)
+                    if mesh.vertices.iter().any(|vertex| vertex.pos.y < bar_top - 2.0))
+            })
+        };
+        let wants_frames = |output: &egui::FullOutput| {
+            output
+                .viewport_output
+                .get(&egui::ViewportId::ROOT)
+                .is_some_and(|viewport| {
+                    viewport.repaint_delay < std::time::Duration::from_millis(100)
+                })
+        };
+
+        // #given a song playing here, the window in front
+        draw(&mut app, true);
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        let output = draw(&mut app, true);
+        assert!(glows(&output), "the glow is drawn");
+        assert!(wants_frames(&output));
+
+        // #when another window is in front
+        draw(&mut app, false);
+        let output = draw(&mut app, false);
+        assert!(!glows(&output), "no glow behind another window");
+        assert!(!wants_frames(&output), "and no frames for it");
+
+        // #when it is turned off
+        app.settings.horizon_glow = false;
+        let output = draw(&mut app, true);
+        assert!(!glows(&output));
+        app.backend.shutdown();
+    }
+
     /// The player bar's visualizer draws only when chosen and while the
     /// song plays on this computer, and asks for frames only then.
     #[cfg(feature = "demo")]
@@ -9490,6 +9556,8 @@ mod tests {
     fn the_player_bar_visualizer_moves_only_when_chosen_and_playing() {
         use crate::settings::PlayerBarVis;
         let (ctx, mut app) = accessible_app("player-bar-vis");
+        // The horizon glow is a visualizer of its own, with its own test.
+        app.settings.horizon_glow = false;
         let draw = |app: &mut App| {
             let mut output = ctx.run_ui(
                 egui::RawInput {

@@ -6543,3 +6543,23 @@ msgstr "歌詞を単語ごとに塗る"
 #: src/ui/settings.rs
 msgid "The line being sung fills with colour word by word, as in karaoke: by each word's time where the lyrics give one, or else spread over the line by the length of its words. Off, the whole line lights at once."
 msgstr "歌っている行がカラオケのように単語ごとに色で塗られます。歌詞に単語ごとの時間があればそれに従い、なければ単語の長さに応じて行全体に割り振ります。オフにすると行全体が一度に光ります。"
+
+#. Translators: A setting: the music glows as a thin moving skyline along the player bar's top edge.
+#: src/ui/settings.rs
+msgid "Horizon glow"
+msgstr "地平線の光"
+
+#. Translators: A setting: once the mouse has been still a while, the player bar dims and the music fills it as moving bars.
+#: src/ui/settings.rs
+msgid "Idle stage"
+msgstr "待機中のステージ"
+
+#. Translators: Explains the setting Horizon glow.
+#: src/ui/settings.rs
+msgid "The music rises as a soft glow above the player bar's top edge, the bass in the middle and the treble out towards the ends. It rests while nothing plays, and while another window is in front or this one is hidden."
+msgstr "再生バーの上端の上に、音楽がやわらかな光として立ちのぼります。低音は中央に、高音は両端に向かって。何も再生していないとき、ほかのウィンドウが前面にあるとき、このウィンドウが隠れているときは休みます。"
+
+#. Translators: Explains the setting Idle stage.
+#: src/ui/settings.rs
+msgid "When the mouse has been still for a few seconds while a song plays, the player bar dims and the music fills it as moving bars. Move the mouse or press a key and the controls come straight back."
+msgstr "曲の再生中にマウスを数秒動かさないでいると、再生バーが暗くなり、音楽が動くバーとなってバーを満たします。マウスを動かすかキーを押すと、操作ボタンがすぐに戻ります。"

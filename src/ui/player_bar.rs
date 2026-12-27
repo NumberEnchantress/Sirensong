@@ -233,6 +233,7 @@ fn show_bar(app: &mut App, ui: &mut egui::Ui, fill: Color32) {
             let now = app.now_playing_shown();
             // The whole bar, margins included, behind everything else.
             let behind = rect.expand2(vec2(16.0, 0.0));
+            let glowing = glow(app, ui, behind, now.as_ref(), stacked(window_width));
             if visualizer(app, ui, behind, now.as_ref()) {
                 let mut rate = app.visualiser_fps();
                 if app.strip_levels.is_some() {
@@ -291,6 +292,9 @@ fn show_bar(app: &mut App, ui: &mut egui::Ui, fill: Color32) {
                     .layout(Layout::right_to_left(Align::Center)),
             );
             desktop_extras(app, &mut extras_ui, now.as_ref(), layout.volume);
+            if glowing {
+                idle_stage(app, ui, behind, fill);
+            }
         });
 }
 
@@ -332,6 +336,246 @@ fn show_stacked(
         pos2(bottom.right(), bottom.bottom() - 6.0),
     );
     progress(app, ui, now, row, false, veil);
+}
+
+/// How far the horizon glow rises above the bar at most, and at rest while
+/// a song sounds, in points.
+const HORIZON_REACH: f32 = 40.0;
+const HORIZON_REST: f32 = 4.0;
+/// How strong the glow is at the bar's edge, and a third of the way up.
+const HORIZON_ALPHA: (f32, f32) = (0.55, 0.24);
+/// How far apart the glow's columns stand, in points.
+const HORIZON_STEP: f32 = 3.0;
+/// How long the glow takes to come and to go, in seconds.
+const GLOW_FADE: f32 = 0.3;
+/// How long the pointer must be still before the idle stage comes up, and
+/// how long it takes to come up, in seconds.
+const STAGE_AFTER: f64 = 3.0;
+const STAGE_RISE: f32 = 0.6;
+/// How much the idle stage dims the controls, and how strong its bars are.
+const STAGE_DIM: f32 = 0.8;
+const STAGE_ALPHA: f32 = 0.8;
+/// The idle stage's bars: how far apart, how wide, and how much of the
+/// bar's height they reach.
+const STAGE_PITCH: f32 = 10.0;
+const STAGE_WIDTH: f32 = 6.0;
+const STAGE_REACH: f32 = 0.7;
+
+/// Whether the horizon glow and the idle stage may draw this frame: one of
+/// them is chosen, the visualizers can hear the sound, the window is drawn
+/// at all (`rate`), and it is in front. While a game or any other window
+/// is in front they draw nothing and ask for no frames.
+pub(crate) fn glow_allowed(horizon: bool, stage: bool, available: bool, rate: Option<u32>, focused: bool) -> bool {
+    (horizon || stage) && available && rate.is_some() && focused
+}
+
+/// `shown` a step of `elapsed` seconds on towards `target`, taking `time`
+/// seconds for the whole way.
+pub(crate) fn ease(shown: f32, target: f32, elapsed: f32, time: f32) -> f32 {
+    let step = (elapsed.max(0.0) / time.max(1e-3)).min(1.0);
+    if target > shown {
+        (shown + step).min(target)
+    } else {
+        (shown - step).max(target)
+    }
+}
+
+/// Where the idle stage is after `elapsed` seconds: up over
+/// [`STAGE_RISE`] once the pointer has been still for [`STAGE_AFTER`] while
+/// a song sounds, and gone at once otherwise, so the controls come straight
+/// back the moment the pointer moves.
+pub(crate) fn stage_step(shown: f32, still_for: f64, sounding: bool, elapsed: f32) -> f32 {
+    if sounding && still_for >= STAGE_AFTER {
+        ease(shown, 1.0, elapsed, STAGE_RISE)
+    } else {
+        0.0
+    }
+}
+
+/// The level at `across` (0 at the bar's middle, 1 at either end), between
+/// the bands: the bass in the middle, the treble out towards the ends.
+pub(crate) fn mirrored_level(levels: &[f32], across: f32) -> f32 {
+    let Some(last) = levels.len().checked_sub(1) else {
+        return 0.0;
+    };
+    let at = across.clamp(0.0, 1.0) * last as f32;
+    let low = at.floor() as usize;
+    let high = (low + 1).min(last);
+    let share = at - low as f32;
+    levels[low] * (1.0 - share) + levels[high] * share
+}
+
+/// Steps the spectrum the horizon glow and the idle stage share, and draws
+/// the glow along the bar's top edge, in a layer of its own over the page
+/// above and under every window and menu. Returns whether they are drawing: the idle stage draws after the
+/// controls, only then. Asks for frames only while something moves.
+fn glow(app: &mut App, ui: &egui::Ui, bar: Rect, now: Option<&NowPlaying>, stacked: bool) -> bool {
+    let ctx = ui.ctx().clone();
+    let rate = app.visualiser_fps();
+    let focused = ctx.input(|input| input.viewport().focused != Some(false));
+    let horizon = app.settings.horizon_glow;
+    // A phone has no pointer to keep still, and its bar no room to spare.
+    let stage = app.settings.idle_stage && !stacked && !cfg!(target_os = "android");
+    if !glow_allowed(horizon, stage, app.visualizers_available(), rate, focused) {
+        app.glow_levels = None;
+        app.glow_last = None;
+        app.glow_presence = 0.0;
+        app.stage_shown = 0.0;
+        app.glow_analyser = crate::vis::WideAnalyser::default();
+        return false;
+    }
+    let sounding = app.visualizer_sounding(now);
+    let instant = std::time::Instant::now();
+    let elapsed = app
+        .glow_last
+        .map_or(1.0 / 60.0, |last| instant.saturating_duration_since(last).as_secs_f32())
+        .min(0.25);
+    let presence = ease(app.glow_presence, if sounding { 1.0 } else { 0.0 }, elapsed, GLOW_FADE);
+    let resting = !sounding && presence == 0.0 && app.glow_analyser.settled();
+    if resting {
+        app.glow_levels = None;
+        app.glow_last = None;
+        app.glow_presence = 0.0;
+        app.stage_shown = 0.0;
+        return false;
+    }
+    app.glow_last = Some(instant);
+    app.glow_presence = presence;
+    let samples = if sounding {
+        app.winamp
+            .tap
+            .window(crate::vis::WIDE_SAMPLES, app.visualizer_lag())
+    } else {
+        Vec::new()
+    };
+    let raw = app.glow_analyser.step(&samples, instant);
+    let levels = app.glow_gain.step(&raw, elapsed);
+    // The stage: how long since the pointer moved or a key, click or wheel
+    // came.
+    let (time, moved_ago, input) = ctx.input(|input| {
+        let came = input.events.iter().any(|event| {
+            matches!(
+                event,
+                egui::Event::Key { .. }
+                    | egui::Event::Text(_)
+                    | egui::Event::PointerButton { .. }
+                    | egui::Event::MouseWheel { .. }
+                    | egui::Event::Touch { .. }
+            )
+        });
+        (input.time, f64::from(input.pointer.time_since_last_movement()), came)
+    });
+    if input {
+        app.stage_input_at = time;
+    }
+    let still_for = moved_ago.min(time - app.stage_input_at);
+    app.stage_shown = if stage {
+        stage_step(app.stage_shown, still_for, sounding, elapsed)
+    } else {
+        0.0
+    };
+    if stage && sounding && app.stage_shown == 0.0 && still_for < STAGE_AFTER {
+        // One frame when the pointer will have been still long enough.
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(
+            (STAGE_AFTER - still_for).max(0.0) + 0.01,
+        ));
+    }
+    if horizon {
+        let dark = ui.visuals().dark_mode;
+        let colours = vis_colours(app.now_playing_palette(), app.palette.accent, dark);
+        let strength = if dark { 1.0 } else { LIGHT_STRENGTH };
+        // Its own layer, drawn straight after the panels' and before every
+        // window or menu, so it lies over the page above the bar and under
+        // anything floating.
+        let layer = egui::LayerId::new(egui::Order::Background, egui::Id::new("horizon-glow"));
+        ctx.set_sublayer(egui::LayerId::background(), layer);
+        let painter = ctx.layer_painter(layer);
+        horizon_glow(&painter, bar, &levels, &colours, strength * presence);
+    }
+    app.glow_levels = Some(levels);
+    theme::visualiser_frame(&ctx, rate);
+    true
+}
+
+/// The horizon glow: columns of light rising from the bar's top edge into
+/// the page, as high as the music at that point reaches and fading out on
+/// the way up, the bass in the middle and the treble out towards the ends,
+/// with the edge itself brightening on the bass.
+fn horizon_glow(painter: &egui::Painter, bar: Rect, levels: &[f32], colours: &[Color32], strength: f32) {
+    if strength <= 0.0 || bar.width() <= 0.0 {
+        return;
+    }
+    let seam = bar.top();
+    let painter = painter.with_clip_rect(Rect::from_min_max(
+        pos2(bar.left(), seam - HORIZON_REACH - 1.0),
+        pos2(bar.right(), seam + 1.0),
+    ));
+    let middle = bar.center().x;
+    let half = bar.width() / 2.0;
+    let columns = (bar.width() / HORIZON_STEP).ceil().max(1.0) as usize;
+    let mut mesh = egui::Mesh::default();
+    let strong = |colour: Color32, alpha: f32| colour.gamma_multiply((alpha * strength).clamp(0.0, 1.0));
+    for column in 0..=columns {
+        let x = (bar.left() + column as f32 * HORIZON_STEP).min(bar.right());
+        let across = ((x - middle).abs() / half).clamp(0.0, 1.0);
+        let level = mirrored_level(levels, across);
+        let height = HORIZON_REST + level.clamp(0.0, 1.0) * (HORIZON_REACH - HORIZON_REST);
+        let colour = swept(colours, across);
+        mesh.colored_vertex(pos2(x, seam), strong(colour, HORIZON_ALPHA.0));
+        mesh.colored_vertex(pos2(x, seam - height / 3.0), strong(colour, HORIZON_ALPHA.1));
+        mesh.colored_vertex(pos2(x, seam - height), Color32::TRANSPARENT);
+        if column > 0 {
+            let here = mesh.vertices.len() as u32 - 3;
+            let before = here - 3;
+            for row in 0..2 {
+                mesh.add_triangle(before + row, here + row, here + row + 1);
+                mesh.add_triangle(before + row, here + row + 1, before + row + 1);
+            }
+        }
+    }
+    painter.add(egui::Shape::mesh(mesh));
+    // The edge brightens with the bass.
+    let bass = levels.iter().take(6).copied().sum::<f32>() / levels.len().clamp(1, 6) as f32;
+    let edge = swept(colours, 0.0);
+    painter.hline(
+        bar.x_range(),
+        seam,
+        egui::Stroke::new(1.5, strong(edge, 0.5 + 0.4 * bass.clamp(0.0, 1.0))),
+    );
+}
+
+/// The idle stage, drawn over the controls once the pointer has been
+/// still: the bar dims and bars of the music rise from its foot across its
+/// whole width, the bass in the middle. Clicks still reach the controls.
+fn idle_stage(app: &mut App, ui: &egui::Ui, bar: Rect, fill: Color32) {
+    let shown = app.stage_shown;
+    let Some(levels) = app.glow_levels.as_ref().filter(|_| shown > 0.0) else {
+        return;
+    };
+    let painter = ui.painter().with_clip_rect(bar);
+    painter.rect_filled(bar, 0.0, fill.gamma_multiply(STAGE_DIM * shown));
+    let dark = ui.visuals().dark_mode;
+    let colours = vis_colours(app.now_playing_palette(), app.palette.accent, dark);
+    let strength = if dark { 1.0 } else { LIGHT_STRENGTH };
+    let count = (bar.width() / STAGE_PITCH).floor().max(1.0) as usize;
+    let left = bar.center().x - count as f32 * STAGE_PITCH / 2.0;
+    let reach = bar.height() * STAGE_REACH;
+    let mut mesh = egui::Mesh::default();
+    for index in 0..count {
+        let x = left + index as f32 * STAGE_PITCH + (STAGE_PITCH - STAGE_WIDTH) / 2.0;
+        let across = ((x + STAGE_WIDTH / 2.0 - bar.center().x).abs() / (bar.width() / 2.0)).clamp(0.0, 1.0);
+        let level = mirrored_level(levels, across).clamp(0.0, 1.0);
+        let height = 4.0 + level * (reach - 4.0);
+        let colour = swept(&colours, across);
+        let alpha = (STAGE_ALPHA * shown * strength).clamp(0.0, 1.0);
+        shaded(
+            &mut mesh,
+            Rect::from_min_max(pos2(x, bar.bottom() - height), pos2(x + STAGE_WIDTH, bar.bottom())),
+            colour.gamma_multiply(alpha),
+            colour.gamma_multiply(alpha * 0.55),
+        );
+    }
+    painter.add(egui::Shape::mesh(mesh));
 }
 
 /// How the visualizer and the waveform seek bar share the bar this frame:
@@ -1919,6 +2163,153 @@ fn extras(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, song_least
             STACKED_TILE,
             if three >= song_least { 3 } else { 2 },
         );
+    }
+}
+
+#[cfg(test)]
+mod glow_tests {
+    use super::*;
+
+    /// They draw only while chosen, heard, drawn at all and in front: a
+    /// hidden window (no rate) or another window in front (a game) gets
+    /// nothing, and so asks for no frames.
+    #[test]
+    fn the_glow_rests_while_hidden_or_behind_another_window() {
+        assert!(glow_allowed(true, false, true, Some(60), true));
+        assert!(glow_allowed(false, true, true, Some(0), true));
+        assert!(!glow_allowed(false, false, true, Some(60), true));
+        assert!(!glow_allowed(true, true, false, Some(60), true));
+        assert!(!glow_allowed(true, true, true, None, true));
+        assert!(!glow_allowed(true, true, true, Some(60), false));
+    }
+
+    #[test]
+    fn the_glow_comes_and_goes_in_its_fade_time() {
+        let mut shown = 0.0;
+        for _ in 0..3 {
+            shown = ease(shown, 1.0, 0.1, GLOW_FADE);
+        }
+        assert!((shown - 1.0).abs() < 1e-4, "{shown}");
+        shown = ease(shown, 0.0, 0.2, GLOW_FADE);
+        assert!(shown > 0.0 && shown < 1.0);
+        shown = ease(shown, 0.0, 0.2, GLOW_FADE);
+        assert_eq!(shown, 0.0);
+        // A long gap between frames lands on the target, never past it.
+        assert_eq!(ease(0.2, 1.0, 5.0, GLOW_FADE), 1.0);
+        assert_eq!(ease(0.8, 0.0, 5.0, GLOW_FADE), 0.0);
+    }
+
+    /// Up only after the pointer has been still long enough while a song
+    /// sounds; gone at once when it moves or the song stops.
+    #[test]
+    fn the_stage_waits_for_stillness_and_leaves_at_once() {
+        assert_eq!(stage_step(0.0, STAGE_AFTER - 0.1, true, 0.1), 0.0);
+        let mut shown = 0.0;
+        let mut frames = 0;
+        while shown < 1.0 {
+            shown = stage_step(shown, STAGE_AFTER + 1.0, true, 1.0 / 60.0);
+            frames += 1;
+            assert!(frames < 100, "never came up");
+        }
+        assert!((34..=38).contains(&frames), "{frames} frames to come up");
+        assert_eq!(stage_step(1.0, 0.0, true, 1.0 / 60.0), 0.0);
+        assert_eq!(stage_step(1.0, STAGE_AFTER + 1.0, false, 1.0 / 60.0), 0.0);
+    }
+
+    #[test]
+    fn the_bass_sits_in_the_middle_and_the_treble_at_the_ends() {
+        let levels = [1.0, 0.5, 0.0];
+        assert_eq!(mirrored_level(&levels, 0.0), 1.0);
+        assert_eq!(mirrored_level(&levels, 0.5), 0.5);
+        assert_eq!(mirrored_level(&levels, 1.0), 0.0);
+        assert!((mirrored_level(&levels, 0.25) - 0.75).abs() < 1e-6);
+        assert_eq!(mirrored_level(&[], 0.3), 0.0);
+        assert_eq!(mirrored_level(&[0.4], 0.9), 0.4);
+    }
+
+    /// The glow keeps to its band above the bar's edge and to the bar's
+    /// width, at full swing and at rest, at any scaling.
+    #[test]
+    fn the_horizon_keeps_to_its_band() {
+        let colours = [Color32::from_rgb(200, 80, 255), Color32::from_rgb(80, 200, 255)];
+        for ppp in [1.0, 1.5, 2.0] {
+            for levels in [vec![1.0; 40], vec![0.0; 40], vec![2.0; 7]] {
+                let bar = Rect::from_min_size(pos2(0.0, 600.0), vec2(1203.0, 96.0));
+                let ctx = egui::Context::default();
+                ctx.set_pixels_per_point(ppp);
+                let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                    let painter = ui.painter().with_clip_rect(Rect::EVERYTHING);
+                    horizon_glow(&painter, bar, &levels, &colours, LIGHT_STRENGTH);
+                });
+                output.textures_delta.clear();
+                let band = Rect::from_min_max(
+                    pos2(bar.left(), bar.top() - HORIZON_REACH - 1.0),
+                    pos2(bar.right(), bar.top() + 1.0),
+                )
+                .expand(1.0);
+                let mut drawn = 0;
+                for primitive in ctx.tessellate(output.shapes, ppp) {
+                    if let egui::epaint::Primitive::Mesh(mesh) = primitive.primitive {
+                        for vertex in mesh.vertices {
+                            drawn += 1;
+                            assert!(band.contains(vertex.pos), "{:?} outside {band:?}", vertex.pos);
+                        }
+                    }
+                }
+                assert!(drawn > 100, "nothing drawn");
+            }
+        }
+    }
+
+    /// Nothing sounds in a fresh app, so neither draws nor asks for frames,
+    /// in front or behind.
+    #[test]
+    fn a_silent_app_draws_no_glow() {
+        let mut app = test_app();
+        app.settings.horizon_glow = true;
+        app.settings.idle_stage = true;
+        for focused in [true, false] {
+            let ctx = egui::Context::default();
+            let mut input = egui::RawInput::default();
+            input
+                .viewports
+                .entry(egui::ViewportId::ROOT)
+                .or_default()
+                .focused = Some(focused);
+            let mut output = ctx.run_ui(input, |ui| {
+                let bar = Rect::from_min_size(pos2(0.0, 600.0), vec2(1200.0, 96.0));
+                assert!(!glow(&mut app, ui, bar, None, false));
+            });
+            output.textures_delta.clear();
+            assert!(app.glow_levels.is_none());
+            assert_eq!(app.stage_shown, 0.0);
+        }
+    }
+
+    fn test_app() -> App {
+        let root = std::env::temp_dir().join(format!(
+            "sirensong-glow-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        App::new(
+            &crate::backend::Waker::default(),
+            crate::paths::AppDirs {
+                config: root.join("config"),
+                state: root.join("state"),
+                cache: root.join("cache"),
+            },
+            crate::settings::Settings::default(),
+            crate::app::AppOptions {
+                media_controls: false,
+                restore_sign_in: false,
+                tray: false,
+                autostart: false,
+            },
+        )
     }
 }
 

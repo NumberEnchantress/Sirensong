@@ -1490,6 +1490,13 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **The devices tile is in the top bar**, after the lyrics, queue and listening activity tiles, and the player bar's is gone. It opens the devices list under it, with room to show the list rather than a row or two. When the bar is short of room the devices tile stays longest; in a narrow window, where the player bar holds the pane tiles, it stays there with them.
 - **The top bar's buttons follow the search field** on the left: the tiles, the mini player, the visualiser, Settings and the account, then the spinner, the badges and the version. The rest of the bar is empty and still moves the window.
 
+### The horizon glow and the idle stage, 27 December 2026 (round 152)
+
+- **The music glows above the player bar** ("Horizon glow", Settings, Visualizers; on by default): a soft skyline rises from the bar's top edge into the page above, up to 40 points, the bass in the middle and the treble out towards the ends, in the cover's colours, and the edge itself brightens on the bass. It lies over the page and under every window and menu, and comes and goes over 0.3 seconds when a song starts or stops.
+- **The idle stage** ("Idle stage", same section; off by default, not on a phone): once the pointer has been still for 3 seconds while a song plays, the player bar dims over 0.6 seconds and the music fills it as bars rising from its foot, the bass in the middle. Moving the pointer, a key, a click or the wheel brings the controls straight back; clicks reach them throughout.
+- **They cost nothing at rest**: while nothing plays (once settled), while another window is in front, such as a game, and while the window is hidden, neither draws nor asks for a frame. While they draw they ride the visualizers' own frames and rate, so the frame rate is unchanged.
+- Code: `ui::player_bar::{glow, horizon_glow, idle_stage, glow_allowed, stage_step, mirrored_level}`; the settings are `horizon_glow` and `idle_stage`; the glow's layer is a sublayer of the background layer.
+
 ### Lyrics that fill word by word, 27 December 2026 (round 151)
 
 - **The line being sung fills with the accent word by word, as in karaoke**, in the Lyrics panel and full screen. The line waits in the plain text colour and takes the accent from its start as it is sung, the word being sung filling part way. The lines before and after look as they did.

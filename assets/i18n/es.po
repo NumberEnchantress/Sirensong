@@ -6583,3 +6583,23 @@ msgstr "La letra se colorea palabra a palabra"
 #: src/ui/settings.rs
 msgid "The line being sung fills with colour word by word, as in karaoke: by each word's time where the lyrics give one, or else spread over the line by the length of its words. Off, the whole line lights at once."
 msgstr "La línea que se canta se llena de color palabra a palabra, como en el karaoke: según el tiempo de cada palabra cuando la letra lo indica, o si no repartida por la línea según la longitud de sus palabras. Desactivado, toda la línea se ilumina a la vez."
+
+#. Translators: A setting: the music glows as a thin moving skyline along the player bar's top edge.
+#: src/ui/settings.rs
+msgid "Horizon glow"
+msgstr "Resplandor del horizonte"
+
+#. Translators: A setting: once the mouse has been still a while, the player bar dims and the music fills it as moving bars.
+#: src/ui/settings.rs
+msgid "Idle stage"
+msgstr "Escenario en reposo"
+
+#. Translators: Explains the setting Horizon glow.
+#: src/ui/settings.rs
+msgid "The music rises as a soft glow above the player bar's top edge, the bass in the middle and the treble out towards the ends. It rests while nothing plays, and while another window is in front or this one is hidden."
+msgstr "La música se eleva como un resplandor suave sobre el borde superior de la barra de reproducción, los graves en el centro y los agudos hacia los extremos. Descansa mientras no suena nada, y mientras otra ventana está delante o esta está oculta."
+
+#. Translators: Explains the setting Idle stage.
+#: src/ui/settings.rs
+msgid "When the mouse has been still for a few seconds while a song plays, the player bar dims and the music fills it as moving bars. Move the mouse or press a key and the controls come straight back."
+msgstr "Cuando el ratón lleva unos segundos quieto mientras suena una canción, la barra de reproducción se atenúa y la música la llena de barras en movimiento. Mueve el ratón o pulsa una tecla y los controles vuelven al instante."
