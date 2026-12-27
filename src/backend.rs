@@ -10531,6 +10531,17 @@ mod authorization_tests {
     /// Tests that bind the playback callback port take turns.
     static PLAYBACK_PORT: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+    /// Holds the sign-in redirect port so the browser flow stops at its port
+    /// check. Something outside the tests, such as a running copy of the
+    /// app, may hold it already, which stops the flow just the same.
+    fn occupy_the_redirect_port() -> Option<std::net::TcpListener> {
+        match std::net::TcpListener::bind(("127.0.0.1", crate::auth::PLAYBACK_REDIRECT_PORT)) {
+            Ok(listener) => Some(listener),
+            Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => None,
+            Err(error) => panic!("the redirect port: {error}"),
+        }
+    }
+
     fn failed(events: &std::sync::mpsc::Receiver<Event>) -> Vec<String> {
         events
             .try_iter()
@@ -10575,9 +10586,7 @@ mod authorization_tests {
         verify(&mut worker, ApiSource::Shared, "alice");
         // Were the browser to open after all, the busy port would stop it
         // before it opened.
-        let _occupied =
-            std::net::TcpListener::bind(("127.0.0.1", crate::auth::PLAYBACK_REDIRECT_PORT))
-                .unwrap();
+        let _occupied = occupy_the_redirect_port();
         let session = worker.album_type_lookup.session_generation;
         let timed_out = "Connecting to Spotify timed out";
 
@@ -10783,9 +10792,7 @@ mod authorization_tests {
         worker.audio_cache_clearing = false;
         let _ = events.try_iter().count();
         // The browser flow stops at its port check and opens nothing.
-        let _occupied =
-            std::net::TcpListener::bind(("127.0.0.1", crate::auth::PLAYBACK_REDIRECT_PORT))
-                .unwrap();
+        let _occupied = occupy_the_redirect_port();
 
         worker.authorize_playback();
 
@@ -10937,9 +10944,7 @@ mod authorization_tests {
         // Only Spotify rejecting the grant goes to the browser. The port is
         // held so the browser flow stops at its port check and opens nothing.
         let _port = PLAYBACK_PORT.lock().unwrap_or_else(|p| p.into_inner());
-        let _occupied =
-            std::net::TcpListener::bind(("127.0.0.1", crate::auth::PLAYBACK_REDIRECT_PORT))
-                .unwrap();
+        let _occupied = occupy_the_redirect_port();
         let session = worker.album_type_lookup.session_generation;
         worker.on_engine_connected(
             session,
@@ -10994,9 +10999,7 @@ mod authorization_tests {
             ))))
             .unwrap();
         let _ = events.try_iter().count();
-        let _occupied =
-            std::net::TcpListener::bind(("127.0.0.1", crate::auth::PLAYBACK_REDIRECT_PORT))
-                .unwrap();
+        let _occupied = occupy_the_redirect_port();
         let attempt = worker.authorization_attempt;
 
         worker.authorize_playback();
