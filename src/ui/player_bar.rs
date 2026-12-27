@@ -1772,12 +1772,13 @@ fn extras(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, song_least
     // and the mute tile stays.
     let room = ui.max_rect().right() - song_least;
     volume_controls(app, ui, now, room >= EXTRAS_WIDTH, false, STACKED_TILE);
-    ui.add_space(4.0);
-    device_tile(app, ui, now, STACKED_TILE);
-    // A phone's panes open from their own row of icons above the bar. A
-    // narrow window on a computer keeps their tiles here, listening
-    // activity first, clear of the song's least room.
+    // A phone's panes, the devices among them, open from their own row of
+    // icons above the bar: the devices have that one button. A narrow
+    // window on a computer keeps the device tile and the panes' tiles here,
+    // listening activity first, clear of the song's least room.
     if !super::phone::panes::enabled() {
+        ui.add_space(4.0);
+        device_tile(app, ui, now, STACKED_TILE);
         let three = ui.min_rect().left() - 3.0 * (STACKED_TILE + ui.spacing().item_spacing.x);
         super::topbar::pane_tiles(
             app,

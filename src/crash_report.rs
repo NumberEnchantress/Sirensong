@@ -146,7 +146,7 @@ mod tests {
 
     #[test]
     fn private_words_are_hidden_and_lines_kept() {
-        let text = "panic on thread backend\n  connect failed for https://accounts.example/x?code=abc\n  token=12345 for spotify:track:4uLU6hMCjMI75M1A2tKUQC\n  at src/backend.rs:120:5 (someone@example.org)\n  id 0a1b2c3d4e5f6a7b8c9d0e1f";
+        let text = "panic on thread backend\n  connect failed for https://example.invalid/x?code=abc\n  token=12345 for spotify:track:4uLU6hMCjMI75M1A2tKUQC\n  at src/backend.rs:120:5 (someone@example.org)\n  id 0a1b2c3d4e5f6a7b8c9d0e1f";
         let safe = redact(text);
         assert_eq!(
             safe,
@@ -167,7 +167,7 @@ mod tests {
         let panic = dir.join(PANIC_FILE);
         let exit = dir.join("last-exit.txt");
         let missing = dir.join("missing.txt");
-        keep(&panic, &panic_report("0.131.0", Some("main"), "boom at https://x.example/?code=1", Some("src/a.rs:1:2".into())));
+        keep(&panic, &panic_report("0.131.0", Some("main"), "boom at https://example.invalid/?code=1", Some("src/a.rs:1:2".into())));
         fs::write(&exit, "Android: crash (native)\n").unwrap();
         let report = take(&[panic.clone(), exit.clone(), missing]).unwrap();
         assert_eq!(

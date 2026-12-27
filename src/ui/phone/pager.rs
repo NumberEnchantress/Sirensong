@@ -14,7 +14,11 @@
 
 /// How fast a release must be, in points per second, to count as a flick
 /// to the next pane however short the drag was.
-const FLICK_SPEED: f32 = 400.0;
+const FLICK_SPEED: f32 = 250.0;
+
+/// How much of the next pane a slow drag must show for the release to go
+/// on to it.
+const GO_ON: f32 = 0.3;
 
 /// The settling spring's angular frequency, per second. Critically damped,
 /// it covers almost all of a pane in about a quarter of a second.
@@ -121,7 +125,15 @@ impl Pager {
         } else if velocity >= FLICK_SPEED {
             at.ceil() - 1.0
         } else {
-            at.round()
+            // A drag shows at most the next pane either way.
+            let from = self.pane as f32;
+            if at >= from + GO_ON {
+                from + 1.0
+            } else if at <= from - GO_ON {
+                from - 1.0
+            } else {
+                from
+            }
         };
         let target = target.clamp(0.0, (self.count - 1) as f32) as usize;
         self.settle_on(target, width);
@@ -229,15 +241,15 @@ mod tests {
     }
 
     #[test]
-    fn a_slow_release_past_half_moves_on_and_before_half_springs_back() {
+    fn a_slow_release_past_three_tenths_moves_on_and_before_springs_back() {
         let mut pager = Pager::new(4, 1);
-        pager.drag(-210.0, WIDTH);
+        pager.drag(-130.0, WIDTH);
         pager.release(-50.0, WIDTH);
         assert_eq!(pager.pane(), 2);
         settle(&mut pager);
         assert_eq!(pager.position(WIDTH), 2.0);
 
-        pager.drag(190.0, WIDTH);
+        pager.drag(110.0, WIDTH);
         pager.release(50.0, WIDTH);
         assert_eq!(pager.pane(), 2);
         settle(&mut pager);

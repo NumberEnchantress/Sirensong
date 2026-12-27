@@ -505,6 +505,7 @@ fn setting_slider<N: egui::emath::Numeric>(
                 ui.add(slider(egui::Slider::new(number, range.clone())).show_value(false))
             })
             .inner;
+        crate::ui::phone::panes::keeps_sideways(ui.ctx(), moved.rect);
         let typed = ui
             .scope(|ui| {
                 slider_value_style(ui.style_mut(), palette);

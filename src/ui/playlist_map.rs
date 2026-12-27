@@ -2271,6 +2271,8 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
     };
     let (rect, background) =
         ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click_and_drag());
+    // The map pans every way, sideways too.
+    crate::ui::phone::panes::keeps_sideways(ui.ctx(), rect);
     ui.painter()
         .rect_filled(rect, egui::CornerRadius::same(10), palette.panel);
 

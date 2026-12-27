@@ -51,7 +51,16 @@ mod android {
     #[unsafe(no_mangle)]
     fn android_main(android: AndroidApp) {
         let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(android)));
-        std::process::exit(i32::from(ended.is_err()));
+        // `_exit`, not `exit`: `exit` runs the C++ libraries' destructors
+        // while Android's render threads still use what they destroy, and
+        // one aborting made an ordinary end look like a crash, with a crash
+        // notice at the next start. The app has saved what it keeps
+        // (`Shell::on_exit`), and the log goes straight to logcat.
+        unsafe extern "C" {
+            fn _exit(status: std::ffi::c_int) -> !;
+        }
+        // SAFETY: bionic's `_exit`, which ends the process at once.
+        unsafe { _exit(i32::from(ended.is_err())) }
     }
 
     /// Runs the app until eframe ends, which winit 0.30 does not let happen
@@ -149,6 +158,7 @@ mod android {
             "Sirensong",
             options,
             Box::new(move |cc| {
+                crate::lifecycle::app_made();
                 waker.attach(&cc.egui_ctx);
                 bridge::attach(&cc.egui_ctx);
                 lock(&shell.core).app.attach(&cc.egui_ctx);
