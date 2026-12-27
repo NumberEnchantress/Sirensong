@@ -1158,6 +1158,7 @@ pub(crate) fn playlist_picker_for(
                 name: String::new(),
                 public: false,
                 add_uris: items.iter().map(|item| item.uri().to_string()).collect(),
+                into: None,
             }));
         }
         menu_separator(ui, &palette);
@@ -2093,19 +2094,18 @@ fn track_row_contents(
             },
         );
     }
-    // A queue row is a position, not the song itself: the same song can
-    // sit in the queue while it plays (a repeat wrapping around, a song
-    // queued twice), and only the Now playing row is the playing one.
-    // A song started from one of its copies in this list marks that copy
-    // alone: the others are other places in the list.
+    // The song playing now takes the accent colour in every list that
+    // holds it, each copy, under any of its ids. The moving bars are only
+    // where it really plays from: a queue row is a position, not the song
+    // itself (a repeat wrapping around, a song queued twice), and a song
+    // started from one of its copies in a list plays from that copy alone.
     let played_copy = app.row_is_played_copy(row.context, row.index, row.item.uri());
-    let is_current = !matches!(row.context, RowContext::Queue)
-        && played_copy
-        && app
-            .current_track_uri()
-            .is_some_and(|uri| uri == row.item.uri());
+    let is_current = app.is_current_recording(row.item.uri());
     let pending = played_copy && app.play_pending(row.item.uri());
-    let playing = is_current && app.believed_playing();
+    let playing = is_current
+        && played_copy
+        && !matches!(row.context, RowContext::Queue)
+        && app.believed_playing();
     let hovered = ui.is_enabled() && (ui.rect_contains_pointer(rect) || response.has_focus());
     if row.picked {
         // Keep the existing translucent selection, using a neutral palette

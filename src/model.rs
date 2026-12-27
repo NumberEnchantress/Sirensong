@@ -1315,6 +1315,9 @@ pub enum Dialog {
         name: String,
         public: bool,
         add_uris: Vec<String>,
+        /// Made from a folder's menu: it goes into that folder and the
+        /// page shown stays.
+        into: Option<crate::folders::NewIn>,
     },
     EditPlaylist {
         cover: crate::playlist_cover::Draft,

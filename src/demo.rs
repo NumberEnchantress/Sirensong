@@ -1925,6 +1925,7 @@ pub fn apply_flags(app: &mut App, page: Option<&str>, show: Option<&str>) {
                     name: "Autumn drives".into(),
                     public: false,
                     add_uris: vec!["spotify:track:trk1".into()],
+                    into: None,
                 })
             }
             "duplicate" => {
@@ -3934,6 +3935,7 @@ mod tests {
                 name,
                 public,
                 add_uris,
+                ..
             }) = &app.dialog
             else {
                 panic!("saving the translated queue must open the existing playlist dialog");
@@ -13977,6 +13979,7 @@ mod tests {
                                 name: "Peak Masculinity".into(),
                                 public: false,
                                 add_uris: vec!["spotify:track:trk1".into()],
+                                into: None,
                             }
                         });
                         for _ in 0..3 {
@@ -15549,6 +15552,7 @@ mod tests {
                 name: "x".into(),
                 public: true,
                 add_uris: vec![],
+                into: None,
             },
             Dialog::EditPlaylist {
                 cover: Default::default(),

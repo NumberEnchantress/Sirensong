@@ -6405,3 +6405,18 @@ msgstr "O painel 1 está a mostrar o mapa"
 #: src/ui/settings.rs
 msgid "How the player bar's visualizer and the waveform seek bar share the bar. Fade: the visualizer fades out around the seek bar. Seek bar moves: no visualizer behind it; the seek bar's bars near the playhead move with the sound."
 msgstr "Como o visualizador da barra de reprodução e a barra de progresso em forma de onda partilham a barra. Desvanecer: o visualizador desaparece à volta da barra de progresso. A barra mexe-se: sem visualizador atrás; as barras perto da posição atual mexem-se com o som."
+
+#. Translators: A menu item on a folder, or on a playlist inside one: makes a new playlist in that folder.
+#: src/ui/sidebar.rs
+msgid "New playlist here"
+msgstr "Nova playlist aqui"
+
+#. Translators: A menu item on a playlist inside a folder: makes a new folder in that folder.
+#: src/ui/sidebar.rs
+msgid "New folder here"
+msgstr "Nova pasta aqui"
+
+#. Translators: An error notice after making a playlist from a folder's menu; the reason may follow.
+#: src/app.rs
+msgid "Couldn't put the new playlist in the folder, so it wasn't kept."
+msgstr "Não foi possível pôr a nova playlist na pasta, por isso não foi mantida."

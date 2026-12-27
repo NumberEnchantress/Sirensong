@@ -6235,3 +6235,18 @@ msgstr "窗格 1 正在顯示地圖"
 #: src/ui/settings.rs
 msgid "How the player bar's visualizer and the waveform seek bar share the bar. Fade: the visualizer fades out around the seek bar. Seek bar moves: no visualizer behind it; the seek bar's bars near the playhead move with the sound."
 msgstr "播放列的視覺化與波形進度列如何共用播放列。淡出：視覺化在進度列周圍淡去。進度列跟動：後面沒有視覺化，播放位置附近的進度列隨聲音跳動。"
+
+#. Translators: A menu item on a folder, or on a playlist inside one: makes a new playlist in that folder.
+#: src/ui/sidebar.rs
+msgid "New playlist here"
+msgstr "在此新增播放清單"
+
+#. Translators: A menu item on a playlist inside a folder: makes a new folder in that folder.
+#: src/ui/sidebar.rs
+msgid "New folder here"
+msgstr "在此新增資料夾"
+
+#. Translators: An error notice after making a playlist from a folder's menu; the reason may follow.
+#: src/app.rs
+msgid "Couldn't put the new playlist in the folder, so it wasn't kept."
+msgstr "無法將新播放清單放進資料夾，因此未保留。"

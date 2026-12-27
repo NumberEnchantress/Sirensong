@@ -874,6 +874,7 @@ fn create_playlist(app: &mut App, ui: &mut egui::Ui) {
         name,
         public,
         add_uris,
+        ..
     }) = &mut app.dialog
     else {
         return;

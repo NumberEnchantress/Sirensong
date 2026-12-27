@@ -6317,3 +6317,18 @@ msgstr "지금은 패널 1에 지도가 표시됩니다"
 #: src/ui/settings.rs
 msgid "How the player bar's visualizer and the waveform seek bar share the bar. Fade: the visualizer fades out around the seek bar. Seek bar moves: no visualizer behind it; the seek bar's bars near the playhead move with the sound."
 msgstr "플레이어 바의 비주얼라이저와 파형 탐색 바가 바를 나누는 방식. 페이드: 탐색 바 주변에서 비주얼라이저가 사라집니다. 탐색 바가 움직임: 뒤에 비주얼라이저 없이 재생 위치 근처의 막대가 소리에 맞춰 움직입니다."
+
+#. Translators: A menu item on a folder, or on a playlist inside one: makes a new playlist in that folder.
+#: src/ui/sidebar.rs
+msgid "New playlist here"
+msgstr "여기에 새 플레이리스트"
+
+#. Translators: A menu item on a playlist inside a folder: makes a new folder in that folder.
+#: src/ui/sidebar.rs
+msgid "New folder here"
+msgstr "여기에 새 폴더"
+
+#. Translators: An error notice after making a playlist from a folder's menu; the reason may follow.
+#: src/app.rs
+msgid "Couldn't put the new playlist in the folder, so it wasn't kept."
+msgstr "새 플레이리스트를 폴더에 넣지 못해 남기지 않았습니다."

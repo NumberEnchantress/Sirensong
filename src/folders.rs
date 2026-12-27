@@ -64,6 +64,15 @@ pub enum Place {
     End,
 }
 
+/// The folder a playlist being made goes into, from a folder's menu or a
+/// playlist's inside one. `local` when it is a folder of Sirensong custom
+/// order, on this computer, rather than one on Spotify.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NewIn {
+    pub folder: String,
+    pub local: bool,
+}
+
 /// One change to the account's folders.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FolderEdit {

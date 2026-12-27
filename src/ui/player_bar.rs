@@ -1813,7 +1813,7 @@ mod vis_with_wave_tests {
                 for (name, box_) in [("box", inside)] {
                     let ctx = egui::Context::default();
                     ctx.set_pixels_per_point(ppp);
-                    let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                    let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
                         let painter = ui.painter().with_clip_rect(Rect::EVERYTHING);
                         let full = vec![1.0; 40];
                         spectrum(&painter, box_, &full, &full, &colours, LIGHT_STRENGTH);
@@ -1822,6 +1822,7 @@ mod vis_with_wave_tests {
                             .collect();
                         waveform(&painter, box_, &swing, &colours, LIGHT_STRENGTH);
                     });
+                    output.textures_delta.clear();
                     let mut drawn = 0;
                     for primitive in ctx.tessellate(output.shapes, ppp) {
                         if let egui::epaint::Primitive::Mesh(mesh) = primitive.primitive {

@@ -452,6 +452,11 @@ struct Listening {
     /// When the play was written down, once it counts, to find it again
     /// and keep its listening time up to date.
     at: Option<String>,
+    /// When it began, to know Spotify's report of it from earlier plays.
+    began: jiff::Timestamp,
+    /// The furthest into the song it has been, to tell a song that starts
+    /// over, as on repeat, from a seek.
+    furthest_ms: u32,
 }
 
 impl Listening {
@@ -463,6 +468,32 @@ impl Listening {
                 .map(|since| since.elapsed())
                 .unwrap_or_default()
     }
+
+    /// Whether `play` is this play, still going: written down here, or
+    /// reported by Spotify since it began.
+    fn holds(&self, play: &crate::api::models::PlayHistory) -> bool {
+        if play.track.uri != self.uri {
+            return false;
+        }
+        if self.at.is_some() && play.played_at == self.at {
+            return true;
+        }
+        // Spotify dates a play when it ends, so the play before this one,
+        // of the same song on repeat, is dated about when this one began.
+        const SINCE_BEGAN_SECONDS: i64 = 30;
+        play.played_at
+            .as_deref()
+            .and_then(|at| at.parse::<jiff::Timestamp>().ok())
+            .is_some_and(|at| at.as_second() >= self.began.as_second() + SINCE_BEGAN_SECONDS)
+    }
+}
+
+/// Where a song starts over without a new play being started, as Spotify
+/// Connect's repeat one does: back near its start after more than half of
+/// it played. A seek back that far counts too; it is heard again.
+fn starts_over(furthest_ms: u32, position_ms: u32, duration_ms: u32) -> bool {
+    const NEAR_START_MS: u32 = 10_000;
+    duration_ms > 0 && position_ms < NEAR_START_MS && furthest_ms > duration_ms / 2
 }
 
 /// Where the play counts of one album or artist stand.
@@ -1243,6 +1274,10 @@ pub struct App {
     /// and is set aside; the edit's own answer brings the tree back.
     folder_edits: usize,
     folder_edits_since: Option<Instant>,
+    /// For each folder edit out, in the order sent, the id of a playlist
+    /// just made to go into a folder by it: if Spotify refuses the move,
+    /// the playlist is taken away again rather than left outside.
+    folder_edit_owners: std::collections::VecDeque<Option<String>>,
     /// Reads of the tree asked for so far, numbered so an answer can say
     /// which request it serves.
     rootlist_asked: u64,
@@ -2046,6 +2081,7 @@ impl App {
             rootlist_live: false,
             folder_edits: 0,
             folder_edits_since: None,
+            folder_edit_owners: std::collections::VecDeque::new(),
             rootlist_asked: 0,
             rootlist_stale_upto: None,
             spotify_pins: None,
@@ -3001,6 +3037,18 @@ impl App {
             return Some(intent.uri.clone());
         }
         self.now_playing().map(|now| now.uri)
+    }
+
+    /// Whether a row holding `uri` holds the song playing now: the same
+    /// track, or another id Spotify keeps for the same recording (a track
+    /// relinked for the market, or the same recording on a single and on
+    /// an album, known by its ISRC). Never by title: a live version or a
+    /// cover is another recording.
+    pub fn is_current_recording(&self, uri: &str) -> bool {
+        let Some(current) = self.current_track_uri() else {
+            return false;
+        };
+        current == uri || same_recording_uris(&self.track_recordings, &current, uri)
     }
 
     /// Whether a row holding `uri` may show as the current song. A song
@@ -4199,6 +4247,7 @@ impl App {
                     if self.folder_edits == 0 {
                         self.folder_edits_since = None;
                     }
+                    let owner = self.folder_edit_owners.pop_front().flatten();
                     use crate::folders::{Failure, Refusal};
                     let reason = match &result {
                         Ok(_) => None,
@@ -4211,7 +4260,9 @@ impl App {
                         }
                         Err(Failure::Failed(error)) => Some(error.clone()),
                     };
-                    if let Some(reason) = reason {
+                    if let (Some(reason), Some(id)) = (&reason, owner) {
+                        self.take_back_new_playlist(id, reason);
+                    } else if let Some(reason) = reason {
                         self.toast_error(
                             // Translators: {error} says why Spotify did not take the change.
                             gettext(
@@ -5219,7 +5270,9 @@ impl App {
         {
             // The play that ends keeps the time it got.
             self.settle_listening();
-            self.listening = None;
+            if self.listening.take().is_some() {
+                self.rebuild_recents();
+            }
         }
         let track_changed =
             state.track != self.local.track || state.track_sequence != self.local.track_sequence;
@@ -8468,14 +8521,15 @@ impl App {
         self.local_ready && self.rootlist_live && self.is_connected()
     }
 
-    /// Shows a folder edit at once and sends it to Spotify.
-    fn edit_folders(&mut self, edit: crate::folders::FolderEdit) {
+    /// Shows a folder edit at once and sends it to Spotify, and says
+    /// whether it was sent.
+    fn edit_folders(&mut self, edit: crate::folders::FolderEdit) -> bool {
         if !self.folders_editable() {
             self.toast(gettext(
                 self.locale,
                 "Set up playback here to change folders. Folders are only reachable through the playback connection.",
             ));
-            return;
+            return false;
         }
         use crate::folders::{FolderEdit, Place};
         // A new folder that takes a playlist in goes as the folder, then the
@@ -8505,10 +8559,10 @@ impl App {
         for edit in &edits {
             match crate::folders::apply(&rows, edit) {
                 Ok(next) => rows = next,
-                Err(crate::folders::Refusal::Unchanged) => return,
+                Err(crate::folders::Refusal::Unchanged) => return false,
                 Err(refusal) => {
                     self.toast_error(refusal.message(self.locale).into_owned());
-                    return;
+                    return false;
                 }
             }
         }
@@ -8517,6 +8571,7 @@ impl App {
         if !self.folder_edits_pending() {
             self.folder_edits = 0;
             self.folder_edits_since = Some(Instant::now());
+            self.folder_edit_owners.clear();
         }
         self.rootlist_stale_upto = Some(self.rootlist_asked);
         // Spotify pins nothing inside a folder, so a pinned row the edit
@@ -8557,8 +8612,74 @@ impl App {
                 self.session_dirty = true;
             }
             self.folder_edits += 1;
+            self.folder_edit_owners.push_back(None);
             self.backend.send(Command::EditFolders(edit));
         }
+        true
+    }
+
+    /// Puts a playlist just made from a folder's menu into that folder,
+    /// opening the folder to show it. Spotify makes every new playlist
+    /// first in the library, so the move goes from there; a move Spotify
+    /// refuses takes the playlist away again.
+    fn place_new_playlist(&mut self, playlist: &Playlist, into: crate::folders::NewIn) {
+        use crate::folders::{FolderEdit, Place, Row};
+        use crate::player::RootlistEntry;
+        let edit = FolderEdit::MovePlaylist {
+            uri: playlist.uri.clone(),
+            place: Place::InFolder(into.folder.clone()),
+        };
+        let mut open = Some(into.folder.clone());
+        while let Some(folder) = open {
+            self.collapsed_folders.retain(|held| held != &folder);
+            open = crate::folders::parent(self.shown_tree(), &Row::Folder(folder));
+        }
+        self.session_dirty = true;
+        if into.local {
+            self.edit_library_tree(edit);
+            return;
+        }
+        if !self
+            .rootlist
+            .iter()
+            .any(|row| matches!(row, RootlistEntry::Playlist(held) if *held == playlist.uri))
+        {
+            self.rootlist
+                .insert(0, RootlistEntry::Playlist(playlist.uri.clone()));
+        }
+        if self.edit_folders(edit) {
+            if let Some(owner) = self.folder_edit_owners.back_mut() {
+                *owner = Some(playlist.id.clone());
+            }
+        } else {
+            self.take_back_new_playlist(playlist.id.clone(), "");
+        }
+    }
+
+    /// Takes away a playlist made for a folder it could not go into, so
+    /// none is left outside the folder, and says why.
+    fn take_back_new_playlist(&mut self, id: String, reason: &str) {
+        let uri = format!("spotify:playlist:{id}");
+        self.rootlist.retain(
+            |row| !matches!(row, crate::player::RootlistEntry::Playlist(held) if *held == uri),
+        );
+        self.saved.insert(uri.clone(), false);
+        self.edit_playlists(PlaylistEdit {
+            uri,
+            added: None,
+            settled_by: None,
+        });
+        self.backend
+            .api(ApiRequest::FollowPlaylist { id, follow: false });
+        let message = gettext(
+            self.locale,
+            "Couldn't put the new playlist in the folder, so it wasn't kept.",
+        );
+        self.toast_error(if reason.is_empty() {
+            message.into_owned()
+        } else {
+            format!("{message} {reason}")
+        });
     }
 
     /// The session's read of the tree taken as it is, for demo tests,
@@ -11918,9 +12039,11 @@ impl App {
                         });
                         self.saved.insert(playlist.uri.clone(), true);
                         self.store_library_cache();
-                        if let Some(Dialog::CreatePlaylist { add_uris, .. }) = self.dialog.take()
-                            && !add_uris.is_empty()
-                        {
+                        let (add_uris, into) = match self.dialog.take() {
+                            Some(Dialog::CreatePlaylist { add_uris, into, .. }) => (add_uris, into),
+                            _ => (Vec::new(), None),
+                        };
+                        if !add_uris.is_empty() {
                             let playlist_name = playlist.shown_name().into_owned();
                             let write = self.next_change();
                             self.playlist_changes.insert(
@@ -11945,7 +12068,11 @@ impl App {
                                 write,
                             });
                         }
-                        self.open(Page::Playlist(playlist.id));
+                        match into {
+                            // Made from a folder's menu: the page shown stays.
+                            Some(into) => self.place_new_playlist(&playlist, into),
+                            None => self.open(Page::Playlist(playlist.id)),
+                        }
                     }
                     Err(error) => {
                         self.toast_error(
@@ -13463,9 +13590,15 @@ impl App {
         }
     }
 
-    /// Merges local and Spotify history for the Recent tab.
+    /// Merges local and Spotify history for the Recent tab. The song
+    /// playing now is in the player bar, not here: its play joins Recents
+    /// once it ends, so Recents starts with the one before it.
     fn rebuild_recents(&mut self) {
-        self.recents_view = crate::history::merged(self.plays.plays(), &self.recents.items).into();
+        let mut view = crate::history::merged(self.plays.plays(), &self.recents.items);
+        if let Some(listening) = &self.listening {
+            view.retain(|play| !listening.holds(play));
+        }
+        self.recents_view = view.into();
     }
 
     /// Adds a page of play history to the Recents tab.
@@ -17755,10 +17888,15 @@ impl App {
                 add_uris,
             } => {
                 self.playlist_busy = true;
+                let into = match &self.dialog {
+                    Some(Dialog::CreatePlaylist { into, .. }) => into.clone(),
+                    _ => None,
+                };
                 self.dialog = Some(Dialog::CreatePlaylist {
                     name: name.clone(),
                     public,
                     add_uris,
+                    into,
                 });
                 self.backend.api(ApiRequest::CreatePlaylist {
                     name,
@@ -20489,15 +20627,16 @@ impl App {
         }
         let Some(now) = self.now_playing_live() else {
             self.settle_listening();
-            self.listening = None;
+            if self.listening.take().is_some() {
+                self.rebuild_recents();
+            }
             return;
         };
-        if self
-            .listening
-            .as_ref()
-            .is_none_or(|held| held.uri != now.uri)
-        {
-            // The song before is over: its play keeps the time it got.
+        if self.listening.as_ref().is_none_or(|held| {
+            held.uri != now.uri || starts_over(held.furthest_ms, now.position_ms, now.duration_ms)
+        }) {
+            // The song before is over: its play keeps the time it got, and
+            // goes into Recents.
             self.settle_listening();
             self.listening = Some(Listening {
                 uri: now.uri.clone(),
@@ -20505,12 +20644,16 @@ impl App {
                 playing_since: now.playing.then(Instant::now),
                 recorded: false,
                 at: None,
+                began: jiff::Timestamp::now(),
+                furthest_ms: now.position_ms,
             });
+            self.rebuild_recents();
             return;
         }
         let Some(listening) = self.listening.as_mut() else {
             return;
         };
+        listening.furthest_ms = listening.furthest_ms.max(now.position_ms);
         let mut paused = false;
         match (now.playing, listening.playing_since) {
             // Add the completed interval when playback pauses.
@@ -21197,6 +21340,13 @@ fn lacks_album(track: &Track) -> bool {
         .is_none_or(|album| album.name.is_empty())
 }
 
+/// Whether two track ids are known to be one recording.
+fn same_recording_uris(recordings: &HashMap<String, String>, left: &str, right: &str) -> bool {
+    recordings
+        .get(left)
+        .is_some_and(|key| recordings.get(right) == Some(key))
+}
+
 fn same_recording_hint(left: &Track, right: &Track) -> bool {
     left.uri != right.uri
         && !left.name.is_empty()
@@ -21449,7 +21599,7 @@ fn unix_now() -> u64 {
 /// This fork's own version: `v` and the round of changes it ships. A test
 /// holds it to the newest round in NOTES.md. Spotifast's version, which it
 /// is built on, shows beside it only in Settings.
-pub const FORK_VERSION: &str = "v142";
+pub const FORK_VERSION: &str = "v144";
 
 #[cfg(test)]
 #[test]
@@ -34225,6 +34375,7 @@ mod tests {
                 name,
                 public: false,
                 add_uris,
+                ..
             }) => {
                 assert_eq!(name, "Song 3JA9Jsuxr4xgHXEawAdCp4 Radio");
                 assert_eq!(add_uris, &expected);
@@ -39732,6 +39883,84 @@ mod tests {
         assert_eq!(page.items.total, Some(2));
     }
 
+    /// The song playing now is lit wherever it is listed, under any id
+    /// Spotify keeps for that recording, but never another recording with
+    /// the same title, such as a live version or a cover.
+    #[test]
+    fn the_playing_song_is_known_by_its_recording_not_its_title() {
+        let mut app = headless_app();
+        app.remote = None;
+        app.selected_device = None;
+        let track = |uri: &str, isrc: Option<&str>, linked: Option<&str>| Track {
+            uri: uri.into(),
+            name: "Same title".into(),
+            external_ids: crate::api::models::ExternalIds {
+                isrc: isrc.map(Into::into),
+            },
+            linked_from: linked.map(|uri| crate::api::models::LinkedTrack {
+                uri: uri.into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        // #given the album copy playing, and its single, its market twin,
+        // a live take and a cover known
+        app.remember_track_recording(&track("spotify:track:album", Some("AAA"), None));
+        app.remember_track_recording(&track("spotify:track:single", Some("AAA"), None));
+        app.remember_track_recording(&track(
+            "spotify:track:here",
+            None,
+            Some("spotify:track:there"),
+        ));
+        app.remember_track_recording(&track("spotify:track:live", Some("BBB"), None));
+        assert!(
+            !app.is_current_recording("spotify:track:album"),
+            "nothing plays"
+        );
+        app.handle_local(LocalState {
+            connected: true,
+            playback: Playback::Playing,
+            track_sequence: 1,
+            track: Some(crate::player::LocalTrack {
+                uri: "spotify:track:album".into(),
+                title: "Same title".into(),
+                duration_ms: 200_000,
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+        assert!(app.is_current_recording("spotify:track:album"));
+        assert!(
+            app.is_current_recording("spotify:track:single"),
+            "same ISRC"
+        );
+        assert!(
+            !app.is_current_recording("spotify:track:live"),
+            "another recording"
+        );
+        assert!(
+            !app.is_current_recording("spotify:track:cover"),
+            "unknown, same title"
+        );
+        assert!(!app.is_current_recording("spotify:track:here"));
+
+        // #when the relinked one plays, the id it was asked for is lit too
+        app.handle_local(LocalState {
+            connected: true,
+            playback: Playback::Playing,
+            track_sequence: 2,
+            track: Some(crate::player::LocalTrack {
+                uri: "spotify:track:here".into(),
+                duration_ms: 200_000,
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+        assert!(app.is_current_recording("spotify:track:there"));
+        assert!(!app.is_current_recording("spotify:track:album"));
+        app.backend.shutdown();
+    }
+
     #[test]
     fn market_specific_track_uris_share_the_liked_state() {
         let mut app = headless_app();
@@ -39979,6 +40208,7 @@ mod tests {
             name: "Road trip".into(),
             public: false,
             add_uris: vec!["spotify:track:new".into()],
+            into: None,
         });
 
         app.handle_api(ApiResponse::PlaylistDuplicatesChecked {
@@ -43761,7 +43991,8 @@ mod tests {
             listening.playing_since = Some(Instant::now() - Duration::from_secs(21));
             app.note_listening();
             assert_eq!(app.plays.plays().len(), sequence as usize);
-            assert_eq!(app.recents_view.len(), sequence as usize);
+            // The play going on now waits for its end to join Recents.
+            assert_eq!(app.recents_view.len(), sequence as usize - 1);
 
             // Seeking or pausing the same play cannot count it again.
             let mut paused = app.local.clone();
@@ -43777,6 +44008,124 @@ mod tests {
         }
         app.backend.shutdown();
         let _ = std::fs::remove_dir_all(state_dir);
+    }
+
+    /// Recents start with the song before the one playing: the play going
+    /// on now joins them when it ends, not while it plays or is paused. The
+    /// same song played twice, or on repeat, is two rows once both end.
+    #[test]
+    fn recents_leave_out_the_song_playing_now() {
+        let mut app = headless_app();
+        app.remote = None;
+        app.selected_device = None;
+        app.plays = crate::history::History::default();
+        let state_dir =
+            std::env::temp_dir().join(format!("spotifast-recents-now-{}", std::process::id()));
+        app.dirs.state = state_dir.clone();
+        let playing = |sequence, uri: &str, playback| LocalState {
+            connected: true,
+            playback,
+            track_sequence: sequence,
+            track: Some(crate::player::LocalTrack {
+                uri: uri.into(),
+                title: "Song".into(),
+                duration_ms: 200_000,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let counted = |app: &mut App| {
+            app.listening.as_mut().unwrap().playing_since =
+                Some(Instant::now() - Duration::from_secs(120));
+            app.note_listening();
+        };
+        let shown = |app: &App| -> Vec<String> {
+            app.recents_view
+                .iter()
+                .map(|play| play.track.uri.clone())
+                .collect()
+        };
+
+        // #given a song that has played long enough to count
+        app.handle_local(playing(1, "spotify:track:one", Playback::Playing));
+        app.note_listening();
+        counted(&mut app);
+        assert_eq!(app.plays.plays().len(), 1, "written down");
+        assert!(shown(&app).is_empty(), "not in Recents while it plays");
+
+        // #when it is paused: still the song playing now
+        app.handle_local(playing(1, "spotify:track:one", Playback::Paused));
+        app.note_listening();
+        assert!(shown(&app).is_empty(), "not while paused either");
+
+        // #when the next song starts, the first joins Recents
+        app.handle_local(playing(2, "spotify:track:two", Playback::Playing));
+        app.note_listening();
+        assert_eq!(shown(&app), ["spotify:track:one"]);
+        counted(&mut app);
+        assert_eq!(shown(&app), ["spotify:track:one"]);
+
+        // #when the same song plays again, on repeat or chosen again
+        app.handle_local(playing(3, "spotify:track:two", Playback::Playing));
+        app.note_listening();
+        assert_eq!(shown(&app)[0], "spotify:track:two", "its first play ended");
+        counted(&mut app);
+        assert_eq!(shown(&app).len(), 2, "the second play waits for its end");
+        app.handle_local(playing(4, "spotify:track:three", Playback::Playing));
+        app.note_listening();
+        assert_eq!(
+            shown(&app),
+            [
+                "spotify:track:two",
+                "spotify:track:two",
+                "spotify:track:one"
+            ]
+        );
+        app.backend.shutdown();
+        let _ = std::fs::remove_dir_all(state_dir);
+    }
+
+    /// Spotify Connect's repeat one plays the song again without a new
+    /// play: back near the start after more than half of it is a new one,
+    /// while a short seek back is not.
+    #[test]
+    fn a_song_starting_over_is_a_new_play() {
+        assert!(starts_over(150_000, 2_000, 200_000));
+        assert!(!starts_over(80_000, 2_000, 200_000), "a seek back early on");
+        assert!(
+            !starts_over(150_000, 60_000, 200_000),
+            "a seek back to the middle"
+        );
+        assert!(!starts_over(150_000, 2_000, 0), "no length known");
+    }
+
+    /// Spotify's report of the play going on now is left out of Recents
+    /// with it, but its report of the play before, of the same song on
+    /// repeat, is not.
+    #[test]
+    fn the_play_going_on_now_holds_only_its_own_reports() {
+        let began: jiff::Timestamp = "2026-12-26T20:00:00Z".parse().unwrap();
+        let listening = Listening {
+            uri: "spotify:track:a".into(),
+            listened: Duration::ZERO,
+            playing_since: None,
+            recorded: true,
+            at: Some("2026-12-26T20:00:31Z".into()),
+            began,
+            furthest_ms: 0,
+        };
+        let play = |uri: &str, at: &str| crate::api::models::PlayHistory {
+            track: crate::api::models::Track {
+                uri: uri.into(),
+                ..Default::default()
+            },
+            played_at: Some(at.into()),
+            ..Default::default()
+        };
+        assert!(listening.holds(&play("spotify:track:a", "2026-12-26T20:00:31Z")));
+        assert!(listening.holds(&play("spotify:track:a", "2026-12-26T20:03:00Z")));
+        assert!(!listening.holds(&play("spotify:track:a", "2026-12-26T20:00:02Z")));
+        assert!(!listening.holds(&play("spotify:track:b", "2026-12-26T20:03:00Z")));
     }
 
     /// A play keeps where it was played from and how long it was listened
@@ -46699,6 +47048,91 @@ mod tests {
         assert!(toast.message.contains("HTTP 403"), "{}", toast.message);
         assert_ne!(app.rootlist_read_at, read_before, "the tree is read again");
         assert!(!app.folder_edits_pending());
+    }
+
+    /// "New playlist here" on a folder: the playlist Spotify makes first
+    /// in the library goes into the folder, which opens, and the page shown
+    /// stays. A move Spotify refuses takes the playlist away again, so none
+    /// is left outside the folder.
+    #[test]
+    fn a_playlist_made_in_a_folder_goes_into_it_or_is_not_kept() {
+        use crate::folders::{FolderEdit, NewIn, Place};
+        use crate::player::RootlistEntry;
+        let ctx = egui::Context::default();
+        for refused in [false, true] {
+            // #given a closed folder and the Library open
+            let mut app = folder_app();
+            app.receive_rootlist(folder_tree());
+            app.collapsed_folders = vec!["f1".into()];
+            app.open(Page::Library);
+            app.apply(
+                Action::ShowDialog(Dialog::CreatePlaylist {
+                    name: String::new(),
+                    public: false,
+                    add_uris: Vec::new(),
+                    into: Some(NewIn {
+                        folder: "f1".into(),
+                        local: false,
+                    }),
+                }),
+                &ctx,
+            );
+            app.apply(
+                Action::CreatePlaylist {
+                    name: "New".into(),
+                    public: false,
+                    add_uris: Vec::new(),
+                },
+                &ctx,
+            );
+            // #when Spotify makes it
+            app.handle_api(ApiResponse::PlaylistCreated(Ok(Playlist {
+                id: "new".into(),
+                uri: "spotify:playlist:new".into(),
+                name: "New".into(),
+                ..Default::default()
+            })));
+            // #then it moves into the folder, shown at once and opened
+            assert_eq!(
+                app.backend.take_folder_edit_requests(),
+                [FolderEdit::MovePlaylist {
+                    uri: "spotify:playlist:new".into(),
+                    place: Place::InFolder("f1".into()),
+                }]
+            );
+            assert_eq!(
+                app.rootlist[1],
+                RootlistEntry::Playlist("spotify:playlist:new".into())
+            );
+            assert!(app.collapsed_folders.is_empty(), "the folder opens");
+            assert_eq!(app.page(), &Page::Library, "the page stays");
+            assert!(app.dialog.is_none());
+            app.handle_backend_events(vec![Event::FoldersEdited {
+                result: if refused {
+                    Err(crate::folders::Failure::Failed("HTTP 403".into()))
+                } else {
+                    Ok(crate::player::Rootlist {
+                        entries: app.rootlist.clone(),
+                        editable: Default::default(),
+                    })
+                },
+            }]);
+            let kept = app.rootlist.iter().any(
+                |row| matches!(row, RootlistEntry::Playlist(uri) if uri == "spotify:playlist:new"),
+            );
+            assert_eq!(kept, !refused, "refused: {refused}");
+            assert_eq!(
+                app.saved.get("spotify:playlist:new"),
+                Some(&!refused),
+                "refused: {refused}"
+            );
+            if refused {
+                let toast = app.toasts.last().unwrap();
+                assert_eq!(toast.kind, ToastKind::Error);
+                assert!(toast.message.contains("HTTP 403"), "{}", toast.message);
+            }
+            app.backend.shutdown();
+        }
     }
 
     /// Playback becoming ready reads the tree straight away, so folders can

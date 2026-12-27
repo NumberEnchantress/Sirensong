@@ -1490,6 +1490,16 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **The devices tile is in the top bar**, after the lyrics, queue and listening activity tiles, and the player bar's is gone. It opens the devices list under it, with room to show the list rather than a row or two. When the bar is short of room the devices tile stays longest; in a narrow window, where the player bar holds the pane tiles, it stays there with them.
 - **The top bar's buttons follow the search field** on the left: the tiles, the mini player, the visualiser, Settings and the account, then the spinner, the badges and the version. The rest of the bar is empty and still moves the window.
 
+### Recents, the playing song everywhere, playlists in folders, 26 December 2026 (round 144)
+
+- **Recents start with the song before the one playing.** The song playing now is in the player bar, not in Recents: it joins them when it ends, whether it was paused on the way or not. A song played twice, chosen again or on repeat, is two rows once both plays end; repeat one on another device counts a new play when the song starts over after more than half of it.
+- **The playing song is lit wherever it is listed**: playlists, albums, search, the queue, Recents, the Library and artist pages, in both panes, each copy in a list that holds it twice. It is known by its track, and by the other ids Spotify keeps for the same recording (a track relinked for the market, the same ISRC on a single and an album), never by its title, so a live version or a cover stays unlit. The moving bars stay only on the row it plays from; elsewhere it takes the colour. The shared check is `App::is_current_recording`.
+- **"New playlist here" on a folder's menu**, and on the menu of a playlist inside a folder, in the sidebar and the Library, in both panes. The name is asked for at once; the playlist goes into that folder, which opens to show it, and the page shown stays. Spotify makes a new playlist first in the library, so it is moved into the folder as Move to folder does, and a move Spotify refuses takes the playlist away again rather than leave it outside. A playlist inside a folder also offers **New folder here**; a folder already offers New folder inside, and the empty part of the sidebar still makes one at the top.
+- **The top bar keeps only the pane tiles beside the search field** (lyrics, queue, listening activity). Everything else is back on the right as before round 131, the devices tile with the other buttons, still in the top bar.
+- **The player bar's visualizer keeps to a box**: two thirds of the bar's height, centred, with a sixth clear above and below. No bar, peak or glow leaves it at any height or scale.
+- **The player bar's grab lines are gone.** It still resizes from its top edge; the cursor shows where.
+- **The panes' six dots sit at the top centre** of each pane, evenly spaced on whole pixels. Dragging works as before.
+
 ### A key for the visualizer's look, 26 December 2026 (round 142)
 
 - **The Top edge look is gone, and Fade is the default.** Squeezed into a thin band the visualizer lost its shape. Settings saved with Top edge now show Fade; Seek bar moves stays as chosen.

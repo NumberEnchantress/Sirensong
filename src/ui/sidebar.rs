@@ -2758,6 +2758,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                                 name: String::new(),
                                 public: false,
                                 add_uris: Vec::new(),
+                                into: None,
                             }));
                         }
                         if super::widgets::menu_item(
@@ -2787,6 +2788,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                     name: String::new(),
                     public: false,
                     add_uris: Vec::new(),
+                    into: None,
                 }));
             }
             if search_here
@@ -3963,6 +3965,7 @@ fn entry_menu(app: &mut App, response: &egui::Response, entry: &Entry, custom_or
                         local,
                     }));
                 }
+                new_playlist_here(app, ui, id, local);
                 if super::widgets::menu_item(
                     ui,
                     &palette,
@@ -4024,6 +4027,7 @@ pub(crate) fn map_menu(app: &mut App, response: &egui::Response, entry: Option<&
                     name: String::new(),
                     public: false,
                     add_uris: Vec::new(),
+                    into: None,
                 }));
             }
             if app.folders_editable()
@@ -4103,12 +4107,52 @@ pub(crate) fn in_library(app: &App, uri: &str) -> bool {
 /// which Spotify allows nothing inside a folder (one already pinned can
 /// still be unpinned).
 pub(crate) fn library_row_items(app: &mut App, ui: &mut egui::Ui, uri: &str, key: &str) {
+    // A playlist inside a folder offers to make another beside it.
+    if tree_editable(app)
+        && let Some(folder) = crate::folders::parent(app.shown_tree(), &Row::Playlist(key.into()))
+    {
+        let local = custom_order_shown(app);
+        new_playlist_here(app, ui, &folder, local);
+        if super::widgets::menu_item(
+            ui,
+            &app.palette,
+            Some(Icon::Library),
+            &gettext(app.locale, "New folder here"),
+        ) {
+            app.actions.push(Action::ShowDialog(new_folder(
+                Place::InFolder(folder),
+                None,
+                local,
+            )));
+        }
+    }
     move_to_folder_menu(app, ui, &Row::Playlist(key.to_string()));
     let in_folder = app.pins_synced()
         && crate::folders::parent(&app.rootlist, &Row::Playlist(uri.to_string())).is_some();
     let pinned = app.library_pins().iter().any(|held| held == key);
     if !in_folder || pinned {
         pin_menu(app, ui, key);
+    }
+}
+
+/// "New playlist here": the name is asked for at once, and the playlist
+/// goes into `folder`, which opens to show it, while the page stays.
+fn new_playlist_here(app: &mut App, ui: &mut egui::Ui, folder: &str, local: bool) {
+    if super::widgets::menu_item(
+        ui,
+        &app.palette,
+        Some(Icon::ListMusic),
+        &gettext(app.locale, "New playlist here"),
+    ) {
+        app.actions.push(Action::ShowDialog(Dialog::CreatePlaylist {
+            name: String::new(),
+            public: false,
+            add_uris: Vec::new(),
+            into: Some(crate::folders::NewIn {
+                folder: folder.to_string(),
+                local,
+            }),
+        }));
     }
 }
 
