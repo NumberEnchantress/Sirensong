@@ -1904,7 +1904,7 @@ fn repeats_badge(ui: &mut Ui, app: &App, palette: &Palette, repeats: &[String]) 
     let count = repeats.len() + 1;
     let response = theme::text(
         ui,
-        &format!("×{count}"),
+        format!("×{count}"),
         theme::medium(12.5),
         palette.accent,
     );
