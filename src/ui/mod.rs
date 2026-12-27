@@ -423,17 +423,17 @@ fn side_panel_grips(app: &mut App, ui: &mut egui::Ui) {
 }
 
 /// The grip's size: two rows of three dots, in the panel's top margin.
-const GRIP_SIZE: egui::Vec2 = vec2(24.0, 10.0);
+pub(super) const GRIP_SIZE: egui::Vec2 = vec2(24.0, 10.0);
 /// How far apart the grip's dots are, across and down, before rounding to
 /// whole pixels.
 const GRIP_DOT_STEP: egui::Vec2 = vec2(6.0, 4.0);
 /// Each dot's radius.
-const GRIP_DOT_RADIUS: f32 = 1.2;
+pub(super) const GRIP_DOT_RADIUS: f32 = 1.2;
 
 /// The grip's six dots around `centre`: each on the middle of a pixel and
 /// the same whole number of pixels from the next, so they look even at any
 /// scaling.
-fn grip_dots(centre: egui::Pos2, pixels_per_point: f32) -> [egui::Pos2; 6] {
+pub(super) fn grip_dots(centre: egui::Pos2, pixels_per_point: f32) -> [egui::Pos2; 6] {
     let ppp = pixels_per_point.max(0.1);
     let step = (GRIP_DOT_STEP * ppp).round().max(vec2(2.0, 2.0));
     let middle = egui::pos2((centre.x * ppp).floor() + 0.5, (centre.y * ppp).floor() + 0.5);

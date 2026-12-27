@@ -92,6 +92,8 @@ struct Tile {
 
 /// The height of a quick-access tile, and so the side of its cover.
 const TILE_HEIGHT: f32 = 60.0;
+/// The narrowest a quick-access tile gets before Home shows one column.
+const QUICK_TILE_MIN_WIDTH: f32 = 200.0;
 /// How many quick-access tiles Home shows, as Spotify does.
 const TILES: usize = 8;
 
@@ -213,7 +215,12 @@ fn quick_access(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     let tiles = quick_access_tiles(app);
     let available = ui.available_width();
-    let columns = ((available / 300.0).floor() as usize).clamp(2, 4);
+    // One column once two would leave a tile too narrow for a name.
+    let columns = if available < 2.0 * QUICK_TILE_MIN_WIDTH + 10.0 {
+        1
+    } else {
+        ((available / 300.0).floor() as usize).clamp(2, 4)
+    };
     let gap = 10.0;
     let tile_width = (available - gap * (columns as f32 - 1.0)) / columns as f32;
     let rows = tiles.len().div_ceil(columns);
@@ -262,15 +269,26 @@ fn quick_access(app: &mut App, ui: &mut egui::Ui) {
                         pos2(cover.right() + 12.0, rect.top()),
                         pos2(rect.right() - play_room, rect.bottom()),
                     );
-                    crate::bidi::paint_line(
-                        &ui.painter().with_clip_rect(text_rect),
-                        text_rect.left(),
-                        text_rect.right(),
-                        rect.center().y,
+                    // Two lines at most, cut with an ellipsis, never mid-letter.
+                    let galley = widgets::ellipsized(
+                        ui,
                         name,
                         theme::bold(14.5),
                         palette.text,
+                        text_rect.width().max(1.0),
+                        2,
                     );
+                    let top = rect.center().y - galley.size().y / 2.0;
+                    let at = crate::bidi::galley_pos(
+                        Rect::from_min_max(
+                            pos2(text_rect.left(), top),
+                            pos2(text_rect.right(), rect.bottom()),
+                        ),
+                        &galley,
+                    );
+                    ui.painter()
+                        .with_clip_rect(text_rect)
+                        .galley(at, galley, palette.text);
                     if hovered && let Some(uri) = uri {
                         let context_here =
                             app.playing_context_uri().as_deref() == Some(uri.as_str());
