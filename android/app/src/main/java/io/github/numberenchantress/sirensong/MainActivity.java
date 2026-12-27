@@ -124,6 +124,9 @@ public class MainActivity extends NativeActivity {
      */
     private static native void nativeNetwork(int connection);
 
+    /** Text shared with the app, or a link it was asked to open; see bridge.rs. */
+    private static native void nativeShared(String text);
+
     /** This process's activity was destroyed while music played on. */
     static boolean gone;
 
@@ -163,6 +166,12 @@ public class MainActivity extends NativeActivity {
                         moveTaskToBack(true);
                     }
                 });
+
+        // A share or link that started the app; not again when Android
+        // recreates the activity with the same intent.
+        if (savedInstanceState == null) {
+            takeShared(getIntent());
+        }
 
         keyboardView = new KeyboardView(this);
         addContentView(keyboardView, new ViewGroup.LayoutParams(1, 1));
@@ -211,6 +220,34 @@ public class MainActivity extends NativeActivity {
                     });
         } catch (RuntimeException e) {
             Log.w(TAG, "unable to follow the network state", e);
+        }
+    }
+
+    /** A share or link while the app runs (launchMode singleTask). */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        takeShared(intent);
+    }
+
+    /**
+     * Hands the library the text shared with the app (the share sheet) or
+     * the link it was asked to open; it opens any Spotify link in it.
+     */
+    private static void takeShared(Intent intent) {
+        if (intent == null) {
+            return;
+        }
+        String text = null;
+        if (Intent.ACTION_SEND.equals(intent.getAction())) {
+            CharSequence shared = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+            text = shared == null ? null : shared.toString();
+        } else if (Intent.ACTION_VIEW.equals(intent.getAction())) {
+            text = intent.getDataString();
+        }
+        if (text != null) {
+            nativeShared(text);
         }
     }
 

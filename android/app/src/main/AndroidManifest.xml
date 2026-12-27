@@ -45,6 +45,22 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- A song, album, artist, playlist or podcast shared from another
+                 app (Spotify's Share, a browser, a message) opens here. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <!-- Spotify's web links, where Android's settings for the app
+                 let it open them (not verified: open.spotify.com isn't ours,
+                 so nothing changes until someone turns it on). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="open.spotify.com" />
+            </intent-filter>
         </activity>
 
         <!-- Keeps the music playing with the app in the background or the

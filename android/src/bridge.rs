@@ -136,6 +136,28 @@ pub extern "system" fn Java_io_github_numberenchantress_sirensong_MainActivity_n
     push(|pending| pending.ime.push(input));
 }
 
+/// `MainActivity.nativeShared(text)`, on Android's UI thread: text shared
+/// with the app, or a link it was asked to open. Whatever Spotify link is
+/// in it opens at the next frame.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_numberenchantress_sirensong_MainActivity_nativeShared(
+    mut env: JNIEnv,
+    _class: JClass,
+    text: JString,
+) {
+    if text.is_null() {
+        return;
+    }
+    let text: String = env.get_string(&text).map(Into::into).unwrap_or_default();
+    if spotifast::ui::phone::share::receive(&text) {
+        if let Some(ctx) = CONTEXT.get() {
+            ctx.request_repaint();
+        }
+    } else {
+        log::info!("shared text holds no Spotify link");
+    }
+}
+
 /// `MainActivity.nativeNetwork(connection)`, from Android's network
 /// callback: 1 no connection, 2 a free one (Wi-Fi), 3 a metered one.
 #[unsafe(no_mangle)]

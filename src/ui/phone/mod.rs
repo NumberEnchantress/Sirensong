@@ -6,6 +6,7 @@
 pub mod network;
 pub mod pager;
 pub mod panes;
+pub mod share;
 mod touch;
 
 pub(crate) use touch::selecting;
