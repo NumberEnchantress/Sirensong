@@ -1404,6 +1404,36 @@ pub fn apply_flags(app: &mut App, page: Option<&str>, show: Option<&str>) {
                 app.rootlist = rootlist;
                 app.library.playlists = Loadable::Loaded(playlists);
             }
+            // `playlist:pl5` holding 10,000 songs, each named "Huge row N",
+            // for timing a very long list.
+            "huge-playlist" => {
+                let mut huge = playlist(5);
+                huge.tracks = Some(TrackCount { total: 10_000 });
+                let mut huge_page = PlaylistPage {
+                    playlist: Loadable::Loaded(huge),
+                    ..PlaylistPage::default()
+                };
+                // `page` here is this function's argument; the module's
+                // helper is named in full.
+                huge_page.items.absorb(
+                    0,
+                    self::page(
+                        (0..10_000)
+                            .map(|index| PlaylistItem {
+                                added_at: Some("2026-08-24T05:00:00Z".into()),
+                                is_local: false,
+                                added_by: None,
+                                item: Some(PlayableItem::Track(Track {
+                                    name: format!("Huge row {index}"),
+                                    ..track(index)
+                                })),
+                                track: None,
+                            })
+                            .collect(),
+                    ),
+                );
+                app.playlist_pages.insert("pl5".into(), huge_page);
+            }
             // Folders of 100 and 200 playlists among shorter ones.
             "long-folders" => {
                 use crate::player::RootlistEntry;
@@ -12612,6 +12642,243 @@ mod tests {
             );
             app.backend.shutdown();
         }
+    }
+
+    /// TIME_WAITS=1: how long the everyday waits take in her window, 1920
+    /// by 1040 pixels at zoom 0.8: start to a settled Home, opening a
+    /// playlist of 10,000 songs and scrolling it, the first search, and
+    /// moving between six panes. Each wait runs frames until what it waits
+    /// for is drawn, at most 300, and says how many frames that took. Every
+    /// frame is tessellated, as the window would before painting.
+    #[test]
+    #[ignore]
+    #[cfg(feature = "demo")]
+    fn time_the_everyday_waits() {
+        if std::env::var_os("TIME_WAITS").is_none() {
+            return;
+        }
+        const MOST: usize = 300;
+        let ppp = 0.8_f32;
+        let size = egui::vec2(1920.0 / ppp, 1040.0 / ppp);
+
+        fn shows(shape: &egui::epaint::Shape, want: &dyn Fn(&str) -> bool) -> bool {
+            match shape {
+                egui::epaint::Shape::Text(text) => want(&text.galley.job.text),
+                egui::epaint::Shape::Vec(shapes) => shapes.iter().any(|shape| shows(shape, want)),
+                _ => false,
+            }
+        }
+        /// One frame; whether it drew text `want` accepts, and whether it
+        /// asks for the next frame at once (an animation still running).
+        fn frame(
+            ctx: &egui::Context,
+            app: &mut App,
+            size: egui::Vec2,
+            ppp: f32,
+            events: Vec<egui::Event>,
+            want: &dyn Fn(&str) -> bool,
+        ) -> (bool, bool) {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                    events,
+                    ..Default::default()
+                },
+                |ui| app.frame_ui(ui),
+            );
+            output.textures_delta.clear();
+            let seen = output
+                .shapes
+                .iter()
+                .any(|clipped| shows(&clipped.shape, want));
+            let busy = output
+                .viewport_output
+                .get(&egui::ViewportId::ROOT)
+                .is_some_and(|viewport| viewport.repaint_delay.is_zero());
+            let _ = ctx.tessellate(output.shapes, ppp);
+            (seen, busy)
+        }
+        fn report(name: &str, start: Instant, frames: usize, reached: bool) {
+            let ms = start.elapsed().as_secs_f64() * 1000.0;
+            let note = if reached { "" } else { ", not reached" };
+            eprintln!("wait {name}: {ms:.1} ms ({frames} frames{note})");
+        }
+        /// Frames from `start` until one draws what `want` accepts.
+        fn until(
+            ctx: &egui::Context,
+            app: &mut App,
+            size: egui::Vec2,
+            ppp: f32,
+            want: &dyn Fn(&str) -> bool,
+            start: Instant,
+            name: &str,
+        ) {
+            for frames in 1..=MOST {
+                if frame(ctx, app, size, ppp, Vec::new(), want).0 {
+                    report(name, start, frames, true);
+                    return;
+                }
+            }
+            report(name, start, MOST, false);
+        }
+        fn average(
+            ctx: &egui::Context,
+            app: &mut App,
+            size: egui::Vec2,
+            ppp: f32,
+            name: &str,
+            events: &dyn Fn() -> Vec<egui::Event>,
+        ) {
+            let start = Instant::now();
+            for _ in 0..60 {
+                frame(ctx, app, size, ppp, events(), &|_: &str| false);
+            }
+            eprintln!(
+                "wait {name}: {:.2} ms a frame (60 frames)",
+                start.elapsed().as_secs_f64() * 1000.0 / 60.0
+            );
+        }
+        let nothing = |_: &str| false;
+
+        // 1. Start to usable: the app made, then frames until Home has
+        // drawn and stopped animating for three frames running.
+        let start = Instant::now();
+        let (ctx, mut app) = accessible_app("time-waits");
+        ctx.set_pixels_per_point(ppp);
+        apply_flags(&mut app, Some("home"), Some("big-library,huge-playlist"));
+        let mut quiet = 0;
+        let mut frames = 0;
+        while frames < MOST && quiet < 3 {
+            frames += 1;
+            let (_, busy) = frame(&ctx, &mut app, size, ppp, Vec::new(), &nothing);
+            if frames == 1 {
+                report("start to first frame", start, 1, true);
+            }
+            quiet = if busy { 0 } else { quiet + 1 };
+        }
+        report("start to usable (Home settled)", start, frames, quiet >= 3);
+
+        // 2. Opening a playlist of 10,000 songs, until its rows are drawn.
+        let start = Instant::now();
+        app.apply(Action::Open(Page::Playlist("pl5".into())), &ctx);
+        until(
+            &ctx,
+            &mut app,
+            size,
+            ppp,
+            &|text: &str| text.starts_with("Huge row "),
+            start,
+            "open the 10,000-song playlist",
+        );
+        for _ in 0..10 {
+            frame(&ctx, &mut app, size, ppp, Vec::new(), &nothing);
+        }
+        average(
+            &ctx,
+            &mut app,
+            size,
+            ppp,
+            "idle on the 10,000-song playlist",
+            &Vec::<egui::Event>::new,
+        );
+        let middle = egui::pos2(size.x * 0.55, size.y * 0.6);
+        average(
+            &ctx,
+            &mut app,
+            size,
+            ppp,
+            "scroll the 10,000-song playlist",
+            &|| {
+                vec![
+                    egui::Event::PointerMoved(middle),
+                    egui::Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        delta: egui::vec2(0.0, -120.0),
+                        modifiers: egui::Modifiers::NONE,
+                        phase: egui::TouchPhase::Move,
+                    },
+                ]
+            },
+        );
+        let (first_row, _) = frame(&ctx, &mut app, size, ppp, Vec::new(), &|text: &str| {
+            text == "Huge row 0"
+        });
+        eprintln!("wait scrolled past the first row: {}", !first_row);
+
+        // 3. The first search. The demo asks nobody, so the answer comes at
+        // once, as a local search's would: this times the drawing of it.
+        let mut answer = app.search.results.get().cloned().unwrap_or_default();
+        if let Some(first) = answer
+            .tracks
+            .as_mut()
+            .and_then(|tracks| tracks.items.first_mut())
+        {
+            first.name = "Timing marker song".into();
+        }
+        let query = "timing";
+        let start = Instant::now();
+        app.search.query = query.into();
+        app.apply(Action::Search(query.into()), &ctx);
+        app.search.catalogue_pending = false;
+        app.search.playlists_pending = false;
+        app.search.results = Loadable::Loaded(answer);
+        app.search.results_serial = app.search.serial;
+        until(
+            &ctx,
+            &mut app,
+            size,
+            ppp,
+            &|text: &str| text.contains("Timing marker song"),
+            start,
+            "first search",
+        );
+        app.backend.shutdown();
+
+        // 4. Six panes, as in `dump_the_panes_for_pictures`, the list keys
+        // given to each in turn: that frame and the one after.
+        let (ctx, mut app) = accessible_app("time-waits-panes");
+        ctx.set_pixels_per_point(ppp);
+        apply_flags(&mut app, Some("home"), None);
+        app.settings.sidebar_visible = true;
+        app.settings.more_panes = true;
+        app.settings.any_number_of_panes = true;
+        app.show_queue_panel = false;
+        app.show_lyrics_panel = false;
+        app.show_friends_panel = false;
+        app.apply(
+            Action::OpenInLibraryPane(Page::Playlist("pl0".into())),
+            &ctx,
+        );
+        for page in [
+            Page::Album("alb0".into()),
+            Page::Artist("art0".into()),
+            Page::Playlist("pl1".into()),
+            Page::Playlist("pl2".into()),
+        ] {
+            app.apply(Action::OpenInNewPane(page), &ctx);
+        }
+        for _ in 0..30 {
+            frame(&ctx, &mut app, size, ppp, Vec::new(), &nothing);
+        }
+        let all = Instant::now();
+        let panes: [(&str, bool, Option<usize>); 6] = [
+            ("middle", false, None),
+            ("library", true, None),
+            ("first extra", false, Some(0)),
+            ("second extra", false, Some(1)),
+            ("third extra", false, Some(2)),
+            ("fourth extra", false, Some(3)),
+        ];
+        for (name, library, extra) in panes {
+            let start = Instant::now();
+            app.library_pane_keys = library;
+            app.extra_pane_keys = extra;
+            frame(&ctx, &mut app, size, ppp, Vec::new(), &nothing);
+            frame(&ctx, &mut app, size, ppp, Vec::new(), &nothing);
+            report(&format!("focus the {name} pane"), start, 2, true);
+        }
+        report("focus all six panes in turn", all, 12, true);
+        app.backend.shutdown();
     }
 
     #[test]
