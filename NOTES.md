@@ -1490,6 +1490,11 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **The devices tile is in the top bar**, after the lyrics, queue and listening activity tiles, and the player bar's is gone. It opens the devices list under it, with room to show the list rather than a row or two. When the bar is short of room the devices tile stays longest; in a narrow window, where the player bar holds the pane tiles, it stays there with them.
 - **The top bar's buttons follow the search field** on the left: the tiles, the mini player, the visualiser, Settings and the account, then the spinner, the badges and the version. The rest of the bar is empty and still moves the window.
 
+### A visualizer at the screen's rate is paced by the screen, 27 December 2026 (round 148)
+
+- **A visualizer asking for the screen's own rate** (60 frames a second on a 59 or 60 Hz screen, or more than the screen shows) is now paced by the display, as Uncapped is, instead of a timer. The timer's deadline now and then fell just after the screen had composed a frame, so that frame waited for the next one and the rate dropped. Slower rates keep their timer. Code: `theme::display_paces`, `theme::note_screen_hz`.
+- **`sirensong frame-rate`** also says what a moving visualizer asks for: a rate, the screen's own, or none. A low reading while the app asks for the screen's own rate means frames are lost below the app: for instance, a graphics driver's limit on windows in the background (NVIDIA's "Background Application Max Frame Rate").
+
 ### Every pane's dots move it, Home's tiles keep whole names, 27 December 2026 (round 147)
 
 - **Each pane added with Open in a new pane has the six dots** at its top centre, like the Library and pane 1. Dragging them moves the pane among the others; a line shows where it lands. The arrows in its row still move it one place. The keys stay with the pane they were for when another moves past it.
