@@ -1871,6 +1871,37 @@ pub struct TrackRow<'a> {
     pub position: Option<u32>,
     /// A change to this row that Spotify has not confirmed, or refused.
     pub sync: Option<crate::model::RowSync>,
+    /// In Recents, the times of the plays of this song just before this
+    /// one, folded into its row: shown as a count, listed on hover.
+    pub repeats: &'a [String],
+}
+
+/// The count of a Recents row's plays, as ×3, before its title, where a
+/// narrow panel still shows it; hovered, it lists when each was played.
+fn repeats_badge(ui: &mut Ui, app: &App, palette: &Palette, repeats: &[String]) {
+    if repeats.is_empty() {
+        return;
+    }
+    let count = repeats.len() + 1;
+    let response = theme::text(
+        ui,
+        &format!("×{count}"),
+        theme::medium(12.5),
+        palette.accent,
+    );
+    let now = jiff::Timestamp::now();
+    let times: Vec<String> = repeats
+        .iter()
+        .filter(|at| !at.is_empty())
+        .map(|at| util::format_relative_date(app.locale, at, now))
+        .collect();
+    let label = gettext(
+        app.locale,
+        // Translators: Hovering the count of a song played several times in a row in Recents. {count} is how many times in all; when each was played follows, one per line.
+        "Plays in a row: {count}",
+    )
+    .replace("{count}", &count.to_string());
+    response.on_hover_text(format!("{label}\n{}", times.join("\n")));
 }
 
 /// Draw each credited artist separately so its Spotify id remains clickable.
@@ -2253,6 +2284,7 @@ fn track_row_contents(
         if let Some(sync) = &row.sync {
             sync_badge(&mut child, &palette, app.locale, sync);
         }
+        repeats_badge(&mut child, app, &palette, row.repeats);
         theme::text(
             &mut child,
             row.item.shown_name(),
@@ -2352,6 +2384,7 @@ fn track_row_contents(
             if let Some(sync) = &row.sync {
                 sync_badge(ui, &palette, app.locale, sync);
             }
+            repeats_badge(ui, app, &palette, row.repeats);
             theme::text(ui, row.item.shown_name(), theme::medium(14.5), title_color);
         });
         child.horizontal(|ui| {
@@ -5535,6 +5568,7 @@ mod tests {
                 picked_positions: &[],
                 position: None,
                 sync: None,
+                repeats: &[],
             };
             let narrow = columns(COVERS_ONLY_BELOW - 1.0, &row);
             assert!(narrow.cover > 0.0);
@@ -5598,6 +5632,7 @@ mod tests {
                                     picked_positions: &[],
                                     position: None,
                                     sync: None,
+                                    repeats: &[],
                                 },
                             );
                             rect = response.rect;

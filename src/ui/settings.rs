@@ -2304,6 +2304,13 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             )
             .replace("{file}", &app.dirs.search_log_file().display().to_string()),
         ),
+        RowText::new(
+            gettext(locale, "Count repeats in Recents"),
+            gettext(
+                locale,
+                "Plays of the same song in a row show as one row in Recents, with how many times it played, such as ×3. The history still keeps every play.",
+            ),
+        ),
     ];
     let system_rows = [
         take(&mut playback_rows, 6),
@@ -4503,6 +4510,13 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                         open: None,
                         clearing: true,
                     }));
+                }
+            });
+            filtered_row(ui, &palette, &needle, &history_title, &history_rows[3], |ui| {
+                let fold = gettext(locale, "Count repeats in Recents");
+                if widgets::switch(ui, &palette, &fold, &mut app.settings.fold_repeats).changed() {
+                    changed = true;
+                    app.actions.push(Action::RebuildRecents);
                 }
             });
         });

@@ -591,6 +591,7 @@ pub fn populate(app: &mut App) {
                     }
                 }),
                 listened_ms: None,
+                furthest_ms: None,
             })
             .collect(),
     );
@@ -606,6 +607,7 @@ pub fn populate(app: &mut App) {
             played_at: Some(demo_added_at(index, recents_now)),
             context: None,
             listened_ms: None,
+            furthest_ms: None,
         })
         .collect();
     app.recents.loaded_once = true;
@@ -1543,6 +1545,7 @@ pub fn apply_flags(app: &mut App, page: Option<&str>, show: Option<&str>) {
                         jiff::Timestamp::now(),
                         Some(&format!("spotify:playlist:{id}")),
                         std::time::Duration::from_secs_f64(hours * 3600.0),
+                        0,
                     );
                 }
             }
@@ -6079,6 +6082,7 @@ mod tests {
             jiff::Timestamp::now(),
             None,
             std::time::Duration::ZERO,
+            0,
         );
         let history = serde_json::to_vec(app.plays.plays()).unwrap();
         let history_size = history.len() as u64;
@@ -6524,6 +6528,7 @@ mod tests {
                                 picked_positions: &[],
                                 position: None,
                                 sync: None,
+                                repeats: &[],
                             },
                         );
                     }
@@ -6634,6 +6639,7 @@ mod tests {
                                     picked_positions: &[],
                                     position: None,
                                     sync: None,
+                                    repeats: &[],
                                 },
                             );
                         });
@@ -6759,6 +6765,7 @@ mod tests {
                                 picked_positions: &[],
                                 position: None,
                                 sync: None,
+                                repeats: &[],
                             },
                         );
                     }
@@ -9242,6 +9249,7 @@ mod tests {
                         picked_positions: &[],
                         position: None,
                         sync: None,
+                        repeats: &[],
                     },
                 );
             }
@@ -13157,6 +13165,7 @@ mod tests {
             jiff::Timestamp::now(),
             Some("spotify:playlist:pl4"),
             std::time::Duration::from_secs(3 * 3600),
+            0,
         );
         let width = |tree: &egui::accesskit::TreeUpdate, name: &str| {
             map_node(tree, name).expect("in view").width()

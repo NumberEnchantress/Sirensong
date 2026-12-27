@@ -6451,3 +6451,18 @@ msgstr "Нова папка тут"
 #: src/app.rs
 msgid "Couldn't put the new playlist in the folder, so it wasn't kept."
 msgstr "Не вдалося покласти новий плейлист у папку, тож його не збережено."
+
+#. Translators: A switch in Settings: plays of the same song in a row show as one row in Recents with a count, such as ×3.
+#: src/ui/settings.rs
+msgid "Count repeats in Recents"
+msgstr "Рахувати повтори в «Нещодавніх»"
+
+#. Translators: The explanation under Count repeats in Recents. Keep ×3 as it is.
+#: src/ui/settings.rs
+msgid "Plays of the same song in a row show as one row in Recents, with how many times it played, such as ×3. The history still keeps every play."
+msgstr "Прослуховування однієї пісні поспіль показуються в «Нещодавніх» одним рядком із їх кількістю, наприклад ×3. Історія й далі зберігає кожне прослуховування."
+
+#. Translators: Hovering the count of a song played several times in a row in Recents. {count} is how many times in all; when each was played follows, one per line.
+#: src/ui/widgets.rs
+msgid "Plays in a row: {count}"
+msgstr "Прослуховувань поспіль: {count}"

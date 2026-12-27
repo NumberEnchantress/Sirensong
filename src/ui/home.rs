@@ -927,6 +927,7 @@ fn track_list(
                 picked_positions: &[],
                 position: None,
                 sync: None,
+                repeats: &[],
             },
         );
     }
@@ -1008,6 +1009,7 @@ fn top_tracks(app: &mut App, ui: &mut egui::Ui) {
                 picked_positions: &[],
                 position: None,
                 sync: None,
+                repeats: &[],
             },
         );
     }

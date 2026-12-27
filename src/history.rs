@@ -447,6 +447,7 @@ impl History {
         at: jiff::Timestamp,
         from: Option<&str>,
         listened: std::time::Duration,
+        furthest_ms: u32,
     ) {
         let context = from.filter(|uri| !uri.is_empty()).map(|uri| {
             let uri = crate::link::canonical_context_uri(uri);
@@ -466,6 +467,7 @@ impl History {
                 played_at: Some(at.to_string()),
                 context,
                 listened_ms: Some(millis(listened)),
+                furthest_ms: Some(furthest_ms),
             },
         );
         self.holding |= self.keep_all;
@@ -475,8 +477,15 @@ impl History {
     }
 
     /// Sets how long the play of `uri` written down at `at` has been
-    /// listened to. Returns whether that changed anything.
-    pub fn listened(&mut self, uri: &str, at: &str, listened: std::time::Duration) -> bool {
+    /// listened to, and how far into the song it got. Returns whether that
+    /// changed anything.
+    pub fn listened(
+        &mut self,
+        uri: &str,
+        at: &str,
+        listened: std::time::Duration,
+        furthest_ms: u32,
+    ) -> bool {
         let ms = millis(listened);
         let Some(play) = self
             .plays
@@ -485,10 +494,12 @@ impl History {
         else {
             return false;
         };
-        if play.listened_ms == Some(ms) {
+        let furthest_ms = play.furthest_ms.unwrap_or(0).max(furthest_ms);
+        if play.listened_ms == Some(ms) && play.furthest_ms == Some(furthest_ms) {
             return false;
         }
         play.listened_ms = Some(ms);
+        play.furthest_ms = Some(furthest_ms);
         self.dirty = true;
         self.recount();
         true
@@ -638,6 +649,52 @@ pub fn played_track(now: &crate::app::NowPlaying) -> Track {
     }
 }
 
+/// Whether a play reached its last fifth, so that playing the song again
+/// is a new play. A play from Spotify, or one written down before how far
+/// it got was kept, goes by how long it was listened to; one with neither
+/// counts as heard through.
+pub fn heard_through(play: &PlayHistory) -> bool {
+    let duration = u64::from(play.track.duration_ms);
+    let got = play.furthest_ms.map(u64::from).or(play.listened_ms);
+    match got {
+        Some(got) if duration > 0 => got * 5 >= duration * 4,
+        _ => true,
+    }
+}
+
+/// Recents as shown: a play that stopped short of the song's last fifth,
+/// with the same song played straight after it, is that same listen, and
+/// is left out; with `fold` on, plays of the same song in a row are one
+/// row. Each row comes with the times of the plays folded into it, newest
+/// first. `same` tells whether two uris are one recording. The history
+/// itself keeps every play.
+pub fn folded(
+    view: Vec<PlayHistory>,
+    fold: bool,
+    same: impl Fn(&str, &str) -> bool,
+) -> (Vec<PlayHistory>, Vec<Vec<String>>) {
+    let mut rows: Vec<PlayHistory> = Vec::with_capacity(view.len());
+    let mut earlier: Vec<Vec<String>> = Vec::with_capacity(view.len());
+    for play in view {
+        if let Some(newer) = rows.last()
+            && (newer.track.uri == play.track.uri || same(&newer.track.uri, &play.track.uri))
+        {
+            if !heard_through(&play) {
+                continue;
+            }
+            if fold {
+                if let Some(times) = earlier.last_mut() {
+                    times.push(play.played_at.clone().unwrap_or_default());
+                }
+                continue;
+            }
+        }
+        rows.push(play);
+        earlier.push(Vec::new());
+    }
+    (rows, earlier)
+}
+
 /// Merges local and Spotify history, newest first.
 ///
 /// A play Spotify reports within the duplicate window of one made here is
@@ -711,7 +768,77 @@ mod tests {
             played_at: Some(at.to_string()),
             context: None,
             listened_ms: None,
+            furthest_ms: None,
         }
+    }
+
+    /// A play cut short before its last fifth, with the same song after
+    /// it, is one listen and is shown once; heard through, it is a play of
+    /// its own, folded into one row with a count when folding is on.
+    #[test]
+    fn plays_in_a_row_fold_and_a_play_cut_short_is_the_same_listen() {
+        let cut = |mut play: PlayHistory, furthest: Option<u32>, listened: Option<u64>| {
+            play.furthest_ms = furthest;
+            play.listened_ms = listened;
+            play
+        };
+        let same = |a: &str, b: &str| {
+            let key = |uri: &str| uri.trim_end_matches(":relinked").to_string();
+            key(a) == key(b)
+        };
+        let uris = |rows: &[PlayHistory]| -> Vec<String> {
+            rows.iter().map(|play| play.track.uri.clone()).collect()
+        };
+        // Newest first: a full play after one rewound at 37%, as kept
+        // before how far a play got was written down.
+        let view = vec![
+            cut(song("a", "2026-12-26T02:56:51Z", 144), None, Some(144_000)),
+            cut(song("a", "2026-12-26T02:02:40Z", 144), None, Some(53_000)),
+            song("b", "2026-12-26T01:00:00Z", 100),
+        ];
+        let (rows, earlier) = folded(view.clone(), false, same);
+        assert_eq!(uris(&rows), ["a", "b"], "the rewound play is not a row");
+        assert_eq!(earlier, [Vec::<String>::new(), Vec::new()]);
+        let (rows, earlier) = folded(view, true, same);
+        assert_eq!(uris(&rows), ["a", "b"]);
+        assert!(earlier[0].is_empty(), "nor is it counted: {earlier:?}");
+        // Three heard through, the middle one a relinked copy, and one
+        // with how far it got: the last fifth reached.
+        let view = vec![
+            cut(song("a", "2026-12-26T03:00:00Z", 100), Some(99_000), None),
+            song("a:relinked", "2026-12-26T02:58:00Z", 100),
+            cut(
+                song("a", "2026-12-26T02:56:00Z", 100),
+                Some(80_000),
+                Some(10_000),
+            ),
+            song("b", "2026-12-26T02:50:00Z", 100),
+            song("a", "2026-12-26T02:40:00Z", 100),
+        ];
+        let (rows, earlier) = folded(view.clone(), true, same);
+        assert_eq!(
+            uris(&rows),
+            ["a", "b", "a"],
+            "a song again later is its own row"
+        );
+        assert_eq!(
+            earlier[0],
+            ["2026-12-26T02:58:00Z", "2026-12-26T02:56:00Z"],
+            "×3"
+        );
+        assert!(earlier[1].is_empty() && earlier[2].is_empty());
+        let (rows, _) = folded(view, false, same);
+        assert_eq!(rows.len(), 5, "off, every play has its row");
+        // Cut short at 79%, by how far it got, though listened long.
+        let view = vec![
+            song("a", "2026-12-26T03:00:00Z", 100),
+            cut(
+                song("a", "2026-12-26T02:58:00Z", 100),
+                Some(79_000),
+                Some(95_000),
+            ),
+        ];
+        assert_eq!(folded(view, false, same).0.len(), 1);
     }
 
     fn song(uri: &str, at: &str, seconds: u32) -> PlayHistory {
@@ -862,6 +989,7 @@ mod tests {
                 at,
                 None,
                 Duration::ZERO,
+                0,
             );
         }
         assert_eq!(history.plays().len(), KEPT, "the oldest fall off the end");
@@ -897,6 +1025,7 @@ mod tests {
                 start + jiff::SignedDuration::from_secs(index as i64 * 200),
                 Some("spotify:user:me:playlist:mix"),
                 Duration::from_secs(1),
+                0,
             );
         }
         history.settle();
@@ -934,6 +1063,7 @@ mod tests {
             start + jiff::SignedDuration::from_secs(total as i64 * 200),
             None,
             Duration::from_secs(1),
+            0,
         );
         assert_eq!(again.plays().len(), KEPT, "off, the oldest is let go");
 
@@ -958,6 +1088,7 @@ mod tests {
             start,
             Some("spotify:playlist:mix"),
             Duration::from_secs(1),
+            0,
         );
         std::fs::write(
             archive.join("held.json"),
@@ -997,6 +1128,7 @@ mod tests {
                 at,
                 None,
                 Duration::ZERO,
+                0,
             );
             history.save(&files, &path);
         }
@@ -1032,6 +1164,7 @@ mod tests {
             "2026-09-01T09:00:00Z".parse().unwrap(),
             None,
             Duration::ZERO,
+            0,
         );
         let files = Writer::new();
         history.save(&files, &blocked.join("history.json"));
@@ -1067,6 +1200,7 @@ mod tests {
             "2026-09-01T09:00:00Z".parse().unwrap(),
             None,
             Duration::ZERO,
+            0,
         );
         let files = Writer::new();
         history.save(&files, &path);

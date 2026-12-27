@@ -620,6 +620,7 @@ fn now_block(app: &mut App, ui: &mut egui::Ui, compact: bool) -> Option<Rect> {
             picked_positions: &[],
             position: None,
             sync: None,
+            repeats: &[],
         },
     );
     Some(Rect::from_x_y_ranges(
@@ -819,6 +820,7 @@ fn recents_contents(app: &mut App, ui: &mut egui::Ui, upward: bool) {
     // histories as one: what was played here, which Spotify is never told
     // about, and what Spotify knows of every other device.
     let items = Arc::clone(&app.recents_view);
+    let repeats = Arc::clone(&app.recents_repeats);
     let loading = app.recents.loading;
     let error = app.recents.error.clone();
     let loaded_once = app.recents.loaded_once;
@@ -916,6 +918,7 @@ fn recents_contents(app: &mut App, ui: &mut egui::Ui, upward: bool) {
                 picked_positions: &[],
                 position: None,
                 sync: None,
+                repeats: repeats.get(index).map_or(&[], Vec::as_slice),
             },
         );
     });
@@ -999,6 +1002,7 @@ fn queue_row(app: &mut App, ui: &mut egui::Ui, index: usize, compact: bool, shif
             picked_positions: &[],
             position: None,
             sync: None,
+            repeats: &[],
         },
     );
 }

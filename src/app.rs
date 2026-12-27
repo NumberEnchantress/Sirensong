@@ -489,11 +489,14 @@ impl Listening {
 }
 
 /// Where a song starts over without a new play being started, as Spotify
-/// Connect's repeat one does: back near its start after more than half of
-/// it played. A seek back that far counts too; it is heard again.
+/// Connect's repeat one does: back near its start after its last fifth
+/// was reached. A rewind from there counts too; one from earlier is the
+/// same play going on.
 fn starts_over(furthest_ms: u32, position_ms: u32, duration_ms: u32) -> bool {
     const NEAR_START_MS: u32 = 10_000;
-    duration_ms > 0 && position_ms < NEAR_START_MS && furthest_ms > duration_ms / 2
+    duration_ms > 0
+        && position_ms < NEAR_START_MS
+        && u64::from(furthest_ms) * 5 >= u64::from(duration_ms) * 4
 }
 
 /// Where the play counts of one album or artist stand.
@@ -879,6 +882,9 @@ pub struct App {
     /// either side changes rather than every frame, and shared so that
     /// drawing it never copies the list.
     pub recents_view: std::sync::Arc<[crate::api::models::PlayHistory]>,
+    /// For each row of `recents_view`, the times of the plays of the same
+    /// song just before it, folded into it.
+    pub recents_repeats: std::sync::Arc<[Vec<String>]>,
     pub recents_generation: u64,
     pub queue_tab: QueueTab,
     pub search: SearchState,
@@ -1868,6 +1874,7 @@ impl App {
             listening: None,
             recents: crate::model::CursorList::default(),
             recents_view: std::sync::Arc::from([]),
+            recents_repeats: std::sync::Arc::from([]),
             recents_generation: 0,
             queue_tab: session
                 .queue_tab
@@ -13598,7 +13605,13 @@ impl App {
         if let Some(listening) = &self.listening {
             view.retain(|play| !listening.holds(play));
         }
-        self.recents_view = view.into();
+        let recordings = &self.track_recordings;
+        let (rows, earlier) =
+            crate::history::folded(view, self.settings.fold_repeats, |left, right| {
+                same_recording_uris(recordings, left, right)
+            });
+        self.recents_view = rows.into();
+        self.recents_repeats = earlier.into();
     }
 
     /// Adds a page of play history to the Recents tab.
@@ -18102,12 +18115,11 @@ impl App {
             Action::RetryWindow(page) => self.retry_window(page),
             Action::LoadMoreRecents => self.load_more_recents(),
             Action::ReloadRecents => self.reload_recents(),
+            Action::RebuildRecents => self.rebuild_recents(),
             Action::SetQueueTab(tab) => {
                 self.queue_tab = tab;
                 self.session_dirty = true;
-                if tab != QueueTab::Queue
-                    && self.recents.items.is_empty()
-                    && !self.recents.loading
+                if tab != QueueTab::Queue && self.recents.items.is_empty() && !self.recents.loading
                 {
                     self.load_recents(false);
                 }
@@ -20632,13 +20644,19 @@ impl App {
             }
             return;
         };
-        if self.listening.as_ref().is_none_or(|held| {
-            held.uri != now.uri || starts_over(held.furthest_ms, now.position_ms, now.duration_ms)
-        }) {
+        let heard_again = self.listening.as_ref().is_some_and(|held| {
+            held.uri == now.uri && starts_over(held.furthest_ms, now.position_ms, now.duration_ms)
+        });
+        if heard_again
+            || self
+                .listening
+                .as_ref()
+                .is_none_or(|held| held.uri != now.uri)
+        {
             // The song before is over: its play keeps the time it got, and
             // goes into Recents.
             self.settle_listening();
-            self.listening = Some(Listening {
+            let mut listening = Listening {
                 uri: now.uri.clone(),
                 listened: std::time::Duration::ZERO,
                 playing_since: now.playing.then(Instant::now),
@@ -20646,7 +20664,26 @@ impl App {
                 at: None,
                 began: jiff::Timestamp::now(),
                 furthest_ms: now.position_ms,
-            });
+            };
+            // The newest play, of this song and cut short of its last
+            // fifth, as by a restart, goes on rather than a second one.
+            if !heard_again
+                && let Some(play) = self.plays.plays().first()
+                && play.track.uri == now.uri
+                && let Some(at) = play.played_at.clone()
+            {
+                let mut cut = play.clone();
+                cut.track.duration_ms = now.duration_ms.max(cut.track.duration_ms);
+                if !crate::history::heard_through(&cut) {
+                    listening.recorded = true;
+                    listening.listened =
+                        std::time::Duration::from_millis(play.listened_ms.unwrap_or(0));
+                    listening.furthest_ms =
+                        play.furthest_ms.unwrap_or_default().max(now.position_ms);
+                    listening.at = Some(at);
+                }
+            }
+            self.listening = Some(listening);
             self.rebuild_recents();
             return;
         }
@@ -20677,11 +20714,13 @@ impl App {
         let at = jiff::Timestamp::now();
         listening.at = Some(at.to_string());
         let from = self.playing_context_uri();
+        let furthest_ms = listening.furthest_ms;
         self.plays.record(
             crate::history::played_track(&now),
             at,
             from.as_deref(),
             listened,
+            furthest_ms,
         );
         self.plays.save(&self.files, &self.dirs.history_file());
         self.search_log
@@ -20699,7 +20738,12 @@ impl App {
         let Some(at) = &listening.at else {
             return;
         };
-        if self.plays.listened(&listening.uri, at, listening.so_far()) {
+        if self.plays.listened(
+            &listening.uri,
+            at,
+            listening.so_far(),
+            listening.furthest_ms,
+        ) {
             self.plays.save(&self.files, &self.dirs.history_file());
             self.search_log
                 .save(&self.files, &self.dirs.search_log_file());
@@ -24524,6 +24568,7 @@ mod tests {
             played_at: None,
             context: None,
             listened_ms: None,
+            furthest_ms: None,
         }
     }
 
@@ -26091,6 +26136,7 @@ mod tests {
             jiff::Timestamp::now(),
             None,
             Duration::from_secs(30),
+            0,
         );
         app.save_state();
         app.flush_files();
@@ -33288,6 +33334,7 @@ mod tests {
             played_at: Some(at.to_string()),
             context: None,
             listened_ms: None,
+            furthest_ms: None,
         }
     }
 
@@ -41836,6 +41883,7 @@ mod tests {
                 played_at: Some(format!("2026-09-01T1{}:00:00Z", 5 - index)),
                 context: None,
                 listened_ms: None,
+                furthest_ms: None,
             })
             .collect();
         app.recents.loaded_once = true;
@@ -44090,11 +44138,12 @@ mod tests {
     }
 
     /// Spotify Connect's repeat one plays the song again without a new
-    /// play: back near the start after more than half of it is a new one,
-    /// while a short seek back is not.
+    /// play: back near the start from its last fifth is a new one, while
+    /// a rewind from earlier is not.
     #[test]
     fn a_song_starting_over_is_a_new_play() {
-        assert!(starts_over(150_000, 2_000, 200_000));
+        assert!(starts_over(160_000, 2_000, 200_000), "from the last fifth");
+        assert!(!starts_over(150_000, 2_000, 200_000), "a rewind at 75%");
         assert!(!starts_over(80_000, 2_000, 200_000), "a seek back early on");
         assert!(
             !starts_over(150_000, 60_000, 200_000),
@@ -44207,6 +44256,81 @@ mod tests {
             app.plays.listening().get("spotify:playlist:mix").copied(),
             Some(whole)
         );
+        app.backend.shutdown();
+        let _ = std::fs::remove_dir_all(state_dir);
+    }
+
+    /// A rewind before the song's last fifth, and a restart of the app,
+    /// carry the same play on; from the last fifth, back at the start is
+    /// a new play.
+    #[test]
+    fn a_play_cut_short_goes_on_after_a_rewind_or_a_restart() {
+        let mut app = headless_app();
+        app.remote = None;
+        app.selected_device = None;
+        app.plays = crate::history::History::default();
+        let state_dir =
+            std::env::temp_dir().join(format!("spotifast-carried-{}", std::process::id()));
+        app.dirs.state = state_dir.clone();
+        let at = |position_ms| LocalState {
+            connected: true,
+            playback: Playback::Playing,
+            track_sequence: 1,
+            position_ms,
+            track: Some(crate::player::LocalTrack {
+                uri: "spotify:track:one".into(),
+                title: "Song".into(),
+                duration_ms: 240_000,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        app.handle_local(at(0));
+        app.note_listening();
+        app.listening.as_mut().unwrap().playing_since =
+            Some(Instant::now() - Duration::from_secs(31));
+        app.handle_local(at(90_000));
+        app.note_listening();
+        assert_eq!(app.plays.plays().len(), 1);
+        let first = app.plays.plays()[0].played_at.clone();
+        // Rewound at 37%: the same play.
+        app.handle_local(at(1_000));
+        app.note_listening();
+        assert_eq!(app.plays.plays().len(), 1, "a rewind before the last fifth");
+        assert_eq!(app.listening.as_ref().unwrap().at, first);
+        // A restart: what was playing is forgotten, the history is not.
+        app.settle_listening();
+        assert_eq!(app.plays.plays()[0].furthest_ms, Some(90_000));
+        app.listening = None;
+        app.handle_local(at(2_000));
+        app.note_listening();
+        let listening = app.listening.as_ref().unwrap();
+        assert!(listening.recorded, "carried on, not a new play");
+        assert_eq!(listening.at, first);
+        assert!(listening.so_far() >= Duration::from_secs(31));
+        app.listening.as_mut().unwrap().playing_since =
+            Some(Instant::now() - Duration::from_secs(40));
+        app.note_listening();
+        assert_eq!(app.plays.plays().len(), 1);
+        assert!(
+            app.recents_view.is_empty(),
+            "still playing, so not in Recents"
+        );
+        // Heard into its last fifth, then from the start: a new play.
+        app.handle_local(at(200_000));
+        app.note_listening();
+        app.handle_local(at(1_000));
+        app.note_listening();
+        assert!(!app.listening.as_ref().unwrap().recorded);
+        app.listening.as_mut().unwrap().playing_since =
+            Some(Instant::now() - Duration::from_secs(31));
+        app.note_listening();
+        assert_eq!(
+            app.plays.plays().len(),
+            2,
+            "played again after its last fifth"
+        );
+        assert_eq!(app.plays.plays()[1].furthest_ms, Some(200_000));
         app.backend.shutdown();
         let _ = std::fs::remove_dir_all(state_dir);
     }

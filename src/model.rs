@@ -1673,6 +1673,9 @@ pub enum Action {
     RetryWindow(Page),
     LoadMoreRecents,
     ReloadRecents,
+    /// Shows Recents again from what is loaded, as after the count of
+    /// repeats is turned on or off.
+    RebuildRecents,
     SetQueueTab(QueueTab),
     LoadMoreArtistAlbums(String),
     SetDiscographyFilter {

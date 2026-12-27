@@ -955,6 +955,9 @@ pub struct Settings {
     /// Keep every play rather than the newest 500, moving older ones to
     /// files of their own.
     pub keep_every_play: bool,
+    /// Plays of the same song in a row are one row in Recents, with a
+    /// count. Only what is shown: the history keeps every play.
+    pub fold_repeats: bool,
     /// Vacuum: names and pictures replaced by stand-ins, and what centres
     /// on people and popularity hidden. See [`crate::vacuum`].
     pub vacuum: VacuumSettings,
@@ -1270,6 +1273,7 @@ impl Default for Settings {
             sidebar_map_width: 520.0,
             sidebar_page_width: 520.0,
             keep_every_play: false,
+            fold_repeats: true,
             vacuum: VacuumSettings::default(),
             lyrics_width: 360.0,
             queue_width: 360.0,

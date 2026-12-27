@@ -6244,3 +6244,18 @@ msgstr "在此新建文件夹"
 #: src/app.rs
 msgid "Couldn't put the new playlist in the folder, so it wasn't kept."
 msgstr "无法把新歌单放进文件夹，因此未保留。"
+
+#. Translators: A switch in Settings: plays of the same song in a row show as one row in Recents with a count, such as ×3.
+#: src/ui/settings.rs
+msgid "Count repeats in Recents"
+msgstr "在最近播放中合并重复"
+
+#. Translators: The explanation under Count repeats in Recents. Keep ×3 as it is.
+#: src/ui/settings.rs
+msgid "Plays of the same song in a row show as one row in Recents, with how many times it played, such as ×3. The history still keeps every play."
+msgstr "同一首歌连续播放的记录在最近播放中显示为一行，并标出次数，例如 ×3。历史记录仍会保留每次播放。"
+
+#. Translators: Hovering the count of a song played several times in a row in Recents. {count} is how many times in all; when each was played follows, one per line.
+#: src/ui/widgets.rs
+msgid "Plays in a row: {count}"
+msgstr "连续播放：{count} 次"

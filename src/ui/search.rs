@@ -473,6 +473,7 @@ fn songs(app: &mut App, ui: &mut egui::Ui, results: &SearchResults, limit: usize
                 picked_positions: &[],
                 position: None,
                 sync: None,
+                repeats: &[],
             },
         );
     }

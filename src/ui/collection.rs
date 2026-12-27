@@ -1286,6 +1286,7 @@ fn table_contents(app: &mut App, ui: &mut egui::Ui, table: Table<'_>) {
                 sync: sync_playlist
                     .as_deref()
                     .and_then(|id| app.row_sync(id, item.uri(), added_at.as_deref())),
+                repeats: &[],
             },
         );
         row_responses.push((row, response));

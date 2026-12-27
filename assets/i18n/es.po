@@ -6420,3 +6420,18 @@ msgstr "Nueva carpeta aquí"
 #: src/app.rs
 msgid "Couldn't put the new playlist in the folder, so it wasn't kept."
 msgstr "No se pudo poner la nueva playlist en la carpeta, así que no se ha conservado."
+
+#. Translators: A switch in Settings: plays of the same song in a row show as one row in Recents with a count, such as ×3.
+#: src/ui/settings.rs
+msgid "Count repeats in Recents"
+msgstr "Contar repeticiones en Recientes"
+
+#. Translators: The explanation under Count repeats in Recents. Keep ×3 as it is.
+#: src/ui/settings.rs
+msgid "Plays of the same song in a row show as one row in Recents, with how many times it played, such as ×3. The history still keeps every play."
+msgstr "Las reproducciones seguidas de la misma canción aparecen en Recientes como una sola fila, con cuántas veces sonó, como ×3. El historial sigue guardando cada reproducción."
+
+#. Translators: Hovering the count of a song played several times in a row in Recents. {count} is how many times in all; when each was played follows, one per line.
+#: src/ui/widgets.rs
+msgid "Plays in a row: {count}"
+msgstr "Reproducciones seguidas: {count}"

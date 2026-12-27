@@ -80,6 +80,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, id: &str) {
                                     picked_positions: &[],
                                     position: None,
                                     sync: None,
+                                    repeats: &[],
                                 },
                             );
                         }

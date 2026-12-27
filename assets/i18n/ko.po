@@ -6332,3 +6332,18 @@ msgstr "여기에 새 폴더"
 #: src/app.rs
 msgid "Couldn't put the new playlist in the folder, so it wasn't kept."
 msgstr "새 플레이리스트를 폴더에 넣지 못해 남기지 않았습니다."
+
+#. Translators: A switch in Settings: plays of the same song in a row show as one row in Recents with a count, such as ×3.
+#: src/ui/settings.rs
+msgid "Count repeats in Recents"
+msgstr "최근 항목에서 반복 횟수 표시"
+
+#. Translators: The explanation under Count repeats in Recents. Keep ×3 as it is.
+#: src/ui/settings.rs
+msgid "Plays of the same song in a row show as one row in Recents, with how many times it played, such as ×3. The history still keeps every play."
+msgstr "같은 곡을 연달아 재생하면 최근 항목에 ×3처럼 횟수와 함께 한 줄로 표시됩니다. 기록에는 모든 재생이 그대로 남습니다."
+
+#. Translators: Hovering the count of a song played several times in a row in Recents. {count} is how many times in all; when each was played follows, one per line.
+#: src/ui/widgets.rs
+msgid "Plays in a row: {count}"
+msgstr "연속 재생: {count}회"

@@ -728,6 +728,11 @@ pub struct PlayHistory {
     /// does not report it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub listened_ms: Option<u64>,
+    /// How far into the song the play got, for a play made here: a play
+    /// that stopped short of its last fifth carries on, after a pause, a
+    /// rewind or a restart, rather than a second one being written down.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub furthest_ms: Option<u32>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
