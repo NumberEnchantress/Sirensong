@@ -550,96 +550,17 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 }
             }
 
+            // Only the pane tiles follow the field; the rest of the buttons
+            // sit at the right end, as they did before round 131.
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                // The buttons follow the field, the pane tiles first:
-                // listening activity, the queue, lyrics and the devices.
-                if shown_panes > 0 {
+                if shown_panes > 1 {
                     ui.add_space(PANE_TILES_GAP);
-                    top_tiles(app, ui, shown_panes);
+                    lead_tiles(app, ui, shown_panes);
                 }
-                // A phone has one window and no mini player.
-                if !cfg!(target_os = "android")
-                    && theme::icon_button(
-                        ui,
-                        Icon::Shrink,
-                        ICON_BUTTON_ICON,
-                        palette.secondary,
-                        palette.text,
-                        super::keys::platform_shortcut(
-                            &gettext(locale, "Mini player (Ctrl+M)"),
-                            &gettext(locale, "Mini player (Cmd+Shift+M)"),
-                        ),
-                    )
-                    .clicked()
-                {
-                    app.actions.push(Action::ToggleWinampWindow);
-                }
-                // A phone's build leaves MilkDrop out.
-                if !cfg!(target_os = "android")
-                    && app.visualizers_available()
-                    && theme::icon_button(
-                        ui,
-                        Icon::AudioLines,
-                        ICON_BUTTON_ICON,
-                        if app.settings.milkdrop_open {
-                            palette.accent
-                        } else {
-                            palette.secondary
-                        },
-                        palette.text,
-                        super::keys::platform_shortcut(
-                            &gettext(locale, "MilkDrop visualiser (Ctrl+Shift+K)"),
-                            &gettext(locale, "MilkDrop visualiser (Cmd+Shift+K)"),
-                        ),
-                    )
-                    .clicked()
-                {
-                    app.actions.push(Action::ToggleWinampMilkdrop);
-                }
-                ui.add_space(4.0);
-                if theme::icon_button(
-                    ui,
-                    Icon::Settings,
-                    ICON_BUTTON_ICON,
-                    palette.secondary,
-                    palette.text,
-                    &gettext(locale, "Settings"),
-                )
-                .clicked()
-                {
-                    app.actions.push(Action::Open(Page::Settings));
-                }
-                if !app.network_reachable {
-                    ui.add_space(4.0);
-                    let (rect, response) =
-                        ui.allocate_exact_size(Vec2::splat(ICON_BUTTON_SIZE), Sense::hover());
-                    if ui.is_rect_visible(rect) {
-                        let fill = if response.hovered() {
-                            if palette.dark {
-                                egui::Color32::from_rgb(38, 110, 205)
-                            } else {
-                                egui::Color32::from_rgb(66, 133, 244)
-                            }
-                        } else if palette.dark {
-                            egui::Color32::from_rgb(28, 92, 178)
-                        } else {
-                            egui::Color32::from_rgb(41, 121, 255)
-                        };
-                        ui.painter().circle_filled(rect.center(), 14.5, fill);
-                        theme::paint_icon(
-                            ui,
-                            Icon::WifiOff,
-                            rect,
-                            ICON_BUTTON_ICON,
-                            egui::Color32::WHITE,
-                        );
-                    }
-                    response.on_hover_text(gettext(
-                        locale,
-                        "Sirensong is offline. Reconnecting automatically when connection returns.",
-                    ));
-                }
-                ui.add_space(4.0);
+            });
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.add_space(window_controls.topbar_width);
+                ui.add_space(super::widgets::PAGE_PADDING);
                 // Account.
                 let (name, avatar) = app
                     .user
@@ -797,6 +718,94 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                             app.actions.push(Action::SignOut);
                         }
                     });
+                if !app.network_reachable {
+                    ui.add_space(4.0);
+                    let (rect, response) =
+                        ui.allocate_exact_size(Vec2::splat(ICON_BUTTON_SIZE), Sense::hover());
+                    if ui.is_rect_visible(rect) {
+                        let fill = if response.hovered() {
+                            if palette.dark {
+                                egui::Color32::from_rgb(38, 110, 205)
+                            } else {
+                                egui::Color32::from_rgb(66, 133, 244)
+                            }
+                        } else if palette.dark {
+                            egui::Color32::from_rgb(28, 92, 178)
+                        } else {
+                            egui::Color32::from_rgb(41, 121, 255)
+                        };
+                        ui.painter().circle_filled(rect.center(), 14.5, fill);
+                        theme::paint_icon(
+                            ui,
+                            Icon::WifiOff,
+                            rect,
+                            ICON_BUTTON_ICON,
+                            egui::Color32::WHITE,
+                        );
+                    }
+                    response.on_hover_text(gettext(
+                        locale,
+                        "Sirensong is offline. Reconnecting automatically when connection returns.",
+                    ));
+                }
+                ui.add_space(4.0);
+                if theme::icon_button(
+                    ui,
+                    Icon::Settings,
+                    ICON_BUTTON_ICON,
+                    palette.secondary,
+                    palette.text,
+                    &gettext(locale, "Settings"),
+                )
+                .clicked()
+                {
+                    app.actions.push(Action::Open(Page::Settings));
+                }
+                // A phone's build leaves MilkDrop out.
+                if !cfg!(target_os = "android")
+                    && app.visualizers_available()
+                    && theme::icon_button(
+                        ui,
+                        Icon::AudioLines,
+                        ICON_BUTTON_ICON,
+                        if app.settings.milkdrop_open {
+                            palette.accent
+                        } else {
+                            palette.secondary
+                        },
+                        palette.text,
+                        super::keys::platform_shortcut(
+                            &gettext(locale, "MilkDrop visualiser (Ctrl+Shift+K)"),
+                            &gettext(locale, "MilkDrop visualiser (Cmd+Shift+K)"),
+                        ),
+                    )
+                    .clicked()
+                {
+                    app.actions.push(Action::ToggleWinampMilkdrop);
+                }
+                // A phone has one window and no mini player.
+                if !cfg!(target_os = "android")
+                    && theme::icon_button(
+                        ui,
+                        Icon::Shrink,
+                        ICON_BUTTON_ICON,
+                        palette.secondary,
+                        palette.text,
+                        super::keys::platform_shortcut(
+                            &gettext(locale, "Mini player (Ctrl+M)"),
+                            &gettext(locale, "Mini player (Cmd+Shift+M)"),
+                        ),
+                    )
+                    .clicked()
+                {
+                    app.actions.push(Action::ToggleWinampWindow);
+                }
+                // The devices tile leads the buttons at the right end, and
+                // gives way last.
+                if shown_panes > 0 {
+                    ui.add_space(PANE_TILES_GAP);
+                    tile(app, ui, Pane::Devices, ICON_BUTTON_SIZE);
+                }
                 // A quiet spinner once the app has been at something in the
                 // background for a while, long enough that fast requests
                 // never flash it.
@@ -1015,8 +1024,8 @@ fn pane_menu_items(app: &mut App, ui: &mut egui::Ui, shown: usize) {
 
 /// The top bar's first `count` tiles, laid left to right so the one that
 /// gives way first stands furthest from the devices tile.
-fn top_tiles(app: &mut App, ui: &mut egui::Ui, count: usize) {
-    for &pane in PANES[..count.min(PANE_TILES)].iter().rev() {
+fn lead_tiles(app: &mut App, ui: &mut egui::Ui, count: usize) {
+    for &pane in PANES[1..count.min(PANE_TILES)].iter().rev() {
         tile(app, ui, pane, ICON_BUTTON_SIZE);
     }
 }
