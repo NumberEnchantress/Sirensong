@@ -1463,8 +1463,8 @@ mod tests {
     #[test]
     fn the_fill_ends_inside_the_character_being_sung() {
         let ctx = egui::Context::default();
-        let _ = ctx.run(egui::RawInput::default(), |ctx| {
-            let galley = ctx.fonts_mut(|fonts| {
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let galley = ui.fonts_mut(|fonts| {
                 fonts.layout_job(egui::text::LayoutJob::simple(
                     "aaaa bbbb cccc".to_owned(),
                     egui::FontId::proportional(20.0),
@@ -1488,6 +1488,7 @@ mod tests {
                 assert_eq!(clip.top(), placed.rect().top() + at.y);
             }
         });
+        output.textures_delta.clear();
     }
 
     #[test]

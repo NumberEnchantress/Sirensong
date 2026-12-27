@@ -15170,13 +15170,25 @@ mod tests {
                                 && text.galley.job.text
                                     == "Streetlights blinking down the river road"
                             {
-                                sung = text.galley.job.sections.first().map(|s| s.format.color);
                                 Some(text.galley.rows.len())
                             } else {
                                 None
                             }
                         })
                         .expect("the lyric line is rendered");
+                    // A second of the line has been sung: its first words
+                    // are painted again in the accent, word by word.
+                    if position > 0 {
+                        sung = output.shapes.iter().find_map(|shape| match &shape.shape {
+                            egui::Shape::Text(text)
+                                if text.galley.job.text
+                                    == "Streetlights blinking down the river road" =>
+                            {
+                                text.override_text_color
+                            }
+                            _ => None,
+                        });
+                    }
                     sizes.push(line);
                 }
             }
