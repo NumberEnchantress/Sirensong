@@ -136,6 +136,50 @@ pub extern "system" fn Java_io_github_numberenchantress_sirensong_MainActivity_n
     push(|pending| pending.ime.push(input));
 }
 
+/// `MainActivity.nativeShared(text)`, on Android's UI thread: text shared
+/// with the app, or a link it was asked to open. Whatever Spotify link is
+/// in it opens at the next frame.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_numberenchantress_sirensong_MainActivity_nativeShared(
+    mut env: JNIEnv,
+    _class: JClass,
+    text: JString,
+) {
+    if text.is_null() {
+        return;
+    }
+    let text: String = env.get_string(&text).map(Into::into).unwrap_or_default();
+    if spotifast::ui::phone::share::receive(&text) {
+        if let Some(ctx) = CONTEXT.get() {
+            ctx.request_repaint();
+        }
+    } else {
+        log::info!("shared text holds no Spotify link");
+    }
+}
+
+/// `MainActivity.nativeNetwork(connection)`, from Android's network
+/// callback: 1 no connection, 2 a free one (Wi-Fi), 3 a metered one.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_numberenchantress_sirensong_MainActivity_nativeNetwork(
+    _env: JNIEnv,
+    _class: JClass,
+    connection: jint,
+) {
+    use spotifast::ui::phone::network::{self, Connection};
+    let connection = match connection {
+        1 => Connection::None,
+        2 => Connection::Unmetered,
+        3 => Connection::Metered,
+        _ => Connection::Unknown,
+    };
+    // Android calls again for every change in signal strength.
+    if network::connection() != connection {
+        log::info!("the network: {connection:?}");
+        network::set(connection);
+    }
+}
+
 /// `MainActivity.nativeInsets(left, top, right, bottom)` in pixels, on
 /// Android's UI thread, whenever the window's insets change.
 #[unsafe(no_mangle)]
@@ -285,33 +329,38 @@ fn key_for(code: i32) -> Option<egui::Key> {
 pub struct Keyboard {
     /// The text field the keyboard is shown for.
     shown_for: Option<egui::Id>,
-    /// A finger went down since the last frame.
-    touched: bool,
+    /// Where fingers went down since the last frame, in points.
+    presses: Vec<egui::Pos2>,
 }
 
 impl Keyboard {
-    /// Notes a touch in this frame's input: tapping a field that still has
-    /// the focus shows the keyboard again after the user put it away.
+    /// Notes the touches in this frame's input: tapping a field that still
+    /// has the focus shows the keyboard again after the user put it away.
     pub fn note_input(&mut self, raw_input: &egui::RawInput) {
-        self.touched |= raw_input.events.iter().any(|event| {
-            matches!(
-                event,
-                egui::Event::PointerButton { pressed: true, .. }
-                    | egui::Event::Touch {
-                        phase: egui::TouchPhase::Start,
-                        ..
-                    }
-            )
-        });
+        self.presses
+            .extend(raw_input.events.iter().filter_map(|event| match event {
+                egui::Event::PointerButton {
+                    pos, pressed: true, ..
+                }
+                | egui::Event::Touch {
+                    pos,
+                    phase: egui::TouchPhase::Start,
+                    ..
+                } => Some(*pos),
+                _ => None,
+            }));
     }
 
     /// After the frame is drawn: what egui asked of the keyboard.
     pub fn sync(&mut self, ctx: &egui::Context) {
         let ime = ctx.output(|output| output.ime);
         let focused = ctx.memory(|memory| memory.focused());
-        let touched = std::mem::take(&mut self.touched);
+        let presses = std::mem::take(&mut self.presses);
         match (ime, focused) {
             (Some(ime), Some(field)) => {
+                // Only a touch on the field: one that scrolls the results
+                // leaves the keyboard put away.
+                let touched = spotifast::ui::phone::reopens_keyboard(&presses, ime.rect);
                 // A new field, a tap in the field (which may move the
                 // cursor, or ask for the keyboard back after Back put it
                 // away), or egui ending the word in progress: the keyboard
