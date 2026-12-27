@@ -20711,10 +20711,10 @@ impl App {
             return;
         }
         listening.recorded = true;
+        let furthest_ms = listening.furthest_ms;
         let at = jiff::Timestamp::now();
         listening.at = Some(at.to_string());
         let from = self.playing_context_uri();
-        let furthest_ms = listening.furthest_ms;
         self.plays.record(
             crate::history::played_track(&now),
             at,
@@ -44042,6 +44042,8 @@ mod tests {
             );
             listening.playing_since = Some(Instant::now() - Duration::from_secs(21));
             app.note_listening();
+            // On repeat it plays to its end before it starts again.
+            app.listening.as_mut().unwrap().furthest_ms = 39_000;
             assert_eq!(app.plays.plays().len(), sequence as usize);
             // The play going on now waits for its end to join Recents.
             assert_eq!(app.recents_view.len(), sequence as usize - 1);
@@ -44117,7 +44119,9 @@ mod tests {
         counted(&mut app);
         assert_eq!(shown(&app), ["spotify:track:one"]);
 
-        // #when the same song plays again, on repeat or chosen again
+        // #when the same song plays again, on repeat or chosen again, after
+        // it was heard into its last fifth
+        app.listening.as_mut().unwrap().furthest_ms = 190_000;
         app.handle_local(playing(3, "spotify:track:two", Playback::Playing));
         app.note_listening();
         assert_eq!(shown(&app)[0], "spotify:track:two", "its first play ended");
@@ -44125,6 +44129,12 @@ mod tests {
         assert_eq!(shown(&app).len(), 2, "the second play waits for its end");
         app.handle_local(playing(4, "spotify:track:three", Playback::Playing));
         app.note_listening();
+        // Both plays are kept; Recents shows them as one row, ×2.
+        assert_eq!(app.plays.plays().len(), 3, "every play is kept");
+        assert_eq!(shown(&app), ["spotify:track:two", "spotify:track:one"]);
+        assert_eq!(app.recents_repeats[0].len(), 1, "one earlier play in a row");
+        app.settings.fold_repeats = false;
+        app.rebuild_recents();
         assert_eq!(
             shown(&app),
             [
