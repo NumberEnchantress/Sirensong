@@ -615,14 +615,15 @@ impl PlayerBarVis {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum VisWithWave {
-    /// The visualizer fades out around the seek bar.
+    /// The visualizer fades out around the seek bar. A thin band along the
+    /// bar's top edge was a third look until round 142; settings saved with
+    /// it read as this one.
+    #[default]
+    #[serde(alias = "edge")]
     Fade,
     /// No visualizer behind the seek bar: its bars near the playhead move
     /// with the sound instead.
     Strip,
-    /// The visualizer keeps to a thin band along the bar's top edge.
-    #[default]
-    Edge,
 }
 
 /// Mini-player visualizer mode.
@@ -1233,7 +1234,7 @@ impl Default for Settings {
             accent_from_art: true,
             player_bar_vis: PlayerBarVis::Off,
             player_bar_vis_click: true,
-            vis_with_wave: VisWithWave::Edge,
+            vis_with_wave: VisWithWave::Fade,
             waveform_seek: true,
             waveform_seek_offered: false,
             waveform_rainbow: false,
@@ -2558,12 +2559,14 @@ mod tests {
     }
 
     #[test]
-    fn the_visualizer_keeps_to_the_top_edge_unless_told_otherwise() {
+    fn the_visualizer_fades_unless_told_otherwise_and_the_top_edge_is_gone() {
         use super::VisWithWave;
-        assert_eq!(Settings::default().vis_with_wave, VisWithWave::Edge);
+        assert_eq!(Settings::default().vis_with_wave, VisWithWave::Fade);
         let old: Settings = serde_json::from_str("{}").unwrap();
-        assert_eq!(old.vis_with_wave, VisWithWave::Edge);
-        for way in [VisWithWave::Fade, VisWithWave::Strip, VisWithWave::Edge] {
+        assert_eq!(old.vis_with_wave, VisWithWave::Fade);
+        let edge: Settings = serde_json::from_str(r#"{"vis_with_wave":"edge"}"#).unwrap();
+        assert_eq!(edge.vis_with_wave, VisWithWave::Fade);
+        for way in [VisWithWave::Fade, VisWithWave::Strip] {
             let restored: Settings = serde_json::from_str(
                 &serde_json::to_string(&Settings {
                     vis_with_wave: way,
@@ -2574,8 +2577,8 @@ mod tests {
             .unwrap();
             assert_eq!(restored.vis_with_wave, way);
         }
-        let fade: Settings = serde_json::from_str(r#"{"vis_with_wave":"fade"}"#).unwrap();
-        assert_eq!(fade.vis_with_wave, VisWithWave::Fade);
+        let strip: Settings = serde_json::from_str(r#"{"vis_with_wave":"strip"}"#).unwrap();
+        assert_eq!(strip.vis_with_wave, VisWithWave::Strip);
     }
 
     #[test]

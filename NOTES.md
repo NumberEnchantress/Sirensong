@@ -1492,7 +1492,8 @@ Installed at once at the user's word: from now on a tested round is installed an
 
 ### A key for the visualizer's look, 26 December 2026 (round 142)
 
-- **Shift+V steps the player bar's visualizer through its three looks** beside the waveform seek bar: Fade, Seek bar moves, Top edge. A notice names the look it is on. It works anywhere in Sirensong except while typing in a text box. It is temporary, until a look is picked: to remove it, take out `Action::NextVisWithWave` (src/model.rs, src/app.rs), its key in `ui::keys::handle` and its row in `ui::keys::shortcuts`.
+- **The Top edge look is gone, and Fade is the default.** Squeezed into a thin band the visualizer lost its shape. Settings saved with Top edge now show Fade; Seek bar moves stays as chosen.
+- **Shift+V flips the player bar's visualizer between its two looks** beside the waveform seek bar: Fade and Seek bar moves. A notice names the look it is on. It works anywhere in Sirensong except while typing in a text box. It is temporary, until a look is picked: to remove it, take out `Action::NextVisWithWave` (src/model.rs, src/app.rs), its key in `ui::keys::handle` and its row in `ui::keys::shortcuts`.
 
 ### One map at a time, across both panes, 26 December 2026 (round 141)
 

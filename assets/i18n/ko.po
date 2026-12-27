@@ -6312,3 +6312,8 @@ msgstr "보고서 복사"
 #: src/ui/sidebar.rs
 msgid "Pane 1 shows the map now"
 msgstr "지금은 패널 1에 지도가 표시됩니다"
+
+#. Translators: Explains the setting Visualizer with the waveform, and its two choices.
+#: src/ui/settings.rs
+msgid "How the player bar's visualizer and the waveform seek bar share the bar. Fade: the visualizer fades out around the seek bar. Seek bar moves: no visualizer behind it; the seek bar's bars near the playhead move with the sound."
+msgstr "플레이어 바의 비주얼라이저와 파형 탐색 바가 바를 나누는 방식. 페이드: 탐색 바 주변에서 비주얼라이저가 사라집니다. 탐색 바가 움직임: 뒤에 비주얼라이저 없이 재생 위치 근처의 막대가 소리에 맞춰 움직입니다."

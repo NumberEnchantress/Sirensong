@@ -34,10 +34,6 @@ const PEAK_GAP: f32 = 2.0;
 const WAVE_LAYERS: [(f32, f32); 3] = [(9.0, 0.06), (4.0, 0.16), (1.6, 0.85)];
 const WAVE_FILL_ALPHA: f32 = 0.14;
 const WAVE_ECHO_ALPHA: f32 = 0.18;
-/// With the visualizer along the top edge, the band it keeps to, at most
-/// this share of the bar.
-const EDGE_BAND: f32 = 28.0;
-const EDGE_BAND_SHARE: f32 = 0.3;
 /// With the visualizer fading around the seek bar: how far past the seek
 /// bar it is gone entirely, and over how much more it comes back, across
 /// and up and down.
@@ -357,12 +353,6 @@ fn alongside_wave(
     shown.then_some(app.settings.vis_with_wave)
 }
 
-/// The band along the bar's top edge the visualizer keeps to there.
-fn edge_band(rect: Rect) -> Rect {
-    let height = EDGE_BAND.min(rect.height() * EDGE_BAND_SHARE);
-    Rect::from_min_max(rect.min, pos2(rect.right(), rect.top() + height))
-}
-
 /// A veil of the bar's own colour, whole over the seek bar and fading to
 /// nothing around it, so the visualizer is gone where the seek bar is and
 /// comes back softly around it.
@@ -406,12 +396,10 @@ fn visualizer(app: &mut App, ui: &egui::Ui, rect: Rect, now: Option<&NowPlaying>
     use crate::settings::VisWithWave;
     let mode = app.settings.player_bar_vis;
     let sounding = app.visualizer_sounding(now);
-    let rect = match alongside_wave(app, now) {
-        Some(VisWithWave::Edge) => edge_band(rect),
-        // The seek bar moves in its place, and needs the frames.
-        Some(VisWithWave::Strip) => return sounding,
-        _ => rect,
-    };
+    // The seek bar moves in its place, and needs the frames.
+    if alongside_wave(app, now) == Some(VisWithWave::Strip) {
+        return sounding;
+    }
     let dark = ui.visuals().dark_mode;
     let art = app.now_playing_palette();
     let accent = app.palette.accent;
@@ -1476,8 +1464,8 @@ fn progress(
     let event = match wave {
         Some(wave) => {
             // Over a visualizer, the seek bar keeps apart from it as chosen:
-            // it fades out around the seek bar, keeps to the top edge (drawn
-            // so already), or gives way to the seek bar moving itself.
+            // it fades out around the seek bar, or gives way to the seek bar
+            // moving itself.
             if alongside == Some(VisWithWave::Fade) {
                 ui.painter()
                     .set(veil.0, egui::Shape::mesh(fade_veil(slider_rect, veil.1)));
@@ -1788,17 +1776,6 @@ fn extras(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, song_least
 #[cfg(test)]
 mod vis_with_wave_tests {
     use super::*;
-
-    #[test]
-    fn the_top_edge_band_is_thin_and_at_the_top() {
-        let bar = Rect::from_min_size(pos2(0.0, 100.0), vec2(800.0, 150.0));
-        let band = edge_band(bar);
-        assert_eq!(band.top(), bar.top());
-        assert_eq!(band.width(), bar.width());
-        assert_eq!(band.height(), EDGE_BAND);
-        let short = Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 60.0));
-        assert!(edge_band(short).height() <= 60.0 * EDGE_BAND_SHARE);
-    }
 
     #[test]
     fn the_fade_hides_the_visualizer_over_the_seek_bar_and_softly_around_it() {

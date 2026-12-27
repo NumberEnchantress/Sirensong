@@ -18359,8 +18359,7 @@ impl App {
                 use crate::settings::VisWithWave;
                 let next = match self.settings.vis_with_wave {
                     VisWithWave::Fade => VisWithWave::Strip,
-                    VisWithWave::Strip => VisWithWave::Edge,
-                    VisWithWave::Edge => VisWithWave::Fade,
+                    VisWithWave::Strip => VisWithWave::Fade,
                 };
                 self.settings.vis_with_wave = next;
                 self.mark_settings_dirty();
@@ -18368,7 +18367,6 @@ impl App {
                 let look = match next {
                     VisWithWave::Fade => crate::i18n::pgettext(self.locale, ctx, "Fade"),
                     VisWithWave::Strip => crate::i18n::pgettext(self.locale, ctx, "Seek bar moves"),
-                    VisWithWave::Edge => crate::i18n::pgettext(self.locale, ctx, "Top edge"),
                 };
                 self.toast(format!(
                     "{}: {look}",
@@ -45940,18 +45938,18 @@ mod tests {
         app.backend.shutdown();
     }
 
-    /// Shift+V steps the visualizer beside the waveform through its three
+    /// Shift+V flips the visualizer beside the waveform between its two
     /// looks and says which one it is on (temporary, round 142).
     #[test]
-    fn the_visualizer_key_steps_through_the_looks_and_names_each() {
+    fn the_visualizer_key_flips_between_the_looks_and_names_each() {
         use crate::settings::VisWithWave;
         let mut app = pins_app();
         let ctx = egui::Context::default();
-        assert_eq!(app.settings.vis_with_wave, VisWithWave::Edge);
+        assert_eq!(app.settings.vis_with_wave, VisWithWave::Fade);
         for (look, name) in [
+            (VisWithWave::Strip, "Seek bar moves"),
             (VisWithWave::Fade, "Fade"),
             (VisWithWave::Strip, "Seek bar moves"),
-            (VisWithWave::Edge, "Top edge"),
         ] {
             app.apply(Action::NextVisWithWave, &ctx);
             assert_eq!(app.settings.vis_with_wave, look);

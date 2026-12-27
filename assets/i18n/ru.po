@@ -6420,3 +6420,8 @@ msgstr "Скопировать отчёт"
 #: src/ui/sidebar.rs
 msgid "Pane 1 shows the map now"
 msgstr "Сейчас карта в панели 1"
+
+#. Translators: Explains the setting Visualizer with the waveform, and its two choices.
+#: src/ui/settings.rs
+msgid "How the player bar's visualizer and the waveform seek bar share the bar. Fade: the visualizer fades out around the seek bar. Seek bar moves: no visualizer behind it; the seek bar's bars near the playhead move with the sound."
+msgstr "Как визуализация панели плеера и полоса перемотки в виде волны делят панель. Затухание: визуализация исчезает вокруг полосы перемотки. Полоса движется: за ней нет визуализации; столбики рядом с позицией воспроизведения движутся со звуком."

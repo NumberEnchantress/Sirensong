@@ -2284,8 +2284,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             vis_with_wave.clone(),
             gettext(
                 locale,
-                // Translators: Explains the setting Visualizer with the waveform, and its three choices.
-                "How the player bar's visualizer and the waveform seek bar share the bar. Fade: the visualizer fades out around the seek bar. Seek bar moves: no visualizer behind it; the seek bar's bars near the playhead move with the sound. Top edge: the visualizer keeps to a thin band along the bar's top.",
+                // Translators: Explains the setting Visualizer with the waveform, and its two choices.
+                "How the player bar's visualizer and the waveform seek bar share the bar. Fade: the visualizer fades out around the seek bar. Seek bar moves: no visualizer behind it; the seek bar's bars near the playhead move with the sound.",
             ),
         ),
     ];
@@ -3945,8 +3945,6 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     (VisWithWave::Fade, pgettext(locale, "visualizer with the waveform", "Fade")),
                     // Translators: Visualizer with the waveform: no visualizer behind the seek bar, which moves with the sound instead.
                     (VisWithWave::Strip, pgettext(locale, "visualizer with the waveform", "Seek bar moves")),
-                    // Translators: Visualizer with the waveform: the visualizer keeps to a thin band along the player bar's top edge.
-                    (VisWithWave::Edge, pgettext(locale, "visualizer with the waveform", "Top edge")),
                 ];
                 let way_gap = 6.0;
                 let ways_width = ways

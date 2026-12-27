@@ -6361,3 +6361,8 @@ msgstr "Kopiera rapport"
 #: src/ui/sidebar.rs
 msgid "Pane 1 shows the map now"
 msgstr "Panel 1 visar kartan nu"
+
+#. Translators: Explains the setting Visualizer with the waveform, and its two choices.
+#: src/ui/settings.rs
+msgid "How the player bar's visualizer and the waveform seek bar share the bar. Fade: the visualizer fades out around the seek bar. Seek bar moves: no visualizer behind it; the seek bar's bars near the playhead move with the sound."
+msgstr "Hur spelarfältets visualisering och vågformens sökfält delar på fältet. Tona ut: visualiseringen tonar bort runt sökfältet. Sökfältet rör sig: ingen visualisering bakom; staplarna nära uppspelningspositionen rör sig med ljudet."

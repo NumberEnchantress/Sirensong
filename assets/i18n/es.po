@@ -6400,3 +6400,8 @@ msgstr "Copiar informe"
 #: src/ui/sidebar.rs
 msgid "Pane 1 shows the map now"
 msgstr "El panel 1 muestra ahora el mapa"
+
+#. Translators: Explains the setting Visualizer with the waveform, and its two choices.
+#: src/ui/settings.rs
+msgid "How the player bar's visualizer and the waveform seek bar share the bar. Fade: the visualizer fades out around the seek bar. Seek bar moves: no visualizer behind it; the seek bar's bars near the playhead move with the sound."
+msgstr "Cómo comparten la barra el visualizador de la barra de reproducción y la barra de búsqueda con forma de onda. Difuminar: el visualizador se desvanece alrededor de la barra de búsqueda. La barra se mueve: sin visualizador detrás; las barras cercanas a la posición actual se mueven con el sonido."

@@ -6224,3 +6224,8 @@ msgstr "复制报告"
 #: src/ui/sidebar.rs
 msgid "Pane 1 shows the map now"
 msgstr "窗格 1 正在显示地图"
+
+#. Translators: Explains the setting Visualizer with the waveform, and its two choices.
+#: src/ui/settings.rs
+msgid "How the player bar's visualizer and the waveform seek bar share the bar. Fade: the visualizer fades out around the seek bar. Seek bar moves: no visualizer behind it; the seek bar's bars near the playhead move with the sound."
+msgstr "播放栏的可视化与波形进度条如何共用播放栏。淡出：可视化在进度条周围淡去。进度条跟动：后面没有可视化，播放位置附近的进度条随声音跳动。"
