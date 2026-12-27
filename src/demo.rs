@@ -12610,6 +12610,105 @@ mod tests {
         }
     }
 
+    /// Not a test: what the horizon glow costs a frame. Her window, the demo
+    /// playing here, the bar's own visualizer off; frames with the glow on
+    /// and off, taken in turns so a busy machine weighs on both alike.
+    /// Prints the median frame time of each, with and without painting the
+    /// triangles' layout (tessellation).
+    #[test]
+    #[ignore]
+    #[cfg(feature = "demo")]
+    fn time_the_horizon_glow() {
+        let ppp = 0.8_f32;
+        let size = egui::vec2(1920.0, 1040.0) / ppp;
+        let mut runs = Vec::new();
+        for glow in [true, false] {
+            let (ctx, mut app) = accessible_app(if glow { "glow-time-on" } else { "glow-time-off" });
+            ctx.set_pixels_per_point(ppp);
+            apply_flags(&mut app, Some("home"), Some("player-bar-spectrum"));
+            app.show_queue_panel = false;
+            app.show_lyrics_panel = false;
+            app.show_friends_panel = false;
+            app.settings.player_bar_vis = crate::settings::PlayerBarVis::Off;
+            app.settings.horizon_glow = glow;
+            runs.push((glow, ctx, app, Vec::new(), Vec::new()));
+        }
+        for frame in 0..400 {
+            for (_, ctx, app, run_ms, all_ms) in &mut runs {
+                app.winamp.tap.push(&demo_sound(), 1.0);
+                let start = std::time::Instant::now();
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                        time: Some(f64::from(frame) / 60.0),
+                        ..Default::default()
+                    },
+                    |ui| app.frame_ui(ui),
+                );
+                let ran = start.elapsed();
+                let shapes = std::mem::take(&mut output.shapes);
+                let _ = ctx.tessellate(shapes, ppp);
+                let all = start.elapsed();
+                output.textures_delta.clear();
+                if frame >= 40 {
+                    run_ms.push(ran.as_secs_f64() * 1000.0);
+                    all_ms.push(all.as_secs_f64() * 1000.0);
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(4));
+        }
+        let median = |values: &mut Vec<f64>| {
+            values.sort_by(f64::total_cmp);
+            values[values.len() / 2]
+        };
+        for (glow, _, app, run_ms, all_ms) in &mut runs {
+            println!(
+                "GLOW {}: frame {:.3} ms, with tessellation {:.3} ms (median of {})",
+                if *glow { "on " } else { "off" },
+                median(run_ms),
+                median(all_ms),
+                run_ms.len()
+            );
+            app.backend.shutdown();
+        }
+    }
+
+    /// Not a test: the horizon glow for a picture, dark, the demo playing in
+    /// her window (1920 by 1040 pixels at zoom 0.8), with the glow on and
+    /// off.
+    #[test]
+    #[ignore]
+    #[cfg(feature = "demo")]
+    fn dump_the_horizon_glow() {
+        let Some(dir) = std::env::var_os("SHOT_DUMP") else {
+            return;
+        };
+        let dir = std::path::PathBuf::from(dir);
+        let ppp = 0.8_f32;
+        for (look, glow) in [("on", true), ("off", false)] {
+            let (ctx, mut app) = accessible_app("glow-picture");
+            ctx.set_pixels_per_point(ppp);
+            // Playing here, in the cover's colours; the bar's own
+            // visualizer off, as hers is.
+            apply_flags(&mut app, Some("home"), Some("player-bar-spectrum"));
+            app.show_queue_panel = false;
+            app.show_lyrics_panel = false;
+            app.show_friends_panel = false;
+            app.settings.player_bar_vis = crate::settings::PlayerBarVis::Off;
+            app.settings.horizon_glow = glow;
+            let name = format!("glow-{look}");
+            dump_frames(
+                &ctx,
+                &mut app,
+                &dir,
+                &name,
+                ppp,
+                egui::vec2(1920.0, 1040.0) / ppp,
+            );
+            app.backend.shutdown();
+        }
+    }
+
     /// Runs `app` for 24 frames in a window `size` points wide at `ppp`,
     /// then writes the last frame's triangles and textures to `dir` as
     /// `name`, for a script to paint.
