@@ -12505,6 +12505,7 @@ mod tests {
     }
 
     /// [`dump_frames`] with `events` sent every frame, such as a key held.
+    #[cfg(feature = "demo")]
     fn dump_frames_with(
         ctx: &egui::Context,
         app: &mut App,
