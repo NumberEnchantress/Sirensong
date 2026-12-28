@@ -375,6 +375,9 @@ struct PendingAlbumQueue {
     target: Target,
     offset: u32,
     tracks: Vec<Track>,
+    /// The playlist (id, name) the songs go to once all are read, instead
+    /// of the queue.
+    into: Option<(String, String)>,
 }
 
 struct PendingQueueAdd {
@@ -15928,6 +15931,7 @@ impl App {
                 target: self.target(),
                 offset: 0,
                 tracks: Vec::new(),
+                into: None,
             },
         );
         self.backend.api(ApiRequest::AlbumQueueTracks {
@@ -15955,7 +15959,7 @@ impl App {
             return;
         }
         let mut pending = self.pending_album_queues.remove(&request).unwrap();
-        if pending.target != self.target() {
+        if pending.into.is_none() && pending.target != self.target() {
             self.toast_error(gettext(
                 self.locale,
                 "Playback device changed. Add the album to queue again",
@@ -15969,6 +15973,10 @@ impl App {
                     self.locale,
                     "Couldn't load the album's songs in order. Try again",
                 ));
+                return;
+            }
+            Err(error) if pending.into.is_some() => {
+                self.toast_error(error.to_string());
                 return;
             }
             Err(error) => {
@@ -16005,8 +16013,61 @@ impl App {
                 request,
             });
             self.pending_album_queues.insert(request, pending);
+        } else if let Some((playlist_id, playlist_name)) = pending.into {
+            self.add_album_tracks(pending.tracks, playlist_id, playlist_name);
         } else {
             self.queue_album_tracks(pending.tracks, pending.label);
+        }
+    }
+
+    /// Every song of an album, added to a playlist through the same
+    /// duplicate check as any other add: at once if the album's page holds
+    /// all its songs, else once they have been read.
+    fn add_album_to_playlist(
+        &mut self,
+        id: String,
+        name: String,
+        playlist_id: String,
+        playlist_name: String,
+    ) {
+        if let Some(page) = self.album_pages.get(&id)
+            && page.tracks.is_complete()
+        {
+            let tracks = page.tracks.items.clone();
+            self.add_album_tracks(tracks, playlist_id, playlist_name);
+            return;
+        }
+        self.album_queue_serial = self.album_queue_serial.wrapping_add(1);
+        let request = self.album_queue_serial;
+        self.pending_album_queues.insert(
+            request,
+            PendingAlbumQueue {
+                id: id.clone(),
+                label: name,
+                target: self.target(),
+                offset: 0,
+                tracks: Vec::new(),
+                into: Some((playlist_id, playlist_name)),
+            },
+        );
+        self.backend.api(ApiRequest::AlbumQueueTracks {
+            id,
+            offset: 0,
+            request,
+        });
+    }
+
+    fn add_album_tracks(&mut self, tracks: Vec<Track>, playlist_id: String, playlist_name: String) {
+        let items: Vec<PlayableItem> = tracks
+            .into_iter()
+            .filter(|track| !track.is_local && util::uri_kind(&track.uri) == Some("track"))
+            .map(PlayableItem::Track)
+            .collect();
+        if items.is_empty() {
+            // Translators: An album chosen to add to a playlist turned out to hold no songs that can be added.
+            self.toast(gettext(self.locale, "That album has no songs to add"));
+        } else {
+            self.request_playlist_add(playlist_id, playlist_name, items, None);
         }
     }
 
@@ -18301,6 +18362,14 @@ impl App {
                     playlist_name,
                 });
                 self.keep_playlist_copies();
+            }
+            Action::AddAlbumToPlaylist {
+                album,
+                album_name,
+                playlist_id,
+                playlist_name,
+            } => {
+                self.add_album_to_playlist(album, album_name, playlist_id, playlist_name);
             }
             Action::InsertInPlaylist {
                 playlist_id,
@@ -22398,7 +22467,7 @@ fn moved_index(index: usize, from: usize, to: usize) -> usize {
     }
 }
 
-pub const FORK_VERSION: &str = "v158";
+pub const FORK_VERSION: &str = "v159";
 
 #[cfg(test)]
 #[test]
@@ -40418,6 +40487,99 @@ mod tests {
             matches!(app.dialog, Some(Dialog::ConfirmPlaylistDuplicates { .. })),
             "its songs are there already, so it asks"
         );
+    }
+
+    /// Adding an album to a playlist adds all its songs, its local files
+    /// left out: at once from its page, or once they have been read.
+    #[test]
+    fn an_album_adds_all_its_songs_to_a_playlist() {
+        let mut app = headless_app();
+        app.backend.set_offline(true);
+        app.user = Some(User {
+            id: "alice".into(),
+            ..Default::default()
+        });
+        app.playlist_pages.insert(
+            "best".into(),
+            PlaylistPage {
+                playlist: Loadable::Loaded(Playlist {
+                    id: "best".into(),
+                    ..Default::default()
+                }),
+                items: PagedList {
+                    items: vec![cached_playlist_row("spotify:track:z")],
+                    total: Some(1),
+                    next_offset: None,
+                    loaded_once: true,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        );
+        app.album_pages.insert(
+            "album".into(),
+            AlbumPage {
+                tracks: PagedList {
+                    items: vec![
+                        album_queue_track("a"),
+                        Track {
+                            is_local: true,
+                            ..album_queue_track("local")
+                        },
+                        album_queue_track("b"),
+                    ],
+                    loaded_once: true,
+                    next_offset: None,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        );
+        let add = |album: &str| Action::AddAlbumToPlaylist {
+            album: album.into(),
+            album_name: "Album".into(),
+            playlist_id: "best".into(),
+            playlist_name: "The best".into(),
+        };
+        let rows = |app: &App| -> Vec<String> {
+            app.playlist_pages["best"]
+                .items
+                .items
+                .iter()
+                .filter_map(|row| row.playable().map(|item| item.uri().to_string()))
+                .collect()
+        };
+        app.apply(add("album"), &egui::Context::default());
+        assert_eq!(
+            rows(&app),
+            ["spotify:track:z", "spotify:track:a", "spotify:track:b"]
+        );
+        assert!(app.pending_album_queues.is_empty());
+
+        // Not read yet: its songs are read, then added.
+        app.apply(add("other"), &egui::Context::default());
+        assert_eq!(app.pending_album_queues.len(), 1, "reading its songs");
+        let request = *app.pending_album_queues.keys().next().unwrap();
+        app.receive_album_queue(
+            request,
+            0,
+            Ok(crate::api::models::Page {
+                items: vec![album_queue_track("c")],
+                total: 1,
+                ..Default::default()
+            }),
+        );
+        assert!(app.pending_album_queues.is_empty());
+        assert_eq!(
+            rows(&app),
+            [
+                "spotify:track:z",
+                "spotify:track:a",
+                "spotify:track:b",
+                "spotify:track:c"
+            ]
+        );
+        app.backend.shutdown();
     }
 
     #[test]

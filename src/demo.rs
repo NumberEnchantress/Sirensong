@@ -10816,6 +10816,7 @@ mod tests {
                     "Play",
                     "Shuffle play",
                     "Add to queue",
+                    "Add to playlist",
                     "Add to Your Library",
                 ][..],
                 _ => &["Play", "Add to Your Library"][..],
@@ -11150,7 +11151,7 @@ mod tests {
                 "Albums",
                 album(1).name,
                 album(1).uri,
-                vec!["Add to queue", "Shuffle play"],
+                vec!["Add to queue", "Add to playlist", "Shuffle play"],
             ),
             (
                 Page::Artists,
@@ -11171,7 +11172,7 @@ mod tests {
                 "Discography",
                 album(1).name,
                 album(1).uri,
-                vec!["Add to queue", "Shuffle play"],
+                vec!["Add to queue", "Add to playlist", "Shuffle play"],
             ),
             (
                 Page::Artist("art0".into()),

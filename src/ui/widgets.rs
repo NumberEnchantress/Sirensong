@@ -830,6 +830,10 @@ fn add_to_playlist_menu_for(ui: &mut Ui, app: &mut App, adding: Adding<'_>) {
             picker_views(ui, app, || match adding {
                 Adding::Items(items) => crate::model::PickTarget::AddItems(items.to_vec()),
                 Adding::Playlist(from) => crate::model::PickTarget::AddPlaylist(from.to_string()),
+                Adding::Album { id, name } => crate::model::PickTarget::AddAlbum {
+                    id: id.to_string(),
+                    name: name.to_string(),
+                },
             });
         },
     );
@@ -898,12 +902,13 @@ pub(crate) fn picker_views(
     }
 }
 
-/// What a playlist picker adds: songs in hand, or every song of the
-/// playlist with this id.
+/// What a playlist picker adds: songs in hand, every song of the playlist
+/// with this id, or every song of the album with this id and name.
 #[derive(Clone, Copy)]
 pub(crate) enum Adding<'a> {
     Items(&'a [PlayableItem]),
     Playlist(&'a str),
+    Album { id: &'a str, name: &'a str },
 }
 
 impl Adding<'_> {
@@ -917,6 +922,12 @@ impl Adding<'_> {
             },
             Self::Playlist(from) => Action::AddPlaylistToPlaylist {
                 from: from.to_string(),
+                playlist_id: playlist_id.to_string(),
+                playlist_name: playlist_name.to_string(),
+            },
+            Self::Album { id, name } => Action::AddAlbumToPlaylist {
+                album: id.to_string(),
+                album_name: name.to_string(),
                 playlist_id: playlist_id.to_string(),
                 playlist_name: playlist_name.to_string(),
             },
@@ -1819,6 +1830,12 @@ pub(crate) fn menu_items_for(
             uri: uri.to_string(),
             label: name.to_string(),
         });
+    }
+    // Every song of this album, added to a playlist (28 Dec 2026).
+    if kind == "album"
+        && let Some(id) = uri.strip_prefix("spotify:album:")
+    {
+        add_to_playlist_menu_for(ui, app, Adding::Album { id, name });
     }
     // Every song of this playlist, added to another one, as in Spotify.
     if kind == "playlist"

@@ -1509,6 +1509,12 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **On a phone, tapping the cover or the song's title opens a full-screen Now Playing sheet**: a large cover, the title (to its album) and artists, the heart, the seek bar, bigger transport buttons, and tiles for devices, the sleep timer, lyrics and the queue. Back, the chevron or a swipe down closes it. The desktop is unchanged; the player bar's pieces are shared with the sheet. Code: `ui::phone::now_playing`.
 - **Swiping the sheet down no longer freezes the app**: the swipe's distance is read before the context's data is locked, not inside the lock. A test drives a real swipe through egui and fails, rather than hangs, if it comes back: `swiping_the_sheet_down_closes_it_without_freezing`.
 
+### An album added to a playlist, 28 December 2026 (round 159)
+
+- **"Add to playlist" on an album's right-click menu** (the list of 28 December), wherever an album shows: cards on Home, in search, on an artist's page and in the Library, and the More menu on the album's page. Every song of the album goes in, through the same duplicate check as any other add; local files are left out. If the album's page has not read all its songs, they are read first.
+- A whole playlist could already be added to another from its own right-click menu; that is unchanged.
+- Code: `ui::widgets::Adding::Album`, `PickTarget::AddAlbum`, `Action::AddAlbumToPlaylist`, `App::add_album_to_playlist` (reads through `ApiRequest::AlbumQueueTracks`, as Add to queue does); test `an_album_adds_all_its_songs_to_a_playlist`.
+
 ### A new playlist from a folder's slice, 28 December 2026 (round 158)
 
 - **Right-click a folder's band on the map** (on a phone, a long press) for the menu its node has, with "New playlist here" (the list of 28 December). A playlist or folder drawn on the band keeps its own menu; the folder stays shut.

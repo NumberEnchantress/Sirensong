@@ -1589,6 +1589,14 @@ pub enum Action {
         playlist_id: String,
         playlist_name: String,
     },
+    /// Every song of the album with the id `album`, added to a playlist once
+    /// all of them have been read.
+    AddAlbumToPlaylist {
+        album: String,
+        album_name: String,
+        playlist_id: String,
+        playlist_name: String,
+    },
     /// Copy dragged songs into an open playlist at an absolute position.
     InsertInPlaylist {
         playlist_id: String,
@@ -2155,6 +2163,8 @@ pub enum PickTarget {
     AddItems(Vec<crate::api::models::PlayableItem>),
     /// Every song of the playlist with this id, to add to another.
     AddPlaylist(String),
+    /// Every song of the album with this id and name, to add to a playlist.
+    AddAlbum { id: String, name: String },
 }
 
 /// How a picker window shows what can be chosen: a list, or the map in

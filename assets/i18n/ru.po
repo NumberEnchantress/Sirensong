@@ -5432,6 +5432,11 @@ msgstr "Требуется {setting}: {choice}."
 msgid "That playlist has no songs to add"
 msgstr "В этом плейлисте нет треков для добавления"
 
+#. Translators: An album chosen to add to a playlist turned out to hold no songs that can be added.
+#: src/app.rs:16068
+msgid "That album has no songs to add"
+msgstr "В этом альбоме нет треков для добавления"
+
 #. Translators: A settings section named for the Funnel projects (one thing at a time, nothing suggested), of which Sirensong's "Only what I ask for" is a part. Funnel is a name: keep it as it is.
 #: src/ui/settings.rs:1548
 msgid "Funnel"

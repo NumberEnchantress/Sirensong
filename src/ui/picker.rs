@@ -45,7 +45,9 @@ impl Choices {
                     folders,
                 })
             }
-            PickTarget::AddItems(_) => Some(Self::Playlists(app.editable_playlists())),
+            PickTarget::AddItems(_) | PickTarget::AddAlbum { .. } => {
+                Some(Self::Playlists(app.editable_playlists()))
+            }
             PickTarget::AddPlaylist(from) => {
                 let mut playlists = app.editable_playlists();
                 playlists.retain(|(id, _)| id != from);
@@ -109,6 +111,13 @@ fn action(app: &App, target: &PickTarget, choices: &Choices, chosen: Chosen) -> 
         (Chosen::Playlist(id, name), _, PickTarget::AddPlaylist(from)) => {
             Some(super::widgets::Adding::Playlist(from).action(&id, &name))
         }
+        (Chosen::Playlist(id, playlist), _, PickTarget::AddAlbum { id: album, name }) => Some(
+            super::widgets::Adding::Album {
+                id: &album,
+                name: &name,
+            }
+            .action(&id, &playlist),
+        ),
         _ => None,
     }
 }

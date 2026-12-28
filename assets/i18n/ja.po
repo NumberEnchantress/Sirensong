@@ -5378,6 +5378,11 @@ msgstr "{setting} を {choice} にする必要があります。"
 msgid "That playlist has no songs to add"
 msgstr "そのプレイリストには追加する曲がありません"
 
+#. Translators: An album chosen to add to a playlist turned out to hold no songs that can be added.
+#: src/app.rs:16068
+msgid "That album has no songs to add"
+msgstr "そのアルバムには追加する曲がありません"
+
 #. Translators: A settings section named for the Funnel projects (one thing at a time, nothing suggested), of which Sirensong's "Only what I ask for" is a part. Funnel is a name: keep it as it is.
 #: src/ui/settings.rs:1548
 msgid "Funnel"
