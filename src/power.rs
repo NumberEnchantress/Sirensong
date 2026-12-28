@@ -312,9 +312,9 @@ mod tests {
             line: 1267,
             reason: "".into(),
         };
-        why.note(start, &[scroll.clone()]);
+        why.note(start, std::slice::from_ref(&scroll));
         for frame in 1..=3 {
-            why.note(start + std::time::Duration::from_millis(33 * frame), &[spinner.clone()]);
+            why.note(start + std::time::Duration::from_millis(33 * frame), std::slice::from_ref(&spinner));
         }
         // Counted again once its last count is a second old.
         let later = start + std::time::Duration::from_millis(1200);

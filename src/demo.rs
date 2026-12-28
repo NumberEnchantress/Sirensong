@@ -975,7 +975,7 @@ fn demo_friends() -> Vec<crate::session_reads::FriendActivity> {
 /// Applies `--demo-page` and `--demo-show`.
 /// Makes the displayed song this computer's playback, with that song's own
 /// metadata, so the player bar draws the same as without it.
-#[cfg(feature = "demo")]
+#[cfg(any(test, feature = "demo"))]
 pub(crate) fn play_here(app: &mut App) {
     app.local_ready = true;
     let now = app.now_playing();
