@@ -1509,6 +1509,12 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **On a phone, tapping the cover or the song's title opens a full-screen Now Playing sheet**: a large cover, the title (to its album) and artists, the heart, the seek bar, bigger transport buttons, and tiles for devices, the sleep timer, lyrics and the queue. Back, the chevron or a swipe down closes it. The desktop is unchanged; the player bar's pieces are shared with the sheet. Code: `ui::phone::now_playing`.
 - **Swiping the sheet down no longer freezes the app**: the swipe's distance is read before the context's data is locked, not inside the lock. A test drives a real swipe through egui and fails, rather than hangs, if it comes back: `swiping_the_sheet_down_closes_it_without_freezing`.
 
+### Now playing from, and panes that line up, 28 December 2026 (round 157)
+
+- **"Now playing from <name>" on one line** at the top of the Queue (the list of 28 December): "Now playing" and the name in bold, the words between them quiet, the name still a link to where the songs come from. With nothing to name it reads just "Now playing". In a language that puts the name first, a long name is cut short so the words after it still show; on a phone the line keeps to the pane's width.
+- **A page in the Library's pane stands level with the other panes**: its row and page started 4 points lower than the middle's, from the margin over the Library's list. That margin now stays out when the pane holds a page, on either side of the window.
+- Code: `ui::queue::{now_block, bold_pieces}`; `ui::sidebar` (the Library panel's frame); test `a_page_in_the_library_pane_stands_level_with_the_middle`.
+
 ### Word by word at the song's own pace, 28 December 2026 (round 156)
 
 - **Lyrics timed by the line fill word by word at the song's pace** (the wish: "smarter about the word-by-word timing, by adjusting timing from line to line"). A word takes its syllables' share, not its letters'. The pace, in time a syllable, is learned from the 16 lines either side: each line's time to the next over its syllables, near the quickest, since a line that runs into the next is sung up to it and one before a pause is not. A line is sung at that pace, or faster if the next line comes sooner, so a line before a pause ends at the song's pace instead of spreading into the band's part. A syllable lasts 650 ms at most.

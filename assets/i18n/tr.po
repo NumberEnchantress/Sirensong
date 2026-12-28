@@ -348,8 +348,8 @@ msgid "Clear queue"
 msgstr "Sırayı temizle"
 
 #: src/ui/queue.rs:389
-msgid "Playing from"
-msgstr "Şuradan çalınıyor"
+msgid "Now playing from {name}"
+msgstr "Şu an çalıyor: {name}"
 
 #: src/ui/queue.rs:409
 msgid "Now playing"

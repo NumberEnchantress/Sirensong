@@ -348,8 +348,8 @@ msgid "Clear queue"
 msgstr "Vider la file d’attente"
 
 #: src/ui/queue.rs:389
-msgid "Playing from"
-msgstr "Lecture depuis"
+msgid "Now playing from {name}"
+msgstr "En cours de lecture depuis {name}"
 
 #: src/ui/queue.rs:409
 msgid "Now playing"

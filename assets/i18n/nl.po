@@ -348,8 +348,8 @@ msgid "Clear queue"
 msgstr "Wachtrij wissen"
 
 #: src/ui/queue.rs:389
-msgid "Playing from"
-msgstr "Afspelen uit"
+msgid "Now playing from {name}"
+msgstr "Wordt afgespeeld uit {name}"
 
 #: src/ui/queue.rs:409
 msgid "Now playing"

@@ -353,8 +353,8 @@ msgid "Clear queue"
 msgstr "Очистити чергу"
 
 #: src/ui/queue.rs:389
-msgid "Playing from"
-msgstr "Відтворюється з"
+msgid "Now playing from {name}"
+msgstr "Відтворюється з {name}"
 
 #: src/ui/queue.rs:409
 msgid "Now playing"

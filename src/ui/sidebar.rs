@@ -1717,7 +1717,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     // SIDEBAR_MARGIN_X counts these two.
                     left: 12,
                     right: 8,
-                    top: 4,
+                    // A held page's row stands level with the other panes'
+                    // rows, which have no margin over them.
+                    top: if page { 0 } else { 4 },
                     bottom: if expanded_art { 0 } else { 8 },
                 }),
         );

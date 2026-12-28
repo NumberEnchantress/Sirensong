@@ -348,8 +348,8 @@ msgid "Clear queue"
 msgstr "Rensa kön"
 
 #: src/ui/queue.rs:389
-msgid "Playing from"
-msgstr "Spelar från"
+msgid "Now playing from {name}"
+msgstr "Spelas nu från {name}"
 
 #: src/ui/queue.rs:409
 msgid "Now playing"

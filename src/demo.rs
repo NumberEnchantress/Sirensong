@@ -15164,10 +15164,21 @@ mod tests {
                 .unwrap_or_else(|| panic!("{label} was never drawn: {placed:?}"))
         };
 
-        // The name sits to the right of its label on one row. The sidebar
-        // draws the same playlist name elsewhere, so look beside the label.
+        // One row reads "Now playing from <name>" (28 Dec 2026): the
+        // name sits to the right of " from ", which sits to the right of
+        // "Now playing". The sidebar draws the same playlist name elsewhere,
+        // so look beside the label.
         let beside = |placed: &[(String, egui::Rect)], text: &str| {
-            let label = find(placed, "Playing from");
+            let label = find(placed, " from ");
+            let now = placed
+                .iter()
+                .find(|(drawn, rect)| {
+                    drawn == "Now playing"
+                        && (rect.center().y - label.center().y).abs() < 10.0
+                        && rect.right() <= label.left() + 0.5
+                })
+                .unwrap_or_else(|| panic!("Now playing was not drawn before from: {placed:?}"));
+            assert!(now.1.width() > 0.0);
             placed
                 .iter()
                 .find(|(drawn, rect)| {
@@ -15196,9 +15207,10 @@ mod tests {
         }
         let placed = drawn(&mut app);
         assert!(
-            !placed.iter().any(|(text, _)| text == "Playing from"),
-            "the row hides without a context"
+            !placed.iter().any(|(text, _)| text == " from "),
+            "without a context the row names nothing"
         );
+        find(&placed, "Now playing");
         app.backend.shutdown();
     }
 

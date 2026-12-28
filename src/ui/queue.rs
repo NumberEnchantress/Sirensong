@@ -563,37 +563,67 @@ fn now_block(app: &mut App, ui: &mut egui::Ui, compact: bool) -> Option<Rect> {
     };
     let current = current?;
     let top = ui.cursor().top();
-    // Where the songs come from, above the song itself. A radio has no
-    // page, so its name is plain text.
+    // "Now playing from <where the songs come from>" on one line above the
+    // song (28 Dec 2026), "Now playing" and the name bold, the words
+    // between them quiet. A radio has no page, so its name is plain text.
     let narrow = covers_only(ui);
-    if let Some(from) = app.playing_from().filter(|_| !narrow) {
-        ui.horizontal(|ui| {
-            theme::text(
-                ui,
-                gettext(app.locale, "Playing from"),
-                theme::regular(13.0),
-                palette.secondary,
-            );
-            match from.page {
-                Some(page) => {
-                    if theme::link(ui, from.name, theme::semibold(13.0), palette.text).clicked() {
-                        app.actions.push(Action::Open(page));
-                    }
-                }
-                None => {
-                    theme::text(ui, from.name, theme::semibold(13.0), palette.text);
-                }
-            }
-        });
-        ui.add_space(10.0);
-    }
     if !narrow {
-        theme::text(
-            ui,
-            gettext(app.locale, "Now playing"),
-            theme::semibold(14.0),
-            palette.text,
-        );
+        let now = gettext(app.locale, "Now playing");
+        match app.playing_from() {
+            Some(from) => {
+                let template = gettext(app.locale, "Now playing from {name}");
+                let (before, after) = template.split_once("{name}").unwrap_or((&template, ""));
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 0.0;
+                    let words = |ui: &mut egui::Ui, text: &str| {
+                        for (piece, bold) in bold_pieces(text, &now) {
+                            let (font, color) = if bold {
+                                (theme::semibold(14.0), palette.text)
+                            } else {
+                                (theme::regular(14.0), palette.secondary)
+                            };
+                            theme::text(ui, piece, font, color);
+                        }
+                    };
+                    words(ui, before);
+                    // A long name is cut short, leaving room for the words
+                    // after it (phones are about 360 points wide).
+                    let after_width: f32 = bold_pieces(after, &now)
+                        .into_iter()
+                        .map(|(piece, bold)| {
+                            let font = if bold {
+                                theme::semibold(14.0)
+                            } else {
+                                theme::regular(14.0)
+                            };
+                            ui.painter()
+                                .layout_no_wrap(piece.to_string(), font, palette.text)
+                                .size()
+                                .x
+                        })
+                        .sum();
+                    ui.scope(|ui| {
+                        ui.set_max_width((ui.available_width() - after_width).max(0.0));
+                        match from.page {
+                            Some(page) => {
+                                if theme::link(ui, from.name, theme::semibold(14.0), palette.text)
+                                    .clicked()
+                                {
+                                    app.actions.push(Action::Open(page));
+                                }
+                            }
+                            None => {
+                                theme::text(ui, from.name, theme::semibold(14.0), palette.text);
+                            }
+                        }
+                    });
+                    words(ui, after);
+                });
+            }
+            None => {
+                theme::text(ui, now, theme::semibold(14.0), palette.text);
+            }
+        }
         ui.add_space(4.0);
     }
     let context = RowContext::Uris(Arc::from([current.uri().to_string()]));
@@ -627,6 +657,21 @@ fn now_block(app: &mut App, ui: &mut egui::Ui, compact: bool) -> Option<Rect> {
         ui.max_rect().x_range(),
         top..=ui.cursor().top(),
     ))
+}
+
+/// `text` cut where it holds `bold` (a translation's "Now playing"), each
+/// piece with whether it is bold; empty pieces left out.
+fn bold_pieces<'a>(text: &'a str, bold: &str) -> Vec<(&'a str, bool)> {
+    let found = (!bold.is_empty()).then(|| text.find(bold)).flatten();
+    let pieces = match found {
+        Some(at) => vec![
+            (&text[..at], false),
+            (&text[at..at + bold.len()], true),
+            (&text[at + bold.len()..], false),
+        ],
+        None => vec![(text, false)],
+    };
+    pieces.into_iter().filter(|(piece, _)| !piece.is_empty()).collect()
 }
 
 fn row_height(compact: bool) -> f32 {
@@ -1005,4 +1050,25 @@ fn queue_row(app: &mut App, ui: &mut egui::Ui, index: usize, compact: bool, shif
             repeats: &[],
         },
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::bold_pieces;
+
+    #[test]
+    fn now_playing_is_bold_wherever_a_language_puts_it() {
+        assert_eq!(
+            bold_pieces("Now playing from ", "Now playing"),
+            vec![("Now playing", true), (" from ", false)]
+        );
+        // Japanese puts the name first: "{name}から再生中".
+        assert_eq!(
+            bold_pieces("\u{304b}\u{3089}\u{518d}\u{751f}\u{4e2d}", "\u{518d}\u{751f}\u{4e2d}"),
+            vec![("\u{304b}\u{3089}", false), ("\u{518d}\u{751f}\u{4e2d}", true)]
+        );
+        // A translation that words it differently is drawn plain.
+        assert_eq!(bold_pieces("Spielt aus ", "Jetzt"), vec![("Spielt aus ", false)]);
+        assert_eq!(bold_pieces("", "Now playing"), Vec::<(&str, bool)>::new());
+    }
 }

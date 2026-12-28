@@ -344,8 +344,8 @@ msgid "Clear queue"
 msgstr "再生待ちリストをクリア"
 
 #: src/ui/queue.rs:389
-msgid "Playing from"
-msgstr "再生元"
+msgid "Now playing from {name}"
+msgstr "{name}から再生中"
 
 #: src/ui/queue.rs:409
 msgid "Now playing"

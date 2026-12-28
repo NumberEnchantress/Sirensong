@@ -344,8 +344,8 @@ msgid "Clear queue"
 msgstr "清除待播清單"
 
 #: src/ui/queue.rs:389
-msgid "Playing from"
-msgstr "播放來源"
+msgid "Now playing from {name}"
+msgstr "正在播放，來自 {name}"
 
 #: src/ui/queue.rs:409
 msgid "Now playing"

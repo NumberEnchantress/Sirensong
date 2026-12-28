@@ -22398,7 +22398,7 @@ fn moved_index(index: usize, from: usize, to: usize) -> usize {
     }
 }
 
-pub const FORK_VERSION: &str = "v156";
+pub const FORK_VERSION: &str = "v157";
 
 #[cfg(test)]
 #[test]
@@ -32894,6 +32894,48 @@ mod tests {
         );
         assert_eq!(app.library_pane_page(), Some(&playlist("b")));
         app.backend.shutdown();
+    }
+
+    #[test]
+    fn a_page_in_the_library_pane_stands_level_with_the_middle() {
+        let (ctx, mut app) = panes_app("pane-heights");
+        app.open_in_library_pane(Page::Playlist("one".into()));
+        let tops = |app: &mut App| {
+            for time in 0..3 {
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(1400.0, 800.0),
+                        )),
+                        time: Some(f64::from(time) * 0.1),
+                        ..Default::default()
+                    },
+                    |ui| app.frame_ui(ui),
+                );
+                output.textures_delta.clear();
+            }
+            let top = |pane: Pane| {
+                app.pane_rects
+                    .iter()
+                    .find(|(drawn, _)| *drawn == pane)
+                    .map(|(_, rect)| rect.top())
+                    .unwrap_or_else(|| panic!("{pane:?} was drawn"))
+            };
+            (top(Pane::Library), top(Pane::Middle))
+        };
+        let (library, middle) = tops(&mut app);
+        assert_eq!(library, middle, "Library on the left");
+        app.apply(
+            Action::PlaceSidePanel {
+                panel: crate::settings::SidePanel::Library,
+                edge: crate::settings::PanelEdge::Right,
+                index: 0,
+            },
+            &ctx,
+        );
+        let (library, middle) = tops(&mut app);
+        assert_eq!(library, middle, "Library on the right");
     }
 
     #[test]

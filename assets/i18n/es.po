@@ -348,8 +348,8 @@ msgid "Clear queue"
 msgstr "Vaciar cola"
 
 #: src/ui/queue.rs:389
-msgid "Playing from"
-msgstr "Reproduciendo desde"
+msgid "Now playing from {name}"
+msgstr "Sonando ahora desde {name}"
 
 #: src/ui/queue.rs:409
 msgid "Now playing"
