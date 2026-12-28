@@ -1504,6 +1504,11 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **A spinner turns once a second while its window is out of focus**, not 30 times. A test now checks that a paused window out of focus asks for a frame a second at most, whatever is waiting: the library, Home, an update check, the engine, a song restored from the last run, or Spotify having said "too many requests". Code: `theme::SPINNER_UNFOCUSED_FRAME`.
 - **`sirensong frame-rate` names the places in the source that asked for the most frames** in the last three seconds (up to four, each counted once a frame), and how many frames asked for the next one at once: `src/ui/lyrics.rs:480 x74, …; 0 of 74 frames asked at once`, or nothing when no frame was asked for. A "Loading…" row is named by the list it is in. A window that draws when it should be still says why, without anything on screen being read. It found the lyrics above. Code: `power::RepaintWhy`.
 
+### The phone's Now Playing sheet, 27 December 2026 (round 155)
+
+- **On a phone, tapping the cover or the song's title opens a full-screen Now Playing sheet**: a large cover, the title (to its album) and artists, the heart, the seek bar, bigger transport buttons, and tiles for devices, the sleep timer, lyrics and the queue. Back, the chevron or a swipe down closes it. The desktop is unchanged; the player bar's pieces are shared with the sheet. Code: `ui::phone::now_playing`.
+- **Swiping the sheet down no longer freezes the app**: the swipe's distance is read before the context's data is locked, not inside the lock. A test drives a real swipe through egui and fails, rather than hangs, if it comes back: `swiping_the_sheet_down_closes_it_without_freezing`.
+
 ### The horizon glow and the idle stage, 27 December 2026 (round 152)
 
 - **The music glows above the player bar** ("Horizon glow", Settings, Visualizers; on by default): a soft skyline rises from the bar's top edge into the page above, up to 40 points, the bass in the middle and the treble out towards the ends, in the cover's colours, and the edge itself brightens on the bass. It lies over the page and under every window and menu, and comes and goes over 0.3 seconds when a song starts or stops.
