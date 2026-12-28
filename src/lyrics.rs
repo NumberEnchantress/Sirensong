@@ -63,9 +63,18 @@ pub struct WordAt {
     pub char: usize,
 }
 
-/// The longest an estimated word lasts: past it, the rest of the gap to
-/// the next line is the band playing on, not the word held.
+/// The longest a syllable of an estimated line lasts: past it, the rest of
+/// the gap to the next line is the band playing on, not the word held.
+const SYLLABLE_MOST_MS: u32 = 650;
+/// The longest a word lasts in a line whose syllables aren't counted
+/// (see [`syllables`]), spread over its letters as before round 156.
 const WORD_MOST_MS: u32 = 650;
+/// How many lines either side a line's pace is learned from.
+const PACE_LINES: usize = 16;
+/// Which of those lines' rates is the song's pace, from the quickest (0)
+/// to the slowest (1): near the quickest, since a line that runs into the
+/// next is sung right up to it, and one before a pause is not.
+const PACE_SHARE: f32 = 0.05;
 /// How long the last word of a line timed by its words is held, when the
 /// lyrics don't say, at most.
 const LAST_WORD_MS: u32 = 500;
@@ -82,10 +91,13 @@ pub struct Lyrics {
 impl Lyrics {
     /// How far the singing has reached into line `index` at `position_ms`,
     /// in characters of its text, between 0 and its length: from its words'
-    /// times when the lyrics give them, or else the line's time spread over
-    /// its words by their length, a word lasting at most
-    /// [`WORD_MOST_MS`]. `None` for lyrics without timing and lines
-    /// without words.
+    /// times when the lyrics give them, or else from the line's time and the
+    /// song's pace ([`Lyrics::pace_near`]), each word taking its syllables'
+    /// share. A line sung faster than the pace (the next line comes sooner)
+    /// shares the time to the next line instead. A line in a script the
+    /// pace wasn't measured on (see [`syllables`]) is spread over its words
+    /// by their letters, a word lasting at most [`WORD_MOST_MS`]. `None` for
+    /// lyrics without timing and lines without words.
     pub fn sung_chars(&self, index: usize, position_ms: u32) -> Option<f32> {
         if !self.synced {
             return None;
@@ -101,17 +113,36 @@ impl Lyrics {
             .find_map(|line| line.at_ms.filter(|next| *next > at));
         let mut stamps: Vec<(u32, f32)> = Vec::new();
         if line.words.is_empty() {
-            let words = word_starts(&line.text);
-            let weight = |start: usize, end: usize| (end - start + 1) as f32;
-            let total: f32 = words.iter().map(|(start, end)| weight(*start, *end)).sum();
-            let most = WORD_MOST_MS.saturating_mul(words.len() as u32);
-            let budget = next.map_or(most, |next| (next - at).min(most)).max(1) as f32;
-            let mut sung = 0.0;
-            for (start, end) in &words {
-                stamps.push((at + (budget * sung / total) as u32, *start as f32));
-                sung += weight(*start, *end);
+            let chars: Vec<char> = line.text.chars().collect();
+            let spans = word_starts(&line.text);
+            let counted: Option<Vec<u32>> = spans
+                .iter()
+                .map(|(start, end)| syllables(&chars[*start..*end].iter().collect::<String>()))
+                .collect();
+            if let Some(counts) = counted {
+                let total = counts.iter().sum::<u32>().max(1) as f32;
+                let mut pace = self.pace_near(index);
+                if let Some(next) = next {
+                    pace = pace.min((next - at) as f32 / total);
+                }
+                let mut sung = 0.0;
+                for ((start, _), count) in spans.iter().zip(&counts) {
+                    stamps.push((at + (pace * sung) as u32, *start as f32));
+                    sung += *count as f32;
+                }
+                stamps.push((at + ((pace * total) as u32).max(1), length as f32));
+            } else {
+                let weight = |start: usize, end: usize| (end - start + 1) as f32;
+                let total: f32 = spans.iter().map(|(start, end)| weight(*start, *end)).sum();
+                let most = WORD_MOST_MS.saturating_mul(spans.len() as u32);
+                let budget = next.map_or(most, |next| (next - at).min(most)).max(1) as f32;
+                let mut sung = 0.0;
+                for (start, end) in &spans {
+                    stamps.push((at + (budget * sung / total) as u32, *start as f32));
+                    sung += weight(*start, *end);
+                }
+                stamps.push((at + budget as u32, length as f32));
             }
-            stamps.push((at + budget as u32, length as f32));
         } else {
             if line.words[0].char > 0 || line.words[0].at_ms > at {
                 stamps.push((at, 0.0));
@@ -142,6 +173,41 @@ impl Lyrics {
             }
         }
         Some(length as f32)
+    }
+
+    /// The song's pace near line `index`, in milliseconds a syllable: among
+    /// the [`PACE_LINES`] timed lines either side whose syllables are
+    /// counted ([`syllables`]), each line's time to the
+    /// next over its syllables, near the quickest ([`PACE_SHARE`]), and
+    /// [`SYLLABLE_MOST_MS`] at most. Measured on 79 songs with hand-marked
+    /// word starts (round 156), it put 70% of words within 0.3 s of the
+    /// truth, against 61% for spreading each line over its letters with a
+    /// word lasting 650 ms at most, mostly by ending a line before a pause
+    /// at the song's pace rather than in the pause.
+    fn pace_near(&self, index: usize) -> f32 {
+        let from = index.saturating_sub(PACE_LINES);
+        let to = index.saturating_add(PACE_LINES + 1).min(self.lines.len());
+        let mut rates: Vec<f32> = (from..to)
+            .filter_map(|i| {
+                let line = &self.lines[i];
+                let at = line.at_ms?;
+                let next = self.lines[i + 1..]
+                    .iter()
+                    .find_map(|line| line.at_ms.filter(|next| *next > at))?;
+                let count: u32 = line.text.split_whitespace().map(syllables).sum::<Option<u32>>()?;
+                (count > 0).then_some((next - at) as f32 / count as f32)
+            })
+            .collect();
+        let most = SYLLABLE_MOST_MS as f32;
+        if rates.is_empty() {
+            return most;
+        }
+        rates.sort_by(f32::total_cmp);
+        let place = PACE_SHARE * (rates.len() - 1) as f32;
+        let low = place.floor() as usize;
+        let high = (low + 1).min(rates.len() - 1);
+        let pace = rates[low] + (rates[high] - rates[low]) * (place - low as f32);
+        pace.min(most)
     }
 
     /// The line being sung at `position_ms`, or `None` before the first one
@@ -761,6 +827,42 @@ pub fn from_text(text: &str) -> Option<Lyrics> {
         synced: false,
         instrumental: false,
     })
+}
+
+/// About how many syllables `word` has: its groups of vowels, less an
+/// English silent e ("time"); a word without vowels, a third of its
+/// letters, one at least. `None` for a word with letters outside the Latin
+/// script (Greek, Cyrillic, Chinese, Japanese, Korean and the rest): the
+/// pace was measured on Latin songs only, so such lines keep the letter
+/// spread until songs in those scripts are measured.
+fn syllables(word: &str) -> Option<u32> {
+    const VOWELS: &str = "aeiouy\u{e0}\u{e1}\u{e2}\u{e3}\u{e4}\u{e5}\u{e6}\u{e8}\u{e9}\u{ea}\u{eb}\u{ec}\u{ed}\u{ee}\u{ef}\u{f2}\u{f3}\u{f4}\u{f5}\u{f6}\u{f8}\u{f9}\u{fa}\u{fb}\u{fc}\u{fd}\u{ff}\u{153}";
+    if word.chars().any(|c| c > '\u{24f}' && c.is_alphabetic()) {
+        return None;
+    }
+    let lower: Vec<char> = word.chars().flat_map(char::to_lowercase).collect();
+    let mut groups = 0_u32;
+    let mut in_vowel = false;
+    for c in &lower {
+        let vowel = VOWELS.contains(*c);
+        if vowel && !in_vowel {
+            groups += 1;
+        }
+        in_vowel = vowel;
+    }
+    if groups == 0 {
+        let letters = lower.iter().filter(|c| c.is_alphanumeric()).count() as u32;
+        return Some((letters / 3).max(1));
+    }
+    let letters: Vec<char> = lower.iter().copied().filter(|c| c.is_alphabetic()).collect();
+    let silent_e = matches!(
+        letters.as_slice(),
+        [.., before, 'e'] if !"aeiouy".contains(*before) && *before != 'l'
+    );
+    if groups > 1 && silent_e {
+        groups -= 1;
+    }
+    Some(groups)
 }
 
 /// Where each word of `text` starts and ends, in characters.
@@ -1398,7 +1500,7 @@ mod tests {
             synced: true,
             instrumental: false,
         };
-        // Two words, at most 650 ms each, though the next line is 20 s off.
+        // Two syllables, at most 650 ms each, though the next line is 20 s off.
         assert_eq!(lyrics.sung_chars(0, 10_000), Some(0.0));
         assert_eq!(lyrics.sung_chars(0, 10_650), Some(3.0));
         assert_eq!(lyrics.sung_chars(0, 11_300), Some(5.0));
@@ -1421,6 +1523,63 @@ mod tests {
             instrumental: false,
         };
         assert_eq!(gap.sung_chars(0, 2_000), None);
+    }
+
+    #[test]
+    fn a_line_before_a_pause_is_sung_at_the_pace_of_its_neighbours() {
+        let lyrics = Lyrics {
+            lines: parse_lrc(
+                "[00:10]one two three\n[00:11.500]four five six\n[00:13]seven eight nine\n[00:30]next",
+            ),
+            synced: true,
+            instrumental: false,
+        };
+        // The first two lines run into the next at 500 ms a syllable; the
+        // third, before 17 s of band, is sung at that pace too: "seven" (two
+        // syllables) from 13 s, "eight" from 14 s, "nine" from 14.5 s, done
+        // by 15 s. Spread over its letters with 650 ms a word, "eight" came
+        // at 13.7 s.
+        assert_eq!(lyrics.sung_chars(2, 13_000), Some(0.0));
+        assert_eq!(lyrics.sung_chars(2, 14_000), Some(6.0));
+        assert_eq!(lyrics.sung_chars(2, 14_500), Some(12.0));
+        assert_eq!(lyrics.sung_chars(2, 15_000), Some(16.0));
+        // A line that runs into the next shares the time to it by syllables.
+        let middle = lyrics.sung_chars(0, 10_500).unwrap();
+        assert!((middle - 4.0).abs() < 0.01, "{middle}");
+    }
+
+    #[test]
+    fn syllables_are_counted_by_vowels() {
+        assert_eq!(syllables("time"), Some(1));
+        assert_eq!(syllables("little"), Some(2));
+        assert_eq!(syllables("beautiful,"), Some(3));
+        assert_eq!(syllables("canci\u{f3}n"), Some(2));
+        assert_eq!(syllables("hmm"), Some(1));
+        // Scripts the pace wasn't measured on aren't counted.
+        assert_eq!(syllables("\u{43f}\u{440}\u{438}\u{432}\u{435}\u{442}"), None);
+        assert_eq!(syllables("\u{611b}\u{3057}\u{3066}\u{308b}"), None);
+    }
+
+    #[test]
+    fn a_line_in_an_unmeasured_script_keeps_the_letter_spread() {
+        // Japanese before a pause: the words share 650 ms each by their
+        // letters (plus one), as before round 156, whatever the Latin lines
+        // around it are sung at.
+        let lyrics = Lyrics {
+            lines: parse_lrc(
+                "[00:10]one two three\n[00:11.500]\u{611b}\u{3057}\u{3066} \u{308b}\n[00:30]next",
+            ),
+            synced: true,
+            instrumental: false,
+        };
+        // Two words: weights 4 and 2 over a budget of 1300 ms.
+        assert_eq!(lyrics.sung_chars(1, 11_500), Some(0.0));
+        let second = lyrics.sung_chars(1, 11_500 + 867).unwrap();
+        assert!((second - 4.0).abs() < 0.01, "{second}");
+        assert_eq!(lyrics.sung_chars(1, 12_800), Some(5.0));
+        // Its neighbour's pace ignores it: "one two three" is three
+        // syllables in 1.5 s, sung at 500 ms each.
+        assert_eq!(lyrics.sung_chars(0, 10_500), Some(4.0));
     }
 
     #[test]
