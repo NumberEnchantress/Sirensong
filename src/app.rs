@@ -6482,6 +6482,21 @@ impl App {
         self.request_lyrics();
     }
 
+    /// Asks for the lyrics on show when nothing has asked for them: a song
+    /// restored paused from the last run is shown without a song change to
+    /// ask, and a changed lyrics source clears the old ones. The panel
+    /// otherwise said "Loading…" for good, its spinner drawing 30 frames a
+    /// second while paused.
+    fn ask_for_shown_lyrics(&mut self) {
+        if self.lyrics_wanted()
+            && self.network_reachable
+            && self.lyrics_retry_at.is_none()
+            && matches!(self.lyrics, Loadable::NotLoaded)
+        {
+            self.request_lyrics();
+        }
+    }
+
     /// Asks for the playing track's lyrics unless they are here or on the
     /// way. Podcasts have no lyrics to ask for.
     /// Whether lyrics show anywhere: the panel, full screen or their own
@@ -6898,6 +6913,7 @@ impl App {
         }
         self.sync_skin(ctx);
         self.retry_lyrics_when_due(Instant::now());
+        self.ask_for_shown_lyrics();
         if let Some(at) = self.lyrics_retry_at {
             ctx.request_repaint_after(at.saturating_duration_since(Instant::now()));
         }
@@ -37903,6 +37919,29 @@ mod tests {
         assert!(fast.is_empty(), "asked for frames sooner than a second: {fast:?}");
     }
 
+
+    /// Lyrics on show for a song restored paused from the last run are
+    /// asked for, not left "Loading…" with a spinner drawing 30 frames a
+    /// second (round 154).
+    #[test]
+    fn lyrics_on_show_for_a_restored_song_are_asked_for() {
+        let mut app = test_app("lyrics-restored");
+        crate::demo::populate(&mut app);
+        app.local.track = None;
+        app.local.playback = Playback::Stopped;
+        app.remote = None;
+        app.resume_track = Some("spotify:track:trk0".into());
+        app.show_lyrics_panel = true;
+        app.lyrics = Loadable::NotLoaded;
+        app.lyrics_uri = None;
+        assert!(app.now_playing().is_some(), "the restored song is on show");
+        app.tick(&egui::Context::default());
+        assert!(
+            matches!(app.lyrics, Loadable::Loading | Loadable::Loaded(_)),
+            "the restored song's lyrics were not asked for"
+        );
+        assert_eq!(app.lyrics_uri.as_deref(), Some("spotify:track:trk0"));
+    }
 
     #[test]
     fn local_idle_repaint_is_twenty_seconds_not_four() {
