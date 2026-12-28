@@ -123,6 +123,79 @@ impl FrameClock {
     }
 }
 
+/// The most calls [`RepaintWhy`] keeps: a few seconds of a busy window.
+const WHY_KEPT: usize = 4096;
+
+/// Which calls asked for the window's frames lately, for the `frame-rate`
+/// control verb: the one that asked most over the last [`FRAME_WINDOW`]
+/// names what keeps a window drawing that should be still. Source places
+/// only, never what was on screen.
+#[derive(Default)]
+pub struct RepaintWhy {
+    asked: std::collections::VecDeque<(std::time::Instant, &'static str, u32)>,
+    summary: Option<(std::time::Instant, String)>,
+}
+
+impl RepaintWhy {
+    /// Notes the calls that asked for the frame drawn at `now`.
+    pub fn note(&mut self, now: std::time::Instant, causes: &[egui::RepaintCause]) {
+        for cause in causes {
+            if self.asked.len() == WHY_KEPT {
+                self.asked.pop_front();
+            }
+            self.asked.push_back((now, cause.file, cause.line));
+        }
+        while self
+            .asked
+            .front()
+            .is_some_and(|(at, ..)| now.duration_since(*at) > FRAME_WINDOW)
+        {
+            self.asked.pop_front();
+        }
+    }
+
+    /// The call that asked most often lately, as `file:line xN`, or `-`
+    /// when none did. Counted again at most once a second.
+    pub fn most(&mut self, now: std::time::Instant) -> &str {
+        let fresh = self
+            .summary
+            .as_ref()
+            .is_some_and(|(at, _)| now.duration_since(*at) < std::time::Duration::from_secs(1));
+        if !fresh {
+            let mut counts = std::collections::HashMap::<(&str, u32), usize>::new();
+            for (_, file, line) in &self.asked {
+                *counts.entry((*file, *line)).or_default() += 1;
+            }
+            let most = counts
+                .into_iter()
+                .max_by_key(|&(place, count)| (count, std::cmp::Reverse(place)))
+                .map_or_else(
+                    || "-".to_owned(),
+                    |((file, line), count)| format!("{}:{line} x{count}", short_source(file)),
+                );
+            self.summary = Some((now, most));
+        }
+        self.summary.as_ref().map_or("-", |(_, most)| most.as_str())
+    }
+}
+
+/// A source path cut to what names it: `src/app.rs` for this app's own,
+/// `egui/containers/scroll_area.rs` for a library's, never the folders of
+/// the computer it was built on.
+fn short_source(file: &str) -> String {
+    let file = file.replace('\\', "/");
+    if file.starts_with("src/") {
+        return file;
+    }
+    match file.rfind("/src/") {
+        Some(at) => {
+            let library = file[..at].rsplit('/').next().unwrap_or_default();
+            format!("{library}/{}", &file[at + "/src/".len()..])
+        }
+        None => file.rsplit('/').next().unwrap_or_default().to_owned(),
+    }
+}
+
 /// Whether to ask the system not to slow the app down: only while the user
 /// asked for full rate out of focus, the window is shown and not saving
 /// energy, and a visualizer is moving in it. Otherwise the system's own
@@ -220,6 +293,41 @@ fn write_full_speed(_hold: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The frame-rate verb names the call that asked for most frames
+    /// lately, by its place in the source and never by the folders of the
+    /// computer it was built on, and forgets calls older than its window.
+    #[test]
+    fn the_readout_names_what_asked_for_most_frames() {
+        let start = std::time::Instant::now();
+        let mut why = RepaintWhy::default();
+        assert_eq!(why.most(start), "-");
+        let spinner = egui::RepaintCause {
+            file: "src\\theme.rs",
+            line: 1131,
+            reason: "".into(),
+        };
+        let scroll = egui::RepaintCause {
+            file: "C:\\Users\\someone\\.cargo\\git\\egui\\crates\\egui\\src\\containers\\scroll_area.rs",
+            line: 1267,
+            reason: "".into(),
+        };
+        why.note(start, &[scroll.clone()]);
+        for frame in 1..=3 {
+            why.note(start + std::time::Duration::from_millis(33 * frame), &[spinner.clone()]);
+        }
+        // Counted again once its last count is a second old.
+        let later = start + std::time::Duration::from_millis(1200);
+        assert_eq!(why.most(later), "src/theme.rs:1131 x3");
+
+        // Long after, with the window still: no call is named.
+        let much_later = later + FRAME_WINDOW * 2;
+        why.note(much_later, &[]);
+        assert_eq!(why.most(much_later), "-");
+        why.note(much_later, &[scroll.clone(), scroll]);
+        let next = much_later + std::time::Duration::from_secs(2);
+        assert_eq!(why.most(next), "egui/containers/scroll_area.rs:1267 x2");
+    }
 
     #[test]
     fn the_frame_clock_counts_the_last_seconds() {

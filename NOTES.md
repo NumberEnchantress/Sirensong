@@ -1498,6 +1498,11 @@ Installed at once at the user's word: from now on a tested round is installed an
 - Code: `paths::AppDirs::transcripts_dir`, `local_tags::{lyrics_with, transcript_name}`; `lyrics::from_word_json` reads `sure`.
 - **A pause is saved within moments.** Before, the saved session went on saying the song was playing until the next save, so if the app ended without a goodbye in the ten minutes after a pause (a crash, a forced close), the next start played the song by itself. A normal close, an update's included, already saved the pause; now an abrupt end does too. Code: `App::saved_as_playing`.
 
+### A paused window out of focus stays still, 27 December 2026 (round 154)
+
+- **A spinner turns once a second while its window is out of focus**, not 30 times. A paused window behind a game was seen drawing 18 to 25 frames a second; the spinners are the only thing found that asks for frames that often in a paused window (the play button's, while the engine loads a song, in a test), and the readout below is to name the cause if it comes back. A test now checks that a paused window out of focus asks for a frame a second at most, whatever is waiting: the library, Home, an update check, the engine, a song restored from the last run, or Spotify having said "too many requests". Code: `theme::SPINNER_UNFOCUSED_FRAME`.
+- **`sirensong frame-rate` names what asked for most of the frames** in the last three seconds, by its place in the source (`src/theme.rs:1131 x90`), or `-` when nothing did. A window that draws when it should be still says why, without anything on screen being read. Code: `power::RepaintWhy`.
+
 ### The horizon glow and the idle stage, 27 December 2026 (round 152)
 
 - **The music glows above the player bar** ("Horizon glow", Settings, Visualizers; on by default): a soft skyline rises from the bar's top edge into the page above, up to 40 points, the bass in the middle and the treble out towards the ends, in the cover's colours, and the edge itself brightens on the bass. It lies over the page and under every window and menu, and comes and goes over 0.3 seconds when a song starts or stops.

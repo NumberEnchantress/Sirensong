@@ -321,7 +321,11 @@ fn format_frame_rate(snapshot: &str) -> String {
         Some(rate) => format!(", a visualizer would ask for {rate} a second"),
         None => String::new(),
     };
-    format!("{rate} frames a second, {focused}, {shown}, {full}{asked}")
+    let why = match fields.next() {
+        Some(why) if why != "-" => format!(", most frames asked for by {why}"),
+        _ => String::new(),
+    };
+    format!("{rate} frames a second, {focused}, {shown}, {full}{asked}{why}")
 }
 
 /// Writes a command's reply to standard output. A reader that stops early,

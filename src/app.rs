@@ -656,6 +656,8 @@ pub struct App {
     full_speed: crate::power::FullSpeed,
     /// The window's drawn frames, for the `frame-rate` control verb.
     frame_clock: crate::power::FrameClock,
+    /// What asked for the frames lately, for the `frame-rate` verb.
+    repaint_why: crate::power::RepaintWhy,
     /// Whether the system's word on reaching the internet goes to the
     /// backend, which then holds reconnection while there is none. macOS
     /// only: Windows's connectivity hint can say "no internet" on networks
@@ -1794,6 +1796,7 @@ impl App {
             budget: crate::power::Budget::default(),
             full_speed: crate::power::FullSpeed::default(),
             frame_clock: crate::power::FrameClock::default(),
+            repaint_why: crate::power::RepaintWhy::default(),
             screen_hz: 0,
             motion: crate::motion::Motion::default(),
             #[cfg(target_os = "macos")]
@@ -20699,8 +20702,10 @@ impl App {
         ));
         if let Some(slot) = &self.control_frame_rate {
             let yes = |flag: bool| if flag { "yes" } else { "no" };
+            // Which call asked for most of the frames lately.
+            let why = self.repaint_why.most(Instant::now()).to_owned();
             let snapshot = format!(
-                "{:.1}\t{}\t{}\t{}\t{}",
+                "{:.1}\t{}\t{}\t{}\t{}\t{}",
                 self.frame_clock.per_second(Instant::now()),
                 yes(focused),
                 yes(shown),
@@ -20716,6 +20721,7 @@ impl App {
                     }
                     Some(rate) => rate.to_string(),
                 },
+                why,
             );
             *slot.lock().unwrap_or_else(|p| p.into_inner()) = snapshot;
         }
@@ -21549,6 +21555,7 @@ impl App {
         let ctx = ui.ctx().clone();
         let ctx = &ctx;
         self.frame_clock.tick(Instant::now());
+        self.repaint_why.note(Instant::now(), &ctx.repaint_causes());
         // Before anything draws, so nothing real is drawn first.
         self.sync_vacuum(ctx);
         self.open_start_folder();
@@ -22370,7 +22377,7 @@ fn moved_index(index: usize, from: usize, to: usize) -> usize {
     }
 }
 
-pub const FORK_VERSION: &str = "v153";
+pub const FORK_VERSION: &str = "v154";
 
 #[cfg(test)]
 #[test]
@@ -37789,6 +37796,104 @@ mod tests {
             "a hidden window's logic must wake again within 250 ms while playing, \
              without spinning; asked for {soonest:?}"
         );
+    }
+
+    /// The soonest repaint the last of a few full passes of an unfocused
+    /// window asks for, once start-up work has settled, with the calls
+    /// that asked.
+    fn soonest_unfocused_repaint(app: &mut App) -> (Option<Duration>, Vec<String>) {
+        let ctx = egui::Context::default();
+        app.attach(&ctx);
+        let delays = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen = std::sync::Arc::clone(&delays);
+        ctx.set_request_repaint_callback(move |info| {
+            seen.lock().unwrap().push(info.delay);
+        });
+        let mut causes = Vec::new();
+        for pass in 0..4_u32 {
+            delays.lock().unwrap().clear();
+            let mut input = egui::RawInput {
+                time: Some(f64::from(pass) * 2.0),
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1400.0, 900.0),
+                )),
+                ..Default::default()
+            };
+            input.viewports.insert(
+                egui::ViewportId::ROOT,
+                egui::ViewportInfo {
+                    focused: Some(false),
+                    ..Default::default()
+                },
+            );
+            let mut output = ctx.run_ui(input, |ui| app.frame_ui(ui));
+            output.textures_delta.clear();
+            causes = ctx.repaint_causes().iter().map(ToString::to_string).collect();
+        }
+        let soonest = delays.lock().unwrap().iter().copied().min();
+        (soonest, causes)
+    }
+
+    /// A paused window out of focus settles to a frame a second at most,
+    /// whatever is still waiting: the library, Home, an update check, the
+    /// engine loading a song, a song restored from the last run, or
+    /// Spotify having said "too many requests". It once kept drawing 18 to
+    /// 25 frames a second behind a game.
+    #[test]
+    fn a_paused_unfocused_window_settles_to_a_frame_a_second() {
+        let paused = |name: &str| {
+            let mut app = test_app(name);
+            crate::demo::populate(&mut app);
+            crate::demo::play_here(&mut app);
+            app.local.playback = Playback::Paused;
+            app
+        };
+        let a_while_ago = || Some(Instant::now() - BACKGROUND_QUIET * 2);
+        let mut report = Vec::new();
+
+        let mut app = paused("paused-plain");
+        report.push(("plain", soonest_unfocused_repaint(&mut app)));
+
+        let mut app = paused("paused-library");
+        app.library.playlists_loading_since = a_while_ago();
+        report.push(("library loading", soonest_unfocused_repaint(&mut app)));
+
+        let mut app = paused("paused-home");
+        app.home.awaiting = 1;
+        app.home.loaded_at = a_while_ago();
+        report.push(("home awaiting", soonest_unfocused_repaint(&mut app)));
+
+        let mut app = paused("paused-updates");
+        app.update_checking = true;
+        app.last_update_check = a_while_ago();
+        report.push(("update check", soonest_unfocused_repaint(&mut app)));
+
+        let mut app = paused("paused-loading");
+        app.local.loading = true;
+        report.push(("engine loading", soonest_unfocused_repaint(&mut app)));
+
+        let mut app = paused("paused-429");
+        app.load_playlists();
+        let generation = app.library.playlists_generation;
+        app.handle_api(ApiResponse::MyPlaylists {
+            offset: 0,
+            generation,
+            result: Err(crate::api::ApiError::RateLimited),
+        });
+        report.push(("after too many requests", soonest_unfocused_repaint(&mut app)));
+
+        let mut app = test_app("paused-restored");
+        crate::demo::populate(&mut app);
+        app.local.track = None;
+        app.local.playback = Playback::Stopped;
+        report.push(("restored preview", soonest_unfocused_repaint(&mut app)));
+
+        let fast: Vec<_> = report
+            .iter()
+            .filter(|(_, (soonest, _))| soonest.is_some_and(|soonest| soonest < Duration::from_millis(900)))
+            .collect();
+        assert!(fast.is_empty(), "asked for frames sooner than a second: {fast:?}");
     }
 
     #[test]
