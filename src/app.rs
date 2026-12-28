@@ -37836,8 +37836,19 @@ mod tests {
                 seen.lock().unwrap().push(info.delay);
             }
         });
-        let mut causes = Vec::new();
-        for pass in 0..4_u32 {
+        let mut causes: Vec<String> = Vec::new();
+        // A picture that finishes during a pass also asks, at the pass's end
+        // and on this thread, for the frame that shows it; that frame is
+        // wanted once and is not the steady state, so draw another pass.
+        let only_a_picture = |causes: &[String]| {
+            !causes.is_empty()
+                && causes
+                    .iter()
+                    .all(|cause| cause.starts_with("src\\images.rs") || cause.starts_with("src/images.rs"))
+        };
+        let mut pass = 0_u32;
+        while pass < 4 || (pass < 12 && only_a_picture(&causes)) {
+            pass += 1;
             delays.lock().unwrap().clear();
             let mut input = egui::RawInput {
                 time: Some(f64::from(pass) * 2.0),
