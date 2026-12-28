@@ -12259,6 +12259,60 @@ mod tests {
         app.backend.shutdown();
     }
 
+    /// A right click (on a phone, a long press) on a folder's band opens the
+    /// menu its node has, with "New playlist here", and leaves it shut.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn a_right_click_on_a_folders_band_offers_a_new_playlist_in_it() {
+        let (ctx, mut app) = accessible_app("map-band-menu");
+        apply_flags(&mut app, None, Some("playlist-map,folders"));
+        app.settings.home.map_layout = crate::settings::MapLayout::Tree;
+        // Folders change over a playback session, signed in.
+        app.local_ready = true;
+        app.auth = AuthStatus::Connected {
+            username: "demo".into(),
+        };
+        let rows = app.rootlist.clone();
+        app.adopt_rootlist_offline(rows);
+        assert!(app.folders_editable());
+        let offered = |tree: &egui::accesskit::TreeUpdate| {
+            tree.nodes
+                .iter()
+                .any(|(_, node)| node.label() == Some("New playlist here"))
+        };
+        let right_click = |app: &mut App, at: egui::Pos2| {
+            let right = |pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Secondary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            accessible_frame(&ctx, app, vec![egui::Event::PointerMoved(at), right(true)]);
+            accessible_frame(&ctx, app, vec![right(false)]);
+            accessible_frame(&ctx, app, vec![])
+        };
+        let tree = settled_map(&ctx, &mut app, vec![]);
+        assert!(!offered(&tree));
+        // Between the folder and what it holds, on its band, off anything
+        // drawn on it.
+        let folder = map_node(&tree, "Focus").expect("the folder on the map");
+        let inside = map_node(&tree, "Late night focus").expect("what it holds");
+        let nodes = map_nodes(&tree);
+        let along = inside.center() - folder.center();
+        let across = egui::vec2(-along.y, along.x).normalized();
+        let on_band = (1..10)
+            .flat_map(|step| {
+                [0.0, 6.0, -6.0, 12.0, -12.0]
+                    .map(|off| folder.center() + along * (step as f32 / 10.0) + across * off)
+            })
+            .find(|at| nodes.iter().all(|(_, rect)| !rect.contains(*at)))
+            .expect("a bare point of the band");
+        assert!(offered(&right_click(&mut app, on_band)), "the band's menu");
+        assert_eq!(app.library_folder, None, "the folder stays shut");
+
+        app.backend.shutdown();
+    }
+
     /// The circles one frame paints, as centre and radius, read from what
     /// it hands to be drawn.
     #[cfg(feature = "demo")]

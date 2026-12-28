@@ -53,6 +53,9 @@ pub struct MapState {
     /// A folder's band clicked, and when: opened once it is clear the
     /// click was not the first of a double-click.
     band_click: Option<(f64, String)>,
+    /// The folder whose band was right-clicked (or long-pressed), while
+    /// its menu is open: the menu its node has.
+    band_menu: Option<String>,
 }
 
 /// How long after a click on a folder's band a second makes it a
@@ -3439,6 +3442,33 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
             } else {
                 ui.ctx()
                     .request_repaint_after(std::time::Duration::from_millis(60));
+            }
+        }
+        // A right click on a folder's band opens the menu its node has, with
+        // "New playlist here" (28 Dec 2026). A node on the band
+        // takes its own right click first.
+        if background.secondary_clicked() {
+            state.band_menu = background.interact_pointer_pos().and_then(|at| {
+                folder_bands
+                    .iter()
+                    .rev()
+                    .find(|band| band.contains(at))
+                    .filter(|band| !band.folder.is_empty())
+                    .map(|band| band.folder.clone())
+            });
+        }
+        if let Some(folder) = state.band_menu.clone() {
+            let entry = nodes
+                .iter()
+                .find(|node| matches!(&node.kind, Kind::Folder(id) if *id == folder))
+                .and_then(|node| node.entry.as_ref());
+            if entry.is_some() {
+                super::sidebar::map_menu(app, &background, entry);
+            }
+            let open =
+                egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&background));
+            if entry.is_none() || !open {
+                state.band_menu = None;
             }
         }
     }

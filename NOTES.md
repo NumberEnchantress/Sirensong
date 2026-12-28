@@ -1509,6 +1509,11 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **On a phone, tapping the cover or the song's title opens a full-screen Now Playing sheet**: a large cover, the title (to its album) and artists, the heart, the seek bar, bigger transport buttons, and tiles for devices, the sleep timer, lyrics and the queue. Back, the chevron or a swipe down closes it. The desktop is unchanged; the player bar's pieces are shared with the sheet. Code: `ui::phone::now_playing`.
 - **Swiping the sheet down no longer freezes the app**: the swipe's distance is read before the context's data is locked, not inside the lock. A test drives a real swipe through egui and fails, rather than hangs, if it comes back: `swiping_the_sheet_down_closes_it_without_freezing`.
 
+### A new playlist from a folder's slice, 28 December 2026 (round 158)
+
+- **Right-click a folder's band on the map** (on a phone, a long press) for the menu its node has, with "New playlist here" (the list of 28 December). A playlist or folder drawn on the band keeps its own menu; the folder stays shut.
+- Code: `ui::playlist_map` (`MapState::band_menu`, opening `ui::sidebar::map_menu` on the band); test `a_right_click_on_a_folders_band_offers_a_new_playlist_in_it`.
+
 ### Now playing from, and panes that line up, 28 December 2026 (round 157)
 
 - **"Now playing from <name>" on one line** at the top of the Queue (the list of 28 December): "Now playing" and the name in bold, the words between them quiet, the name still a link to where the songs come from. With nothing to name it reads just "Now playing". In a language that puts the name first, a long name is cut short so the words after it still show; on a phone the line keeps to the pane's width.
