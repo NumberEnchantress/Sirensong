@@ -37807,8 +37807,14 @@ mod tests {
         app.attach(&ctx);
         let delays = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let seen = std::sync::Arc::clone(&delays);
+        // Only what the passes themselves ask for: a picture that finishes
+        // loading on another thread asks for the one frame that shows it,
+        // whenever it happens to finish.
+        let drawing = std::thread::current().id();
         ctx.set_request_repaint_callback(move |info| {
-            seen.lock().unwrap().push(info.delay);
+            if std::thread::current().id() == drawing {
+                seen.lock().unwrap().push(info.delay);
+            }
         });
         let mut causes = Vec::new();
         for pass in 0..4_u32 {

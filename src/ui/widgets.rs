@@ -3640,12 +3640,22 @@ fn skeleton_cards_sized(
     }
 }
 
+/// Its spinner's frames are noted as asked for by the caller, so the
+/// `frame-rate` readout names which list is still loading.
+#[track_caller]
 pub fn loading_row(ui: &mut Ui, palette: &Palette, locale: Locale) {
-    ui.horizontal(|ui| {
-        ui.add_space(8.0);
-        theme::spinner(ui, 18.0, palette.accent);
-        theme::subtle(ui, palette, &gettext(locale, "Loading…"));
-    });
+    let row = ui
+        .horizontal(|ui| {
+            ui.add_space(8.0);
+            theme::spinner(ui, 18.0, palette.accent);
+            theme::subtle(ui, palette, &gettext(locale, "Loading…"));
+        })
+        .response;
+    // Asked here as well as in the spinner, out of the closure, so the
+    // frames are noted as the caller's.
+    if ui.is_rect_visible(row.rect) {
+        theme::repaint_after(ui.ctx(), theme::spinner_frame(ui));
+    }
 }
 
 pub fn sanitize_error_message<'a>(message: &'a str, locale: Locale) -> std::borrow::Cow<'a, str> {

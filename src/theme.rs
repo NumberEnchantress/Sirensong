@@ -1421,6 +1421,16 @@ fn next_beat(due: f64, now: f64, interval: f64) -> f64 {
 /// How often a spinner turns while its window is out of focus.
 pub const SPINNER_UNFOCUSED_FRAME: std::time::Duration = std::time::Duration::from_secs(1);
 
+/// How long a spinner waits for its next frame: about 30 frames a second
+/// in focus, one a second out of it.
+pub fn spinner_frame(ui: &egui::Ui) -> std::time::Duration {
+    if ui.input(|input| input.viewport().focused.unwrap_or(true)) {
+        std::time::Duration::from_millis(33)
+    } else {
+        SPINNER_UNFOCUSED_FRAME
+    }
+}
+
 /// An animated busy indicator paced independently of the graphics driver.
 #[track_caller]
 pub fn spinner(ui: &mut egui::Ui, size: f32, color: Color32) -> Response {
@@ -1430,15 +1440,7 @@ pub fn spinner(ui: &mut egui::Ui, size: f32, color: Color32) -> Response {
         // stay up while a slow request waits, with nothing else moving.
         // Out of focus it turns once a second: a window in the background
         // (behind a game, say) is not worth 30 frames a second to anyone.
-        let focused = ui.input(|input| input.viewport().focused.unwrap_or(true));
-        repaint_after(
-            ui.ctx(),
-            if focused {
-                std::time::Duration::from_millis(33)
-            } else {
-                SPINNER_UNFOCUSED_FRAME
-            },
-        );
+        repaint_after(ui.ctx(), spinner_frame(ui));
         let radius = size / 2.0 - 2.0;
         let start = ui.input(|input| input.time) * std::f64::consts::TAU * 1.2;
         let sweep = 250_f64.to_radians();
