@@ -322,7 +322,7 @@ fn format_frame_rate(snapshot: &str) -> String {
         None => String::new(),
     };
     let why = match fields.next() {
-        Some(why) if why != "-" => format!(", most frames asked for by {why}"),
+        Some(why) if why != "-" => format!(", frames asked for by {why}"),
         _ => String::new(),
     };
     format!("{rate} frames a second, {focused}, {shown}, {full}{asked}{why}")

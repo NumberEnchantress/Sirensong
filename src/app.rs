@@ -21555,7 +21555,8 @@ impl App {
         let ctx = ui.ctx().clone();
         let ctx = &ctx;
         self.frame_clock.tick(Instant::now());
-        self.repaint_why.note(Instant::now(), &ctx.repaint_causes());
+        self.repaint_why
+            .note(Instant::now(), &ctx.repaint_causes(), ctx.requested_repaint_last_pass());
         // Before anything draws, so nothing real is drawn first.
         self.sync_vacuum(ctx);
         self.open_start_folder();
@@ -37895,6 +37896,7 @@ mod tests {
             .collect();
         assert!(fast.is_empty(), "asked for frames sooner than a second: {fast:?}");
     }
+
 
     #[test]
     fn local_idle_repaint_is_twenty_seconds_not_four() {

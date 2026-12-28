@@ -127,35 +127,49 @@ impl FrameClock {
 const WHY_KEPT: usize = 4096;
 
 /// Which calls asked for the window's frames lately, for the `frame-rate`
-/// control verb: the one that asked most over the last [`FRAME_WINDOW`]
-/// names what keeps a window drawing that should be still. Source places
-/// only, never what was on screen.
+/// control verb. egui notes every call, whatever delay it asked for, so a
+/// list row asking once a second is noted on each frame it is drawn: the
+/// places are counted once a frame, the four seen on most frames are
+/// named, and the frames that asked for the next one at once are counted
+/// apart. What keeps a window drawing that should be still is among them.
+/// Source places only, never what was on screen.
 #[derive(Default)]
 pub struct RepaintWhy {
     asked: std::collections::VecDeque<(std::time::Instant, &'static str, u32)>,
+    frames: std::collections::VecDeque<(std::time::Instant, bool)>,
     summary: Option<(std::time::Instant, String)>,
 }
 
 impl RepaintWhy {
-    /// Notes the calls that asked for the frame drawn at `now`.
-    pub fn note(&mut self, now: std::time::Instant, causes: &[egui::RepaintCause]) {
-        for cause in causes {
+    /// Notes the calls that asked for the frame drawn at `now`, once each,
+    /// and whether that frame asked for the next one at once.
+    pub fn note(&mut self, now: std::time::Instant, causes: &[egui::RepaintCause], at_once: bool) {
+        let mut places: Vec<(&'static str, u32)> =
+            causes.iter().map(|cause| (cause.file, cause.line)).collect();
+        places.sort_unstable();
+        places.dedup();
+        for (file, line) in places {
             if self.asked.len() == WHY_KEPT {
                 self.asked.pop_front();
             }
-            self.asked.push_back((now, cause.file, cause.line));
+            self.asked.push_back((now, file, line));
         }
-        while self
-            .asked
-            .front()
-            .is_some_and(|(at, ..)| now.duration_since(*at) > FRAME_WINDOW)
-        {
+        if self.frames.len() == WHY_KEPT {
+            self.frames.pop_front();
+        }
+        self.frames.push_back((now, at_once));
+        let old = |at: &std::time::Instant| now.duration_since(*at) > FRAME_WINDOW;
+        while self.asked.front().is_some_and(|(at, ..)| old(at)) {
             self.asked.pop_front();
+        }
+        while self.frames.front().is_some_and(|(at, _)| old(at)) {
+            self.frames.pop_front();
         }
     }
 
-    /// The call that asked most often lately, as `file:line xN`, or `-`
-    /// when none did. Counted again at most once a second.
+    /// The calls seen on most frames lately, as `file:line xN` joined by
+    /// commas, with `N of M frames asked at once`, or `-` when none asked.
+    /// Counted again at most once a second.
     pub fn most(&mut self, now: std::time::Instant) -> &str {
         let fresh = self
             .summary
@@ -166,13 +180,23 @@ impl RepaintWhy {
             for (_, file, line) in &self.asked {
                 *counts.entry((*file, *line)).or_default() += 1;
             }
-            let most = counts
-                .into_iter()
-                .max_by_key(|&(place, count)| (count, std::cmp::Reverse(place)))
-                .map_or_else(
-                    || "-".to_owned(),
-                    |((file, line), count)| format!("{}:{line} x{count}", short_source(file)),
-                );
+            let mut counts: Vec<_> = counts.into_iter().collect();
+            counts.sort_by_key(|&(place, count)| (std::cmp::Reverse(count), place));
+            let most = if counts.is_empty() {
+                "-".to_owned()
+            } else {
+                let places: Vec<String> = counts
+                    .iter()
+                    .take(4)
+                    .map(|((file, line), count)| format!("{}:{line} x{count}", short_source(file)))
+                    .collect();
+                let at_once = self.frames.iter().filter(|(_, at_once)| *at_once).count();
+                format!(
+                    "{}; {at_once} of {} frames asked at once",
+                    places.join(", "),
+                    self.frames.len()
+                )
+            };
             self.summary = Some((now, most));
         }
         self.summary.as_ref().map_or("-", |(_, most)| most.as_str())
@@ -312,21 +336,32 @@ mod tests {
             line: 1267,
             reason: "".into(),
         };
-        why.note(start, std::slice::from_ref(&scroll));
+        why.note(start, std::slice::from_ref(&scroll), false);
         for frame in 1..=3 {
-            why.note(start + std::time::Duration::from_millis(33 * frame), std::slice::from_ref(&spinner));
+            // A row asking twice in one frame counts once.
+            why.note(
+                start + std::time::Duration::from_millis(33 * frame),
+                &[spinner.clone(), spinner.clone()],
+                frame == 3,
+            );
         }
         // Counted again once its last count is a second old.
         let later = start + std::time::Duration::from_millis(1200);
-        assert_eq!(why.most(later), "src/theme.rs:1131 x3");
+        assert_eq!(
+            why.most(later),
+            "src/theme.rs:1131 x3, egui/containers/scroll_area.rs:1267 x1; 1 of 4 frames asked at once"
+        );
 
         // Long after, with the window still: no call is named.
         let much_later = later + FRAME_WINDOW * 2;
-        why.note(much_later, &[]);
+        why.note(much_later, &[], false);
         assert_eq!(why.most(much_later), "-");
-        why.note(much_later, &[scroll.clone(), scroll]);
+        why.note(much_later, &[scroll.clone(), scroll], true);
         let next = much_later + std::time::Duration::from_secs(2);
-        assert_eq!(why.most(next), "egui/containers/scroll_area.rs:1267 x2");
+        assert_eq!(
+            why.most(next),
+            "egui/containers/scroll_area.rs:1267 x1; 1 of 2 frames asked at once"
+        );
     }
 
     #[test]
