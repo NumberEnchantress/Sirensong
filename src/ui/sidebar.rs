@@ -3046,8 +3046,22 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
         }
     }
     ui.add_space(6.0);
-    // Paint mode's bar along the foot; the rows and the map stop above it.
-    super::item_colour::paint_bar(app, ui);
+    // Paint mode's bar along the foot; the rows and the map go in the room
+    // above it, and never over the controls above or the bar.
+    let rest = super::item_colour::paint_bar(app, ui);
+    let mut body = ui.new_child(
+        egui::UiBuilder::new()
+            .id_salt("library-body")
+            .max_rect(rest)
+            .layout(*ui.layout()),
+    );
+    body.set_clip_rect(rest.intersect(ui.clip_rect()));
+    if cfg!(any(test, feature = "demo")) {
+        ui.data_mut(|data| {
+            data.insert_temp(egui::Id::new(("library-body-rect", pane)), rest)
+        });
+    }
+    let ui = &mut body;
 
     // Make sure every listed kind is loading.
     for &shelf in &shelves {

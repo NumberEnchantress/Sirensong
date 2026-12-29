@@ -1766,6 +1766,13 @@ Installed at once at the user's word: from now on a tested round is installed an
 
 - **The phone asks Android whether it is on Wi-Fi** (the network-state permission, which needs no prompt). That is all it lets the app see, and full copies need it so they never use mobile data. With it, a playlist's menu offers Keep a full copy on the phone too, and its songs are read only on Wi-Fi. Settings, under Storage, says so in one line: Full copies on Wi-Fi only.
 
+### Paint mode's bar on a row of its own, 29 December 2026 (round 174)
+
+- **Painting no longer covers the Library's own buttons, and its bar no longer runs into the rows or the map.** The bar used to shorten the pane in a way that also sent the rows and the map back to the pane's top, over its header, and down into the bar. Now the header and its buttons keep their places, the bar takes a row of its own along the foot, and only the rows or the map above it get shorter; with paint off, everything is where it was. Code: `ui::item_colour::paint_bar` gives back the room above it; `ui::sidebar` draws the body there.
+- **The bar is as tall as its colors need, while 96 points stay for the rows** (and at least half the pane is its to take); in a very small pane what doesn't fit scrolls, and the brush above still turns painting off.
+- **While a pane paints, the map in it may shrink below its usual smallest (to 48 points)** so it gives way to the bar rather than run under it, with its choices still under it.
+- A test paints in both panes, in list, grid, Tree and Circles, 230 and 380 wide, at three window sizes, and checks the header's buttons stay put, the rows and the map stay above the bar, and paint off puts everything back: `paint_bar_takes_a_row_of_its_own_and_hides_nothing`.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

@@ -2500,7 +2500,10 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
             .data(|data| data.get_temp::<f32>(choices_id))
             .unwrap_or(36.0)
             + 6.0;
-        (ui.available_height() - 4.0 - below).max(160.0)
+        let room = ui.available_height() - 4.0 - below;
+        // While a pane paints, its bar takes a row of its own: the map
+        // gives way to it rather than run under it.
+        room.max(if painting { 48.0 } else { 160.0 })
     } else {
         let above = ui.cursor().top() - ui.max_rect().top();
         // The relation graph's own choices sit under it.
@@ -2513,6 +2516,10 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
     };
     let (rect, background) =
         ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click_and_drag());
+    if side && !picking && cfg!(any(test, feature = "demo")) {
+        let pane = app.drawing_middle_library();
+        ui.data_mut(|data| data.insert_temp(egui::Id::new(("side-map-rect", pane)), rect));
+    }
     // The map pans every way, sideways too.
     crate::ui::phone::panes::keeps_sideways(ui.ctx(), rect);
     ui.painter()

@@ -748,22 +748,39 @@ pub(crate) fn brush_button(app: &mut App, ui: &mut egui::Ui, size: f32) {
     }
 }
 
+/// The most of a pane `height` tall that paint mode's bar may take.
+pub(crate) fn bar_room(height: f32) -> f32 {
+    (height - 96.0).max(height / 2.0).max(48.0)
+}
+
 /// The paint bar along the foot of the Library pane being drawn, while it
 /// paints: the colors, the chosen one's code, More colors…, Automatic, how
-/// many were painted, and Done. What the pane draws after it stops above
-/// it.
-pub(crate) fn paint_bar(app: &mut App, ui: &mut egui::Ui) {
+/// many were painted, and Done. Gives back the room left above it, where
+/// the pane draws its rows or map: all of what is left when it isn't
+/// painting.
+///
+/// The bar gets a row of its own, as tall as it needs while 96 points stay
+/// for the rows (and at least half the pane is its to take); what doesn't
+/// fit scrolls. (Before round 174 it shortened the pane with
+/// `set_max_height`, which in egui also puts the cursor back at the top:
+/// the rows and the map were then drawn from the top of the pane, over its
+/// own buttons, and ran down into the bar.)
+pub(crate) fn paint_bar(app: &mut App, ui: &mut egui::Ui) -> Rect {
+    let room = ui.available_rect_before_wrap();
     let middle = app.drawing_middle_library();
     let Some(paint) = app.paint_in(middle).cloned() else {
-        return;
+        return room;
     };
     let palette = app.palette;
     let locale = app.locale;
     let id = egui::Id::new(("paint-bar", middle));
     // Laid out at the height it took last time; its rows wrap in a narrow
-    // pane.
-    let height = ui.data(|data| data.get_temp::<f32>(id)).unwrap_or(48.0);
-    let room = ui.available_rect_before_wrap();
+    // pane, and scroll past half of it.
+    let most = bar_room(room.height());
+    let height = ui
+        .data(|data| data.get_temp::<f32>(id))
+        .unwrap_or(48.0)
+        .min(most);
     let bar = Rect::from_min_max(
         egui::pos2(room.left(), (room.bottom() - height).max(room.top())),
         room.max,
@@ -775,13 +792,20 @@ pub(crate) fn paint_bar(app: &mut App, ui: &mut egui::Ui) {
             .layout(egui::Layout::top_down(egui::Align::Min)),
     );
     let current = paint.colour.as_deref().and_then(parse_colour);
-    egui::Frame::new()
+    // How tall its rows are, scrolled or not: the bar is measured by them,
+    // not by the room it had this time.
+    let content = egui::Frame::new()
         .fill(palette.surface)
         .stroke(Stroke::new(1.0, palette.outline))
         .corner_radius(CornerRadius::same(10))
         .inner_margin(egui::Margin::symmetric(10, 6))
         .show(&mut child, |ui| {
             ui.set_width(ui.available_width());
+            egui::ScrollArea::vertical()
+                .id_salt(("paint-bar-rows", middle))
+                .max_height((most - 12.0).max(24.0))
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(4.0, 6.0);
                 // Translators: The name on the bar of paint mode, before its
@@ -840,13 +864,20 @@ pub(crate) fn paint_bar(app: &mut App, ui: &mut egui::Ui) {
                     app.actions.push(Action::SetPaint { middle, on: false });
                 }
             });
-        });
-    let used = child.min_rect().height();
+                })
+                .content_size
+                .y
+        })
+        .inner;
+    // The frame's margins (6 above and below) and its line.
+    let used = (content + 14.0).min(most);
     if (used - height).abs() > 0.5 {
         ui.data_mut(|data| data.insert_temp(id, used));
         ui.ctx().request_repaint();
     }
-    ui.set_max_height((bar.top() - 6.0 - room.top()).max(0.0));
+    let above = Rect::from_min_max(room.min, egui::pos2(room.right(), (bar.top() - 6.0).max(room.top())));
+    ui.data_mut(|data| data.insert_temp(egui::Id::new(("paint-bar-rect", middle)), bar));
+    above
 }
 
 #[cfg(test)]

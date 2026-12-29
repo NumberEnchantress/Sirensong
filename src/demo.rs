@@ -13626,6 +13626,171 @@ mod tests {
         app.backend.shutdown();
     }
 
+    /// Paint mode's bar takes a row of its own at the foot of the Library
+    /// (round 174): the Library's own buttons above keep their places, the
+    /// rows or the map get only the room between them and the bar, and
+    /// nothing of the map's is drawn over the bar, in a short window and a
+    /// narrow pane too, in either pane. Off again, all is as before.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn paint_bar_takes_a_row_of_its_own_and_hides_nothing() {
+        use egui::accesskit::{Role, TreeUpdate};
+        let (ctx, mut app) = accessible_app("paint-layout");
+        apply_flags(&mut app, None, Some("folders"));
+        let frame = |ctx: &egui::Context, app: &mut App, size: egui::Vec2| -> TreeUpdate {
+            let mut last = None;
+            for _ in 0..4 {
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                        ..Default::default()
+                    },
+                    |ui| app.frame_ui(ui),
+                );
+                output.textures_delta.clear();
+                last = output.platform_output.accesskit_update;
+            }
+            last.expect("screen-reader tree")
+        };
+        let rect_of = |bounds: egui::accesskit::Rect| {
+            egui::Rect::from_min_max(
+                egui::pos2(bounds.x0 as f32, bounds.y0 as f32),
+                egui::pos2(bounds.x1 as f32, bounds.y1 as f32),
+            )
+        };
+        let buttons = |tree: &TreeUpdate, within: egui::Rect| -> Vec<(String, egui::Rect)> {
+            tree.nodes
+                .iter()
+                .filter(|(_, node)| node.role() == Role::Button)
+                .filter_map(|(_, node)| {
+                    let rect = rect_of(node.bounds()?);
+                    within
+                        .contains(rect.center())
+                        .then(|| (node.label().unwrap_or_default().to_owned(), rect))
+                })
+                .collect()
+        };
+        let body = |ctx: &egui::Context, middle: bool| {
+            ctx.data(|data| data.get_temp::<egui::Rect>(egui::Id::new(("library-body-rect", middle))))
+                .expect("the Library drew its body")
+        };
+        let bar = |ctx: &egui::Context, middle: bool| {
+            ctx.data(|data| data.get_temp::<egui::Rect>(egui::Id::new(("paint-bar-rect", middle))))
+                .expect("the paint bar drew")
+        };
+        let sizes = [
+            egui::vec2(1280.0, 800.0),
+            egui::vec2(1000.0, 560.0),
+            egui::vec2(820.0, 440.0),
+        ];
+        let views: [(&str, bool, bool); 4] = [
+            ("list", false, false),
+            ("grid", true, false),
+            ("tree map", false, true),
+            ("circles map", false, true),
+        ];
+        for middle in [false, true] {
+            if middle {
+                app.open(Page::Library);
+            }
+            for (view, grid, map) in views {
+                app.settings.sidebar_grid = grid;
+                app.settings.sidebar_map = map;
+                app.settings.home.playlist_map = false;
+                let layout = if view == "circles map" {
+                    crate::settings::MapLayout::Circles
+                } else {
+                    crate::settings::MapLayout::Tree
+                };
+                app.settings.home.map_layout = layout;
+                app.settings.home.sidebar_map_layout = Some(layout);
+                for width in [230.0, 380.0] {
+                    app.settings.sidebar_width = width;
+                    app.settings.sidebar_map_width = width;
+                    for size in sizes {
+                        let case = format!("{view}, pane {}, {width} wide, {size:?}", if middle { 1 } else { 2 });
+                        app.apply(Action::SetPaint { middle, on: false }, &ctx);
+                        let before = frame(&ctx, &mut app, size);
+                        let pane = body(&ctx, middle);
+                        let header = egui::Rect::from_min_max(
+                            egui::pos2(pane.left(), 0.0),
+                            egui::pos2(pane.right(), pane.top()),
+                        );
+                        // Wholly above the body: a map node cut at its
+                        // top edge is the map's, not the header's.
+                        // and the map's nodes (all named as they are in
+                        // the body, the root "Library") pass in and out of
+                        // view as it eases.
+                        let mut nodes: std::collections::HashSet<String> =
+                            buttons(&before, pane).into_iter().map(|(label, _)| label).collect();
+                        if map {
+                            nodes.insert("Library".to_owned());
+                        }
+                        let above: Vec<_> = buttons(&before, header)
+                            .into_iter()
+                            .filter(|(label, at)| at.bottom() < pane.top() - 1.0 && !nodes.contains(label))
+                            .collect();
+                        assert!(
+                            above.iter().any(|(label, _)| label == "Paint colors"),
+                            "{case}: the brush over the Library: {above:?}"
+                        );
+                        app.apply(Action::SetPaint { middle, on: true }, &ctx);
+                        let during = frame(&ctx, &mut app, size);
+                        let rest = body(&ctx, middle);
+                        let foot = bar(&ctx, middle);
+                        assert_eq!(rest.top(), pane.top(), "{case}: the rows start where they did");
+                        assert!(rest.bottom() <= foot.top(), "{case}: {rest:?} stops above {foot:?}");
+                        assert!(foot.bottom() <= size.y + 0.5, "{case}: the bar is in the window");
+                        assert!(
+                            foot.height() <= crate::ui::item_colour::bar_room(pane.height()) + 1.0,
+                            "{case}: room left for the rows"
+                        );
+                        for (label, rect) in &above {
+                            let now = buttons(&during, rect.expand(0.5));
+                            assert!(
+                                now.iter().any(|(again, at)| again == label && (at.min - rect.min).length() < 0.5),
+                                "{case}: {label:?} kept its place at {rect:?}: {now:?}; above {:?}; rest {rest:?}, foot {foot:?}, body before {pane:?}",
+                                buttons(&during, egui::Rect::EVERYTHING)
+                                    .into_iter()
+                                    .filter(|(again, _)| again == label)
+                                    .collect::<Vec<_>>()
+                            );
+                        }
+                        // On the map nothing scrolls: it gives way to the
+                        // bar, its choices still under it, down to its
+                        // smallest. (Nodes outside its view are cut at its
+                        // edge, drawing and clicks alike.)
+                        if map {
+                            let drawn = ctx
+                                .data(|data| data.get_temp::<egui::Rect>(egui::Id::new(("side-map-rect", middle))))
+                                .expect("the map drew");
+                            let choices = ctx
+                                .data(|data| data.get_temp::<f32>(egui::Id::new("sidebar-map-choices-height")))
+                                .unwrap_or(36.0);
+                            assert!(drawn.top() >= rest.top() - 0.5, "{case}: map {drawn:?} in {rest:?}");
+                            assert!(
+                                drawn.bottom() + choices <= rest.bottom() + 0.5 || drawn.height() <= 48.5,
+                                "{case}: map {drawn:?} and its choices ({choices}) above the bar, in {rest:?}"
+                            );
+                        }
+                        app.apply(Action::SetPaint { middle, on: false }, &ctx);
+                        let after = frame(&ctx, &mut app, size);
+                        assert_eq!(body(&ctx, middle), pane, "{case}: off again, as before");
+                        for (label, rect) in &above {
+                            assert!(
+                                buttons(&after, rect.expand(0.5))
+                                    .iter()
+                                    .any(|(again, at)| again == label && (at.min - rect.min).length() < 0.5),
+                                "{case}: {label:?} back at {rect:?} with paint off"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        app.backend.shutdown();
+    }
+
     /// The map's playlists and folders can be squares, or squares with
     /// rounded corners, rather than circles (round 167): then none of them
     /// is painted as a circle. Circles stay the default.
@@ -14296,12 +14461,15 @@ mod tests {
         let mut textures: std::collections::HashMap<u64, egui::ColorImage> =
             std::collections::HashMap::new();
         let mut shapes = Vec::new();
+        // On from the context's last frame: egui's history must never see
+        // time go back.
+        let start = ctx.input(|input| input.time) + 1.0 / 60.0;
         for frame in 0..24 {
             app.winamp.tap.push(&demo_sound(), 1.0);
             let mut output = ctx.run_ui(
                 egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
-                    time: Some(f64::from(frame) / 60.0),
+                    time: Some(start + f64::from(frame) / 60.0),
                     events: events.clone(),
                     ..Default::default()
                 },
@@ -14377,6 +14545,176 @@ mod tests {
             for pixel in &image.pixels {
                 file.write_all(&pixel.to_array()).unwrap();
             }
+        }
+    }
+
+    /// SHOT_DUMP=dir: pictures of the folder colors (rounds 170-174) and the
+    /// shuffle menu (168), dark, from the demo's own library: paint mode in
+    /// the Library's list, grid and maps, in either pane, at her window
+    /// (1920 by 1040 pixels at zoom 0.8) and a small one (1000 by 560);
+    /// the Color panel; the Colors page; the Shuffle button's menu.
+    #[test]
+    #[ignore]
+    #[cfg(feature = "demo")]
+    fn dump_the_colors_for_pictures() {
+        use egui::accesskit::Role;
+        let Some(dir) = std::env::var_os("SHOT_DUMP") else {
+            return;
+        };
+        let dir = std::path::PathBuf::from(dir);
+        let her = (0.8_f32, egui::vec2(1920.0 / 0.8, 1040.0 / 0.8));
+        let small = (1.0_f32, egui::vec2(1000.0, 560.0));
+        let fresh = |name: &str| {
+            let (ctx, mut app) = accessible_app(name);
+            apply_flags(&mut app, None, Some("folders"));
+            app.settings.item_colours = [
+                ("folder:f1".to_string(), "#E85AB4".to_string()),
+                ("folder:f2".to_string(), "#3A86FF".to_string()),
+            ]
+            .into();
+            app.settings.recent_colours =
+                vec!["#E85AB4".into(), "#3A86FF".into(), "#22AA66".into(), "#FFB703".into()];
+            (ctx, app)
+        };
+        let settle = |ctx: &egui::Context, app: &mut App, ppp: f32, size: egui::Vec2| {
+            ctx.set_pixels_per_point(ppp);
+            let mut tree = None;
+            for _ in 0..30 {
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                        time: Some(ctx.input(|input| input.time) + 1.0 / 60.0),
+                        ..Default::default()
+                    },
+                    |ui| app.frame_ui(ui),
+                );
+                output.textures_delta.clear();
+                tree = output.platform_output.accesskit_update;
+            }
+            tree.expect("screen-reader tree")
+        };
+        let at = |tree: &egui::accesskit::TreeUpdate, label: &str, role: Role| {
+            tree.nodes
+                .iter()
+                .find(|(_, node)| node.label() == Some(label) && node.role() == role)
+                .and_then(|(_, node)| node.bounds())
+                .map(|b| egui::pos2(((b.x0 + b.x1) / 2.0) as f32, ((b.y0 + b.y1) / 2.0) as f32))
+        };
+        let click = |pos: egui::Pos2, button: egui::PointerButton| {
+            vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton { pos, button, pressed: true, modifiers: egui::Modifiers::NONE },
+                egui::Event::PointerButton { pos, button, pressed: false, modifiers: egui::Modifiers::NONE },
+            ]
+        };
+        let send = |ctx: &egui::Context, app: &mut App, size: egui::Vec2, events: Vec<egui::Event>| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                    events,
+                    time: Some(ctx.input(|input| input.time) + 1.0 / 60.0),
+                    ..Default::default()
+                },
+                |ui| app.frame_ui(ui),
+            );
+            output.textures_delta.clear();
+        };
+
+        // Paint mode in the side Library: list, grid, Tree and Circles.
+        for (view, grid, map, circles) in [
+            ("list", false, false, false),
+            ("grid", true, false, false),
+            ("tree", false, true, false),
+            ("circles", false, true, true),
+        ] {
+            for (size_name, (ppp, size), width) in [("her", her, 380.0), ("small", small, 230.0)] {
+                for on in [false, true] {
+                    let (ctx, mut app) = fresh("colors-pictures");
+                    app.settings.sidebar_grid = grid;
+                    app.settings.sidebar_map = map;
+                    app.settings.sidebar_width = width;
+                    app.settings.sidebar_map_width = width + 80.0;
+                    let layout = if circles {
+                        crate::settings::MapLayout::Circles
+                    } else {
+                        crate::settings::MapLayout::Tree
+                    };
+                    app.settings.home.map_layout = layout;
+                    app.settings.home.sidebar_map_layout = Some(layout);
+                    if on {
+                        app.apply(Action::SetPaint { middle: false, on: true }, &ctx);
+                    }
+                    settle(&ctx, &mut app, ppp, size);
+                    let name = format!("paint-{view}-{size_name}-{}", if on { "on" } else { "off" });
+                    dump_frames(&ctx, &mut app, &dir, &name, ppp, size);
+                    app.backend.shutdown();
+                }
+            }
+        }
+
+        // Paint mode with the Library in the middle.
+        for (size_name, (ppp, size)) in [("her", her), ("small", small)] {
+            let (ctx, mut app) = fresh("colors-pictures");
+            app.open(Page::Library);
+            app.apply(Action::SetPaint { middle: true, on: true }, &ctx);
+            settle(&ctx, &mut app, ppp, size);
+            dump_frames(&ctx, &mut app, &dir, &format!("paint-middle-{size_name}"), ppp, size);
+            app.backend.shutdown();
+        }
+
+        // The Color panel beside a folder's row, from its right-click menu.
+        for (size_name, (ppp, size)) in [("her", her), ("small", small)] {
+            let (ctx, mut app) = fresh("colors-pictures");
+            let tree = settle(&ctx, &mut app, ppp, size);
+            let row = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| {
+                    node.label().is_some_and(|label| label.starts_with("Focus"))
+                        && node.bounds().is_some_and(|b| b.x0 < 400.0)
+                })
+                .and_then(|(_, node)| node.bounds())
+                .map(|b| egui::pos2(((b.x0 + b.x1) / 2.0) as f32, ((b.y0 + b.y1) / 2.0) as f32));
+            if let Some(row) = row {
+                send(&ctx, &mut app, size, click(row, egui::PointerButton::Secondary));
+                let menu = settle(&ctx, &mut app, ppp, size);
+                dump_frames(&ctx, &mut app, &dir, &format!("color-menu-{size_name}"), ppp, size);
+                if let Some(colour) = at(&menu, "Color…", Role::Button) {
+                    send(&ctx, &mut app, size, click(colour, egui::PointerButton::Primary));
+                    settle(&ctx, &mut app, ppp, size);
+                    dump_frames(&ctx, &mut app, &dir, &format!("color-panel-{size_name}"), ppp, size);
+                }
+            }
+            app.backend.shutdown();
+        }
+
+        // The Colors page.
+        for (size_name, (ppp, size)) in [("her", her), ("small", small)] {
+            let (ctx, mut app) = fresh("colors-pictures");
+            app.settings_category = crate::model::SettingsCategory::Colors;
+            app.open(Page::Settings);
+            settle(&ctx, &mut app, ppp, size);
+            dump_frames(&ctx, &mut app, &dir, &format!("colors-page-{size_name}"), ppp, size);
+            app.backend.shutdown();
+        }
+
+        // The Shuffle button's menu.
+        for (size_name, (ppp, size)) in [("her", her), ("small", small)] {
+            let (ctx, mut app) = fresh("colors-pictures");
+            app.settings.shuffle_menu = true;
+            let tree = settle(&ctx, &mut app, ppp, size);
+            let shuffle = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| node.label().is_some_and(|label| label.starts_with("Shuffle")) && node.role() == Role::Button)
+                .and_then(|(_, node)| node.bounds())
+                .map(|b| egui::pos2(((b.x0 + b.x1) / 2.0) as f32, ((b.y0 + b.y1) / 2.0) as f32));
+            if let Some(shuffle) = shuffle {
+                send(&ctx, &mut app, size, click(shuffle, egui::PointerButton::Secondary));
+                settle(&ctx, &mut app, ppp, size);
+                dump_frames(&ctx, &mut app, &dir, &format!("shuffle-menu-{size_name}"), ppp, size);
+            }
+            app.backend.shutdown();
         }
     }
 
