@@ -261,7 +261,7 @@ msgstr "Zufallswiedergabe"
 
 #: src/ui/player_bar.rs:763
 msgid "Previous"
-msgstr "Zurück"
+msgstr "Vorheriger Titel"
 
 #: src/ui/player_bar.rs:778 src/ui/lyrics.rs:472 src/ui/widgets.rs:2862
 #: src/ui/widgets.rs:2936 src/ui/widgets.rs:2964 src/app.rs:15101

@@ -1289,8 +1289,6 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let volume_snap = gettext(locale, "Snap the volume to tens");
     // Translators: A setting: a small box beside the player bar's volume shows its percent and takes a typed one.
     let volume_box = gettext(locale, "Volume percent box");
-    // Translators: A setting: a button right of the player bar's volume triangle mutes the sound, and a second click puts the volume back.
-    let mute_button = gettext(locale, "Mute button");
     // Translators: A setting: where the waveform seek bar stands in its room when it takes a third of it: at the left, in the middle or at the right.
     let waveform_place = gettext(locale, "Small waveform's place");
     // Translators: A setting: the player bar's buttons, waveform and volume take the playing album cover's colour instead of the theme's.
@@ -2506,15 +2504,6 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 locale,
                 // Translators: Explains the setting Small waveform's place.
                 "Where the seek bar stands when it takes a third of its room: at the left end, in the middle, or at the right end, the times beside it.",
-            ),
-        )
-        .when(!cfg!(target_os = "android")),
-        RowText::new(
-            mute_button.clone(),
-            gettext(
-                locale,
-                // Translators: Explains the setting Mute button.
-                "A button right of the volume triangle mutes the sound; a second click puts back the volume from before.",
             ),
         )
         .when(!cfg!(target_os = "android")),
@@ -4760,12 +4749,11 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             for (row, label, value) in [
                 (&visualizer_rows[8], &volume_snap, &mut app.settings.volume_snap),
                 (&visualizer_rows[9], &volume_box, &mut app.settings.volume_box),
-                (&visualizer_rows[17], &mute_button, &mut app.settings.mute_button),
                 (&visualizer_rows[10], &song_colours, &mut app.settings.song_colours),
             ]
             .into_iter()
             .enumerate()
-            .filter(|(index, _)| volume_rows || *index == 3)
+            .filter(|(index, _)| volume_rows || *index == 2)
             .map(|(_, row)| row)
             {
                 filtered_row(ui, &palette, &needle, &visualizers_title, row, |ui| {

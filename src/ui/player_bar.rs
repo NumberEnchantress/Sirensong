@@ -305,12 +305,7 @@ fn show_bar(app: &mut App, ui: &mut egui::Ui, fill: Color32) {
                 return;
             }
             grip(app, ui, behind);
-            let layout = BarLayout::of(
-                rect,
-                app.settings.transport_side,
-                app.settings.volume_box,
-                app.settings.mute_button,
-            );
+            let layout = BarLayout::of(rect, app.settings.transport_side, app.settings.volume_box);
             let song = now_playing_block(
                 app,
                 ui,
@@ -1735,12 +1730,25 @@ fn now_playing_block(
             heart(app, ui, now, song.as_ref(), heart_rect, look.heart.1);
             used = used.union(heart_rect);
         }
+        // Only a Spotify song goes in a playlist, as an album's songs do:
+        // a local file or another kind of uri keeps the slot empty.
         if let Some(add_rect) = slot(SongPiece::Add) {
-            add_button(app, ui, now, song.as_ref(), add_rect);
-            used = used.union(add_rect);
+            if addable(&now.uri, song.as_ref()) {
+                add_button(app, ui, now, song.as_ref(), add_rect);
+                used = used.union(add_rect);
+            } else {
+                close_checklist(ui, ADD_POPUP_ID);
+            }
         }
     }
     used
+}
+
+/// Whether the add button stands for the song `uri` names: a Spotify song,
+/// not a local file, an episode or an empty uri.
+fn addable(uri: &str, song: Option<&crate::api::models::PlayableItem>) -> bool {
+    util::uri_kind(uri) == Some("track")
+        && !matches!(song, Some(crate::api::models::PlayableItem::Track(track)) if track.is_local)
 }
 
 /// The add button (round 177): the checklist of Liked Songs and the
@@ -1867,11 +1875,7 @@ fn playlist_checklist(
             let mut checks = ui
                 .data(|data| data.get_temp::<PlaylistChecks>(checks_id))
                 .filter(|checks| checks.uri == item.uri())
-                .unwrap_or_else(|| {
-                    let mut checks = PlaylistChecks::new(app, item);
-                    checks.liked = saved;
-                    checks
-                });
+                .unwrap_or_else(|| PlaylistChecks::new(app, item, saved));
             let before = app.actions.len();
             let field = super::widgets::playlist_picker(
                 ui,
@@ -1891,8 +1895,11 @@ fn playlist_checklist(
                 .inner
                 .clicked();
             if done {
-                if checks.liked != saved {
-                    app.actions.push(Action::ToggleSaved(now.uri.clone()));
+                // Against the like as it stands now, and only where the
+                // check changed since the checklist opened.
+                let saved_now = app.is_saved(&now.uri).unwrap_or(false);
+                if let Some(change) = checks.saved_change(&now.uri, saved_now) {
+                    app.actions.push(change);
                 }
                 let changes = checks.changes(app, item);
                 app.actions.extend(changes);
@@ -1934,8 +1941,8 @@ const VOLUME_TRIANGLE: egui::Vec2 = egui::vec2(150.0, 28.0);
 const VOLUME_ROOM: f32 = VOLUME_TRIANGLE.x + 10.0;
 /// The volume's percent box's room, the % beside it and its gap.
 const VOLUME_BOX_ROOM: f32 = 52.0;
-/// The mute tile, when chosen in Settings, and its gap. The sleep timer's
-/// moon is in the top bar.
+/// The mute tile, right of the volume triangle (round 177), and its gap.
+/// The sleep timer's moon is in the top bar.
 const MUTE_ROOM: f32 = TILE + 8.0;
 /// The least the seek bar is given with the times beside it; narrower, the
 /// volume slider gives way, then the song's words, which go over it.
@@ -1985,13 +1992,12 @@ struct BarLayout {
 
 impl BarLayout {
     /// `boxed`: the volume's percent box stands beside it, and stays when the
-    /// triangle gives way; `mute`, so does the mute tile.
-    fn of(rect: Rect, side: crate::settings::TransportSide, boxed: bool, mute: bool) -> Self {
+    /// triangle gives way, as the mute tile always does.
+    fn of(rect: Rect, side: crate::settings::TransportSide, boxed: bool) -> Self {
         let width = rect.width();
         let transport = transport_width();
         let boxed = if boxed { VOLUME_BOX_ROOM } else { 0.0 };
-        let mute = if mute { MUTE_ROOM } else { 0.0 };
-        let extras = |volume: bool| mute + boxed + if volume { VOLUME_ROOM } else { 0.0 };
+        let extras = |volume: bool| MUTE_ROOM + boxed + if volume { VOLUME_ROOM } else { 0.0 };
         let middle =
             |song: f32, volume: bool| width - transport - song - extras(volume) - 3.0 * PART_GAP;
         // The heart, the add button and the larger cover take their room
@@ -2547,9 +2553,9 @@ fn volume_controls(
             volume_box(app, ui, shown);
             ui.add_space(2.0);
         }
-        // A computer's mute button is a choice in Settings, off unless
-        // chosen (round 177), and stands just right of the triangle.
-        if triangle && app.settings.mute_button {
+        // A computer's mute tile stands just right of the triangle, before
+        // the percent box (round 177), and stays when the triangle gives way.
+        if triangle {
             mute_tile(app, ui, shown, tile);
             ui.add_space(2.0);
         }
@@ -3522,15 +3528,28 @@ mod player_bar_tint_tests {
         }
     }
 
-    /// The mute button takes room in a computer's bar only when chosen.
+    /// The mute tile always has its room in a computer's bar, beside the
+    /// percent box, also once the volume triangle gives way.
     #[test]
-    fn the_mute_button_takes_room_only_when_chosen() {
+    fn the_mute_tile_keeps_its_room_beside_the_percent_box() {
         use crate::settings::TransportSide;
-        let rect = Rect::from_min_size(pos2(16.0, 700.0), vec2(1248.0, 112.0));
-        let without = BarLayout::of(rect, TransportSide::Left, true, false);
-        let with = BarLayout::of(rect, TransportSide::Left, true, true);
-        assert!((with.extras.width() - without.extras.width() - MUTE_ROOM).abs() < 0.01);
-        assert!(with.volume && without.volume);
+        for width in [1920.0, 1248.0, 960.0, 728.0] {
+            let rect = Rect::from_min_size(pos2(16.0, 700.0), vec2(width, 112.0));
+            let boxed = BarLayout::of(rect, TransportSide::Left, true);
+            let bare = BarLayout::of(rect, TransportSide::Left, false);
+            let triangle = |layout: &BarLayout| if layout.volume { VOLUME_ROOM } else { 0.0 };
+            assert!(
+                (boxed.extras.width() - triangle(&boxed) - MUTE_ROOM - VOLUME_BOX_ROOM).abs()
+                    < 0.01,
+                "{width}: {:?}",
+                boxed.extras
+            );
+            assert!(
+                (bare.extras.width() - triangle(&bare) - MUTE_ROOM).abs() < 0.01,
+                "{width}: {:?}",
+                bare.extras
+            );
+        }
     }
 
     /// The play buttons sit at the end she chose, beside the song, the seek
@@ -3539,7 +3558,7 @@ mod player_bar_tint_tests {
     fn the_bar_lays_its_parts_in_order_at_either_end() {
         use crate::settings::TransportSide;
         let rect = Rect::from_min_size(pos2(16.0, 700.0), vec2(1248.0, 112.0));
-        let left = BarLayout::of(rect, TransportSide::Left, true, false);
+        let left = BarLayout::of(rect, TransportSide::Left, true);
         assert_eq!(left.transport.left(), rect.left());
         assert!(left.transport.right() < left.song.left());
         assert!(left.song.right() < left.progress.left());
@@ -3549,7 +3568,7 @@ mod player_bar_tint_tests {
         // A sixth of the bar clear above and below the seek bar.
         assert!((left.progress.height() - rect.height() * 2.0 / 3.0).abs() < 0.01);
         assert_eq!(left.grab.height(), rect.height() - 2.0 * PROGRESS_PAD);
-        let right = BarLayout::of(rect, TransportSide::Right, true, false);
+        let right = BarLayout::of(rect, TransportSide::Right, true);
         assert_eq!(right.song.left(), rect.left());
         assert!(right.song.right() < right.progress.left());
         assert!(right.progress.right() < right.extras.left());
@@ -3568,21 +3587,23 @@ mod player_bar_tint_tests {
                 Rect::from_min_size(pos2(16.0, 0.0), vec2(width, 112.0)),
                 TransportSide::Left,
                 true,
-                false,
             )
         };
         let roomy = at(1248.0);
         assert!(roomy.volume && !roomy.compact);
-        let tighter = at(960.0);
+        // The mute tile keeps its room beside the percent box (round 177).
+        let tighter = at(1000.0);
         assert!(
             !tighter.volume && !tighter.compact,
             "{:?}",
             tighter.progress
         );
-        // The narrowest window's bar, which keeps the percent box.
+        // The narrowest window's bar, which keeps the percent box and the
+        // mute tile: 188 points are left for the seek bar since round 177's
+        // heart and add button.
         let tight = at(728.0);
         assert!(!tight.volume && tight.compact);
-        assert!(tight.progress.width() >= 200.0, "{:?}", tight.progress);
+        assert!(tight.progress.width() >= 180.0, "{:?}", tight.progress);
         assert!(tight.song.right() < tight.progress.left());
     }
 
@@ -3611,7 +3632,7 @@ mod player_bar_tint_tests {
         for (asked, gap) in [(72.0, 12.0), (150.0, 25.0), (900.0, 320.0 / 6.0)] {
             let height = height_for(asked, window);
             let rect = Rect::from_min_size(pos2(16.0, 0.0), vec2(1248.0, height));
-            let layout = BarLayout::of(rect, TransportSide::Left, true, false);
+            let layout = BarLayout::of(rect, TransportSide::Left, true);
             let above = layout.progress.top() - rect.top();
             let below = rect.bottom() - layout.progress.bottom();
             assert!((above - gap).abs() < 0.01, "{height}: {above} above");
@@ -3658,7 +3679,7 @@ mod player_bar_tint_tests {
 
         // The usual window's bar: a third would be under 200 points.
         let rect = Rect::from_min_size(pos2(16.0, 700.0), vec2(1248.0, 112.0));
-        let layout = BarLayout::of(rect, TransportSide::Left, true, false);
+        let layout = BarLayout::of(rect, TransportSide::Left, true);
         let whole = whole_of(layout.progress);
         assert!(whole.width() / 3.0 < 200.0 && whole.width() > 200.0, "{whole:?}");
         let fit = seek_fit(layout.progress, false, Some(room(layout.progress, true)));
@@ -3699,6 +3720,26 @@ mod player_bar_tint_tests {
                 assert_eq!(vertex.color, solid);
                 assert!(rect.expand(0.01).contains(vertex.pos));
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod add_button_tests {
+    use super::*;
+
+    /// Only a Spotify song gets the add button; a local file, an episode
+    /// or an empty uri leaves its slot empty.
+    #[test]
+    fn only_a_spotify_song_can_be_added_to_a_playlist() {
+        assert!(addable("spotify:track:4uLU6hMCjMI75M1A2tKUQC", None));
+        for uri in [
+            "",
+            "spotify:local:Artist:Album:Title:180",
+            "spotify:episode:512ojhOuo1ktJprKbVcKyQ",
+            "spotify:album:4aawyAB9vmqN3uQ7FjRGTy",
+        ] {
+            assert!(!addable(uri, None), "{uri}");
         }
     }
 }

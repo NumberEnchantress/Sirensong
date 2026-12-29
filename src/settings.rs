@@ -1090,6 +1090,7 @@ pub struct Settings {
     pub waveform_full_width: bool,
     /// Where the waveform seek bar stands while it takes a third of its
     /// room. In the middle by default.
+    #[serde(deserialize_with = "lenient")]
     pub waveform_place: WaveformPlace,
     /// A soft box of the bar's own colour behind each group of the player
     /// bar's controls (the play buttons, the song, the seek bar and the
@@ -1099,6 +1100,7 @@ pub struct Settings {
     /// The player bar's height in points, set by dragging its top edge.
     pub player_bar_height: f32,
     /// Which end of the player bar the play buttons stand at.
+    #[serde(deserialize_with = "lenient")]
     pub transport_side: TransportSide,
     /// Whether the volume triangle settles on tens of percent when clicked or
     /// dragged; Shift gives any percent either way.
@@ -1106,10 +1108,6 @@ pub struct Settings {
     /// Whether a box beside the volume shows its percent and takes a typed
     /// one.
     pub volume_box: bool,
-    /// A mute button just right of the volume triangle on a computer's
-    /// player bar: a click mutes, another brings back the volume from
-    /// before. Off by default since round 177; a phone keeps its own.
-    pub mute_button: bool,
     /// Whether the player bar's accent, on its tiles, waveform and volume,
     /// is the playing cover's colour instead of the theme's.
     pub song_colours: bool,
@@ -1526,7 +1524,6 @@ impl Default for Settings {
             transport_side: TransportSide::Left,
             volume_snap: true,
             volume_box: true,
-            mute_button: false,
             song_colours: false,
             visualizer_fps: crate::milkdrop::DEFAULT_FPS,
             full_rate_unfocused: true,
@@ -2976,7 +2973,6 @@ mod tests {
         assert!(!settings.waveform_full_width, "the seek bar keeps to a third");
         assert!(settings.player_bar_boxes, "the controls stand on their boxes");
         assert!(settings.volume_snap && settings.volume_box);
-        assert!(!settings.mute_button, "no mute button unless asked for");
         assert_eq!(
             settings.waveform_place,
             super::WaveformPlace::Center,
@@ -2995,7 +2991,6 @@ mod tests {
             volume_snap: false,
             volume_box: false,
             song_colours: true,
-            mute_button: true,
             waveform_place: super::WaveformPlace::Right,
             ..Settings::default()
         };
@@ -3010,7 +3005,6 @@ mod tests {
         assert!(restored.waveform_rainbow);
         assert!(restored.waveform_full_width);
         assert!(!restored.player_bar_boxes);
-        assert!(restored.mute_button);
         assert_eq!(restored.waveform_place, super::WaveformPlace::Right);
         for (word, place) in [
             ("left", super::WaveformPlace::Left),
@@ -3020,6 +3014,21 @@ mod tests {
                 serde_json::from_str(&format!("{{\"waveform_place\":\"{word}\"}}")).unwrap();
             assert_eq!(read.waveform_place, place);
         }
+    }
+
+    /// A place or side this version does not know falls back to its
+    /// default and keeps every other setting; so does round 177's mute
+    /// button setting, gone again, in a file that still holds it.
+    #[test]
+    fn an_unknown_waveform_place_or_transport_side_keeps_the_other_settings() {
+        let read: Settings = serde_json::from_str(
+            r#"{"waveform_place": "bogus", "transport_side": "up", "volume_box": false, "mute_button": true, "song_colours": true}"#,
+        )
+        .unwrap();
+        assert_eq!(read.waveform_place, super::WaveformPlace::Center);
+        assert_eq!(read.transport_side, super::TransportSide::Left);
+        assert!(!read.volume_box);
+        assert!(read.song_colours);
     }
 
     #[test]

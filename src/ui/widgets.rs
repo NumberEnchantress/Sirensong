@@ -943,6 +943,9 @@ pub(crate) struct PlaylistChecks {
     /// The song the menu opened for.
     pub uri: String,
     pub liked: bool,
+    /// Whether the song was liked when the menu opened: Done changes Liked
+    /// Songs only where the check was changed since.
+    liked_at_open: bool,
     /// The playlists known to hold the song when the menu opened.
     holding: std::collections::BTreeSet<String>,
     /// The playlists not read far enough to tell. Done never takes the song
@@ -961,8 +964,9 @@ pub(crate) enum Mark {
 }
 
 impl PlaylistChecks {
-    /// A liked song, with a check on each playlist known to hold it.
-    pub(crate) fn new(app: &App, item: &PlayableItem) -> Self {
+    /// The song, checked in Liked Songs as `liked` says, with a check on
+    /// each playlist known to hold it.
+    pub(crate) fn new(app: &App, item: &PlayableItem, liked: bool) -> Self {
         let mut holding = std::collections::BTreeSet::new();
         let mut unread = std::collections::BTreeSet::new();
         for (id, _) in app.editable_playlists() {
@@ -978,7 +982,8 @@ impl PlaylistChecks {
         }
         Self {
             uri: item.uri().to_string(),
-            liked: true,
+            liked,
+            liked_at_open: liked,
             chosen: holding.clone(),
             holding,
             unread,
@@ -1017,6 +1022,15 @@ impl PlaylistChecks {
         if !self.chosen.remove(id) {
             self.chosen.insert(id.to_string());
         }
+    }
+
+    /// What Done asks of Liked Songs for `uri`, now `saved_now`: nothing
+    /// unless the Liked Songs check was changed since the menu opened, and
+    /// nothing if the song already stands as the check says, so a like that
+    /// comes or becomes known while the menu is open is never undone.
+    pub(crate) fn saved_change(&self, uri: &str, saved_now: bool) -> Option<Action> {
+        (self.liked != self.liked_at_open && self.liked != saved_now)
+            .then(|| Action::ToggleSaved(uri.to_string()))
     }
 
     /// What Done asks of the playlists, as one action: `item` added to each
@@ -5028,6 +5042,50 @@ mod tests {
     use crate::model::{Action, Page};
     use crate::paths::AppDirs;
     use crate::settings::Settings;
+
+    fn checks_opened(liked: bool) -> PlaylistChecks {
+        PlaylistChecks {
+            uri: "spotify:track:a".into(),
+            liked,
+            liked_at_open: liked,
+            holding: Default::default(),
+            unread: Default::default(),
+            chosen: Default::default(),
+        }
+    }
+
+    /// The like comes (or becomes known) while the checklist is open and
+    /// only a playlist is ticked: Done leaves Liked Songs alone, both ways.
+    #[test]
+    fn done_leaves_a_like_that_changed_while_the_checklist_was_open() {
+        for liked in [false, true] {
+            let mut checks = checks_opened(liked);
+            checks.toggle("p1");
+            assert_eq!(checks.mark("p1"), Mark::Checked);
+            for saved_now in [false, true] {
+                assert!(
+                    checks.saved_change("spotify:track:a", saved_now).is_none(),
+                    "opened {liked}, now {saved_now}"
+                );
+            }
+        }
+        // Unticking Liked Songs unlikes a liked song, once.
+        let mut checks = checks_opened(true);
+        checks.liked = false;
+        assert!(matches!(
+            checks.saved_change("spotify:track:a", true),
+            Some(Action::ToggleSaved(uri)) if uri == "spotify:track:a"
+        ));
+        assert!(checks.saved_change("spotify:track:a", false).is_none());
+        // Ticking it likes a song not yet liked.
+        let mut checks = checks_opened(false);
+        checks.liked = true;
+        assert!(matches!(
+            checks.saved_change("spotify:track:a", false),
+            Some(Action::ToggleSaved(_))
+        ));
+        assert!(checks.saved_change("spotify:track:a", true).is_none());
+    }
 
     #[test]
     fn the_moving_seek_bar_keeps_the_song_far_off_and_calms_under_the_pointer() {

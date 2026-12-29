@@ -2790,16 +2790,13 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
     let mut views_below = false;
     // The whole width a line of their own would have.
     let line_width = ui.available_width();
-    // Back and forward stand over the Library too, as over any page in a
-    // pane, greyed where there is nowhere to go; a phone's bar has its own.
-    let history = (!app.phone).then(|| {
-        if app.drawing_middle_library() {
-            (app.can_go_back(), app.can_go_forward())
-        } else {
-            app.in_library_pane(|app| (app.can_go_back(), app.can_go_forward()))
-                .unwrap_or_default()
-        }
-    });
+    // Back and forward stand over the Library where it stands in the
+    // middle, as over any page there, greyed where there is nowhere to go.
+    // At the side the Library is no page of a pane's history and its header
+    // has no room, so they stand only over a page held there; a phone's
+    // bar has its own.
+    let history = (!app.phone && app.drawing_middle_library())
+        .then(|| (app.can_go_back(), app.can_go_forward()));
     ui.horizontal(|ui| {
         ui.add_space(6.0);
         if history.is_some() {
@@ -2812,11 +2809,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
             && let Some(action) =
                 history_buttons(ui, &palette, locale, HEADER_ICON, back, forward)
         {
-            app.actions.push(if app.drawing_middle_library() {
-                action
-            } else {
-                Action::InLibraryPane(Box::new(action))
-            });
+            app.actions.push(action);
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 2.0;

@@ -2875,7 +2875,7 @@ mod tests {
         check("add to playlist", &offered);
         // The heart's checklist, which shows each playlist with its cover.
         let item = PlayableItem::Track(track(0));
-        let mut checks = crate::ui::widgets::PlaylistChecks::new(&app, &item);
+        let mut checks = crate::ui::widgets::PlaylistChecks::new(&app, &item, true);
         let mut query = String::new();
         for _ in 0..3 {
             let seen = vacuum_seen(&ctx, egui::vec2(760.0, 620.0), |ui| {
@@ -3942,8 +3942,6 @@ mod tests {
         use crate::settings::PlayerBarVis;
         use crate::ui::player_bar::{Group, painted_boxes};
         let (ctx, mut app) = accessible_app("player-bar-boxes");
-        // The mute button is a choice, off unless chosen (round 177).
-        app.settings.mute_button = true;
         app.settings.horizon_glow = false;
         // The thin seek bar, so no veil stands in for its box.
         app.settings.waveform_seek = false;
@@ -4000,8 +3998,6 @@ mod tests {
 
         for &locale in Locale::value_variants() {
             let (ctx, mut app) = accessible_app(&format!("translated-player-{locale:?}"));
-            // The mute button is a choice, off unless chosen (round 177).
-            app.settings.mute_button = true;
             accessible_frame(&ctx, &mut app, vec![]);
             let english = accessible_frame(&ctx, &mut app, vec![]);
             let controls = [
@@ -4089,8 +4085,6 @@ mod tests {
 
         for &locale in Locale::value_variants() {
             let (ctx, mut app) = accessible_app(&format!("translated-player-state-{locale:?}"));
-            // The mute button is a choice, off unless chosen (round 177).
-            app.settings.mute_button = true;
             app.locale = locale;
             accessible_frame(&ctx, &mut app, vec![]);
             for (source, next) in [
@@ -9126,7 +9120,7 @@ mod tests {
             },
         );
         let items = vec![item.clone()];
-        let mut checks = crate::ui::widgets::PlaylistChecks::new(&app, &item);
+        let mut checks = crate::ui::widgets::PlaylistChecks::new(&app, &item, true);
         assert_eq!(checks.mark("drive"), Mark::Unknown, "never read");
         let mut query = String::new();
         let mut draw = |app: &mut App, events| {
@@ -9194,7 +9188,7 @@ mod tests {
                 ..PlaylistPage::default()
             },
         );
-        let checks = crate::ui::widgets::PlaylistChecks::new(&app, &item);
+        let checks = crate::ui::widgets::PlaylistChecks::new(&app, &item, true);
         assert_eq!(checks.mark("drive"), Mark::Unchecked, "all rows read");
         app.backend.shutdown();
     }
@@ -10381,28 +10375,56 @@ mod tests {
         app.backend.shutdown();
     }
 
-    /// Round 177: the computer's mute button is off until chosen; chosen,
-    /// it stands right of the volume triangle, and a second click puts the
-    /// volume back.
+    /// Round 177: the computer's mute tile, always there, stands right of
+    /// the volume triangle, before the percent box, and a second click puts
+    /// the volume back.
     #[test]
-    fn the_mute_button_waits_to_be_chosen_and_stands_right_of_the_triangle() {
+    fn the_mute_tile_stands_right_of_the_triangle() {
         use egui::accesskit::{Action as AccessibleAction, Role};
         let (ctx, mut app) = accessible_app("player-bar-mute-button");
-        assert!(!app.settings.mute_button);
-        accessible_frame(&ctx, &mut app, vec![]);
-        let tree = accessible_frame(&ctx, &mut app, vec![]);
-        assert!(labelled_nodes(&tree, "Mute").is_empty());
-        assert!(labelled_nodes(&tree, "Unmute").is_empty());
-
-        app.settings.mute_button = true;
         accessible_frame(&ctx, &mut app, vec![]);
         let tree = accessible_frame(&ctx, &mut app, vec![]);
         let (mute, at, _) = labelled_nodes(&tree, "Mute")[0];
         let triangle = labelled_nodes(&tree, "Volume (%)")[0].1;
         assert!(at.left() >= triangle.right(), "{at:?} right of {triangle:?}");
-        if let Some((_, typed, _)) = labelled_nodes(&tree, "Type a volume (%)").first() {
-            assert!(at.right() <= typed.left(), "the percent box past it");
+        let typed = labelled_nodes(&tree, "Type a volume (%)")[0].1;
+        assert!(at.right() <= typed.left(), "the percent box past it");
+        // At any window width the tile keeps its room: right of the
+        // triangle while it stands, a few points before the percent box,
+        // and there once the triangle gives way.
+        for width in [1920.0, 1280.0, 1100.0, 1000.0, 900.0, 800.0] {
+            let mut frame = || {
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(width, 800.0),
+                        )),
+                        ..Default::default()
+                    },
+                    |ui| app.frame_ui(ui),
+                );
+                output.textures_delta.clear();
+                output.platform_output.accesskit_update.expect("tree")
+            };
+            frame();
+            let tree = frame();
+            let mutes = labelled_nodes(&tree, "Mute");
+            assert_eq!(mutes.len(), 1, "{width}: one mute tile");
+            let tile = mutes[0].1;
+            assert!(tile.right() <= width, "{width}: {tile:?}");
+            if let Some((_, triangle, _)) = labelled_nodes(&tree, "Volume (%)").first() {
+                assert!(
+                    tile.left() >= triangle.right(),
+                    "{width}: {tile:?} {triangle:?}"
+                );
+            }
+            if let Some((_, typed, _)) = labelled_nodes(&tree, "Type a volume (%)").first() {
+                let gap = typed.left() - tile.right();
+                assert!((2.0..=16.0).contains(&gap), "{width}: gap {gap}");
+            }
         }
+        accessible_frame(&ctx, &mut app, vec![]);
         let before = app.now_playing().unwrap().volume_percent;
         assert!(before > 0);
         accessible_frame(
@@ -10425,10 +10447,12 @@ mod tests {
         app.backend.shutdown();
     }
 
-    /// Round 177: back and forward stand over the Library as over any page,
-    /// greyed while there is nowhere to go; the top bar's are greyed too.
+    /// Round 177: back and forward stand over a page held in pane 2, not
+    /// over the Library at the side, which is no page to go back from and
+    /// has no room for them; the top bar's are greyed while there is
+    /// nowhere to go.
     #[test]
-    fn back_and_forward_stand_greyed_over_the_library() {
+    fn back_and_forward_stand_over_pane_pages_not_the_side_library() {
         let (ctx, mut app) = accessible_app("library-history");
         app.settings.sidebar_visible = true;
         accessible_frame(&ctx, &mut app, vec![]);
@@ -10441,12 +10465,19 @@ mod tests {
                 .into_iter()
                 .find(|(_, rect, _)| sidebar.contains_rect(*rect))
         };
-        let (_, back, back_greyed) = in_sidebar(&tree, "Back").expect("Back over the Library");
-        let (_, forward, forward_greyed) =
-            in_sidebar(&tree, "Forward").expect("Forward over the Library");
-        assert!(back_greyed && forward_greyed);
-        assert!(back.right() <= forward.left());
-        // A fresh window's top bar has nowhere to go either.
+        assert!(
+            in_sidebar(&tree, "Back").is_none(),
+            "no Back over the Library"
+        );
+        assert!(
+            in_sidebar(&tree, "Forward").is_none(),
+            "no Forward over the Library"
+        );
+        // A fresh window's top bar has nowhere to go.
+        assert!(
+            !labelled_nodes(&tree, "Back").is_empty(),
+            "the top bar's Back"
+        );
         assert!(
             labelled_nodes(&tree, "Back")
                 .iter()
@@ -10458,8 +10489,11 @@ mod tests {
             .push(crate::model::Action::OpenInLibraryPane(crate::model::Page::LikedSongs));
         accessible_frame(&ctx, &mut app, vec![]);
         let tree = accessible_frame(&ctx, &mut app, vec![]);
-        assert!(in_sidebar(&tree, "Back").is_some());
-        assert!(in_sidebar(&tree, "Forward").is_some());
+        let (_, back, _) = in_sidebar(&tree, "Back").expect("Back over the page");
+        let (_, forward, forward_greyed) =
+            in_sidebar(&tree, "Forward").expect("Forward over the page");
+        assert!(forward_greyed, "nowhere to go forward to yet");
+        assert!(back.right() <= forward.left());
         app.backend.shutdown();
     }
 
@@ -14588,8 +14622,7 @@ mod tests {
         };
         let dir = std::path::PathBuf::from(dir);
         let ppp = 0.8_f32;
-        // The last, round 177's choices: the mute button, and the small
-        // waveform at the right.
+        // The last, round 177's choice: the small waveform at the right.
         for (size_name, pixels, choices) in [
             ("her", egui::vec2(1920.0, 1040.0), false),
             ("narrow", egui::vec2(500.0, 640.0), false),
@@ -14599,7 +14632,6 @@ mod tests {
                 let (ctx, mut app) = accessible_app("bar-as-used");
                 ctx.set_pixels_per_point(ppp);
                 apply_flags(&mut app, Some("home"), Some("player-bar-both"));
-                app.settings.mute_button = choices;
                 if choices {
                     app.settings.waveform_place = crate::settings::WaveformPlace::Right;
                 }
