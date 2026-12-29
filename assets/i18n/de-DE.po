@@ -1619,7 +1619,7 @@ msgstr "Sehr hoch · 320 kbps"
 
 #: src/ui/settings.rs:1017
 msgctxt "tray icon"
-msgid "Colour"
+msgid "Color"
 msgstr "Farbig"
 
 #: src/ui/settings.rs:1018
@@ -1657,7 +1657,7 @@ msgid "Open themes folder"
 msgstr "Designordner öffnen"
 
 #: src/ui/settings.rs:1236
-msgid "Colour from album art"
+msgid "Color from album art"
 msgstr "Farbe aus dem Albumcover"
 
 #: src/ui/settings.rs:1237
@@ -1706,7 +1706,7 @@ msgstr ""
 "Designs werden angezeigt."
 
 #: src/ui/settings.rs:1279
-msgid "Follow system uses your Omarchy colours."
+msgid "Follow system uses your Omarchy colors."
 msgstr "„System folgen“ verwendet deine Omarchy-Farben."
 
 #: src/ui/settings.rs:1283
@@ -1726,7 +1726,7 @@ msgstr ""
 "auf Englisch."
 
 #: src/ui/settings.rs:1298
-msgid "Use the current cover's colour on pages and the player bar."
+msgid "Use the current cover's color on pages and the player bar."
 msgstr ""
 "Die Farbe des aktuellen Covers auf Seiten und in der Wiedergabeleiste "
 "verwenden."
@@ -1949,7 +1949,7 @@ msgstr "MilkDrop-Fenster"
 
 #: src/ui/settings.rs:2098
 msgid ""
-"A projectM visualiser for local playback. Open it here, from the top bar, "
+"A projectM visualizer for local playback. Open it here, from the top bar, "
 "with Ctrl+Shift+K, or from the mini player's V menu. Press ? or F1 for its "
 "shortcuts."
 msgstr ""
@@ -1959,7 +1959,7 @@ msgstr ""
 
 #: src/ui/settings.rs:2102
 msgid ""
-"A projectM visualiser for local playback. Open it here, from the top bar, "
+"A projectM visualizer for local playback. Open it here, from the top bar, "
 "with Cmd+Shift+K, or from the mini player's V menu. Press ? or F1 for its "
 "shortcuts."
 msgstr ""
@@ -3710,11 +3710,11 @@ msgid "What do you want to play?"
 msgstr "Was möchtest du hören?"
 
 #: src/ui/topbar.rs:574
-msgid "MilkDrop visualiser (Ctrl+Shift+K)"
+msgid "MilkDrop visualizer (Ctrl+Shift+K)"
 msgstr "MilkDrop-Visualizer (Strg+Umschalt+K)"
 
 #: src/ui/topbar.rs:575
-msgid "MilkDrop visualiser (Cmd+Shift+K)"
+msgid "MilkDrop visualizer (Cmd+Shift+K)"
 msgstr "MilkDrop-Visualizer (Cmd+Umschalt+K)"
 
 #: src/ui/topbar.rs:589
@@ -3871,11 +3871,11 @@ msgid "Size: 1x, 2x, 3x, 4x"
 msgstr "Größe: 1x, 2x, 3x, 4x"
 
 #: src/ui/winamp/mod.rs:981
-msgid "Visualisation"
+msgid "Visualization"
 msgstr "Visualisierung"
 
 #: src/ui/winamp/mod.rs:985
-msgid "Spectrum analyser"
+msgid "Spectrum analyzer"
 msgstr "Spektrumanalysator"
 
 #: src/ui/winamp/mod.rs:986
@@ -4649,11 +4649,11 @@ msgid "Customize"
 msgstr "Anpassen"
 
 #: src/ui/settings.rs:1301
-msgid "Customize colours"
+msgid "Customize colors"
 msgstr "Farben anpassen"
 
 #: src/ui/settings.rs:1304
-msgid "Change any colour with a picker or a hex value, see it at once, and save it as a theme of your own."
+msgid "Change any color with a picker or a hex value, see it at once, and save it as a theme of your own."
 msgstr "Ändere jede Farbe mit einer Auswahl oder einem Hex-Wert, sieh sie sofort und speichere sie als eigenes Design."
 
 #. Translators: A setting that shows the playlists on Home as an interactive map.
@@ -4822,7 +4822,7 @@ msgid "Seed"
 msgstr "Seed"
 
 #: src/ui/settings.rs:2437
-msgid "Every song, album, artist, playlist and person gets a stand-in name and picture, the same everywhere, and what centres on people and popularity is hidden. Alt+Shift+D switches it."
+msgid "Every song, album, artist, playlist and person gets a stand-in name and picture, the same everywhere, and what centers on people and popularity is hidden. Alt+Shift+D switches it."
 msgstr "Jeder Song, jedes Album, jeder Künstler, jede Playlist und jede Person bekommt einen Ersatznamen und ein Ersatzbild, überall gleich, und was sich um Personen und Beliebtheit dreht, wird ausgeblendet. Alt+Umschalt+D schaltet es um."
 
 #: src/ui/settings.rs:2444
@@ -5005,7 +5005,7 @@ msgid "Cover grid"
 msgstr "Cover-Raster"
 
 #: src/ui/game.rs:109
-msgid "Main colour"
+msgid "Main color"
 msgstr "Hauptfarbe"
 
 #: src/ui/game.rs:119
@@ -5021,7 +5021,7 @@ msgid "Pick the playing song's cover."
 msgstr "Wähle das Cover des laufenden Songs."
 
 #: src/ui/game.rs:127
-msgid "Say what colour the playing song's cover mostly is."
+msgid "Say what color the playing song's cover mostly is."
 msgstr "Sag, welche Farbe das Cover des laufenden Songs hauptsächlich hat."
 
 #. Translators: Guessing game: how many covers the grid shows. {count} is a number.
@@ -5551,7 +5551,7 @@ msgid "Turn the map about the pointer"
 msgstr "Karte um den Zeiger drehen"
 
 #: src/ui/settings.rs
-msgid "The map turns about the pointer, and Alt switches it to the centre node. Off, the other way round."
+msgid "The map turns about the pointer, and Alt switches it to the center node. Off, the other way round."
 msgstr "Die Karte dreht sich um den Zeiger, Alt schaltet auf den mittleren Knoten um. Ist es aus, umgekehrt."
 
 #. Translators: A setting: Ctrl and the scroll wheel turn the playlist map clockwise, and Shift counter-clockwise.
@@ -5569,7 +5569,7 @@ msgid "Hold Alt to turn about the pointer"
 msgstr "Alt halten, um um den Zeiger zu drehen"
 
 #: src/ui/settings.rs
-msgid "Alt changes what the map turns about only while held. Off, each press of Alt over the map switches between the centre and the pointer, and the map's corner says which."
+msgid "Alt changes what the map turns about only while held. Off, each press of Alt over the map switches between the center and the pointer, and the map's corner says which."
 msgstr "Alt ändert nur, solange es gedrückt ist, worum sich die Karte dreht. Ist es aus, wechselt jeder Druck auf Alt über der Karte zwischen Mitte und Zeiger, und die Ecke der Karte zeigt, was gilt."
 
 #. Translators: A small mark on the playlist map's bar of view choices: turning the map now turns about the mouse pointer.
@@ -5579,7 +5579,7 @@ msgstr "Dreht um den Zeiger"
 
 #. Translators: A small mark on the playlist map's bar of view choices: turning the map now turns about the node at its centre.
 #: src/ui/playlist_map.rs
-msgid "Turns about the centre"
+msgid "Turns about the center"
 msgstr "Dreht um die Mitte"
 
 #. Translators: A setting: when Sirensong opens, the Library starts inside a chosen folder instead of at the top.
@@ -5705,11 +5705,11 @@ msgstr "Suchen: {count}"
 
 #. Translators: A setting: on the playlist map, nodes nearer the centre are drawn larger.
 #: src/ui/settings.rs
-msgid "Bigger nodes near the centre"
+msgid "Bigger nodes near the center"
 msgstr "Größere Knoten nahe der Mitte"
 
 #: src/ui/settings.rs
-msgid "In Tree and Circles, playlists and folders grow the nearer the centre they sit, so the map fills its room. Off, they keep the size their songs give them."
+msgid "In Tree and Circles, playlists and folders grow the nearer the center they sit, so the map fills its room. Off, they keep the size their songs give them."
 msgstr "In Baum und Kreisen werden Playlists und Ordner größer, je näher sie der Mitte sind, damit die Karte ihren Platz füllt. Ist es aus, behalten sie die Größe, die ihre Songs ihnen geben."
 
 #. Translators: A banner when Spotify's Development Mode quota for the listener's own Client ID is used up.
@@ -6112,29 +6112,29 @@ msgstr "Wellenform-Fortschrittsleiste"
 
 #. Translators: A setting: on the playlist map, folders are drawn as coloured parts of the map, each with its own share of the rainbow, instead of plain nodes.
 #: src/ui/settings.rs
-msgid "Folders in colour on the map"
+msgid "Folders in color on the map"
 msgstr "Ordner farbig auf der Karte"
 
 #. Translators: A setting: the playlist map's folder colours start from the top of the Library instead of from the open folder.
 #: src/ui/settings.rs
-msgid "Colours from the top of the Library"
+msgid "Colors from the top of the Library"
 msgstr "Farben ab der obersten Ebene der Bibliothek"
 
 #. Translators: A setting: folders in the Library list are marked in the same colours as on the playlist map.
 #: src/ui/settings.rs
-msgid "Folder colours in the Library"
+msgid "Folder colors in the Library"
 msgstr "Ordnerfarben in der Bibliothek"
 
 #: src/ui/settings.rs
-msgid "In Tree and Circles, each folder is a coloured band with its name, and a click on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one."
+msgid "In Tree and Circles, each folder is a colored band with its name, and a click on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one."
 msgstr "In Baum und Kreisen ist jeder Ordner ein farbiges Band mit seinem Namen; ein Klick auf das Band öffnet ihn. Die Ordner im geöffneten Ordner teilen sich den Regenbogen, und jeder teilt seinen Teil wieder unter den Ordnern darin auf; was lose daliegt, ist bei dunklem Design weiß und bei hellem schwarz."
 
 #: src/ui/settings.rs
-msgid "Every folder keeps one colour, shared out from the top of the Library, wherever you open. Off, the colours start again from the open folder."
+msgid "Every folder keeps one color, shared out from the top of the Library, wherever you open. Off, the colors start again from the open folder."
 msgstr "Jeder Ordner behält eine Farbe, verteilt ab der obersten Ebene der Bibliothek, egal was du öffnest. Aus: Die Farben beginnen beim geöffneten Ordner neu."
 
 #: src/ui/settings.rs
-msgid "Folders in the Library list and grid show the colour they have on the map."
+msgid "Folders in the Library list and grid show the color they have on the map."
 msgstr "Ordner in Liste und Raster der Bibliothek zeigen ihre Farbe von der Karte."
 
 #. Translators: Button over a page shown in pane 2: shows the Library there again.
@@ -6204,7 +6204,7 @@ msgstr "Ziehen, um die Höhe der Wiedergabeleiste zu ändern"
 
 #. Translators: A setting: the waveform seek bar is drawn in rainbow colours instead of the visualizers' colours.
 #: src/ui/settings.rs
-msgid "Waveform in rainbow colours"
+msgid "Waveform in rainbow colors"
 msgstr "Wellenform in Regenbogenfarben"
 
 #. Translators: A setting: which end of the player bar the play, pause, previous and next buttons sit at.
@@ -6214,12 +6214,12 @@ msgstr "Wiedergabetasten"
 
 #. Translators: Explains the setting Waveform seek bar.
 #: src/ui/settings.rs
-msgid "Draw the seek bar as the song's waveform: tall where it is loud, in your theme's accent colour, deeper where it is bass and lighter where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
+msgid "Draw the seek bar as the song's waveform: tall where it is loud, in your theme's accent color, deeper where it is bass and lighter where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only."
 msgstr "Zeichnet die Suchleiste als Wellenform des Songs: hoch, wo er laut ist, in der Akzentfarbe deines Designs, dunkler bei Bässen und heller bei hellen Klängen. Ein Song füllt sich beim ersten Abspielen hier und erscheint danach ganz. Nur auf diesem Computer gespeichert."
 
 #. Translators: Explains the setting Waveform in rainbow colours.
 #: src/ui/settings.rs
-msgid "Colour the waveform seek bar as a rainbow instead: warm where it is bass, cool where it is bright."
+msgid "Color the waveform seek bar as a rainbow instead: warm where it is bass, cool where it is bright."
 msgstr "Färbt die Wellenform-Fortschrittsleiste stattdessen als Regenbogen: warm für Bass, kühl für Helles."
 
 #. Translators: Explains the setting Play buttons. Drag the player bar's top edge to change its height.
@@ -6307,12 +6307,12 @@ msgstr "Songtext zurück in die Seitenleiste"
 
 #. Translators: A setting: the player bar's buttons, waveform and volume take the playing album cover's colour instead of the theme's.
 #: src/ui/settings.rs
-msgid "Player bar in the song's colours"
+msgid "Player bar in the song's colors"
 msgstr "Wiedergabeleiste in den Farben des Songs"
 
 #. Translators: Explains the setting Player bar in the song's colours.
 #: src/ui/settings.rs
-msgid "The player bar's buttons, waveform and volume take the colour of the playing cover instead of your theme's, made lighter or deeper as needed to stay readable. A cover with no colour leaves the theme's."
+msgid "The player bar's buttons, waveform and volume take the color of the playing cover instead of your theme's, made lighter or deeper as needed to stay readable. A cover with no color leaves the theme's."
 msgstr "Die Tasten, die Wellenform und die Lautstärke der Wiedergabeleiste nehmen die Farbe des laufenden Covers statt der deines Themes an, heller oder dunkler, wo nötig, damit sie lesbar bleiben. Ein Cover ohne Farbe lässt die des Themes."
 
 #. Translators: {folder} is the folder the app is in, such as the Downloads folder. Documents\Sirensong is an example of a folder the user owns; keep the backslash.
@@ -6358,7 +6358,7 @@ msgstr "An welchem Ende der Wiedergabeleiste die Wiedergabetasten sitzen: links 
 
 #. Translators: Explains the setting Turn the map about the pointer, on a phone.
 #: src/ui/settings.rs
-msgid "A two-finger twist turns the map about your fingers. Off, about the centre node."
+msgid "A two-finger twist turns the map about your fingers. Off, about the center node."
 msgstr "Eine Drehung mit zwei Fingern dreht die Karte um deine Finger. Ist es aus, um den mittleren Knoten."
 
 #: src/ui/player_bar.rs
@@ -6371,11 +6371,11 @@ msgstr "Tippen auf die Wiedergabeleiste ändert die Visualisierung"
 
 #. Translators: Explains the setting Vacuum, on a phone.
 #: src/ui/settings.rs
-msgid "Every song, album, artist, playlist and person gets a stand-in name and picture, the same everywhere, and what centres on people and popularity is hidden."
+msgid "Every song, album, artist, playlist and person gets a stand-in name and picture, the same everywhere, and what centers on people and popularity is hidden."
 msgstr "Jeder Song, jedes Album, jeder Künstler, jede Playlist und jede Person bekommt einen Ersatznamen und ein Ersatzbild, überall gleich, und was sich um Personen und Beliebtheit dreht, wird ausgeblendet."
 
 #: src/ui/settings.rs
-msgid "In Tree and Circles, each folder is a coloured band with its name, and a tap on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one."
+msgid "In Tree and Circles, each folder is a colored band with its name, and a tap on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one."
 msgstr "In Baum und Kreisen ist jeder Ordner ein farbiges Band mit seinem Namen; Tippen auf das Band öffnet ihn. Die Ordner im geöffneten Ordner teilen sich den Regenbogen, und jeder teilt seinen Teil wieder unter den Ordnern darin auf; was lose daliegt, ist bei dunklem Design weiß und bei hellem schwarz."
 
 #. Translators: A setting: how the player bar's visualizer and the waveform seek bar share the bar.
@@ -6606,7 +6606,7 @@ msgstr "Liedtext füllt sich Wort für Wort"
 
 #. None
 #: src/ui/settings.rs
-msgid "The line being sung fills with colour word by word, as in karaoke: by each word's time where the lyrics give one, or else spread over the line by the length of its words. Off, the whole line lights at once."
+msgid "The line being sung fills with color word by word, as in karaoke: by each word's time where the lyrics give one, or else spread over the line by the length of its words. Off, the whole line lights at once."
 msgstr "Die gesungene Zeile füllt sich Wort für Wort mit Farbe, wie beim Karaoke: nach der Zeit jedes Wortes, wenn der Liedtext sie angibt, sonst über die Zeile verteilt nach der Länge ihrer Wörter. Aus leuchtet die ganze Zeile auf einmal."
 
 #. Translators: A setting: the music glows as a thin moving skyline along the player bar's top edge.
@@ -6776,12 +6776,12 @@ msgstr "Felder hinter den Bedienelementen der Wiedergabeleiste"
 
 #. Translators: Explains the setting Full-width waveform.
 #: src/ui/settings.rs
-msgid "Stretch the seek bar across all the room between the song and the volume. Off, it takes a third of that room, centred, with the times beside it."
+msgid "Stretch the seek bar across all the room between the song and the volume. Off, it takes a third of that room, centered, with the times beside it."
 msgstr "Streckt die Suchleiste über den ganzen Platz zwischen Song und Lautstärke. Aus: Sie nimmt ein Drittel davon ein, mittig, mit den Zeiten daneben."
 
 #. Translators: Explains the setting Boxes behind the player bar's controls.
 #: src/ui/settings.rs
-msgid "While the visualizer moves behind the player bar, a soft box of the bar's colour stands behind the play buttons, the song, the seek bar and the volume, so they stay easy to read."
+msgid "While the visualizer moves behind the player bar, a soft box of the bar's color stands behind the play buttons, the song, the seek bar and the volume, so they stay easy to read."
 msgstr "Während sich die Visualisierung hinter der Wiedergabeleiste bewegt, steht ein weiches Feld in der Farbe der Leiste hinter den Wiedergabetasten, dem Song, der Suchleiste und der Lautstärke, damit sie gut lesbar bleiben."
 
 #. Shown under the name field after Create was pressed with no name.
@@ -6909,7 +6909,7 @@ msgstr "Zuletzt gespielte Titel zurückhalten"
 
 #. A setting of the Custom shuffle: which songs come up sooner.
 #: src/ui/settings.rs:2959
-msgid "Favour"
+msgid "Favor"
 msgstr "Bevorzugen"
 
 #. A setting of the Custom shuffle.

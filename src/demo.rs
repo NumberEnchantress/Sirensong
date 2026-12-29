@@ -12178,11 +12178,11 @@ mod tests {
             })
         };
         let tree = settled_map(&ctx, &mut app, vec![]);
-        assert!(named(&tree, "Turns about the centre"));
+        assert!(named(&tree, "Turns about the center"));
         assert!(!named(&tree, "Turns about the pointer"));
         // It sits on the bar with the view choices, at its right-hand end,
         // level with the first of them and as tall, not in the map itself.
-        let indicator = bounds(&tree, "Turns about the centre").unwrap();
+        let indicator = bounds(&tree, "Turns about the center").unwrap();
         let first = bounds(&tree, "Tree").unwrap();
         assert!(
             (indicator.center().y - first.center().y).abs() < 1.0,
@@ -12211,7 +12211,7 @@ mod tests {
             vec![egui::Event::ModifiersChanged(egui::Modifiers::NONE)],
         );
         assert!(named(&tree, "Turns about the pointer"));
-        assert!(!named(&tree, "Turns about the centre"));
+        assert!(!named(&tree, "Turns about the center"));
         app.backend.shutdown();
     }
 

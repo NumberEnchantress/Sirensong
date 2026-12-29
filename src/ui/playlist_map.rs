@@ -203,7 +203,7 @@ fn turn_indicator(
         gettext(locale, "Turns about the pointer")
     } else {
         // Translators: A small mark on the playlist map's bar of view choices: turning the map now turns about the node at its centre.
-        gettext(locale, "Turns about the centre")
+        gettext(locale, "Turns about the center")
     };
     let response = ui.interact(rect, id, Sense::hover());
     if ui.is_rect_visible(rect) {

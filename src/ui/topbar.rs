@@ -862,8 +862,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                         },
                         palette.text,
                         super::keys::platform_shortcut(
-                            &gettext(locale, "MilkDrop visualiser (Ctrl+Shift+K)"),
-                            &gettext(locale, "MilkDrop visualiser (Cmd+Shift+K)"),
+                            &gettext(locale, "MilkDrop visualizer (Ctrl+Shift+K)"),
+                            &gettext(locale, "MilkDrop visualizer (Cmd+Shift+K)"),
                         ),
                     )
                     .clicked()

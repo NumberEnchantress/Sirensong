@@ -1193,7 +1193,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let theme_title = gettext(locale, "Theme");
     let theme_guide = gettext(locale, "How to make a theme");
     let themes_folder = gettext(locale, "Open themes folder");
-    let accent_from_art = gettext(locale, "Colour from album art");
+    let accent_from_art = gettext(locale, "Color from album art");
     let sidebar_compact = gettext(locale, "Compact library list");
     let tracklist_compact = gettext(locale, "Compact track list");
     let middle_click = gettext(locale, "Middle-click autoscroll");
@@ -1245,15 +1245,15 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     // Translators: A setting: the Alt key chooses what the playlist map turns about only while it is held, instead of each press switching.
     let alt_hold = gettext(locale, "Hold Alt to turn about the pointer");
     // Translators: A setting: on the playlist map, nodes nearer the centre are drawn larger.
-    let bigger_centre = gettext(locale, "Bigger nodes near the centre");
+    let bigger_centre = gettext(locale, "Bigger nodes near the center");
     // Translators: A setting: on the playlist map, folders are drawn as coloured parts of the map, each with its own share of the rainbow, instead of plain nodes.
-    let folder_bands = gettext(locale, "Folders in colour on the map");
+    let folder_bands = gettext(locale, "Folders in color on the map");
     // Translators: A setting: the playlist map's folder colours start from the top of the Library instead of from the open folder.
-    let absolute_colours = gettext(locale, "Colours from the top of the Library");
+    let absolute_colours = gettext(locale, "Colors from the top of the Library");
     // Translators: A setting: on the playlist map, each coloured folder's part of the map is filled in behind it, not only its branches.
-    let folder_backgrounds = gettext(locale, "Folder colours behind the map");
+    let folder_backgrounds = gettext(locale, "Folder colors behind the map");
     // Translators: A setting: on the playlist map, each folder's colour stops just past what is in the folder instead of running to the edge.
-    let folder_fit = gettext(locale, "Folder colours end with the folder");
+    let folder_fit = gettext(locale, "Folder colors end with the folder");
     // Translators: A setting: on the playlist map's tree, a white or black box is drawn behind the playlists outside any folder.
     let loose_box = gettext(locale, "A box behind Uncategorized");
     // Translators: A setting: on the playlist map's tree, playlists outside any folder get a branch of their own.
@@ -1265,7 +1265,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     // Translators: A setting: the shape of the playlists and folders on the playlist map.
     let node_shape = gettext(locale, "Shape on the map");
     // Translators: A setting: folders in the Library list are marked in the same colours as on the playlist map.
-    let sidebar_colours = gettext(locale, "Folder colours in the Library");
+    let sidebar_colours = gettext(locale, "Folder colors in the Library");
     let player_bar_vis_click = if cfg!(target_os = "android") {
         gettext(locale, "Tap player bar to change visualizer")
     } else {
@@ -1274,7 +1274,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     // Translators: A setting: the seek bar under the player's buttons is drawn as the song's waveform, like SoundCloud's.
     let waveform_seek = gettext(locale, "Waveform seek bar");
     // Translators: A setting: the waveform seek bar is drawn in rainbow colours instead of the visualizers' colours.
-    let waveform_rainbow = gettext(locale, "Waveform in rainbow colours");
+    let waveform_rainbow = gettext(locale, "Waveform in rainbow colors");
     // Translators: A setting: the waveform seek bar spans all the room between the song and the volume, instead of a third of it.
     let waveform_full_width = gettext(locale, "Full-width waveform");
     // Translators: A setting: soft boxes of the player bar's colour stand behind its groups of controls, so they read over the visualizer.
@@ -1288,7 +1288,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     // Translators: A setting: a small box beside the player bar's volume shows its percent and takes a typed one.
     let volume_box = gettext(locale, "Volume percent box");
     // Translators: A setting: the player bar's buttons, waveform and volume take the playing album cover's colour instead of the theme's.
-    let song_colours = gettext(locale, "Player bar in the song's colours");
+    let song_colours = gettext(locale, "Player bar in the song's colors");
     // Translators: A setting: the visualizers keep their full frame rate while another window has focus.
     let full_rate_unfocused = gettext(locale, "Full frame rate when unfocused");
     // Translators: A setting: the music glows as a thin moving skyline along the player bar's top edge.
@@ -1331,7 +1331,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             if !detail.is_empty() {
                 detail
             } else if app.custom_themes.follows_omarchy() {
-                gettext(locale, "Follow system uses your Omarchy colours.")
+                gettext(locale, "Follow system uses your Omarchy colors.")
             } else {
                 gettext(
                     locale,
@@ -1350,7 +1350,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             accent_from_art.clone(),
             gettext(
                 locale,
-                "Use the current cover's colour on pages and the player bar.",
+                "Use the current cover's color on pages and the player bar.",
             ),
         ),
         RowText::new(
@@ -1429,10 +1429,10 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         pair_row(fastframe_theme::Base::Light),
         pair_row(fastframe_theme::Base::Dark),
         RowText::new(
-            gettext(locale, "Customize colours"),
+            gettext(locale, "Customize colors"),
             gettext(
                 locale,
-                "Change any colour with a picker or a hex value, see it at once, and save it as a theme of your own.",
+                "Change any color with a picker or a hex value, see it at once, and save it as a theme of your own.",
             ),
         ),
         RowText::new(
@@ -1571,7 +1571,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             lyrics_word_fill.clone(),
             gettext(
                 locale,
-                "The line being sung fills with colour word by word, as in karaoke: by each word's time where the lyrics give one, or else spread over the line by the length of its words. Off, the whole line lights at once.",
+                "The line being sung fills with color word by word, as in karaoke: by each word's time where the lyrics give one, or else spread over the line by the length of its words. Off, the whole line lights at once.",
             ),
         ),
     ];
@@ -1700,11 +1700,11 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             super::keys::platform_shortcut(
                 &gettext(
                     locale,
-                    "A projectM visualiser for local playback. Open it here, from the top bar, with Ctrl+Shift+K, or from the mini player's V menu. Press ? or F1 for its shortcuts.",
+                    "A projectM visualizer for local playback. Open it here, from the top bar, with Ctrl+Shift+K, or from the mini player's V menu. Press ? or F1 for its shortcuts.",
                 ),
                 &gettext(
                     locale,
-                    "A projectM visualiser for local playback. Open it here, from the top bar, with Cmd+Shift+K, or from the mini player's V menu. Press ? or F1 for its shortcuts.",
+                    "A projectM visualizer for local playback. Open it here, from the top bar, with Cmd+Shift+K, or from the mini player's V menu. Press ? or F1 for its shortcuts.",
                 ),
             )
             .to_owned(),
@@ -1889,12 +1889,12 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 // Translators: Explains the setting Vacuum, on a phone.
                 gettext(
                     locale,
-                    "Every song, album, artist, playlist and person gets a stand-in name and picture, the same everywhere, and what centres on people and popularity is hidden.",
+                    "Every song, album, artist, playlist and person gets a stand-in name and picture, the same everywhere, and what centers on people and popularity is hidden.",
                 )
             } else {
                 gettext(
                     locale,
-                    "Every song, album, artist, playlist and person gets a stand-in name and picture, the same everywhere, and what centres on people and popularity is hidden. Alt+Shift+D switches it.",
+                    "Every song, album, artist, playlist and person gets a stand-in name and picture, the same everywhere, and what centers on people and popularity is hidden. Alt+Shift+D switches it.",
                 )
             },
         ),
@@ -2239,12 +2239,12 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 gettext(
                     locale,
                     // Translators: Explains the setting Turn the map about the pointer, on a phone.
-                    "A two-finger twist turns the map about your fingers. Off, about the centre node.",
+                    "A two-finger twist turns the map about your fingers. Off, about the center node.",
                 )
             } else {
                 gettext(
                     locale,
-                    "The map turns about the pointer, and Alt switches it to the centre node. Off, the other way round.",
+                    "The map turns about the pointer, and Alt switches it to the center node. Off, the other way round.",
                 )
             },
         ),
@@ -2261,7 +2261,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             alt_hold.clone(),
             gettext(
                 locale,
-                "Alt changes what the map turns about only while held. Off, each press of Alt over the map switches between the centre and the pointer, and the map's corner says which.",
+                "Alt changes what the map turns about only while held. Off, each press of Alt over the map switches between the center and the pointer, and the map's corner says which.",
             ),
         )
         .when(!cfg!(target_os = "android")),
@@ -2269,7 +2269,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             bigger_centre.clone(),
             gettext(
                 locale,
-                "In Tree and Circles, playlists and folders grow the nearer the centre they sit, so the map fills its room. Off, they keep the size their songs give them.",
+                "In Tree and Circles, playlists and folders grow the nearer the center they sit, so the map fills its room. Off, they keep the size their songs give them.",
             ),
         ),
         RowText::new(
@@ -2277,12 +2277,12 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             if cfg!(target_os = "android") {
                 gettext(
                     locale,
-                    "In Tree and Circles, each folder is a coloured band with its name, and a tap on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one.",
+                    "In Tree and Circles, each folder is a colored band with its name, and a tap on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one.",
                 )
             } else {
                 gettext(
                     locale,
-                    "In Tree and Circles, each folder is a coloured band with its name, and a click on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one.",
+                    "In Tree and Circles, each folder is a colored band with its name, and a click on the band opens it. The folders in the open folder share the rainbow between them, and each shares its own part again among the folders inside it; what lies loose is white on a dark theme and black on a light one.",
                 )
             },
         ),
@@ -2290,21 +2290,21 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             absolute_colours.clone(),
             gettext(
                 locale,
-                "Every folder keeps one colour, shared out from the top of the Library, wherever you open. Off, the colours start again from the open folder.",
+                "Every folder keeps one color, shared out from the top of the Library, wherever you open. Off, the colors start again from the open folder.",
             ),
         ),
         RowText::new(
             sidebar_colours.clone(),
             gettext(
                 locale,
-                "Folders in the Library list and grid show the colour they have on the map.",
+                "Folders in the Library list and grid show the color they have on the map.",
             ),
         ),
         RowText::new(
             folder_backgrounds.clone(),
             gettext(
                 locale,
-                "With folders in colour, each folder's slice of the tree is filled in its colour out to the edge. Off, only its branches and name take the colour.",
+                "With folders in color, each folder's slice of the tree is filled in its color out to the edge. Off, only its branches and name take the color.",
             ),
         ),
         RowText::new(
@@ -2318,28 +2318,28 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             loose_near.clone(),
             gettext(
                 locale,
-                "That branch ends halfway out to the folders beside it, nearer the centre.",
+                "That branch ends halfway out to the folders beside it, nearer the center.",
             ),
         ),
         RowText::new(
             map_leaves.clone(),
             gettext(
                 locale,
-                "In Tree: in a line from the centre out, in the order the Library is sorted by, a long one filling the folder's slice; in rows across the slice, fewer and wider; or packed close together.",
+                "In Tree: in a line from the center out, in the order the Library is sorted by, a long one filling the folder's slice; in rows across the slice, fewer and wider; or packed close together.",
             ),
         ),
         RowText::new(
             folder_fit.clone(),
             gettext(
                 locale,
-                "In Tree, each folder's colour stops just past the last thing in it, with its subfolders and names inside. Off, it runs out to the edge.",
+                "In Tree, each folder's color stops just past the last thing in it, with its subfolders and names inside. Off, it runs out to the edge.",
             ),
         ),
         RowText::new(
             loose_box.clone(),
             gettext(
                 locale,
-                "White on a dark theme and black on a light one, behind the Uncategorized branch. It stops or runs out to the edge as the folders' colours do.",
+                "White on a dark theme and black on a light one, behind the Uncategorized branch. It stops or runs out to the edge as the folders' colors do.",
             ),
         ),
         RowText::new(
@@ -2389,7 +2389,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             gettext(
                 locale,
                 // Translators: Explains the setting Waveform seek bar.
-                "Draw the seek bar as the song's waveform: tall where it is loud, in your theme's accent colour, deeper where it is bass and lighter where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only.",
+                "Draw the seek bar as the song's waveform: tall where it is loud, in your theme's accent color, deeper where it is bass and lighter where it is bright. A song fills in as it plays here the first time and shows whole after that. Kept on this computer only.",
             ),
         ),
         RowText::new(
@@ -2397,7 +2397,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             gettext(
                 locale,
                 // Translators: Explains the setting Waveform in rainbow colours.
-                "Colour the waveform seek bar as a rainbow instead: warm where it is bass, cool where it is bright.",
+                "Color the waveform seek bar as a rainbow instead: warm where it is bass, cool where it is bright.",
             ),
         ),
         RowText::new(
@@ -2445,7 +2445,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             gettext(
                 locale,
                 // Translators: Explains the setting Player bar in the song's colours.
-                "The player bar's buttons, waveform and volume take the colour of the playing cover instead of your theme's, made lighter or deeper as needed to stay readable. A cover with no colour leaves the theme's.",
+                "The player bar's buttons, waveform and volume take the color of the playing cover instead of your theme's, made lighter or deeper as needed to stay readable. A cover with no color leaves the theme's.",
             ),
         ),
         RowText::new(
@@ -2478,7 +2478,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             gettext(
                 locale,
                 // Translators: Explains the setting Full-width waveform.
-                "Stretch the seek bar across all the room between the song and the volume. Off, it takes a third of that room, centred, with the times beside it.",
+                "Stretch the seek bar across all the room between the song and the volume. Off, it takes a third of that room, centered, with the times beside it.",
             ),
         ),
         RowText::new(
@@ -2486,7 +2486,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             gettext(
                 locale,
                 // Translators: Explains the setting Boxes behind the player bar's controls.
-                "While the visualizer moves behind the player bar, a soft box of the bar's colour stands behind the play buttons, the song, the seek bar and the volume, so they stay easy to read.",
+                "While the visualizer moves behind the player bar, a soft box of the bar's color stands behind the play buttons, the song, the seek bar and the volume, so they stay easy to read.",
             ),
         ),
     ];
@@ -2956,7 +2956,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         // Translators: A setting of the Custom shuffle: songs played lately come later.
         let hold_back = gettext(locale, "Hold back songs played lately");
         // Translators: A setting of the Custom shuffle: which songs come up sooner.
-        let favour = gettext(locale, "Favour");
+        let favour = gettext(locale, "Favor");
         // Translators: A setting of the Custom shuffle.
         let albums_together = gettext(locale, "Keep albums together");
         // Translators: A setting of the Custom shuffle: the same songs always come in the same order.
@@ -5364,7 +5364,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             {
                 use crate::settings::TrayIcon;
                 let choices = [
-                    (TrayIcon::Colour, pgettext(locale, "tray icon", "Colour")),
+                    (TrayIcon::Colour, pgettext(locale, "tray icon", "Color")),
                     (TrayIcon::White, pgettext(locale, "tray icon", "White")),
                     (TrayIcon::Black, pgettext(locale, "tray icon", "Black")),
                 ];

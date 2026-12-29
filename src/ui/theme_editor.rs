@@ -48,7 +48,7 @@ fn label(locale: Locale, key: &str) -> std::borrow::Cow<'static, str> {
         "shadow" => gettext(locale, "Shadows"),
         // Translators: A colour in the theme editor: the wash at the top of a page without cover art.
         "tint" => gettext(locale, "Page tint"),
-        _ => gettext(locale, "Colour"),
+        _ => gettext(locale, "Color"),
     }
 }
 

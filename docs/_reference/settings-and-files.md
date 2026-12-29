@@ -655,7 +655,7 @@ their icons alone: Tree and Circles their views, Time listened headphones,
 Zoom in a magnifying glass and Only selected a focus frame. Pointing at one
 names it.
 
-In Tree and Circles, **Bigger nodes near the centre** (on by default) draws
+In Tree and Circles, **Bigger nodes near the center** (on by default) draws
 playlists and folders larger the nearer the centre of the map they sit: the
 Library's own rows most, folders more than their playlists, and each level
 further in less, so sizes step down from the root outward: the root is the
@@ -754,7 +754,7 @@ and the Library's too while it has none of its own), `"sidebar_map_layout"`
 `"map_relation"`, `"absolute"` or `"relative"`, for Relations. `"map_bigger_near_centre"` (`true`) grows nodes nearer the centre in Tree and Circles. A map
 layout of `"graph"` is Relations.
 
-**Folders in colour on the map** (on by default, `"map_folder_bands"`)
+**Folders in color on the map** (on by default, `"map_folder_bands"`)
 draws each folder in Tree as a solid band of colour from just inside it
 out to the edge of the map, across what it holds, with the bands of the
 folders inside it lying over it like the outer rings of a colour wheel,
@@ -765,14 +765,14 @@ loose there, and each folder shares its own part again among the folders
 inside it, each level a little deeper in tone and every other folder
 beside another a shade darker, so each stands apart. What lies loose in the open folder is ringed in white on a dark theme
 and black on a light one; anything else is ringed in its folder's colour.
-**Colours from the top of the Library** (off, `"map_absolute_colours"`)
+**Colors from the top of the Library** (off, `"map_absolute_colours"`)
 shares the colours out from the top of the Library instead, so a folder
-keeps its colour wherever you open. **Folder colours in the Library** (on,
+keeps its colour wherever you open. **Folder colors in the Library** (on,
 `"sidebar_folder_colours"`) marks each folder in the Library's list and
 grid with its colour on the map.
-**Folder colours behind the map** (on, `"map_folder_backgrounds"`) fills
+**Folder colors behind the map** (on, `"map_folder_backgrounds"`) fills
 each coloured folder's slice of the tree in its colour; off, only its
-branches and name take the colour. **Folder colours end with the folder**
+branches and name take the colour. **Folder colors end with the folder**
 (off, `"map_folder_fit"`) stops each folder's colour just past the last
 thing in it, with its subfolders and names inside, rather than at the edge
 of the map; a click past it then opens nothing.
@@ -784,7 +784,7 @@ loose in it takes the colour itself, and the folders inside it shades of
 it, unless they have colours of their own, and a playlist's own colour
 beats its folder's. The folders beside it keep their colours. **Back to
 automatic** drops it again. The last eight colours chosen are kept in
-`"recent_colours"` for the panel's Recent row. With **Folder colours in the
+`"recent_colours"` for the panel's Recent row. With **Folder colors in the
 Library** off, the Library shows none of them.
 
 In Tree, **A branch for Uncategorized** (on,
@@ -929,7 +929,7 @@ restarting playback. Since 0.10.2, Sirensong on Linux notices changes to the
 themes folder by itself.
 Choosing a built-in theme clears the custom selection.
 
-**Customize colours**, below the theme pickers, makes a theme without
+**Customize colors**, below the theme pickers, makes a theme without
 writing JSON: **Customize** starts from the colours in use, and each colour
 can then be changed with a picker or typed as `#RRGGBB` or `#RRGGBBAA`, on a
 dark or light base, showing at once. **Save theme** writes it to the
@@ -978,7 +978,7 @@ Supported colors are `window`, `panel`, `surface`, `surface_hover`,
 `tint`. Values must be `#RRGGBB` or `#RRGGBBAA`.
 
 `tint` is the colour the top of a page fades from when album art does not
-colour it: with **Colour from album art** off, or on a page without a cover.
+colour it: with **Color from album art** off, or on a page without a cover.
 Its alpha is the strength, so `#00000018` is a faint dark wash and `#ffffff20`
 a faint light one. Leave it out for a plain page.
 

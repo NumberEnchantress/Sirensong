@@ -106,7 +106,7 @@ fn setup(app: &mut App, ui: &mut egui::Ui) {
             // Translators: Guessing game mode: name the song by typing; only these count in the stats.
             (Mode::Typed, gettext(locale, "Name it, typed")),
             (Mode::CoverGrid, gettext(locale, "Cover grid")),
-            (Mode::MainColour, gettext(locale, "Main colour")),
+            (Mode::MainColour, gettext(locale, "Main color")),
         ] {
             if choice(ui, app, &label, setup.mode == mode) {
                 setup.mode = mode;
@@ -124,7 +124,7 @@ fn setup(app: &mut App, ui: &mut egui::Ui) {
             Mode::CoverGrid => gettext(locale, "Pick the playing song's cover."),
             Mode::MainColour => gettext(
                 locale,
-                "Say what colour the playing song's cover mostly is.",
+                "Say what color the playing song's cover mostly is.",
             ),
         },
         theme::regular(12.5),

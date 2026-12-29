@@ -659,11 +659,11 @@ song, wherever the row sits.
 behind the player bar's controls: **Spectrum** draws glowing bars from bass
 to treble with peaks that hang and fall, **Waveform** draws the sound's
 wave as a glowing line, and **Both** draws the line over the bars. With
-**Colour from album art** on, the bars take the cover's second colour, picked
+**Color from album art** on, the bars take the cover's second colour, picked
 the way its first (the one the player bar is tinted with) is, and the line
 sweeps across the cover's other colours, so the two stay apart. A cover with
 a single colour, or the accent with it off, gives the bars the colours across
-the colour wheel from the line's. With **Colour from album art** on, both sweep from
+the colour wheel from the line's. With **Color from album art** on, both sweep from
 bass to treble across up to four colours read from the cover, its hues first
 and its greys after, so a black and white cover moves in grey; with it off,
 they take the accent colour. It follows the equalizer, not the volume, and moves only while the
@@ -1099,7 +1099,7 @@ you guess:
   exact. Only these rounds count in the stats.
 - **Cover grid:** pick the playing song's cover from 4, 9, 16 or 25. When the
   game has too few albums, covers from your library fill the grid.
-- **Main colour:** say what colour its cover mostly is, once the cover has
+- **Main color:** say what colour its cover mostly is, once the cover has
   been read.
 
 Points are title 1, artist 2, album 3, year 4 and version 5, each on its

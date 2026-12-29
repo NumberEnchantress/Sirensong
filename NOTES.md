@@ -494,7 +494,7 @@ record its own decisions and three rounds of adversarial grading.
   switches to turning about the pointer and back, kept for the session in
   egui's temporary data for both maps; `HomeSettings::map_alt_hold` makes
   it work only while held. A dim note in the map's bottom-left corner says
-  which ("Turns about the pointer" or "Turns about the centre"); from
+  which ("Turns about the pointer" or "Turns about the center"); from
   round 120 it sits on the map's bar of view choices.
 - **The Queue's column of covers:** the panel could not be dragged below
   `SIDE_PANEL_MIN_WIDTH` (280), so mod 42's covers-only rows (below 150)
@@ -609,7 +609,7 @@ record its own decisions and three rounds of adversarial grading.
   what all its searches found, each once, the newest search's first.
   `Dialog::SearchLog::open` is now a group's place in that list.
 
-### Bigger nodes near the centre, 29 November 2026 (mod 55)
+### Bigger nodes near the center, 29 November 2026 (mod 55)
 
 - **Requested by the user, on by default:** `HomeSettings::
   map_bigger_near_centre`. `grow_near_centre` multiplies each node's radius
@@ -642,7 +642,7 @@ record its own decisions and three rounds of adversarial grading.
 
 ### Bigger nodes that show in Tree, 29 November 2026 (mod 57)
 
-- **Reported by the user:** with Bigger nodes near the centre on, Tree
+- **Reported by the user:** with Bigger nodes near the center on, Tree
   looked the same. In a deep Library the growth was nearly even (twice the
   size at the top, still 1.7 times three folders in), so the layout grew
   all over and fitting it to the view zoomed out by about as much.
@@ -1310,7 +1310,7 @@ Following a playlist adds it to the library list at once, marked until Spotify a
 
 ### Folder colours on the map, 16 December 2026 (round 97)
 
-Folders on the map are coloured now, in place of their nodes. In the tree, each folder is a tinted band from the root out past everything it holds, with its name in its colour and a small dot where its node was; in circles, its circle takes the tint. The colours start from the open folder: each folder in it, and one more share for what lies loose there, takes an even part of the rainbow, and each folder's part is shared out again among the folders inside it, so a folder and what it holds stay in the same family of colours. What lies loose where the colours start is drawn in white on a dark theme and black on a light one; what lies loose deeper down takes its folder's colour, as a ring. The kinds' own branches (Playlists, Albums and the rest) take no share. Clicking a band, or a folder's name, opens the folder; clicking a band of the open folder goes up one; a double-click still shows everything. "Colours from the top of the Library" (off by default) keeps the colours fixed from the Library's root, whatever is open, and "Folder colours in the Library" (on by default) puts the same colours on folder rows and cards in the sidebar. "Folders in colour on the map" turns the whole thing off.
+Folders on the map are coloured now, in place of their nodes. In the tree, each folder is a tinted band from the root out past everything it holds, with its name in its colour and a small dot where its node was; in circles, its circle takes the tint. The colours start from the open folder: each folder in it, and one more share for what lies loose there, takes an even part of the rainbow, and each folder's part is shared out again among the folders inside it, so a folder and what it holds stay in the same family of colours. What lies loose where the colours start is drawn in white on a dark theme and black on a light one; what lies loose deeper down takes its folder's colour, as a ring. The kinds' own branches (Playlists, Albums and the rest) take no share. Clicking a band, or a folder's name, opens the folder; clicking a band of the open folder goes up one; a double-click still shows everything. "Colors from the top of the Library" (off by default) keeps the colours fixed from the Library's root, whatever is open, and "Folder colors in the Library" (on by default) puts the same colours on folder rows and cards in the sidebar. "Folders in color on the map" turns the whole thing off.
 
 Ctrl and the mouse wheel over the lyrics moved the size several steps for one notch (12 to 48 points); now each notch is a tenth, and a pinch follows the fingers.
 
@@ -1359,7 +1359,7 @@ The Library's pane can hold a page in place of the Library, as the middle can ho
 
 ### Folder colours that end, and a box for the rest, 21 December 2026 (round 106)
 
-- **Requested by the user:** "Option to not have colored boex extend outward forever and instead have them just contain all the nodes within". Folder colours end with the folder (`map_folder_fit`, off) ends each band in the tree past the furthest thing its folder holds, its name counted, each folder a little further out than those inside it, and closes its outline. Where a name counts follows the node's size on screen, so a band does not jump while the map is zoomed.
+- **Requested by the user:** "Option to not have colored boex extend outward forever and instead have them just contain all the nodes within". Folder colors end with the folder (`map_folder_fit`, off) ends each band in the tree past the furthest thing its folder holds, its name counted, each folder a little further out than those inside it, and closes its outline. Where a name counts follows the node's size on screen, so a band does not jump while the map is zoomed.
 - **Requested by the user:** a white or black box, by theme, round what is in no folder. Only the outlines and the branch were in that colour before; nothing was ever filled. A box behind what is in no folder (`map_loose_box`, off) draws it behind that branch, lightly filled with a strong edge, and names on it take the theme's text colour. It ends where the folders' colours do.
 
 ### Panels move wherever they are let go, 21 December 2026 (round 107)
@@ -1410,7 +1410,7 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **The play buttons sit at the left, beside the song.** Shuffle, previous, play, next and repeat now start the bar, then the song, then the seek bar across the middle, then the volume and device at the right end. **Play buttons** in Settings, Visualizers, puts them at the right end instead, on their own.
 - **Raised buttons that press in.** The bar's buttons are rounded squares standing on a darker lip. Shuffle, repeat, mute and the device button, and the title bar's pane buttons, sit pressed in while on, in the accent colour with a dot under the icon, so on and off differ by more than colour. Play is filled with the accent colour.
 - **A taller bar you can size.** The bar is 112 points tall, up from 88. Drag its top edge to make it anywhere from 72 to 320 points, never more than a third of the window; a double click puts it back.
-- **The waveform takes the bar's height.** The waveform seek bar stands in the bar's middle: since round 162 two thirds of its height, with a sixth clear above and below, and a third of the room across unless Full-width waveform is on (before that, all but 12 points of its height), mirrored about its middle, in the visualizers' colours from the cover (the first where it is bass, the last where it is bright), with the playhead always shown. **Waveform in rainbow colours** brings back the warm-to-cool colours. Heights follow the song's average loudness, smoothed and stretched to its own quietest and loudest parts, so sections a few decibels apart stand apart even in a song loud all the way through.
+- **The waveform takes the bar's height.** The waveform seek bar stands in the bar's middle: since round 162 two thirds of its height, with a sixth clear above and below, and a third of the room across unless Full-width waveform is on (before that, all but 12 points of its height), mirrored about its middle, in the visualizers' colours from the cover (the first where it is bass, the last where it is bright), with the playhead always shown. **Waveform in rainbow colors** brings back the warm-to-cool colours. Heights follow the song's average loudness, smoothed and stretched to its own quietest and loudest parts, so sections a few decibels apart stand apart even in a song loud all the way through.
 - **Lyrics, Queue and Listening activity moved to the title bar**, left of the mini player button. A narrow title bar moves them into the account menu, Listening activity first. Full screen lyrics stays in the lyrics pane's header. On a phone they stay in the player bar.
 - **In a narrow window** the volume slider goes first, then the song's words, which go over the seek bar beside the times, leaving its cover and heart.
 - **The device list opens beside the button that opened it**: under the title bar's "Playing on…" badge, above the player bar's device button, wherever the play buttons sit, opening away from the nearest window edges.
@@ -1443,7 +1443,7 @@ Installed at once at the user's word: from now on a tested round is installed an
 
 ### The player bar in the song's colours, 23 December 2026 (round 119)
 
-- **A setting, Player bar in the song's colours**, under Settings > Visualizers and off by default, gives the bar's buttons, waveform and volume the playing cover's colour in place of the theme's accent. The colour is the cover's strongest with a hue, made lighter on a dark bar or deeper on a light one until it stands out at least 3 to 1, and what is drawn on it is black or white, whichever reads better. A cover of greys, or Vacuum, leaves the theme's. It works whether or not Colour from album art is on.
+- **A setting, Player bar in the song's colors**, under Settings > Visualizers and off by default, gives the bar's buttons, waveform and volume the playing cover's colour in place of the theme's accent. The colour is the cover's strongest with a hue, made lighter on a dark bar or deeper on a light one until it stands out at least 3 to 1, and what is drawn on it is black or white, whichever reads better. A cover of greys, or Vacuum, leaves the theme's. It works whether or not Color from album art is on.
 - **A phone's Settings no longer shows** Snap the volume to tens or Volume percent box, which only a computer's triangle uses.
 
 ### The map's turn indicator on its bar, 23 December 2026 (round 120)
@@ -1509,11 +1509,16 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **On a phone, tapping the cover or the song's title opens a full-screen Now Playing sheet**: a large cover, the title (to its album) and artists, the heart, the seek bar, bigger transport buttons, and tiles for devices, the sleep timer, lyrics and the queue. Back, the chevron or a swipe down closes it. The desktop is unchanged; the player bar's pieces are shared with the sheet. Code: `ui::phone::now_playing`.
 - **Swiping the sheet down no longer freezes the app**: the swipe's distance is read before the context's data is locked, not inside the lock. A test drives a real swipe through egui and fails, rather than hangs, if it comes back: `swiping_the_sheet_down_closes_it_without_freezing`.
 
+### American spelling on screen, 29 December 2026 (round 171)
+
+- **The on-screen English is American, except "grey"**: color, colors, colored (**Color**, **Color from album art**, **Customize colors**, **Main color**, **Folders in color on the map**, **Colors from the top of the Library**, **Folder colors in the Library**, **Folder colors behind the map**, **Folder colors end with the folder**, **Waveform in rainbow colors**, **Player bar in the song's colors**), center, centers, centered (**Bigger nodes near the center**, **Turns about the center**), **Favor**, **Visualization**, visualizer (**MilkDrop visualizer**) and **Spectrum analyzer**, with the settings' descriptions to match. Changed in the source, the template and every catalog alike; the translations are untouched and no placeholder changed. Contexts (`shuffle favour`, `visualiser`), code, settings names, log messages and demo data keep their spelling.
+- The notes and guides that quote these labels quote the new ones.
+
 ### Folders and playlists in a colour of their own, 29 December 2026 (round 170)
 
 - **Color… on a folder's or a playlist's menu** opens a panel beside its row (in the Library, on the map's node or band, on a phone after a long press), kept inside the window: a square for saturation and brightness, a hue bar, the colour's hex code to type, copy or paste, up to eight recent colours, **Back to automatic** and **Done**. The colour shows as it changes; Esc, Done or a press outside closes the panel and keeps it, and puts it first among the recent colours. A folder has it even when the tree can't change (signed out, or playback not set up here), as the only item then; playlists have it, albums, artists, podcasts, Liked Songs and Local Files don't. Code: `ui::item_colour`, `Action::{SetItemColour, ClearItemColour, RememberColour}`.
 - **A folder's own colour takes the place of its share of the rainbow**: the folders beside it keep theirs, its playlists take the colour itself and the folders inside it shades of it, a step darker each level (lighter where darker would no longer read), unless they have colours of their own. A playlist's own colour beats its folder's. With the map's colours starting at an open folder, or not across the whole Library, what lies outside them is drawn as before. Code: `Tint::Own`, `tints_with`, `own_shade`, `own_colour` in `playlist_map`.
-- **The Library follows**: a folder's bar, icon and grid cover take its own colour, and a playlist with its own colour gets the same 3 px bar, in the list and on its grid card; with **Folder colours in the Library** off, none show. The sidebar's colour cache now also changes with the colours chosen. Code: `folder_colours` in `playlist_map`, `sidebar`.
+- **The Library follows**: a folder's bar, icon and grid cover take its own colour, and a playlist with its own colour gets the same 3 px bar, in the list and on its grid card; with **Folder colors in the Library** off, none show. The sidebar's colour cache now also changes with the colours chosen. Code: `folder_colours` in `playlist_map`, `sidebar`.
 - **Settings**: `item_colours` (folder `folder:{id}` or playlist URI to `#RRGGBB`) and `recent_colours` (newest first, at most 8, no repeats); older settings files read as none. Code: `settings::remember_colour`.
 - Strings: the menu item, the panel's title, its labels and the names screen readers hear, in all 16 languages.
 - Tests: `a_folders_own_colour_replaces_its_tint_and_what_it_holds_follows_in_shades`, `a_playlists_own_colour_beats_its_folders`, `colour_is_offered_for_folders_and_playlists_and_opens_beside_them`, `a_long_press_on_a_folders_band_opens_its_menu_on_a_phone` (now also opens the panel inside a phone's screen), `item_colours_and_recent_colours_round_trip`, `recent_colours_are_capped_at_eight_with_no_duplicates`.

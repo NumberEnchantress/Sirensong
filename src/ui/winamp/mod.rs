@@ -1126,11 +1126,11 @@ fn clutter_bar(app: &mut App, view: &mut View, now: Option<&NowPlaying>) {
             app.settings.milkdrop_open,
             "clutter-v",
         )
-        .on_hover_text(gettext(app.locale, "Visualisation").as_ref());
+        .on_hover_text(gettext(app.locale, "Visualization").as_ref());
     let locale = app.locale;
     menu(egui::Popup::menu(&vis), view.skin, unit, |ui| {
         for (mode, label) in [
-            (VisMode::Bars, gettext(locale, "Spectrum analyser")),
+            (VisMode::Bars, gettext(locale, "Spectrum analyzer")),
             (VisMode::Scope, gettext(locale, "Oscilloscope")),
             // Translators: The visualiser choice that shows no visualisation.
             (VisMode::Off, pgettext(locale, "visualiser", "Nothing")),
