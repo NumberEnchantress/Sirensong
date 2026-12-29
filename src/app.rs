@@ -1272,6 +1272,12 @@ pub struct App {
     /// first, each until the song it leads to starts: they say which way
     /// each new song went.
     steps_sent: VecDeque<(Step, Instant)>,
+    /// When the playing song's change arrived: once it settles, steps
+    /// sent before then led nowhere.
+    song_changed_at: Option<Instant>,
+    /// The song after which an own order goes round again, by its
+    /// `track_sequence`: Repeat going off during it takes the round off.
+    own_round_sequence: Option<u64>,
     /// Songs queued by hand that Next took off the queue before they
     /// started, until the next song: they are still songs queued by hand.
     hand_consumed: Vec<String>,
@@ -2209,6 +2215,8 @@ impl App {
             own_shuffle_due: false,
             played_here: Vec::new(),
             steps_sent: VecDeque::new(),
+            song_changed_at: None,
+            own_round_sequence: None,
             hand_consumed: Vec::new(),
             unavailable_at: Vec::new(),
             last_unavailable_reconnect: None,
@@ -5986,6 +5994,15 @@ impl App {
                 state.track.as_ref().map(|track| track.uri.as_str()),
                 hand_queued,
             );
+            self.song_changed_at = Some(Instant::now());
+        }
+        if state.settled_sequence == state.track_sequence
+            && state.settled_sequence != self.local.settled_sequence
+            && let Some(changed) = self.song_changed_at
+        {
+            // The song settled: steps sent before it started led nowhere,
+            // as quick Nexts the engine took as one song change.
+            self.steps_sent.retain(|(_, at)| *at > changed);
         }
         let reconnected = state.connected && !self.local.connected;
         if state.shuffle != self.local.shuffle
@@ -16380,17 +16397,17 @@ impl App {
     /// A new song, `next`, started here: the one before goes on the way
     /// back, or comes off it when Previous went back to it.
     fn note_played_here(&mut self, next: Option<&str>, hand_queued: bool) {
-        // Each new song is where the oldest step sent went. A list can
-        // also play the song before again going forward, and that goes on
-        // the way back like any other song.
-        self.drop_old_steps();
-        let sent = self.steps_sent.pop_front().map(|(step, _)| step);
         let Some(before) = self.local.track.as_ref().map(|track| track.uri.clone()) else {
             return;
         };
         let Some(next) = next.filter(|next| *next != before) else {
             return;
         };
+        // Each other song is where the oldest step sent went. A list can
+        // also play the song before again going forward, and that goes on
+        // the way back like any other song.
+        self.drop_old_steps();
+        let sent = self.steps_sent.pop_front().map(|(step, _)| step);
         let back = match (sent, &self.own_shuffle) {
             (Some(step), _) => step == Step::Back,
             // Nothing sent from here, as when a phone controls this
@@ -16607,6 +16624,7 @@ impl App {
         let offset = before.len() as u32;
         let mut uris = before;
         uris.extend(order);
+        self.own_round_sequence = None;
         self.local_list = Some(uris.clone());
         self.backend.player(PlayerCommand::Load(LoadSpec {
             uris: uris.clone(),
@@ -16778,6 +16796,7 @@ impl App {
         current: String,
     ) {
         if self.put_in_own_order(true) {
+            self.own_round_sequence = Some(self.local.track_sequence);
             return;
         }
         let before = self.played_before(|uri| loaded.iter().any(|song| song == uri));
@@ -16792,6 +16811,46 @@ impl App {
             context,
             loaded,
             rest,
+            at,
+            order,
+        });
+        self.own_round_sequence = Some(self.local.track_sequence);
+    }
+
+    /// Repeat went off during the song after which an own order goes round
+    /// again: the round comes off, and the list ends with the song.
+    fn own_order_round_off(&mut self) {
+        if self.own_round_sequence.take() != Some(self.local.track_sequence)
+            || !matches!(self.own_shuffle, Some(OwnShuffle::Playing { .. }))
+        {
+            return;
+        }
+        let Some(current) = self.local.track.as_ref().map(|track| track.uri.clone()) else {
+            return;
+        };
+        let Some(OwnShuffle::Playing {
+            context,
+            loaded,
+            at,
+            mut order,
+            ..
+        }) = self.own_shuffle.take()
+        else {
+            return;
+        };
+        // A new order begins with the song: it ends the order instead.
+        if order
+            .first()
+            .is_some_and(|first| self.same_song(first, &current))
+        {
+            order.rotate_left(1);
+        }
+        let ahead = loaded[..at.min(loaded.len())].to_vec();
+        let (loaded, at) = self.load_reorder(&context, ahead, vec![current]);
+        self.own_shuffle = Some(OwnShuffle::Playing {
+            context,
+            loaded,
+            rest: Vec::new(),
             at,
             order,
         });
@@ -16927,6 +16986,8 @@ impl App {
                 self.backend.player(PlayerCommand::Repeat(mode));
                 if mode == RepeatMode::Context && was != RepeatMode::Context {
                     self.own_order_round_again_now();
+                } else if was == RepeatMode::Context && mode != RepeatMode::Context {
+                    self.own_order_round_off();
                 }
             }
             Target::Remote(device_id) => {
@@ -30092,6 +30153,77 @@ mod tests {
         let at = loads[0].offset_index.unwrap_or_default() as usize;
         assert_eq!(loads[0].uris[at], order[3], "the last song plays on");
         assert_eq!(loads[0].uris[at + 1..], order, "then the order again");
+    }
+
+    /// Repeat going off during the last song takes the round behind it
+    /// back off, in this order or a new one, and on again puts it back.
+    #[test]
+    fn repeat_off_at_the_last_song_takes_the_round_back_off() {
+        let ctx = egui::Context::default();
+        for rows in [false, true] {
+            let mut app = own_shuffle_app(4, 2, Playback::Paused);
+            app.local.repeat = RepeatMode::Context;
+            app.apply(Action::ToggleShuffle, &ctx);
+            let (loads, _) = own_loads(&app);
+            let order = loads[0].uris[2..].to_vec();
+            if !rows {
+                app.playlist_pages.clear();
+            }
+            for song in &order[1..] {
+                own_song_changes(&mut app, song, Playback::Playing, 0);
+            }
+            assert_eq!(own_loads(&app).0.len(), 1, "round again: {rows}");
+            app.apply(Action::SetRepeat(RepeatMode::Off), &ctx);
+            let (loads, _) = own_loads(&app);
+            assert_eq!(loads.len(), 1, "{rows}");
+            let at = loads[0].offset_index.unwrap_or_default() as usize;
+            assert_eq!(loads[0].uris[at], order[3], "the last song plays on");
+            assert_eq!(loads[0].uris.len(), at + 1, "and ends the list: {rows}");
+            assert!(loads[0].keep_playing);
+            app.apply(Action::SetRepeat(RepeatMode::Context), &ctx);
+            let (loads, _) = own_loads(&app);
+            assert_eq!(loads.len(), 1, "round again once more: {rows}");
+            let at = loads[0].offset_index.unwrap_or_default() as usize;
+            assert_eq!(loads[0].uris[at], order[3]);
+            assert!(loads[0].uris.len() > at + 1);
+        }
+    }
+
+    /// Several quick Nexts the engine takes as one song change leave no
+    /// Next waiting once the song settles.
+    #[test]
+    fn several_nexts_with_one_song_change_leave_no_step_behind() {
+        let ctx = egui::Context::default();
+        let (s1, s2, s3, s4) = (
+            "spotify:track:s1",
+            "spotify:track:s2",
+            "spotify:track:s3",
+            "spotify:track:s4",
+        );
+        let mut app = way_back_app(3, &[s1, s2]);
+        app.apply(Action::Next, &ctx);
+        app.apply(Action::Next, &ctx);
+        own_song_changes(&mut app, s4, Playback::Playing, 0);
+        assert_eq!(app.played_here, [s1, s2, s3]);
+        app.apply(Action::Previous, &ctx);
+        own_song_changes(&mut app, s3, Playback::Playing, 0);
+        assert_eq!(app.played_here, [s1, s2], "a step back");
+    }
+
+    /// The same song starting over, as Repeat One does, is not where a
+    /// step sent went.
+    #[test]
+    fn a_replay_of_the_same_song_uses_up_no_step() {
+        let ctx = egui::Context::default();
+        let (s1, s2, s3) = ("spotify:track:s1", "spotify:track:s2", "spotify:track:s3");
+        let mut app = way_back_app(3, &[s1, s2]);
+        own_order_at(&mut app, &[s1, s2, s3, s2], 2);
+        app.apply(Action::Previous, &ctx);
+        let mut replay = app.local.clone();
+        replay.track_sequence += 1;
+        app.handle_local(replay);
+        own_song_changes(&mut app, s2, Playback::Playing, 0);
+        assert_eq!(app.played_here, [s1], "the step back went back");
     }
 
     /// A song Spotify reports under another URI for the same recording is
