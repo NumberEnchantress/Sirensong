@@ -4598,25 +4598,63 @@ pub fn switch(ui: &mut Ui, palette: &Palette, label: &str, on: &mut bool) -> egu
     response
 }
 
-/// The author's website, linked from the credit line.
+/// The website of Spotifast's author, linked from the credit line.
 pub const AUTHOR_URL: &str = "https://paolino.me";
 
-/// "Built with love by Carmine Paolino", with the name linking to
-/// [`AUTHOR_URL`]. Returns whether the name was clicked.
-pub fn credit(ui: &mut Ui, palette: &Palette, locale: Locale) -> bool {
-    // Translators: {name} is replaced by the author's name, shown as a link.
-    let sentence = gettext(locale, "Built with love by {name}");
+/// Sirensong's license, in full, in its repository.
+pub fn license_url() -> String {
+    format!("{}/blob/main/LICENSE", crate::updates::REPOSITORY)
+}
+
+/// A link in the credit line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CreditLink {
+    /// The original author's name: their website.
+    Author,
+    /// Read the license: the license in full.
+    License,
+}
+
+/// The credit line, with the original author's name: "Based on Spotifast
+/// 0.17.3 by Carmine Paolino, under the MIT License." Read the license.
+pub fn credit_sentence(locale: Locale) -> String {
+    // Translators: The credit at the end of About. Spotifast is the app Sirensong grew from: keep its name, {version} (such as 0.17.3) and "MIT License" as they are. {name} is replaced by its author's name, shown as a link.
+    gettext(
+        locale,
+        "Based on Spotifast {version} by {name}, under the MIT License.",
+    )
+    .replace("{version}", env!("CARGO_PKG_VERSION"))
+}
+
+/// The original author's name, as the credit line shows it.
+pub const AUTHOR_NAME: &str = "Carmine Paolino";
+
+/// The credit line, small, with the original author's name linking to
+/// [`AUTHOR_URL`] and a link to the license. Returns the link clicked.
+pub fn credit(ui: &mut Ui, palette: &Palette, locale: Locale) -> Option<CreditLink> {
+    let sentence = credit_sentence(locale);
     let (before, after) = sentence.split_once("{name}").unwrap_or((&sentence, ""));
-    let mut clicked = false;
+    // Translators: A link at the end of the credit in About: opens the license in full.
+    let read_license = gettext(locale, "Read the license");
+    let mut clicked = None;
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
-        theme::text(ui, "\u{2665}  ", theme::regular(13.0), palette.danger);
-        theme::text(ui, before, theme::regular(13.0), palette.secondary);
-        clicked = theme::link(ui, "Carmine Paolino", theme::medium(13.0), palette.text)
+        theme::text(ui, before, theme::regular(12.5), palette.secondary);
+        if theme::link(ui, AUTHOR_NAME, theme::medium(12.5), palette.text)
             .on_hover_text(AUTHOR_URL)
-            .clicked();
+            .clicked()
+        {
+            clicked = Some(CreditLink::Author);
+        }
         if !after.is_empty() {
-            theme::text(ui, after, theme::regular(13.0), palette.secondary);
+            theme::text(ui, after, theme::regular(12.5), palette.secondary);
+        }
+        theme::text(ui, "  ", theme::regular(12.5), palette.secondary);
+        if theme::link(ui, read_license.as_ref(), theme::medium(12.5), palette.text)
+            .on_hover_text(license_url())
+            .clicked()
+        {
+            clicked = Some(CreditLink::License);
         }
     });
     clicked

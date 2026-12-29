@@ -2118,14 +2118,19 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let keyboard_shortcuts = gettext(locale, "Keyboard shortcuts");
     let release_notes = gettext(locale, "Release notes");
     let source_code = gettext(locale, "Source code");
+    // Translators: The line under the app's name in About: what Sirensong is.
+    let tagline = gettext(
+        locale,
+        "A small, fast Spotify player, with a map of your library, lyrics and visualizers.",
+    );
+    let credit_text = widgets::credit_sentence(locale).replace("{name}", widgets::AUTHOR_NAME);
     let about_rows = [
         RowText::new(
+            format!("Sirensong {}", crate::app::FORK_VERSION),
             format!(
-                "Sirensong {} (Spotifast {})",
-                crate::app::FORK_VERSION,
-                env!("CARGO_PKG_VERSION")
+                "{tagline} {built_with} {credit_text} {}",
+                gettext(locale, "Read the license")
             ),
-            built_with.clone(),
         ),
         RowText::new(
             format!("{check_for_updates} {checking} {release_notes}"),
@@ -4925,7 +4930,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                         .collect();
                     let mut cards = vec![Card {
                         key: BUILT_IN,
-                        label: "Spotifast",
+                        label: "Sirensong",
                     }];
                     cards.extend(kept.iter().map(|index| Card {
                         key: &choices[*index].name,
@@ -5765,19 +5770,17 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 ui.vertical(|ui| {
                     theme::text(
                         ui,
-                        format!(
-                            "Sirensong {} (Spotifast {})",
-                            crate::app::FORK_VERSION,
-                            env!("CARGO_PKG_VERSION")
-                        ),
+                        format!("Sirensong {}", crate::app::FORK_VERSION),
                         theme::semibold(15.0),
                         palette.text,
                     );
-                    theme::text(
-                        ui,
-                        built_with.as_ref(),
-                        theme::regular(13.0),
-                        palette.secondary,
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(tagline.as_ref())
+                                .font(theme::regular(13.0))
+                                .color(palette.secondary),
+                        )
+                        .wrap(),
                     );
                 });
             });
@@ -5832,11 +5835,26 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                         .open_url(egui::OpenUrl::new_tab(crate::updates::REPOSITORY));
                 }
             });
+            // The original's credit and license stay readable, small, below
+            // Sirensong's own name and what it is.
             ui.add_space(14.0);
-            if widgets::credit(ui, &palette, locale) {
-                app.actions
-                    .push(Action::OpenUrl(widgets::AUTHOR_URL.to_owned()));
+            match widgets::credit(ui, &palette, locale) {
+                Some(widgets::CreditLink::Author) => app
+                    .actions
+                    .push(Action::OpenUrl(widgets::AUTHOR_URL.to_owned())),
+                Some(widgets::CreditLink::License) => {
+                    app.actions.push(Action::OpenUrl(widgets::license_url()))
+                }
+                None => {}
             }
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(built_with.as_ref())
+                        .font(theme::regular(12.5))
+                        .color(palette.secondary),
+                )
+                .wrap(),
+            );
         });
     }
 

@@ -7069,3 +7069,18 @@ msgstr "该调色板中有颜色不是 #E85AB4 这样的代码。"
 #: src/ui/settings.rs:5094
 msgid "A palette is a whole coloring of the Library. Press one to use it; the colors in use are kept first, so nothing is lost. Save the colors as a new palette."
 msgstr "调色板是媒体库的一整套配色。按下一个即可使用；正在使用的颜色会先被保存，因此不会丢失任何内容。可将颜色保存为新调色板。"
+
+#. Translators: The line under the app's name in About: what Sirensong is.
+#: src/ui/settings.rs:2124
+msgid "A small, fast Spotify player, with a map of your library, lyrics and visualizers."
+msgstr "小巧快速的 Spotify 播放器，带有音乐库地图、歌词和可视化效果。"
+
+#. Translators: The credit at the end of About. Spotifast is the app Sirensong grew from: keep its name, {version} (such as 0.17.3) and "MIT License" as they are. {name} is replaced by its author's name, shown as a link.
+#: src/ui/widgets.rs:4624
+msgid "Based on Spotifast {version} by {name}, under the MIT License."
+msgstr "基于 {name} 的 Spotifast {version}，采用 MIT License。"
+
+#. Translators: A link at the end of the credit in About: opens the license in full.
+#: src/ui/widgets.rs:4638
+msgid "Read the license"
+msgstr "阅读许可证"

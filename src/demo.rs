@@ -6504,53 +6504,76 @@ mod tests {
         let _ = std::fs::remove_dir_all(folder.parent().unwrap().parent().unwrap());
     }
 
-    /// The About card ends with the author's credit, and the name opens
-    /// the author's website.
+    /// About leads with Sirensong's own name and what it is; the original's
+    /// credit and license follow, small, at the end: the author's name opens
+    /// their website and "Read the license" the license.
     #[test]
     fn the_about_card_credits_the_author() {
         let (ctx, mut app) = accessible_app("about-credit");
         settings_text(&ctx, &mut app, "Rust");
         let texts = view_frame(&ctx, &mut app, vec![], crate::ui::settings::show);
+        let find = |wanted: &str| {
+            texts
+                .iter()
+                .find(|(text, _)| text == wanted)
+                .map(|(_, rect)| *rect)
+                .unwrap_or_else(|| panic!("{wanted:?} in {texts:?}"))
+        };
+        let headline = find(&format!("Sirensong {}", crate::app::FORK_VERSION));
+        let name = find(crate::ui::widgets::AUTHOR_NAME);
+        let license = find("Read the license");
+        assert!(headline.bottom() < name.top(), "the credit follows the headline");
         assert!(
             texts
                 .iter()
-                .any(|(text, _)| text.contains("Built with love by")),
+                .any(|(text, _)| text.starts_with("Based on Spotifast ")),
             "{texts:?}"
         );
-        let name = texts
-            .iter()
-            .find(|(text, _)| text == "Carmine Paolino")
-            .map(|(_, rect)| rect.center())
-            .expect("the author's name");
-        app.actions.clear();
-        view_frame(
-            &ctx,
-            &mut app,
+        assert!(
+            !texts
+                .iter()
+                .any(|(text, _)| text.contains("Built with love")),
+            "{texts:?}"
+        );
+        // Spotifast is named only in the credit, below Sirensong's own lines.
+        for (text, rect) in &texts {
+            if text.contains("Spotifast") {
+                assert!(rect.top() >= name.top() - 1.0, "{text:?} above the credit");
+            }
+        }
+        let click = |at: egui::Pos2| {
             vec![
-                egui::Event::PointerMoved(name),
+                egui::Event::PointerMoved(at),
                 egui::Event::PointerButton {
-                    pos: name,
+                    pos: at,
                     button: egui::PointerButton::Primary,
                     pressed: true,
                     modifiers: egui::Modifiers::NONE,
                 },
                 egui::Event::PointerButton {
-                    pos: name,
+                    pos: at,
                     button: egui::PointerButton::Primary,
                     pressed: false,
                     modifiers: egui::Modifiers::NONE,
                 },
-            ],
-            crate::ui::settings::show,
-        );
-        assert!(
-            app.actions.iter().any(|action| matches!(
-                action,
-                Action::OpenUrl(url) if url == crate::ui::widgets::AUTHOR_URL
-            )),
-            "{:?}",
-            app.actions
-        );
+            ]
+        };
+        for (at, url) in [
+            (name.center(), crate::ui::widgets::AUTHOR_URL.to_owned()),
+            (license.center(), crate::ui::widgets::license_url()),
+        ] {
+            app.actions.clear();
+            view_frame(&ctx, &mut app, click(at), crate::ui::settings::show);
+            assert!(
+                app.actions.iter().any(|action| matches!(
+                    action,
+                    Action::OpenUrl(opened) if *opened == url
+                )),
+                "{url}: {:?}",
+                app.actions
+            );
+        }
+        assert!(crate::ui::widgets::license_url().ends_with("/LICENSE"));
         app.backend.shutdown();
     }
 

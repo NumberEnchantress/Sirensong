@@ -1773,6 +1773,13 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **While a pane paints, the map in it may shrink below its usual smallest (to 48 points)** so it gives way to the bar rather than run under it, with its choices still under it.
 - A test paints in both panes, in list, grid, Tree and Circles, 230 and 380 wide, at three window sizes, and checks the header's buttons stay put, the rows and the map stay above the bar, and paint off puts everything back: `paint_bar_takes_a_row_of_its_own_and_hides_nothing`.
 
+### About is Sirensong's own, 29 December 2026 (round 175)
+
+- **Settings > System > About now leads with Sirensong:** its icon, "Sirensong v175", and a line on what it is. Spotifast's version is no longer in the headline, and the heart line about the original author is gone from the top.
+- **The original's credit and license stay readable, smaller, at the end:** "Based on Spotifast 0.17.3 by Carmine Paolino, under the MIT License.", the name linking to the author's website as before, and "Read the license" opening the license in Sirensong's repository; then "Built with Rust, egui, and librespot. Not affiliated with Spotify." Nothing personal is on the card. Code: `ui::widgets::credit`, `credit_sentence`, `license_url`.
+- **The built-in skin's card in Appearance says Sirensong** instead of Spotifast (only its label; the skin is the same).
+- Test: `the_about_card_credits_the_author` checks the headline, that "Spotifast" appears only in the credit, and that both links open the right pages.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

@@ -7247,3 +7247,18 @@ msgstr "Essa paleta tem uma cor que não é um código como #E85AB4."
 #: src/ui/settings.rs:5094
 msgid "A palette is a whole coloring of the Library. Press one to use it; the colors in use are kept first, so nothing is lost. Save the colors as a new palette."
 msgstr "Uma paleta é uma coloração completa da biblioteca. Prima uma para a usar; as cores em uso são guardadas primeiro, por isso nada se perde. Guarde as cores como uma nova paleta."
+
+#. Translators: The line under the app's name in About: what Sirensong is.
+#: src/ui/settings.rs:2124
+msgid "A small, fast Spotify player, with a map of your library, lyrics and visualizers."
+msgstr "Um leitor do Spotify pequeno e rápido, com um mapa da tua biblioteca, letras e visualizadores."
+
+#. Translators: The credit at the end of About. Spotifast is the app Sirensong grew from: keep its name, {version} (such as 0.17.3) and "MIT License" as they are. {name} is replaced by its author's name, shown as a link.
+#: src/ui/widgets.rs:4624
+msgid "Based on Spotifast {version} by {name}, under the MIT License."
+msgstr "Baseado no Spotifast {version} de {name}, ao abrigo da MIT License."
+
+#. Translators: A link at the end of the credit in About: opens the license in full.
+#: src/ui/widgets.rs:4638
+msgid "Read the license"
+msgstr "Ler a licença"
