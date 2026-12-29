@@ -148,6 +148,8 @@ pub struct HomeSettings {
     pub map_loose_near: bool,
     /// How the tree lays out what a folder holds.
     pub map_leaves: MapLeaves,
+    /// The shape of the map's playlists and folders.
+    pub map_node_shape: MapNodeShape,
     /// The map's colours start from the top of the Library rather than
     /// from the open folder.
     pub map_absolute_colours: bool,
@@ -182,6 +184,7 @@ impl Default for HomeSettings {
             map_loose_branch: true,
             map_loose_near: false,
             map_leaves: MapLeaves::default(),
+            map_node_shape: MapNodeShape::default(),
             map_absolute_colours: false,
             sidebar_folder_colours: true,
         }
@@ -423,6 +426,29 @@ pub enum MapLeaves {
     Grid,
     /// Packed close round where the folder's branch ends.
     Clump,
+}
+
+/// The shape of the map's playlists and folders: circles, squares, or
+/// squares with rounded corners.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MapNodeShape {
+    #[default]
+    Circle,
+    Square,
+    Rounded,
+}
+
+impl MapNodeShape {
+    /// The corner of a node `half` across from its centre to its side:
+    /// all of it for a circle.
+    pub fn corner(self, half: f32) -> f32 {
+        match self {
+            Self::Circle => half,
+            Self::Square => 0.0,
+            Self::Rounded => half * 0.3,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

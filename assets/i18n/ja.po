@@ -6773,3 +6773,28 @@ msgstr "ビジュアライザー: {kind}"
 #: src/ui/keys.rs:400
 msgid "Next visualizer"
 msgstr "次のビジュアライザー"
+
+#. A setting: the shape of the playlists and folders on the playlist map.
+#: src/ui/settings.rs:1192
+msgid "Shape on the map"
+msgstr "マップ上の形"
+
+#. Help for the setting Shape on the map. Circles is the name of a map layout.
+#: src/ui/settings.rs:2275
+msgid "Playlists and folders on the map as circles, as squares, or as squares with rounded corners. In the Circles layout a folder stays a circle, since it holds the rest."
+msgstr "マップ上のプレイリストとフォルダーを、円、四角、または角の丸い四角で表示します。円レイアウトでは、フォルダーは中身を囲むため円のままです。"
+
+#. The shape of the playlists and folders on the playlist map: round.
+#: src/ui/settings.rs:3401
+msgid "Round"
+msgstr "丸"
+
+#. The shape of the playlists and folders on the playlist map: square.
+#: src/ui/settings.rs:3403
+msgid "Square"
+msgstr "四角"
+
+#. The shape of the playlists and folders on the playlist map: squares with rounded corners.
+#: src/ui/settings.rs:3405
+msgid "Rounded"
+msgstr "角丸"

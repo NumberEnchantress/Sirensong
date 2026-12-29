@@ -42,6 +42,9 @@ pub struct MapState {
     /// and the wedges of the folders beside it, on screen round the root.
     #[cfg(test)]
     pub(crate) boxes: Vec<(usize, Wedge, Vec<Wedge>)>,
+    /// The folder whose slice was last lit as where a drop would go.
+    #[cfg(test)]
+    pub(crate) lit_slice: Option<String>,
     hovered: Option<String>,
     /// What the view was last fitted to, to fit it again when that changes.
     fitted: Option<u64>,
@@ -115,6 +118,12 @@ impl MapState {
     /// Whether a playlist or folder is being dragged on it.
     pub(crate) fn moving(&self) -> bool {
         self.moving.is_some()
+    }
+
+    /// The folder whose slice was lit last frame as where a drop goes.
+    #[cfg(test)]
+    pub(crate) fn lit_slice(&self) -> Option<&str> {
+        self.lit_slice.as_deref()
     }
 }
 
@@ -523,16 +532,65 @@ fn band_edges(hub: Pos2, inner: f32, outer: f32, from: f32, to: f32, closed: boo
 
 /// Where a node's name goes, from the node's place on screen: outward,
 /// away from its branch, or below it.
-fn name_place(centre: Pos2, radius: f32, outward: Option<Vec2>) -> (Pos2, egui::Align2) {
+fn name_place(
+    centre: Pos2,
+    radius: f32,
+    square: bool,
+    outward: Option<Vec2>,
+) -> (Pos2, egui::Align2) {
+    // A square's side is further off towards its corners.
+    let reach = |outward: Vec2| {
+        let side = if square {
+            radius / outward.x.abs().max(outward.y.abs()).max(0.5)
+        } else {
+            radius
+        };
+        side + 5.0
+    };
     match outward {
         Some(outward) if outward.x >= 0.0 => {
-            (centre + outward * (radius + 5.0), egui::Align2::LEFT_CENTER)
+            (centre + outward * reach(outward), egui::Align2::LEFT_CENTER)
         }
         Some(outward) => (
-            centre + outward * (radius + 5.0),
+            centre + outward * reach(outward),
             egui::Align2::RIGHT_CENTER,
         ),
         None => (centre + vec2(0.0, radius + 4.0), egui::Align2::CENTER_TOP),
+    }
+}
+
+/// Fills a node in the map's shape: a circle, or a square `radius` from
+/// its centre to its sides with corners of `corner`.
+fn node_fill(painter: &egui::Painter, centre: Pos2, radius: f32, corner: f32, colour: Color32) {
+    if corner >= radius {
+        painter.circle_filled(centre, radius, colour);
+    } else {
+        painter.rect_filled(
+            Rect::from_center_size(centre, Vec2::splat(radius * 2.0)),
+            corner,
+            colour,
+        );
+    }
+}
+
+/// Outlines a node in the map's shape, `grow` outside it.
+fn node_ring(
+    painter: &egui::Painter,
+    centre: Pos2,
+    radius: f32,
+    corner: f32,
+    grow: f32,
+    stroke: Stroke,
+) {
+    if corner >= radius {
+        painter.circle_stroke(centre, radius + grow, stroke);
+    } else {
+        painter.rect_stroke(
+            Rect::from_center_size(centre, Vec2::splat((radius + grow) * 2.0)),
+            if corner > 0.0 { corner + grow } else { 0.0 },
+            stroke,
+            egui::StrokeKind::Middle,
+        );
     }
 }
 
@@ -2747,6 +2805,7 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
     // more and more as its node nears the size it shows at, so a band does
     // not jump as the map is zoomed.
     let fitted = app.settings.home.map_folder_fit;
+    let node_shape = app.settings.home.map_node_shape;
     let boxed = app.settings.home.map_loose_box;
     let mut ends = vec![0.0f32; nodes.len()];
     if tree && bands && fitted {
@@ -2775,6 +2834,7 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
                 let (at, align) = name_place(
                     centre,
                     radius,
+                    node_shape != crate::settings::MapNodeShape::Circle,
                     (!node.holds() && outward.is_finite()).then_some(outward),
                 );
                 let name = child.painter().layout_no_wrap(
@@ -2874,6 +2934,10 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
     let mut box_names: Vec<(Pos2, f32)> = Vec::new();
     #[cfg(test)]
     state.boxes.clear();
+    #[cfg(test)]
+    {
+        state.lit_slice = None;
+    }
     if tree && bands && boxed {
         let spokes = state.spokes.clone();
         for (parent, _, spoke, span) in &spokes {
@@ -3019,9 +3083,43 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
                 (drawn.here && drawn.shown > 0.5 && pointer.distance(screen(drawn.at)) <= reach)
                     .then_some((node, drawn.radius))
             })
-            .min_by(|a, b| a.1.total_cmp(&b.1))?;
-        landing(app, under.0, row, &moved.name)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(node, _)| node);
+        // Off every node but anywhere in a folder's slice, it goes into
+        // that folder: the innermost, where slices lie in one another. A
+        // node there still wins, as before.
+        let under = under.or_else(|| {
+            let band = folder_bands
+                .iter()
+                .rev()
+                .find(|band| !band.folder.is_empty() && band.contains(pointer))?;
+            nodes
+                .iter()
+                .find(|node| matches!(&node.kind, Kind::Folder(id) if *id == band.folder))
+        })?;
+        landing(app, under, row, &moved.name)
     });
+    // The slice of the folder it would go into lights up.
+    if let Some(drop) = &dropping
+        && let Some(Kind::Folder(id)) = nodes
+            .iter()
+            .find(|node| node.key == drop.to)
+            .map(|node| &node.kind)
+        && let Some(band) = folder_bands.iter().find(|band| &band.folder == id)
+    {
+        child.painter().add(band_shape(
+            band.hub,
+            band.inner,
+            band.outer,
+            band.from,
+            band.to,
+            palette.accent.gamma_multiply(0.25),
+        ));
+        #[cfg(test)]
+        {
+            state.lit_slice = Some(id.clone());
+        }
+    }
     let mut drag_started: Option<String> = None;
 
     let playing = app.playing_context_uri();
@@ -3039,7 +3137,7 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
         // Translators: the name on the map's box behind the playlists that
         // are in no folder.
         let name = gettext(app.locale, "Uncategorized").into_owned();
-        let (at, align) = name_place(at, 0.0, None);
+        let (at, align) = name_place(at, 0.0, false, None);
         names.push((0, 1.0e3, at, align, name, presence, Some(palette.text)));
     }
     // Folders' circles first, so what they hold is drawn, and hovered, on
@@ -3052,6 +3150,12 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
         let container = circles && node.container();
         let radius = (drawn.radius * zoom).max(if container { 4.0 } else { 2.5 });
         let area = Rect::from_center_size(centre, Vec2::splat(radius * 2.0));
+        // A folder's circle in Circles stays a circle: it holds the rest.
+        let corner = if container {
+            radius
+        } else {
+            node_shape.corner(radius)
+        };
         if !area.intersects(rect) || drawn.shown < 0.02 {
             continue;
         }
@@ -3082,7 +3186,14 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
         } else {
             area
         };
-        let on_it = |at: Pos2| container || at.distance(centre) <= radius + 2.0;
+        let on_it = |at: Pos2| {
+            container
+                || if corner >= radius {
+                    at.distance(centre) <= radius + 2.0
+                } else {
+                    area.expand(2.0).contains(at)
+                }
+        };
         // A playlist or folder can be dragged somewhere else, and in
         // Sirensong custom order anything.
         let movable = !picking && editable && row_of(node, custom).is_some();
@@ -3180,7 +3291,7 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
         } else {
             match &node.kind {
                 Kind::Library => {
-                    painter.circle_filled(centre, radius, palette.accent);
+                    node_fill(&painter, centre, radius, corner, palette.accent);
                     let size = radius * 1.1;
                     Icon::Library
                         .image(palette.on_accent, size)
@@ -3189,12 +3300,26 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
                 // Nothing, unless something is being dropped on it.
                 Kind::Folder(_) | Kind::Group(_) if bare => {
                     if landing_here || drop_here {
-                        painter.circle_stroke(centre, radius, Stroke::new(2.0, palette.accent));
+                        node_ring(
+                            &painter,
+                            centre,
+                            radius,
+                            corner,
+                            0.0,
+                            Stroke::new(2.0, palette.accent),
+                        );
                     }
                 }
                 Kind::Folder(_) | Kind::Group(_) => {
-                    painter.circle_filled(centre, radius, palette.surface_active);
-                    painter.circle_stroke(centre, radius, Stroke::new(1.0, palette.secondary));
+                    node_fill(&painter, centre, radius, corner, palette.surface_active);
+                    node_ring(
+                        &painter,
+                        centre,
+                        radius,
+                        corner,
+                        0.0,
+                        Stroke::new(1.0, palette.secondary),
+                    );
                     let icon = match &node.kind {
                         Kind::Group(LibraryShelf::Albums) => Icon::Disc,
                         Kind::Group(LibraryShelf::Artists) => Icon::Mic,
@@ -3206,16 +3331,16 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
                     icon.image(palette.secondary, size)
                         .paint_at(&child, Rect::from_center_size(centre, Vec2::splat(size)));
                 }
-                Kind::Item(Page::LikedSongs) => super::sidebar::liked_cover(&child, area, radius),
+                Kind::Item(Page::LikedSongs) => super::sidebar::liked_cover(&child, area, corner),
                 Kind::Item(Page::LocalFiles) => {
-                    super::sidebar::local_files_cover(&child, &palette, area, radius);
+                    super::sidebar::local_files_cover(&child, &palette, area, corner);
                 }
                 Kind::Item(_) => super::widgets::paint_cover(
                     &child,
                     &palette,
                     node.image.as_deref(),
                     area,
-                    radius,
+                    corner,
                     if node.round { Icon::User } else { Icon::Music },
                     Some(&art),
                 ),
@@ -3232,16 +3357,22 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
             if !node.holds()
                 && let Some(colour) = colour
             {
-                painter.circle_stroke(
+                node_ring(
+                    &painter,
                     centre,
-                    radius + 0.5,
+                    radius,
+                    corner,
+                    0.5,
                     Stroke::new(1.5, colour.gamma_multiply(0.85)),
                 );
             }
             if (is_playing || pointed || landing_here || node.matched) && !bare {
-                painter.circle_stroke(
+                node_ring(
+                    &painter,
                     centre,
-                    radius + 2.0,
+                    radius,
+                    corner,
+                    2.0,
                     Stroke::new(
                         if node.matched { 3.0 } else { 2.0 },
                         if is_playing || drop_here || landing_here || node.matched {
@@ -3269,6 +3400,7 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
                 let (at, align) = name_place(
                     centre,
                     radius,
+                    corner < radius,
                     (tree && !node.holds() && outward.is_finite()).then_some(outward),
                 );
                 let rank = if node.holds() { 0 } else { 1 };
@@ -3369,8 +3501,22 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
                 4.0,
             ));
         }
-        painter.circle_filled(pointer, radius, palette.surface_active.gamma_multiply(0.85));
-        painter.circle_stroke(pointer, radius, Stroke::new(2.0, palette.accent));
+        let corner = node_shape.corner(radius);
+        node_fill(
+            &painter,
+            pointer,
+            radius,
+            corner,
+            palette.surface_active.gamma_multiply(0.85),
+        );
+        node_ring(
+            &painter,
+            pointer,
+            radius,
+            corner,
+            0.0,
+            Stroke::new(2.0, palette.accent),
+        );
         let text = dropping
             .as_ref()
             .map_or_else(|| moved.name.clone(), |drop| drop.text.clone());

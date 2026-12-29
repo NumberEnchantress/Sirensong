@@ -779,7 +779,10 @@ the folder that holds it; **Shorter branch for Uncategorized**
 (off, `"map_loose_near"`) ends that branch halfway out to the folders
 beside it. **A box behind Uncategorized** (off, `"map_loose_box"`)
 draws one behind that branch, white on a dark theme and black on a light
-one, ending or running on as the folders' colours do. **Playlists in a folder on the map** (`"map_leaves"`) lays out
+one, ending or running on as the folders' colours do. **Shape on the map**
+(`"map_node_shape"`) draws playlists and folders as **Round** circles (the
+default, `"circle"`), **Square** (`"square"`) or **Rounded** squares
+(`"rounded"`); in the Circles layout a folder stays a circle. **Playlists in a folder on the map** (`"map_leaves"`) lays out
 what a folder holds: **Line** (the default, `"line"`) from the centre out
 in the order the Library is sorted by, more than eight in rows; **Grid**
 (`"grid"`) always in rows, fewer and wider. The rows are arcs across the

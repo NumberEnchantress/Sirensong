@@ -6723,3 +6723,28 @@ msgstr "시각화: {kind}"
 #: src/ui/keys.rs:400
 msgid "Next visualizer"
 msgstr "다음 시각화"
+
+#. A setting: the shape of the playlists and folders on the playlist map.
+#: src/ui/settings.rs:1192
+msgid "Shape on the map"
+msgstr "지도의 모양"
+
+#. Help for the setting Shape on the map. Circles is the name of a map layout.
+#: src/ui/settings.rs:2275
+msgid "Playlists and folders on the map as circles, as squares, or as squares with rounded corners. In the Circles layout a folder stays a circle, since it holds the rest."
+msgstr "지도의 재생목록과 폴더를 원, 사각형 또는 모서리가 둥근 사각형으로 표시합니다. 원 레이아웃에서는 폴더가 나머지를 담고 있으므로 원으로 유지됩니다."
+
+#. The shape of the playlists and folders on the playlist map: round.
+#: src/ui/settings.rs:3401
+msgid "Round"
+msgstr "원형"
+
+#. The shape of the playlists and folders on the playlist map: square.
+#: src/ui/settings.rs:3403
+msgid "Square"
+msgstr "사각형"
+
+#. The shape of the playlists and folders on the playlist map: squares with rounded corners.
+#: src/ui/settings.rs:3405
+msgid "Rounded"
+msgstr "둥근 모서리"

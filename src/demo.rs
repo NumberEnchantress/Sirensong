@@ -12517,6 +12517,103 @@ mod tests {
         app.backend.shutdown();
     }
 
+    /// In the tree, a playlist let go anywhere in a folder's slice, off
+    /// every node, goes into that folder, and the slice lights up while it
+    /// would (round 167; before, only the folder's own circle took it).
+    /// Without slices drawn there is no slice to drop on.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn a_playlist_dropped_anywhere_in_a_folders_slice_goes_into_it() {
+        use crate::folders::Row;
+        let (ctx, mut app) = accessible_app("map-slice-drop");
+        apply_flags(&mut app, None, Some("playlist-map,folders"));
+        app.settings.home.map_layout = crate::settings::MapLayout::Tree;
+        app.local_ready = true;
+        app.auth = AuthStatus::Connected {
+            username: "demo".into(),
+        };
+        let rows = app.rootlist.clone();
+        app.adopt_rootlist_offline(rows);
+        assert!(app.folders_editable());
+        let name = app
+            .library
+            .playlists
+            .get()
+            .and_then(|list| list.iter().find(|playlist| playlist.id == "pl4"))
+            .expect("pl4")
+            .name
+            .clone();
+        let pl4 = Row::Playlist("spotify:playlist:pl4".into());
+        assert_eq!(crate::folders::parent(&app.rootlist, &pl4), None);
+
+        // On Focus's slice, well clear of every node: out from the centre
+        // along the line of what Focus holds, past its last playlist,
+        // where its colour still reaches over the names.
+        let bare_point = |tree: &egui::accesskit::TreeUpdate| {
+            let root = map_node(tree, "Library").expect("the centre");
+            let inside = map_node(tree, "Late night focus").expect("what Focus holds");
+            let nodes = map_nodes(tree);
+            let along = inside.center() - root.center();
+            let across = egui::vec2(-along.y, along.x).normalized();
+            (10..30)
+                .flat_map(|step| {
+                    [0.0, 4.0, -4.0].map(|off| {
+                        root.center() + along * (step as f32 / 10.0) + across * off
+                    })
+                })
+                .find(|at| {
+                    nodes
+                        .iter()
+                        .all(|(_, rect)| !rect.expand(12.0).contains(*at))
+                })
+                .expect("a bare point of the slice")
+        };
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let drag = |app: &mut App, from: egui::Pos2, to: egui::Pos2| -> Option<String> {
+            frame_events(
+                &ctx,
+                app,
+                vec![egui::Event::PointerMoved(from), button(from, true)],
+            );
+            for step in 1..=10 {
+                let at = from + (to - from) * (step as f32 / 10.0);
+                frame_events(&ctx, app, vec![egui::Event::PointerMoved(at)]);
+            }
+            assert!(app.playlist_map.moving(), "it is being moved");
+            let lit = app.playlist_map.lit_slice().map(str::to_string);
+            frame_events(&ctx, app, vec![button(to, false)]);
+            for _ in 0..3 {
+                frame_events(&ctx, app, vec![]);
+            }
+            lit
+        };
+
+        // No slices drawn: let go there, it stays where it was.
+        app.settings.home.map_folder_backgrounds = false;
+        let tree = settled_map(&ctx, &mut app, vec![]);
+        let from = map_node(&tree, &name).expect("pl4 in view").center();
+        let to = bare_point(&tree);
+        assert_eq!(drag(&mut app, from, to), None, "no slice to light");
+        assert_eq!(crate::folders::parent(&app.rootlist, &pl4), None);
+
+        app.settings.home.map_folder_backgrounds = true;
+        let tree = settled_map(&ctx, &mut app, vec![]);
+        let from = map_node(&tree, &name).expect("pl4 in view").center();
+        let to = bare_point(&tree);
+        assert_eq!(drag(&mut app, from, to).as_deref(), Some("f1"), "lit");
+        assert_eq!(
+            crate::folders::parent(&app.rootlist, &pl4).as_deref(),
+            Some("f1"),
+            "dropped on Focus's slice, it is in Focus"
+        );
+        app.backend.shutdown();
+    }
+
     /// A right click (on a phone, a long press) on a folder's band opens the
     /// menu its node has, with "New playlist here", and leaves it shut.
     #[cfg(feature = "demo")]
@@ -12738,6 +12835,48 @@ mod tests {
             app.backend.shutdown();
         }
         crate::ui::phone::panes::TEST_PANES.with(|panes| panes.set(false));
+    }
+
+    /// The map's playlists and folders can be squares, or squares with
+    /// rounded corners, rather than circles (round 167): then none of them
+    /// is painted as a circle. Circles stay the default.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn the_maps_nodes_can_be_square() {
+        use crate::settings::{MapNodeShape, Settings};
+        let older: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(older.home.map_node_shape, MapNodeShape::Circle);
+        let saved: Settings =
+            serde_json::from_str(r#"{"home":{"map_node_shape":"rounded"}}"#).unwrap();
+        assert_eq!(saved.home.map_node_shape, MapNodeShape::Rounded);
+        let again: Settings = serde_json::from_str(&serde_json::to_string(&saved).unwrap()).unwrap();
+        assert_eq!(again.home.map_node_shape, MapNodeShape::Rounded);
+
+        let (ctx, mut app) = accessible_app("map-square");
+        apply_flags(&mut app, None, Some("playlist-map,folders"));
+        app.settings.home.map_layout = crate::settings::MapLayout::Tree;
+        // How many nodes have a circle of their own size round them.
+        let round = |app: &mut App| {
+            let tree = settled_map(&ctx, app, vec![]);
+            let nodes = map_nodes(&tree);
+            let circles = painted_circles(&ctx, app);
+            nodes
+                .iter()
+                .filter(|(_, rect)| {
+                    rect.width() > 6.0
+                        && circles.iter().any(|(centre, radius)| {
+                            centre.distance(rect.center()) < 0.75
+                                && (radius - rect.width() / 2.0).abs() < 3.0
+                        })
+                })
+                .count()
+        };
+        assert!(round(&mut app) > 0, "circles at first");
+        for shape in [MapNodeShape::Square, MapNodeShape::Rounded] {
+            app.settings.home.map_node_shape = shape;
+            assert_eq!(round(&mut app), 0, "{shape:?}");
+        }
+        app.backend.shutdown();
     }
 
     /// The circles one frame paints, as centre and radius, read from what

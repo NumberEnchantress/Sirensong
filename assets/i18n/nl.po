@@ -6807,3 +6807,28 @@ msgstr "Visualisatie: {kind}"
 #: src/ui/keys.rs:400
 msgid "Next visualizer"
 msgstr "Volgende visualisatie"
+
+#. A setting: the shape of the playlists and folders on the playlist map.
+#: src/ui/settings.rs:1192
+msgid "Shape on the map"
+msgstr "Vorm op de kaart"
+
+#. Help for the setting Shape on the map. Circles is the name of a map layout.
+#: src/ui/settings.rs:2275
+msgid "Playlists and folders on the map as circles, as squares, or as squares with rounded corners. In the Circles layout a folder stays a circle, since it holds the rest."
+msgstr "Afspeellijsten en mappen op de kaart als cirkels, als vierkanten of als vierkanten met afgeronde hoeken. In de indeling Cirkels blijft een map een cirkel, omdat die de rest bevat."
+
+#. The shape of the playlists and folders on the playlist map: round.
+#: src/ui/settings.rs:3401
+msgid "Round"
+msgstr "Rond"
+
+#. The shape of the playlists and folders on the playlist map: square.
+#: src/ui/settings.rs:3403
+msgid "Square"
+msgstr "Vierkant"
+
+#. The shape of the playlists and folders on the playlist map: squares with rounded corners.
+#: src/ui/settings.rs:3405
+msgid "Rounded"
+msgstr "Afgerond"

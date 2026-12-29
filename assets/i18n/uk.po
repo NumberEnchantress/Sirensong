@@ -6846,3 +6846,28 @@ msgstr "Візуалізатор: {kind}"
 #: src/ui/keys.rs:400
 msgid "Next visualizer"
 msgstr "Наступний візуалізатор"
+
+#. A setting: the shape of the playlists and folders on the playlist map.
+#: src/ui/settings.rs:1192
+msgid "Shape on the map"
+msgstr "Форма на мапі"
+
+#. Help for the setting Shape on the map. Circles is the name of a map layout.
+#: src/ui/settings.rs:2275
+msgid "Playlists and folders on the map as circles, as squares, or as squares with rounded corners. In the Circles layout a folder stays a circle, since it holds the rest."
+msgstr "Плейлисти й теки на мапі у вигляді кіл, квадратів або квадратів із заокругленими кутами. У розкладці «Кола» тека лишається колом, бо містить решту."
+
+#. The shape of the playlists and folders on the playlist map: round.
+#: src/ui/settings.rs:3401
+msgid "Round"
+msgstr "Круглі"
+
+#. The shape of the playlists and folders on the playlist map: square.
+#: src/ui/settings.rs:3403
+msgid "Square"
+msgstr "Квадратні"
+
+#. The shape of the playlists and folders on the playlist map: squares with rounded corners.
+#: src/ui/settings.rs:3405
+msgid "Rounded"
+msgstr "Заокруглені"

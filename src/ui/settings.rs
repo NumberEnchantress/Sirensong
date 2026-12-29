@@ -1188,6 +1188,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let loose_near = gettext(locale, "Shorter branch for Uncategorized");
     // Translators: A setting: how the playlist map's tree lays out the playlists in a folder.
     let map_leaves = gettext(locale, "Playlists in a folder on the map");
+    // Translators: A setting: the shape of the playlists and folders on the playlist map.
+    let node_shape = gettext(locale, "Shape on the map");
     // Translators: A setting: folders in the Library list are marked in the same colours as on the playlist map.
     let sidebar_colours = gettext(locale, "Folder colours in the Library");
     let player_bar_vis_click = if cfg!(target_os = "android") {
@@ -2264,6 +2266,13 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             gettext(
                 locale,
                 "White on a dark theme and black on a light one, behind the Uncategorized branch. It stops or runs out to the edge as the folders' colours do.",
+            ),
+        ),
+        RowText::new(
+            node_shape.clone(),
+            gettext(
+                locale,
+                "Playlists and folders on the map as circles, as squares, or as squares with rounded corners. In the Circles layout a folder stays a circle, since it holds the rest.",
             ),
         ),
     ];
@@ -3379,6 +3388,56 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                                 });
                                 if response.clicked() && !selected {
                                     app.settings.home.map_leaves = *mode;
+                                    changed = true;
+                                }
+                            }
+                        });
+                    },
+                );
+            }
+            {
+                use crate::settings::MapNodeShape;
+                // Translators: The shape of the playlists and folders on the playlist map: round.
+                let circle = gettext(locale, "Round");
+                // Translators: The shape of the playlists and folders on the playlist map: square.
+                let square = gettext(locale, "Square");
+                // Translators: The shape of the playlists and folders on the playlist map: squares with rounded corners.
+                let rounded = gettext(locale, "Rounded");
+                let choices = [
+                    (MapNodeShape::Circle, circle),
+                    (MapNodeShape::Square, square),
+                    (MapNodeShape::Rounded, rounded),
+                ];
+                let choices_width = choices
+                    .iter()
+                    .map(|(_, label)| theme::soft_button_width(ui, label))
+                    .sum::<f32>()
+                    + 6.0 * (choices.len() - 1) as f32;
+                filtered_row_sized(
+                    ui,
+                    &palette,
+                    &needle,
+                    &home_map,
+                    &home_rows[18],
+                    choices_width,
+                    |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 6.0;
+                            // Laid right to left, so the last choice goes first.
+                            for (shape, label) in choices.iter().rev() {
+                                let selected = app.settings.home.map_node_shape == *shape;
+                                let response =
+                                    theme::soft_button(ui, &palette, None, label, selected);
+                                response.widget_info(|| {
+                                    egui::WidgetInfo::selected(
+                                        egui::WidgetType::RadioButton,
+                                        true,
+                                        selected,
+                                        &**label,
+                                    )
+                                });
+                                if response.clicked() && !selected {
+                                    app.settings.home.map_node_shape = *shape;
                                     changed = true;
                                 }
                             }
