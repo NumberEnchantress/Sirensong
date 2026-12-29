@@ -1761,6 +1761,41 @@ impl BarLayout {
     }
 }
 
+/// The Shuffle button's menu, on a right click or a long touch while the
+/// menu is on in Settings: the shuffle modes, the one in use ticked, and
+/// the way to Shuffle's settings (#168).
+fn shuffle_menu(app: &mut App, tile: &egui::Response) {
+    use crate::settings::ShuffleMode;
+    let palette = app.palette;
+    let locale = app.locale;
+    egui::Popup::context_menu(tile)
+        .id(egui::Id::new("shuffle-menu"))
+        .frame(super::widgets::menu_frame(&palette))
+        .show(|ui| {
+            // Room for the note on other devices to wrap in.
+            ui.set_max_width(260.0);
+            for mode in [ShuffleMode::Spotify, ShuffleMode::Even, ShuffleMode::Custom] {
+                let current = app.settings.shuffle_mode == mode;
+                let label = super::settings::shuffle_mode_label(locale, mode);
+                if super::widgets::menu_item(ui, &palette, current.then_some(Icon::Check), &label)
+                    && !current
+                {
+                    app.actions.push(Action::SetShuffleMode(mode));
+                }
+            }
+            if !app.plays_on_this_computer() {
+                super::widgets::menu_separator(ui, &palette);
+                super::settings::shuffle_elsewhere(ui, &palette, locale);
+            }
+            super::widgets::menu_separator(ui, &palette);
+            // Translators: In the Shuffle button's menu: opens the Shuffle section of Settings.
+            if super::widgets::menu_item(ui, &palette, None, &gettext(locale, "Shuffle settings…"))
+            {
+                app.actions.push(Action::OpenShuffleSettings);
+            }
+        });
+}
+
 /// Shuffle, previous, play or pause, next and repeat, as tiles in a row
 /// centred on `centre`, `scale` times their size in the bar. Shuffle and
 /// repeat are switches: pressed in while on. Returns the row's room.
@@ -1805,17 +1840,19 @@ pub(super) fn transport_buttons(
     };
 
     let mut cell = centered(ui, slot(widths[0]));
-    if theme::tile_button(
+    let shuffle_tile = theme::tile_button(
         &mut cell,
         &palette,
         Icon::Shuffle,
         widths[0],
         switch(shuffle),
         &gettext(app.locale, "Shuffle"),
-    )
-    .clicked()
-    {
+    );
+    if shuffle_tile.clicked() {
         app.actions.push(Action::ToggleShuffle);
+    }
+    if app.settings.shuffle_menu {
+        shuffle_menu(app, &shuffle_tile);
     }
 
     let mut cell = centered(ui, slot(widths[1]));

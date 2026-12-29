@@ -13,6 +13,8 @@ use super::widgets;
 
 const PLAYBACK_DIRTY_ID: &str = "playback-settings-dirty";
 pub(crate) const PERSONAL_APP_FOCUS_ID: &str = "focus-personal-app-setup";
+/// Set by the Shuffle button's menu: the page scrolls to the Shuffle section.
+pub(crate) const SHUFFLE_FOCUS_ID: &str = "focus-shuffle-settings";
 const SETTINGS_FILTER_ID: &str = "settings-filter";
 /// How wide Vacuum's field for a seed of your own is.
 const SEED_FIELD_WIDTH: f32 = 240.0;
@@ -343,6 +345,78 @@ fn release_notes_url() -> String {
         crate::updates::REPOSITORY,
         crate::updates::VERSION
     )
+}
+
+/// A shuffle mode's name, in Settings and the Shuffle button's menu.
+pub(crate) fn shuffle_mode_label(
+    locale: crate::i18n::Locale,
+    mode: crate::settings::ShuffleMode,
+) -> String {
+    use crate::settings::ShuffleMode;
+    match mode {
+        // Translators: A shuffle mode: Spotify's own way of shuffling.
+        ShuffleMode::Spotify => pgettext(locale, "shuffle mode", "Spotify").into_owned(),
+        // Translators: A shuffle mode: every order of the songs is as likely as any other.
+        ShuffleMode::Even => pgettext(locale, "shuffle mode", "Even").into_owned(),
+        // Translators: A shuffle mode: by rules the listener sets.
+        ShuffleMode::Custom => pgettext(locale, "shuffle mode", "Custom").into_owned(),
+    }
+}
+
+/// Said where the shuffle modes are offered while another device plays.
+pub(crate) fn shuffle_elsewhere_note(locale: crate::i18n::Locale) -> String {
+    // Translators: Under the shuffle modes, while another device plays. Even and Custom are shuffle modes.
+    gettext(
+        locale,
+        "Even and Custom work when playing on this computer. Other devices shuffle their own way.",
+    )
+    .into_owned()
+}
+
+/// `shuffle_elsewhere_note`, wrapped to the room there is.
+pub(crate) fn shuffle_elsewhere(ui: &mut egui::Ui, palette: &Palette, locale: crate::i18n::Locale) {
+    ui.add(
+        egui::Label::new(
+            egui::RichText::new(shuffle_elsewhere_note(locale))
+                .font(theme::regular(13.0))
+                .color(palette.secondary),
+        )
+        .wrap()
+        .selectable(false),
+    );
+}
+
+/// A row of choices laid out as soft buttons, right to left as the other
+/// choice rows are. Returns the choice clicked, if any.
+fn choice_buttons<T: Copy + PartialEq>(
+    ui: &mut egui::Ui,
+    palette: &Palette,
+    choices: &[(T, String)],
+    current: T,
+) -> Option<T> {
+    let mut picked = None;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        for (value, label) in choices.iter().rev() {
+            let selected = current == *value;
+            let response = theme::soft_button(ui, palette, None, label, selected);
+            response.widget_info(|| {
+                egui::WidgetInfo::selected(egui::WidgetType::RadioButton, true, selected, &**label)
+            });
+            if response.clicked() && !selected {
+                picked = Some(*value);
+            }
+        }
+    });
+    picked
+}
+
+fn choices_width<T>(ui: &egui::Ui, choices: &[(T, String)]) -> f32 {
+    choices
+        .iter()
+        .map(|(_, label)| theme::soft_button_width(ui, label))
+        .sum::<f32>()
+        + 6.0 * choices.len().saturating_sub(1) as f32
 }
 
 /// A reason a row is greyed out: it needs `setting` on.
@@ -2866,6 +2940,250 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 }
             }
         });
+    }
+
+    // How Shuffle orders the songs (#168). Shown whether or not the Shuffle
+    // button's menu is on.
+    {
+        use crate::settings::{ShuffleFavour, ShuffleMode};
+        let shuffle_title = gettext(locale, "Shuffle");
+        // Translators: A setting: how the Shuffle button orders the songs.
+        let shuffle_order = gettext(locale, "Shuffle order");
+        // Translators: A setting of the Custom shuffle.
+        let spread_artists = gettext(locale, "Spread out artists");
+        // Translators: A setting of the Custom shuffle.
+        let spread_albums = gettext(locale, "Spread out albums");
+        // Translators: A setting of the Custom shuffle: songs played lately come later.
+        let hold_back = gettext(locale, "Hold back songs played lately");
+        // Translators: A setting of the Custom shuffle: which songs come up sooner.
+        let favour = gettext(locale, "Favour");
+        // Translators: A setting of the Custom shuffle.
+        let albums_together = gettext(locale, "Keep albums together");
+        // Translators: A setting of the Custom shuffle: the same songs always come in the same order.
+        let repeatable = gettext(locale, "Same order every time");
+        // Translators: A setting of the Custom shuffle: a number that picks which order the songs come in.
+        let order_number = gettext(locale, "Order number");
+        // Translators: A setting: the Shuffle button opens a menu of the shuffle modes.
+        let shuffle_menu = gettext(locale, "Menu on the Shuffle button");
+        let custom = app.settings.shuffle_mode == ShuffleMode::Custom;
+        let repeatable_on = app.settings.shuffle_rules.repeatable;
+        let shuffle_rows = [
+            RowText::new(
+                shuffle_order.clone(),
+                gettext(
+                    locale,
+                    // Translators: Explains the setting Shuffle order. Spotify, Even and Custom are its choices.
+                    "Spotify shuffles its own way. Even makes every order as likely as any other. Custom follows the rules below.",
+                ),
+            ),
+            RowText::new(
+                spread_artists.clone(),
+                gettext(
+                    locale,
+                    // Translators: Explains the setting Spread out artists.
+                    "No two songs by the same artist in a row, where it can be helped.",
+                ),
+            )
+            .when(custom),
+            RowText::new(
+                spread_albums.clone(),
+                gettext(
+                    locale,
+                    // Translators: Explains the setting Spread out albums.
+                    "No two songs from the same album in a row, where it can be helped.",
+                ),
+            )
+            .when(custom),
+            RowText::new(
+                hold_back.clone(),
+                gettext(
+                    locale,
+                    // Translators: Explains the setting Hold back songs played lately.
+                    "How strongly the songs you played lately wait towards the end. At 0 they take their chances with the rest.",
+                ),
+            )
+            .when(custom),
+            RowText::new(
+                favour.clone(),
+                gettext(
+                    locale,
+                    // Translators: Explains the setting Favour of the Custom shuffle.
+                    "Which songs tend to come up sooner.",
+                ),
+            )
+            .when(custom),
+            RowText::new(
+                albums_together.clone(),
+                gettext(
+                    locale,
+                    // Translators: Explains the setting Keep albums together.
+                    "An album's songs play one after another in the album's order, and the albums are shuffled.",
+                ),
+            )
+            .when(custom),
+            RowText::new(
+                repeatable.clone(),
+                gettext(
+                    locale,
+                    // Translators: Explains the setting Same order every time.
+                    "The same songs come in the same order each time you shuffle them.",
+                ),
+            )
+            .when(custom),
+            RowText::new(
+                order_number,
+                gettext(
+                    locale,
+                    // Translators: Explains the setting Order number.
+                    "Another number gives another order.",
+                ),
+            )
+            .when(custom && repeatable_on),
+            RowText::new(
+                shuffle_menu.clone(),
+                if app.phone {
+                    gettext(
+                        locale,
+                        // Translators: Explains the setting Menu on the Shuffle button, on a phone.
+                        "Touch and hold the Shuffle button to choose how it shuffles.",
+                    )
+                } else {
+                    gettext(
+                        locale,
+                        // Translators: Explains the setting Menu on the Shuffle button.
+                        "Right-click the Shuffle button to choose how it shuffles.",
+                    )
+                },
+            ),
+        ];
+        let focus = ui
+            .data_mut(|data| data.remove_temp::<bool>(egui::Id::new(SHUFFLE_FOCUS_ID)))
+            .unwrap_or(false);
+        if shows(SettingsCategory::Listening)
+            && section_matches(&needle, &shuffle_title, &shuffle_rows)
+        {
+            any_visible = true;
+            heading.show(ui, &palette, locale, SettingsCategory::Listening);
+            let top = ui.cursor().min.y;
+            section(ui, &palette, &shuffle_title, |ui| {
+                let modes: Vec<(ShuffleMode, String)> =
+                    [ShuffleMode::Spotify, ShuffleMode::Even, ShuffleMode::Custom]
+                        .into_iter()
+                        .map(|mode| (mode, shuffle_mode_label(locale, mode)))
+                        .collect();
+                let width = choices_width(ui, &modes);
+                filtered_row_sized(
+                    ui,
+                    &palette,
+                    &needle,
+                    &shuffle_title,
+                    &shuffle_rows[0],
+                    width,
+                    |ui| {
+                        if let Some(mode) =
+                            choice_buttons(ui, &palette, &modes, app.settings.shuffle_mode)
+                        {
+                            // Through the action, so that an order playing
+                            // here changes behind the playing song.
+                            app.actions.push(Action::SetShuffleMode(mode));
+                        }
+                    },
+                );
+                if !app.plays_on_this_computer() {
+                    shuffle_elsewhere(ui, &palette, locale);
+                    ui.add_space(10.0);
+                }
+                let rules = &mut app.settings.shuffle_rules;
+                filtered_row(ui, &palette, &needle, &shuffle_title, &shuffle_rows[1], |ui| {
+                    changed |= widgets::switch(ui, &palette, &spread_artists, &mut rules.spread_artists)
+                        .changed();
+                });
+                filtered_row(ui, &palette, &needle, &shuffle_title, &shuffle_rows[2], |ui| {
+                    changed |= widgets::switch(ui, &palette, &spread_albums, &mut rules.spread_albums)
+                        .changed();
+                });
+                filtered_row(ui, &palette, &needle, &shuffle_title, &shuffle_rows[3], |ui| {
+                    changed |= setting_slider(
+                        ui,
+                        &palette,
+                        &mut rules.hold_back,
+                        0..=100,
+                        |slider| slider,
+                        |value| value,
+                    )
+                    .changed();
+                });
+                let favours: Vec<(ShuffleFavour, String)> = vec![
+                    (
+                        ShuffleFavour::None,
+                        // Translators: A choice of the Custom shuffle's Favour setting: no songs are favoured.
+                        pgettext(locale, "shuffle favour", "None").into_owned(),
+                    ),
+                    (
+                        ShuffleFavour::RarelyPlayed,
+                        // Translators: A choice of the Custom shuffle's Favour setting.
+                        pgettext(locale, "shuffle favour", "Rarely played").into_owned(),
+                    ),
+                    (
+                        ShuffleFavour::LongAgoAdded,
+                        // Translators: A choice of the Custom shuffle's Favour setting: songs added to the playlist long ago.
+                        pgettext(locale, "shuffle favour", "Added long ago").into_owned(),
+                    ),
+                    (
+                        ShuffleFavour::Liked,
+                        // Translators: A choice of the Custom shuffle's Favour setting: songs in Liked Songs.
+                        pgettext(locale, "shuffle favour", "Liked").into_owned(),
+                    ),
+                ];
+                let width = choices_width(ui, &favours);
+                filtered_row_sized(
+                    ui,
+                    &palette,
+                    &needle,
+                    &shuffle_title,
+                    &shuffle_rows[4],
+                    width,
+                    |ui| {
+                        if let Some(choice) = choice_buttons(ui, &palette, &favours, rules.favour) {
+                            rules.favour = choice;
+                            changed = true;
+                        }
+                    },
+                );
+                filtered_row(ui, &palette, &needle, &shuffle_title, &shuffle_rows[5], |ui| {
+                    changed |=
+                        widgets::switch(ui, &palette, &albums_together, &mut rules.albums_together)
+                            .changed();
+                });
+                filtered_row(ui, &palette, &needle, &shuffle_title, &shuffle_rows[6], |ui| {
+                    changed |=
+                        widgets::switch(ui, &palette, &repeatable, &mut rules.repeatable).changed();
+                });
+                filtered_row(ui, &palette, &needle, &shuffle_title, &shuffle_rows[7], |ui| {
+                    changed |= setting_slider(
+                        ui,
+                        &palette,
+                        &mut rules.seed,
+                        1..=999,
+                        |slider| slider,
+                        |value| value,
+                    )
+                    .changed();
+                });
+                filtered_row(ui, &palette, &needle, &shuffle_title, &shuffle_rows[8], |ui| {
+                    changed |=
+                        widgets::switch(ui, &palette, &shuffle_menu, &mut app.settings.shuffle_menu)
+                            .changed();
+                });
+            });
+            if focus {
+                let rect = egui::Rect::from_min_max(
+                    egui::pos2(ui.min_rect().left(), top),
+                    egui::pos2(ui.min_rect().right(), ui.cursor().min.y),
+                );
+                ui.scroll_to_rect(rect, Some(Align::TOP));
+            }
+        }
     }
 
     // The queue's own, which decides how often Spotify is asked for it.

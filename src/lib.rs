@@ -58,6 +58,7 @@ pub mod resample;
 pub mod search_log;
 pub mod session_reads;
 pub mod settings;
+pub mod shuffle;
 pub mod single_instance;
 pub mod sink;
 pub mod skin;

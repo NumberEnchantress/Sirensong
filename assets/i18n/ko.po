@@ -6748,3 +6748,150 @@ msgstr "사각형"
 #: src/ui/settings.rs:3405
 msgid "Rounded"
 msgstr "둥근 모서리"
+
+#. In the Shuffle button's menu: opens the Shuffle section of Settings.
+#: src/ui/player_bar.rs:1792
+msgid "Shuffle settings…"
+msgstr "셔플 설정…"
+
+#. A shuffle mode: Spotify's own way of shuffling.
+#: src/ui/settings.rs:358
+msgctxt "shuffle mode"
+msgid "Spotify"
+msgstr "Spotify"
+
+#. A shuffle mode: every order of the songs is as likely as any other.
+#: src/ui/settings.rs:360
+msgctxt "shuffle mode"
+msgid "Even"
+msgstr "균등"
+
+#. A shuffle mode: by rules the listener sets.
+#: src/ui/settings.rs:362
+msgctxt "shuffle mode"
+msgid "Custom"
+msgstr "사용자 지정"
+
+#. Under the shuffle modes, while another device plays. Even and Custom are shuffle modes.
+#: src/ui/settings.rs:371
+msgid "Even and Custom work when playing on this computer. Other devices shuffle their own way."
+msgstr "균등과 사용자 지정은 이 컴퓨터에서 재생할 때 적용됩니다. 다른 기기는 자체 방식으로 섞습니다."
+
+#. A setting: how the Shuffle button orders the songs.
+#: src/ui/settings.rs:2951
+msgid "Shuffle order"
+msgstr "셔플 순서"
+
+#. A setting of the Custom shuffle.
+#: src/ui/settings.rs:2953
+msgid "Spread out artists"
+msgstr "아티스트 분산"
+
+#. A setting of the Custom shuffle.
+#: src/ui/settings.rs:2955
+msgid "Spread out albums"
+msgstr "앨범 분산"
+
+#. A setting of the Custom shuffle: songs played lately come later.
+#: src/ui/settings.rs:2957
+msgid "Hold back songs played lately"
+msgstr "최근 재생한 곡 뒤로 미루기"
+
+#. A setting of the Custom shuffle: which songs come up sooner.
+#: src/ui/settings.rs:2959
+msgid "Favour"
+msgstr "우선"
+
+#. A setting of the Custom shuffle.
+#: src/ui/settings.rs:2961
+msgid "Keep albums together"
+msgstr "앨범 함께 유지"
+
+#. A setting of the Custom shuffle: the same songs always come in the same order.
+#: src/ui/settings.rs:2963
+msgid "Same order every time"
+msgstr "매번 같은 순서"
+
+#. A setting of the Custom shuffle: a number that picks which order the songs come in.
+#: src/ui/settings.rs:2965
+msgid "Order number"
+msgstr "순서 번호"
+
+#. A setting: the Shuffle button opens a menu of the shuffle modes.
+#: src/ui/settings.rs:2967
+msgid "Menu on the Shuffle button"
+msgstr "셔플 버튼 메뉴"
+
+#. Explains the setting Shuffle order. Spotify, Even and Custom are its choices.
+#: src/ui/settings.rs:2976
+msgid "Spotify shuffles its own way. Even makes every order as likely as any other. Custom follows the rules below."
+msgstr "Spotify는 자체 방식으로 섞습니다. 균등은 모든 순서가 같은 확률이 됩니다. 사용자 지정은 아래 규칙을 따릅니다."
+
+#. Explains the setting Spread out artists.
+#: src/ui/settings.rs:2984
+msgid "No two songs by the same artist in a row, where it can be helped."
+msgstr "가능한 한 같은 아티스트의 곡이 연달아 나오지 않게 합니다."
+
+#. Explains the setting Spread out albums.
+#: src/ui/settings.rs:2993
+msgid "No two songs from the same album in a row, where it can be helped."
+msgstr "가능한 한 같은 앨범의 곡이 연달아 나오지 않게 합니다."
+
+#. Explains the setting Hold back songs played lately.
+#: src/ui/settings.rs:3002
+msgid "How strongly the songs you played lately wait towards the end. At 0 they take their chances with the rest."
+msgstr "최근 재생한 곡을 얼마나 뒤로 미룰지 정합니다. 0이면 다른 곡과 똑같이 다룹니다."
+
+#. Explains the setting Favour of the Custom shuffle.
+#: src/ui/settings.rs:3011
+msgid "Which songs tend to come up sooner."
+msgstr "어떤 곡이 더 일찍 나오기 쉬운지 정합니다."
+
+#. Explains the setting Keep albums together.
+#: src/ui/settings.rs:3020
+msgid "An album's songs play one after another in the album's order, and the albums are shuffled."
+msgstr "앨범의 곡은 앨범 순서대로 이어서 재생되고, 앨범끼리 섞입니다."
+
+#. Explains the setting Same order every time.
+#: src/ui/settings.rs:3029
+msgid "The same songs come in the same order each time you shuffle them."
+msgstr "같은 곡들은 섞을 때마다 같은 순서로 나옵니다."
+
+#. Explains the setting Order number.
+#: src/ui/settings.rs:3038
+msgid "Another number gives another order."
+msgstr "번호가 다르면 순서도 달라집니다."
+
+#. Explains the setting Menu on the Shuffle button, on a phone.
+#: src/ui/settings.rs:3048
+msgid "Touch and hold the Shuffle button to choose how it shuffles."
+msgstr "셔플 버튼을 길게 눌러 섞는 방식을 고릅니다."
+
+#. Explains the setting Menu on the Shuffle button.
+#: src/ui/settings.rs:3054
+msgid "Right-click the Shuffle button to choose how it shuffles."
+msgstr "셔플 버튼을 마우스 오른쪽 버튼으로 클릭해 섞는 방식을 고릅니다."
+
+#. A choice of the Custom shuffle's Favour setting: no songs are favoured.
+#: src/ui/settings.rs:3120
+msgctxt "shuffle favour"
+msgid "None"
+msgstr "없음"
+
+#. A choice of the Custom shuffle's Favour setting.
+#: src/ui/settings.rs:3125
+msgctxt "shuffle favour"
+msgid "Rarely played"
+msgstr "적게 재생한 곡"
+
+#. A choice of the Custom shuffle's Favour setting: songs added to the playlist long ago.
+#: src/ui/settings.rs:3130
+msgctxt "shuffle favour"
+msgid "Added long ago"
+msgstr "오래전에 추가한 곡"
+
+#. A choice of the Custom shuffle's Favour setting: songs in Liked Songs.
+#: src/ui/settings.rs:3135
+msgctxt "shuffle favour"
+msgid "Liked"
+msgstr "좋아요 표시한 곡"

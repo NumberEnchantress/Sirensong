@@ -6822,3 +6822,150 @@ msgstr "Kare"
 #: src/ui/settings.rs:3405
 msgid "Rounded"
 msgstr "Yuvarlatılmış"
+
+#. In the Shuffle button's menu: opens the Shuffle section of Settings.
+#: src/ui/player_bar.rs:1792
+msgid "Shuffle settings…"
+msgstr "Karışık çalma ayarları…"
+
+#. A shuffle mode: Spotify's own way of shuffling.
+#: src/ui/settings.rs:358
+msgctxt "shuffle mode"
+msgid "Spotify"
+msgstr "Spotify"
+
+#. A shuffle mode: every order of the songs is as likely as any other.
+#: src/ui/settings.rs:360
+msgctxt "shuffle mode"
+msgid "Even"
+msgstr "Eşit"
+
+#. A shuffle mode: by rules the listener sets.
+#: src/ui/settings.rs:362
+msgctxt "shuffle mode"
+msgid "Custom"
+msgstr "Özel"
+
+#. Under the shuffle modes, while another device plays. Even and Custom are shuffle modes.
+#: src/ui/settings.rs:371
+msgid "Even and Custom work when playing on this computer. Other devices shuffle their own way."
+msgstr "Eşit ve Özel, bu bilgisayarda çalarken işe yarar. Diğer cihazlar kendi yöntemleriyle karıştırır."
+
+#. A setting: how the Shuffle button orders the songs.
+#: src/ui/settings.rs:2951
+msgid "Shuffle order"
+msgstr "Karışık çalma sırası"
+
+#. A setting of the Custom shuffle.
+#: src/ui/settings.rs:2953
+msgid "Spread out artists"
+msgstr "Sanatçıları dağıt"
+
+#. A setting of the Custom shuffle.
+#: src/ui/settings.rs:2955
+msgid "Spread out albums"
+msgstr "Albümleri dağıt"
+
+#. A setting of the Custom shuffle: songs played lately come later.
+#: src/ui/settings.rs:2957
+msgid "Hold back songs played lately"
+msgstr "Son çalınan şarkıları geriye at"
+
+#. A setting of the Custom shuffle: which songs come up sooner.
+#: src/ui/settings.rs:2959
+msgid "Favour"
+msgstr "Öne çıkar"
+
+#. A setting of the Custom shuffle.
+#: src/ui/settings.rs:2961
+msgid "Keep albums together"
+msgstr "Albümleri bir arada tut"
+
+#. A setting of the Custom shuffle: the same songs always come in the same order.
+#: src/ui/settings.rs:2963
+msgid "Same order every time"
+msgstr "Her seferinde aynı sıra"
+
+#. A setting of the Custom shuffle: a number that picks which order the songs come in.
+#: src/ui/settings.rs:2965
+msgid "Order number"
+msgstr "Sıra numarası"
+
+#. A setting: the Shuffle button opens a menu of the shuffle modes.
+#: src/ui/settings.rs:2967
+msgid "Menu on the Shuffle button"
+msgstr "Karışık çal düğmesinde menü"
+
+#. Explains the setting Shuffle order. Spotify, Even and Custom are its choices.
+#: src/ui/settings.rs:2976
+msgid "Spotify shuffles its own way. Even makes every order as likely as any other. Custom follows the rules below."
+msgstr "Spotify kendi yöntemiyle karıştırır. Eşit, her sırayı diğerleri kadar olası kılar. Özel, aşağıdaki kurallara uyar."
+
+#. Explains the setting Spread out artists.
+#: src/ui/settings.rs:2984
+msgid "No two songs by the same artist in a row, where it can be helped."
+msgstr "Mümkün olduğunca aynı sanatçının iki şarkısı art arda gelmez."
+
+#. Explains the setting Spread out albums.
+#: src/ui/settings.rs:2993
+msgid "No two songs from the same album in a row, where it can be helped."
+msgstr "Mümkün olduğunca aynı albümden iki şarkı art arda gelmez."
+
+#. Explains the setting Hold back songs played lately.
+#: src/ui/settings.rs:3002
+msgid "How strongly the songs you played lately wait towards the end. At 0 they take their chances with the rest."
+msgstr "Son çaldığınız şarkıların sona ne kadar itileceği. 0'da diğerleriyle aynı şansa sahiptirler."
+
+#. Explains the setting Favour of the Custom shuffle.
+#: src/ui/settings.rs:3011
+msgid "Which songs tend to come up sooner."
+msgstr "Hangi şarkıların daha erken gelme eğiliminde olduğu."
+
+#. Explains the setting Keep albums together.
+#: src/ui/settings.rs:3020
+msgid "An album's songs play one after another in the album's order, and the albums are shuffled."
+msgstr "Bir albümün şarkıları albümdeki sırayla art arda çalar ve albümler karıştırılır."
+
+#. Explains the setting Same order every time.
+#: src/ui/settings.rs:3029
+msgid "The same songs come in the same order each time you shuffle them."
+msgstr "Aynı şarkılar her karıştırdığınızda aynı sırayla gelir."
+
+#. Explains the setting Order number.
+#: src/ui/settings.rs:3038
+msgid "Another number gives another order."
+msgstr "Başka bir numara başka bir sıra verir."
+
+#. Explains the setting Menu on the Shuffle button, on a phone.
+#: src/ui/settings.rs:3048
+msgid "Touch and hold the Shuffle button to choose how it shuffles."
+msgstr "Nasıl karıştıracağını seçmek için Karışık çal düğmesine dokunup basılı tutun."
+
+#. Explains the setting Menu on the Shuffle button.
+#: src/ui/settings.rs:3054
+msgid "Right-click the Shuffle button to choose how it shuffles."
+msgstr "Nasıl karıştıracağını seçmek için Karışık çal düğmesine sağ tıklayın."
+
+#. A choice of the Custom shuffle's Favour setting: no songs are favoured.
+#: src/ui/settings.rs:3120
+msgctxt "shuffle favour"
+msgid "None"
+msgstr "Hiçbiri"
+
+#. A choice of the Custom shuffle's Favour setting.
+#: src/ui/settings.rs:3125
+msgctxt "shuffle favour"
+msgid "Rarely played"
+msgstr "Az çalınanlar"
+
+#. A choice of the Custom shuffle's Favour setting: songs added to the playlist long ago.
+#: src/ui/settings.rs:3130
+msgctxt "shuffle favour"
+msgid "Added long ago"
+msgstr "Uzun zaman önce eklenenler"
+
+#. A choice of the Custom shuffle's Favour setting: songs in Liked Songs.
+#: src/ui/settings.rs:3135
+msgctxt "shuffle favour"
+msgid "Liked"
+msgstr "Beğenilenler"

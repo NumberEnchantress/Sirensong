@@ -6871,3 +6871,150 @@ msgstr "Квадратні"
 #: src/ui/settings.rs:3405
 msgid "Rounded"
 msgstr "Заокруглені"
+
+#. In the Shuffle button's menu: opens the Shuffle section of Settings.
+#: src/ui/player_bar.rs:1792
+msgid "Shuffle settings…"
+msgstr "Налаштування перемішування…"
+
+#. A shuffle mode: Spotify's own way of shuffling.
+#: src/ui/settings.rs:358
+msgctxt "shuffle mode"
+msgid "Spotify"
+msgstr "Spotify"
+
+#. A shuffle mode: every order of the songs is as likely as any other.
+#: src/ui/settings.rs:360
+msgctxt "shuffle mode"
+msgid "Even"
+msgstr "Рівномірно"
+
+#. A shuffle mode: by rules the listener sets.
+#: src/ui/settings.rs:362
+msgctxt "shuffle mode"
+msgid "Custom"
+msgstr "Власні правила"
+
+#. Under the shuffle modes, while another device plays. Even and Custom are shuffle modes.
+#: src/ui/settings.rs:371
+msgid "Even and Custom work when playing on this computer. Other devices shuffle their own way."
+msgstr "«Рівномірно» і «Власні правила» працюють, коли музика грає на цьому комп’ютері. Інші пристрої перемішують по-своєму."
+
+#. A setting: how the Shuffle button orders the songs.
+#: src/ui/settings.rs:2951
+msgid "Shuffle order"
+msgstr "Порядок перемішування"
+
+#. A setting of the Custom shuffle.
+#: src/ui/settings.rs:2953
+msgid "Spread out artists"
+msgstr "Розносити виконавців"
+
+#. A setting of the Custom shuffle.
+#: src/ui/settings.rs:2955
+msgid "Spread out albums"
+msgstr "Розносити альбоми"
+
+#. A setting of the Custom shuffle: songs played lately come later.
+#: src/ui/settings.rs:2957
+msgid "Hold back songs played lately"
+msgstr "Відкладати нещодавно зіграні треки"
+
+#. A setting of the Custom shuffle: which songs come up sooner.
+#: src/ui/settings.rs:2959
+msgid "Favour"
+msgstr "Віддавати перевагу"
+
+#. A setting of the Custom shuffle.
+#: src/ui/settings.rs:2961
+msgid "Keep albums together"
+msgstr "Не розбивати альбоми"
+
+#. A setting of the Custom shuffle: the same songs always come in the same order.
+#: src/ui/settings.rs:2963
+msgid "Same order every time"
+msgstr "Щоразу той самий порядок"
+
+#. A setting of the Custom shuffle: a number that picks which order the songs come in.
+#: src/ui/settings.rs:2965
+msgid "Order number"
+msgstr "Номер порядку"
+
+#. A setting: the Shuffle button opens a menu of the shuffle modes.
+#: src/ui/settings.rs:2967
+msgid "Menu on the Shuffle button"
+msgstr "Меню на кнопці «Перемішати»"
+
+#. Explains the setting Shuffle order. Spotify, Even and Custom are its choices.
+#: src/ui/settings.rs:2976
+msgid "Spotify shuffles its own way. Even makes every order as likely as any other. Custom follows the rules below."
+msgstr "Spotify перемішує по-своєму. «Рівномірно» робить будь-який порядок однаково ймовірним. «Власні правила» дотримуються правил нижче."
+
+#. Explains the setting Spread out artists.
+#: src/ui/settings.rs:2984
+msgid "No two songs by the same artist in a row, where it can be helped."
+msgstr "Два треки одного виконавця не йдуть поспіль, якщо цього можна уникнути."
+
+#. Explains the setting Spread out albums.
+#: src/ui/settings.rs:2993
+msgid "No two songs from the same album in a row, where it can be helped."
+msgstr "Два треки з одного альбому не йдуть поспіль, якщо цього можна уникнути."
+
+#. Explains the setting Hold back songs played lately.
+#: src/ui/settings.rs:3002
+msgid "How strongly the songs you played lately wait towards the end. At 0 they take their chances with the rest."
+msgstr "Наскільки сильно нещодавно зіграні треки зсуваються до кінця. При 0 у них ті самі шанси, що й в інших."
+
+#. Explains the setting Favour of the Custom shuffle.
+#: src/ui/settings.rs:3011
+msgid "Which songs tend to come up sooner."
+msgstr "Які треки частіше звучать раніше."
+
+#. Explains the setting Keep albums together.
+#: src/ui/settings.rs:3020
+msgid "An album's songs play one after another in the album's order, and the albums are shuffled."
+msgstr "Треки альбому грають поспіль у порядку альбому, а перемішуються самі альбоми."
+
+#. Explains the setting Same order every time.
+#: src/ui/settings.rs:3029
+msgid "The same songs come in the same order each time you shuffle them."
+msgstr "Ті самі треки йдуть у тому самому порядку щоразу, як ви їх перемішуєте."
+
+#. Explains the setting Order number.
+#: src/ui/settings.rs:3038
+msgid "Another number gives another order."
+msgstr "Інший номер дає інший порядок."
+
+#. Explains the setting Menu on the Shuffle button, on a phone.
+#: src/ui/settings.rs:3048
+msgid "Touch and hold the Shuffle button to choose how it shuffles."
+msgstr "Натисніть і утримуйте кнопку «Перемішати», щоб вибрати спосіб перемішування."
+
+#. Explains the setting Menu on the Shuffle button.
+#: src/ui/settings.rs:3054
+msgid "Right-click the Shuffle button to choose how it shuffles."
+msgstr "Клацніть правою кнопкою на кнопці «Перемішати», щоб вибрати спосіб перемішування."
+
+#. A choice of the Custom shuffle's Favour setting: no songs are favoured.
+#: src/ui/settings.rs:3120
+msgctxt "shuffle favour"
+msgid "None"
+msgstr "Нічого"
+
+#. A choice of the Custom shuffle's Favour setting.
+#: src/ui/settings.rs:3125
+msgctxt "shuffle favour"
+msgid "Rarely played"
+msgstr "Рідко зіграні"
+
+#. A choice of the Custom shuffle's Favour setting: songs added to the playlist long ago.
+#: src/ui/settings.rs:3130
+msgctxt "shuffle favour"
+msgid "Added long ago"
+msgstr "Додані давно"
+
+#. A choice of the Custom shuffle's Favour setting: songs in Liked Songs.
+#: src/ui/settings.rs:3135
+msgctxt "shuffle favour"
+msgid "Liked"
+msgstr "Вподобані"

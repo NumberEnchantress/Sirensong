@@ -268,6 +268,11 @@ pub struct LoadSpec {
     /// Play what Spotify would follow `context_uri` with, its autoplay
     /// station, rather than the context itself.
     pub autoplay: bool,
+    /// Only puts a new order after the song that is already playing, as
+    /// Sirensong's own shuffle does (#168): the song plays on from where
+    /// it is, the sound is not cut, and the song starting again is not
+    /// news. The song is `offset_uri`, or the one at `offset_index`.
+    pub keep_playing: bool,
 }
 
 /// A dropped Connect session retains its complete playback state. Live
@@ -1246,6 +1251,18 @@ impl Engine {
                 (self.notify)(EngineEvent::State(snapshot));
             }
         }
+        if let PlayerCommand::Load(spec) = &command {
+            lock(&self.watch).keep_track = spec
+                .keep_playing
+                .then(|| {
+                    spec.offset_uri.clone().or_else(|| {
+                        spec.uris
+                            .get(spec.offset_index.unwrap_or(0) as usize)
+                            .cloned()
+                    })
+                })
+                .flatten();
+        }
         let interrupts_audio = command_interrupts_audio(
             &self.state.lock().unwrap_or_else(|p| p.into_inner()),
             &command,
@@ -1364,10 +1381,12 @@ fn session_ended(state: &mut LocalState, shut_down: bool, load_known: bool) {
 
 fn command_interrupts_audio(state: &LocalState, command: &PlayerCommand) -> bool {
     state.playback == Playback::Playing
-        && matches!(
-            command,
-            PlayerCommand::Next | PlayerCommand::Previous | PlayerCommand::Load(_)
-        )
+        && match command {
+            PlayerCommand::Next | PlayerCommand::Previous => true,
+            // A new order after the playing song leaves its sound alone.
+            PlayerCommand::Load(spec) => !spec.keep_playing,
+            _ => false,
+        }
 }
 
 /// Builds the audio sink and chooses where volume is applied.
@@ -1588,6 +1607,9 @@ struct Watch {
     /// The session the player loads through, whose audio-key back-off is
     /// a wait of its own, not a stall.
     session: Option<Session>,
+    /// The song a `keep_playing` load goes on with: its track change, the
+    /// song carrying on, is not a new play.
+    keep_track: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -1621,6 +1643,16 @@ impl Watch {
                 }
                 _ => {}
             }
+        }
+        if let PlayerEvent::TrackChanged { audio_item } = event
+            && let Some(keep) = self.keep_track.take()
+            && keep == audio_item.uri
+            && state
+                .track
+                .as_ref()
+                .is_some_and(|track| track.uri == audio_item.uri)
+        {
+            return Seen::Ignore;
         }
         match event {
             PlayerEvent::Loading {
@@ -2638,6 +2670,33 @@ mod tests {
             &playing,
             &PlayerCommand::Seek(10)
         ));
+        // A new shuffle order after the playing song leaves its sound alone.
+        let reorder = PlayerCommand::Load(LoadSpec {
+            keep_playing: true,
+            ..LoadSpec::default()
+        });
+        assert!(!command_interrupts_audio(&playing, &reorder));
+    }
+
+    /// A shuffle order loaded after the playing song (#168) makes the
+    /// player announce the same song again. That is not a new play: the
+    /// track sequence stays, so nothing counts it or takes a queued row.
+    #[test]
+    fn shuffle_reorder_load_keeps_the_song_without_a_new_play() {
+        let start = Instant::now();
+        let mut state = LocalState::default();
+        let changed = || PlayerEvent::TrackChanged {
+            audio_item: Box::new(interlude()),
+        };
+        let mut watch = Watch::default();
+        assert_eq!(watch.observe(&changed(), &mut state, start), Seen::Apply);
+        apply_event(&mut state, changed());
+        assert_eq!(state.track_sequence, 1);
+        watch.keep_track = Some(uri().to_uri());
+        assert_eq!(watch.observe(&changed(), &mut state, start), Seen::Ignore);
+        assert_eq!(state.track_sequence, 1);
+        // Only once: the song played again later is a new play.
+        assert_eq!(watch.observe(&changed(), &mut state, start), Seen::Apply);
     }
 
     /// Spotify making this Connect device inactive must not be mistaken for

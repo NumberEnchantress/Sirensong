@@ -428,6 +428,68 @@ pub enum MapLeaves {
     Clump,
 }
 
+/// How the Shuffle button orders a context's songs when playback is on
+/// this computer. Other devices always use their own shuffle.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ShuffleMode {
+    /// The engine's own shuffle, as Spotify does it.
+    #[default]
+    Spotify,
+    /// Every order of the songs equally likely, drawn fresh each time
+    /// round.
+    Even,
+    /// Sirensong's own order, by `ShuffleRules`.
+    Custom,
+}
+
+/// Which songs the Custom shuffle brings up sooner.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ShuffleFavour {
+    #[default]
+    None,
+    /// Songs played least often in the listening history.
+    RarelyPlayed,
+    /// Songs added to the playlist or Liked Songs longest ago.
+    LongAgoAdded,
+    /// Songs in Liked Songs.
+    Liked,
+}
+
+/// The Custom shuffle's rules.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ShuffleRules {
+    /// No two songs by the same artist in a row where it can be helped.
+    pub spread_artists: bool,
+    /// No two songs from the same album in a row where it can be helped.
+    pub spread_albums: bool,
+    /// How strongly songs played lately are kept towards the end, 0 to 100.
+    pub hold_back: u8,
+    pub favour: ShuffleFavour,
+    /// An album's songs stay together, in the album's order; the albums
+    /// are shuffled.
+    pub albums_together: bool,
+    /// The same order every time for the same songs, from `seed`.
+    pub repeatable: bool,
+    pub seed: u64,
+}
+
+impl Default for ShuffleRules {
+    fn default() -> Self {
+        Self {
+            spread_artists: true,
+            spread_albums: false,
+            hold_back: 50,
+            favour: ShuffleFavour::None,
+            albums_together: false,
+            repeatable: false,
+            seed: 1,
+        }
+    }
+}
+
 /// The shape of the map's playlists and folders: circles, squares, or
 /// squares with rounded corners.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -833,6 +895,12 @@ pub struct Settings {
     pub normalisation: bool,
     pub autoplay: bool,
     pub gapless: bool,
+    /// Whether a right click (or a long touch) on the Shuffle button
+    /// opens a menu of the shuffle modes.
+    pub shuffle_menu: bool,
+    /// How Shuffle orders the songs when playing on this computer.
+    pub shuffle_mode: ShuffleMode,
+    pub shuffle_rules: ShuffleRules,
     /// The output local playback uses: the id of a device
     /// `fastframe_audio::output_devices` lists, or `None` for the system
     /// default. Files from 0.13.3 and earlier may hold a device's name instead; see
@@ -1295,6 +1363,9 @@ impl Default for Settings {
             normalisation: false,
             autoplay: true,
             gapless: true,
+            shuffle_menu: false,
+            shuffle_mode: ShuffleMode::Spotify,
+            shuffle_rules: ShuffleRules::default(),
             audio_device: None,
             local_files_folder: None,
             local_files_folders: Vec::new(),
@@ -2175,6 +2246,32 @@ mod tests {
         let encoded = serde_json::to_string(&hidden).unwrap();
         let decoded: Settings = serde_json::from_str(&encoded).unwrap();
         assert!(!decoded.mac_show_in_dock);
+    }
+
+    #[test]
+    fn shuffle_settings_default_off_and_round_trip() {
+        use super::{ShuffleFavour, ShuffleMode, ShuffleRules};
+        let empty: Settings = serde_json::from_str("{}").unwrap();
+        assert!(!empty.shuffle_menu);
+        assert_eq!(empty.shuffle_mode, ShuffleMode::Spotify);
+        assert_eq!(empty.shuffle_rules, ShuffleRules::default());
+        // A file with only some of the rules keeps the rest at their defaults.
+        let partial: Settings = serde_json::from_str(
+            r#"{"shuffle_menu": true, "shuffle_mode": "custom", "shuffle_rules": {"favour": "rarely_played", "hold_back": 80}}"#,
+        )
+        .unwrap();
+        assert!(partial.shuffle_menu);
+        assert_eq!(partial.shuffle_mode, ShuffleMode::Custom);
+        assert_eq!(partial.shuffle_rules.favour, ShuffleFavour::RarelyPlayed);
+        assert_eq!(partial.shuffle_rules.hold_back, 80);
+        assert!(partial.shuffle_rules.spread_artists);
+        let encoded = serde_json::to_string(&partial).unwrap();
+        let decoded: Settings = serde_json::from_str(&encoded).unwrap();
+        assert!(decoded.shuffle_menu);
+        assert_eq!(decoded.shuffle_mode, ShuffleMode::Custom);
+        assert_eq!(decoded.shuffle_rules, partial.shuffle_rules);
+        let even: Settings = serde_json::from_str(r#"{"shuffle_mode": "even"}"#).unwrap();
+        assert_eq!(even.shuffle_mode, ShuffleMode::Even);
     }
 
     #[test]

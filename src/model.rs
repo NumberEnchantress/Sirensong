@@ -1565,6 +1565,10 @@ pub enum Action {
     ToggleShuffle,
     CycleRepeat,
     SetShuffle(bool),
+    /// How Shuffle orders songs played on this computer (#168).
+    SetShuffleMode(crate::settings::ShuffleMode),
+    /// Settings, at the Shuffle section.
+    OpenShuffleSettings,
     SetRepeat(crate::player::RepeatMode),
     AddToQueue {
         uri: String,
