@@ -7466,3 +7466,33 @@ msgstr "Mitten"
 msgctxt "waveform place"
 msgid "Right"
 msgstr "Höger"
+
+#. Translators: In the dialog emptying the recycling bin: a playlist
+#: src/ui/dialogs.rs:340
+msgid "Any playlist being restored stays in the recycling bin."
+msgstr "Spellistor som håller på att återställas stannar i papperskorgen."
+
+#. Translators: Title of a dialog: Empty recycling bin was pressed while
+#: src/ui/dialogs.rs:345
+msgid "Nothing to empty yet"
+msgstr "Inget att tömma än"
+
+#. Translators: In the dialog shown when Empty recycling bin is
+#: src/ui/dialogs.rs:354
+msgid "Every playlist in the recycling bin is being restored, so there is nothing to delete yet."
+msgstr "Alla spellistor i papperskorgen håller på att återställas, så det finns inget att radera än."
+
+#. Translators: A playlist was to be deleted, or taken out of the
+#: src/app.rs:10362
+msgid "No answer about moving “{name}” to the recycling bin, so it stays in the Library. Try again later."
+msgstr "Inget svar om att flytta ”{name}” till papperskorgen, så den stannar i biblioteket. Försök igen senare."
+
+#. Translators: A playlist was to be put back from the recycling bin
+#: src/app.rs:10377
+msgid "No answer about restoring “{name}”. Try again later."
+msgstr "Inget svar om att återställa ”{name}”. Försök igen senare."
+
+#. Translators: What the setting Device name is, on a phone.
+#: src/ui/settings.rs:1094
+msgid "How this phone appears in Spotify Connect."
+msgstr "Hur den här telefonen visas i Spotify Connect."

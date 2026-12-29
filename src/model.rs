@@ -1365,9 +1365,11 @@ pub enum Dialog {
         name: String,
     },
     /// Take every playlist out of the recycling bin for good: the copies
-    /// listed when it was asked, by key.
+    /// listed when it was asked, by key. `restoring` more were being put
+    /// back then, and stay.
     ConfirmEmptyBin {
         keys: Vec<String>,
+        restoring: usize,
     },
     /// Turning off Keep deleted playlists forever takes `count` copies
     /// older than 90 days out of the recycling bin at once.

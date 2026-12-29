@@ -477,15 +477,30 @@ pub(crate) fn items(app: &mut App, ui: &mut egui::Ui, page: &PageRows) {
         ui.add_space(8.0);
     }
     ui.spacing_mut().item_spacing.y = 4.0;
-    egui::ScrollArea::vertical()
-        .id_salt("colours-page-rows")
-        .max_height(440.0)
-        .auto_shrink([false, true])
-        .show_rows(ui, ROW_HEIGHT, rows.len(), |ui, range| {
-            for row in &rows[range] {
+    if app.phone {
+        // A phone's page scrolls the rows itself (round 178): a list that
+        // scrolled within it would keep a drag that starts on it, and the
+        // page couldn't move. Only the rows in view are drawn.
+        for row in rows {
+            let at =
+                egui::Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), ROW_HEIGHT));
+            if ui.is_rect_visible(at) {
                 item_row(app, ui, row, &mut selected);
+            } else {
+                ui.allocate_space(at.size());
             }
-        });
+        }
+    } else {
+        egui::ScrollArea::vertical()
+            .id_salt("colours-page-rows")
+            .max_height(440.0)
+            .auto_shrink([false, true])
+            .show_rows(ui, ROW_HEIGHT, rows.len(), |ui, range| {
+                for row in &rows[range] {
+                    item_row(app, ui, row, &mut selected);
+                }
+            });
+    }
     ui.add_space(10.0);
     ui.data_mut(|data| data.insert_temp(selected_id(), selected));
 }

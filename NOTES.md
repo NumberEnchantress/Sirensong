@@ -1805,6 +1805,19 @@ Installed at once at the user's word: from now on a tested round is installed an
 - Tests that dragged the song from a fixed point on the old cover now use `NOW_PLAYING_COVER_X`; the translated player bar test accepts any of the same-named buttons.
 - Not done here (round 178): moving the player bar's parts around.
 
+### Recycling bin and phone fixes, 29 December 2026 (round 178)
+
+Fixes from the phone pictures of rounds 174 and 176.
+
+- **A bin row's buttons go under its words when narrow**: where the cover, the name and its details, and Restore and Delete from bin don't fit in one row (as on a phone), the buttons take a row of their own under the words, lined up with them; wide, they stay at the row's right edge, as before. Code: `settings::bin_entry`, `BIN_WORDS_MIN`. Test: `the_recycling_bin_rows_put_their_buttons_under_the_words_when_narrow`.
+- **Empty recycling bin counts only what goes**: a copy being restored stays, so the question counts the others and adds "Any playlist being restored stays in the recycling bin."; with every copy being restored it says "Nothing to empty yet", with an OK, instead of offering to delete 0 playlists. Code: `Dialog::ConfirmEmptyBin { keys, restoring }`. Test: `emptying_the_bin_counts_only_the_copies_that_go`.
+- **A bin request with no answer comes back with an error**: after 90 seconds (`BIN_ANSWER_WAIT`) a playlist on its way into the bin is listed in the Library again, with "No answer about moving “…” to the recycling bin, so it stays in the Library. Try again later.", and a copy being restored offers Restore again, with "No answer about restoring “…”. Try again later." An answer that comes later still counts: the playlist goes after all, or the copy is put back. Code: `App::expire_bin_waits`, `BinWait`, `late_restores`. Test: `a_bin_request_with_no_answer_comes_back_with_an_error`.
+- **The demo answers the recycling bin itself**: while offline, the demo's bin requests are answered on this computer (`Backend::answer_bin_locally`, `Command::DemoBin`, `DemoBinRoute`). Copies are kept, read and taken out of the demo account's folder as for real; following, reading back, making and adding to a playlist all succeed without asking Spotify, and no cover is fetched. So a demo copy keeps no songs, and a playlist put back from it has no cover picture. The rest of the app stays offline as before. Test: `the_demo_answers_the_recycling_bin_itself`.
+- **On a phone the Colors page has no list of its own**: its rows are the page's, so a drag that starts on them scrolls the page; only the rows in view are drawn. A computer keeps the scrolling list. Code: `colours::items`. Test: `the_colors_page_has_no_list_of_its_own_to_scroll_on_a_phone`.
+- **The equalizer fits a phone**: its eleven sliders keep their size where there's room, go narrower side by side where there isn't, and take two rows where even that won't fit; each label is centered under its slider. Code: `settings::eq_fit`, `eq_slider`. Tests: `the_equalizer_sliders_fit_the_width`, `the_equalizer_fits_a_phone`.
+- **Device name says phone on a phone**: "How this phone appears in Spotify Connect." Test: `the_device_name_row_says_phone_on_a_phone`.
+- Not changed: the Recycling bin's description still says copies are "kept on this computer" on a phone too.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

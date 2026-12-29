@@ -343,6 +343,8 @@ fn demo_local_rows(app: &mut App) {
 pub fn populate(app: &mut App) {
     app.soloist_onboarding = crate::settings::SoloistOnboarding::Complete;
     app.backend.set_offline(true);
+    // Its recycling bin answers on this computer (round 178).
+    app.backend.answer_bin_locally();
     app.offline = true;
     // A demo never reads the real login registration; it shows it off.
     app.autostart = Some(fastframe_autostart::State::Off);
@@ -6627,7 +6629,7 @@ mod tests {
         );
         assert!(app.actions.iter().any(|action| matches!(
             action,
-            crate::model::Action::ShowDialog(Dialog::ConfirmEmptyBin { keys })
+            crate::model::Action::ShowDialog(Dialog::ConfirmEmptyBin { keys, restoring: 0 })
                 if keys == &["new-1", "old-1"]
         )));
         assert!(!text.iter().any(|text| text == "Not yours"));
@@ -6648,6 +6650,336 @@ mod tests {
         let text = settings_text(&ctx, &mut app, "");
         assert!(text.iter().any(|text| text == "The recycling bin is empty"));
         assert!(!text.iter().any(|text| text == "Empty recycling bin"));
+        app.backend.shutdown();
+    }
+
+    /// Keeps copies in the demo account's recycling bin and waits until the
+    /// Recycling bin page lists them.
+    fn bin_with(ctx: &egui::Context, app: &mut App, copies: &[(&str, &str)]) {
+        use crate::model::SettingsCategory;
+        let dir = app.dirs.recycle_bin_dir("demo");
+        for (index, (id, name)) in copies.iter().enumerate() {
+            let entry = crate::recycle_bin::Entry {
+                id: (*id).into(),
+                account: "demo".into(),
+                uri: format!("spotify:playlist:{id}"),
+                name: (*name).into(),
+                deleted_at: 1_700_000_000 + index as i64,
+                ..crate::recycle_bin::Entry::default()
+            };
+            crate::recycle_bin::keep(&dir, &format!("{id}-1"), &entry, None).unwrap();
+        }
+        app.apply(
+            crate::model::Action::SetSettingsCategory(SettingsCategory::RecyclingBin),
+            ctx,
+        );
+        app.open(Page::Settings);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while app.recycle_bin.len() < copies.len() {
+            assert!(std::time::Instant::now() < deadline, "the bin was not read");
+            app.background_frame(ctx);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+
+    /// Round 176's phone pictures: at a phone's width a bin row's buttons
+    /// go under its words, never over them. Wide, they stay beside them.
+    #[test]
+    fn the_recycling_bin_rows_put_their_buttons_under_the_words_when_narrow() {
+        let (ctx, mut app) = accessible_app("settings-recycling-bin-narrow");
+        bin_with(&ctx, &mut app, &[("walk", "Morning walk")]);
+        settings_text(&ctx, &mut app, "");
+        for (width, stacked) in [(360.0, true), (1280.0, false)] {
+            let size = egui::vec2(width, 2200.0);
+            view_frame_sized(&ctx, &mut app, vec![], crate::ui::settings::show, size);
+            let painted = view_frame_sized(&ctx, &mut app, vec![], crate::ui::settings::show, size);
+            let find = |wanted: &str| {
+                painted
+                    .iter()
+                    .find(|(text, _)| text == wanted)
+                    .map(|(_, rect)| *rect)
+                    .unwrap_or_else(|| panic!("{wanted:?} at {width}: {painted:?}"))
+            };
+            let name = find("Morning walk");
+            let restore = find("Restore");
+            let delete = find("Delete from bin");
+            assert!(restore.right() < delete.left(), "Restore first at {width}");
+            assert!(delete.right() <= width, "on screen at {width}");
+            for button in [restore, delete] {
+                assert_eq!(
+                    button.top() >= name.bottom(),
+                    stacked,
+                    "{width}: {name:?} {button:?}"
+                );
+                for (text, rect) in &painted {
+                    if text != "Restore" && text != "Delete from bin" {
+                        assert!(
+                            !rect.intersects(button),
+                            "{text:?} under a button at {width}: {rect:?} {button:?}"
+                        );
+                    }
+                }
+            }
+        }
+        app.backend.shutdown();
+    }
+
+    /// Round 176: Empty recycling bin while a copy is being restored counts
+    /// only what goes, and says the rest stays. With every copy being
+    /// restored there is nothing to empty, and it says so.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn emptying_the_bin_counts_only_the_copies_that_go() {
+        use crate::model::Dialog;
+        let (ctx, mut app) = accessible_app("settings-recycling-bin-restoring");
+        bin_with(
+            &ctx,
+            &mut app,
+            &[("walk", "Morning walk"), ("road", "Road songs")],
+        );
+        let press_empty = |app: &mut App| {
+            settings_text(&ctx, app, "");
+            let painted = view_frame(&ctx, app, vec![], crate::ui::settings::show);
+            let empty = painted
+                .iter()
+                .rfind(|(text, _)| text == "Empty recycling bin")
+                .unwrap()
+                .1
+                .center();
+            app.actions.clear();
+            view_frame(
+                &ctx,
+                app,
+                pointer_click(empty, egui::PointerButton::Primary),
+                crate::ui::settings::show,
+            );
+            let asked = app.actions.iter().find_map(|action| match action {
+                crate::model::Action::ShowDialog(dialog @ Dialog::ConfirmEmptyBin { .. }) => {
+                    Some(dialog.clone())
+                }
+                _ => None,
+            });
+            asked.expect("the question")
+        };
+        let shown = |app: &App, key: &str| {
+            app.recycle_bin
+                .iter()
+                .find(|shown| shown.key == key)
+                .cloned()
+                .unwrap()
+        };
+        let road = shown(&app, "road-1");
+        app.restoring.insert("road-1".into(), road);
+        let dialog = press_empty(&mut app);
+        assert!(
+            matches!(&dialog, Dialog::ConfirmEmptyBin { keys, restoring: 1 } if keys == &["walk-1"]),
+            "{dialog:?}"
+        );
+        app.dialog = Some(dialog);
+        painted_texts(&ctx, &mut app);
+        let texts = painted_texts(&ctx, &mut app);
+        assert!(
+            texts.iter().any(|text| text
+                == "Sirensong's copy of 1 playlist will be deleted. This cannot be undone. \
+                    Any playlist being restored stays in the recycling bin."),
+            "{texts:?}"
+        );
+        assert!(texts.iter().any(|text| text == "Empty the recycling bin?"));
+
+        app.dialog = None;
+        let walk = shown(&app, "walk-1");
+        app.restoring.insert("walk-1".into(), walk);
+        let dialog = press_empty(&mut app);
+        assert!(
+            matches!(&dialog, Dialog::ConfirmEmptyBin { keys, restoring: 2 } if keys.is_empty()),
+            "{dialog:?}"
+        );
+        app.dialog = Some(dialog);
+        painted_texts(&ctx, &mut app);
+        let texts = painted_texts(&ctx, &mut app);
+        for wanted in [
+            "Nothing to empty yet",
+            "Every playlist in the recycling bin is being restored, so there is nothing to delete yet.",
+            "OK",
+        ] {
+            assert!(
+                texts.iter().any(|text| text == wanted),
+                "{wanted}: {texts:?}"
+            );
+        }
+        assert!(!texts.iter().any(|text| text == "Empty the recycling bin?"));
+        assert!(!texts.iter().any(|text| text.contains("0 playlists")));
+        app.backend.shutdown();
+    }
+
+    /// Round 176: the demo answers the recycling bin on this computer. A
+    /// playlist deleted goes into the bin and out of the Library; restored,
+    /// it comes back and its copy goes. Nothing is asked of Spotify.
+    #[test]
+    fn the_demo_answers_the_recycling_bin_itself() {
+        let (ctx, mut app) = accessible_app("demo-recycling-bin");
+        let dir = app.dirs.recycle_bin_dir("demo");
+        let listed = |app: &App, id: &str| {
+            app.library
+                .playlists
+                .get()
+                .is_some_and(|playlists| playlists.iter().any(|playlist| playlist.id == id))
+        };
+        let id = app.library.playlists.get().expect("the demo's playlists")[0]
+            .id
+            .clone();
+        app.apply(crate::model::Action::DeletePlaylist(id.clone()), &ctx);
+        assert!(!listed(&app, &id));
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !app
+            .toasts
+            .iter()
+            .any(|toast| toast.message == "Moved to the recycling bin")
+        {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "no answer: {:?}",
+                app.toasts
+                    .iter()
+                    .map(|toast| &toast.message)
+                    .collect::<Vec<_>>()
+            );
+            app.background_frame(&ctx);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(!listed(&app, &id), "out of the Library");
+        let kept: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().collect();
+        assert!(!kept.is_empty(), "a copy kept");
+        let key = app
+            .recycle_bin
+            .iter()
+            .find(|shown| shown.id == id)
+            .map(|shown| shown.key.clone())
+            .expect("listed in the bin");
+
+        app.apply(crate::model::Action::RestoreFromBin(key.clone()), &ctx);
+        assert!(app.restoring.contains_key(&key));
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while app.restoring.contains_key(&key) || !listed(&app, &id) {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "not restored: {:?}",
+                app.toasts
+                    .iter()
+                    .map(|toast| &toast.message)
+                    .collect::<Vec<_>>()
+            );
+            app.background_frame(&ctx);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(!app.recycle_bin.iter().any(|shown| shown.key == key));
+        assert!(
+            !app.toasts
+                .iter()
+                .any(|toast| matches!(toast.kind, crate::model::ToastKind::Error)),
+            "{:?}",
+            app.toasts
+                .iter()
+                .map(|toast| &toast.message)
+                .collect::<Vec<_>>()
+        );
+        app.backend.shutdown();
+    }
+
+    /// Round 174's phone pictures: on a phone the Colors page's rows are
+    /// the page's own, with no list scrolling inside it to keep a drag.
+    #[test]
+    fn the_colors_page_has_no_list_of_its_own_to_scroll_on_a_phone() {
+        fn items(app: &mut App, ui: &mut egui::Ui) {
+            let page = crate::ui::colours::page_rows(app, ui.ctx());
+            let top = ui.cursor().min.y;
+            crate::ui::colours::items(app, ui, &page);
+            let height = ui.cursor().min.y - top;
+            ui.ctx().data_mut(|data| {
+                data.insert_temp(egui::Id::new("test-colour-rows-height"), height)
+            });
+        }
+        let (ctx, mut app) = accessible_app("colours-phone");
+        apply_flags(&mut app, None, Some("folders"));
+        let rows = crate::ui::colours::rows(&app).len() as f32;
+        assert!(rows * 40.0 > 470.0, "enough rows to scroll: {rows}");
+        let size = egui::vec2(400.0, 900.0);
+        let height = |app: &mut App| {
+            view_frame_sized(&ctx, app, vec![], items, size);
+            view_frame_sized(&ctx, app, vec![], items, size);
+            ctx.data(|data| data.get_temp::<f32>(egui::Id::new("test-colour-rows-height")))
+                .unwrap()
+        };
+        app.phone = false;
+        let computer = height(&mut app);
+        assert!(computer <= 460.0, "a list of its own: {computer}");
+        app.phone = true;
+        let phone = height(&mut app);
+        assert!(
+            phone >= rows * 40.0 - 5.0,
+            "every row in the page: {phone} for {rows}"
+        );
+        app.backend.shutdown();
+    }
+
+    /// Round 174's phone pictures: the equalizer's sliders fit a phone's
+    /// width, their labels apart.
+    #[test]
+    fn the_equalizer_fits_a_phone() {
+        let (ctx, mut app) = accessible_app("equalizer-phone");
+        app.settings.settings_search_in_topbar = false;
+        app.settings.eq_on = true;
+        let mut labels = vec!["Pre".to_string()];
+        labels.extend(crate::eq::BANDS.iter().map(|hz| {
+            if *hz >= 1000.0 {
+                format!("{}K", (hz / 1000.0).round() as u32)
+            } else {
+                format!("{}", hz.round() as u32)
+            }
+        }));
+        for width in [320.0, 360.0, 412.0, 1280.0] {
+            let size = egui::vec2(width, 3000.0);
+            settings_text(&ctx, &mut app, "Equalizer");
+            view_frame_sized(&ctx, &mut app, vec![], crate::ui::settings::show, size);
+            let painted = view_frame_sized(&ctx, &mut app, vec![], crate::ui::settings::show, size);
+            let rects: Vec<egui::Rect> = labels
+                .iter()
+                .map(|label| {
+                    painted
+                        .iter()
+                        .rfind(|(text, _)| text == label)
+                        .map(|(_, rect)| *rect)
+                        .unwrap_or_else(|| panic!("{label} at {width}: {painted:?}"))
+                })
+                .collect();
+            for (label, rect) in labels.iter().zip(&rects) {
+                assert!(
+                    rect.left() >= 0.0 && rect.right() <= width,
+                    "{label} at {width}: {rect:?}"
+                );
+            }
+            for (a, first) in rects.iter().enumerate() {
+                for second in &rects[a + 1..] {
+                    assert!(!first.intersects(*second), "{width}: {first:?} {second:?}");
+                }
+            }
+        }
+        app.backend.shutdown();
+    }
+
+    /// Round 174's phone pictures: the Device name row says phone on a phone.
+    #[test]
+    fn the_device_name_row_says_phone_on_a_phone() {
+        let (ctx, mut app) = accessible_app("device-name-phone");
+        app.settings.settings_search_in_topbar = false;
+        for (phone, wanted) in [
+            (true, "How this phone appears in Spotify Connect."),
+            (false, "How this computer appears in Spotify Connect."),
+        ] {
+            app.phone = phone;
+            let text = settings_text(&ctx, &mut app, "Device name");
+            assert!(text.iter().any(|text| text == wanted), "{wanted}: {text:?}");
+        }
         app.backend.shutdown();
     }
 
@@ -19110,6 +19442,11 @@ mod tests {
             },
             Dialog::ConfirmEmptyBin {
                 keys: vec!["a-1".into(), "b-1".into(), "c-1".into()],
+                restoring: 1,
+            },
+            Dialog::ConfirmEmptyBin {
+                keys: vec![],
+                restoring: 2,
             },
             Dialog::ConfirmBinPrune { count: 2 },
             Dialog::RestoreAsNew {

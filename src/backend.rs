@@ -1112,6 +1112,9 @@ pub enum Command {
     },
     Player(PlayerCommand),
     Api(ApiRequest),
+    /// A recycling bin request the demo answers on this computer, never
+    /// sent to Spotify.
+    DemoBin(ApiRequest),
     ApiFinished {
         generation: u64,
         home_account: Option<AccountId>,
@@ -1697,6 +1700,9 @@ pub struct Backend {
     activity: Arc<NetActivity>,
     thread: Option<std::thread::JoinHandle<()>>,
     offline: bool,
+    /// The demo's recycling bin answers on this computer what Spotify
+    /// would, while offline (round 178).
+    demo_bin: bool,
     #[cfg(test)]
     network_statuses: std::sync::Mutex<Vec<bool>>,
     #[cfg(test)]
@@ -1814,6 +1820,7 @@ impl Backend {
             activity,
             thread: Some(thread),
             offline: false,
+            demo_bin: false,
             #[cfg(test)]
             network_statuses: std::sync::Mutex::new(Vec::new()),
             #[cfg(test)]
@@ -1875,6 +1882,14 @@ impl Backend {
     #[cfg_attr(not(any(test, feature = "demo")), allow(dead_code))]
     pub fn set_offline(&mut self, offline: bool) {
         self.offline = offline;
+    }
+
+    /// While offline, the recycling bin's requests are answered on this
+    /// computer, as the demo's: copies are kept and taken out of its
+    /// folder, and nothing goes to Spotify (round 178).
+    #[cfg_attr(not(any(test, feature = "demo")), allow(dead_code))]
+    pub fn answer_bin_locally(&mut self) {
+        self.demo_bin = true;
     }
 
     pub fn send(&self, command: Command) {
@@ -1950,6 +1965,17 @@ impl Backend {
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner())
                 .push(cache.clone());
+        }
+        if self.offline
+            && self.demo_bin
+            && let Command::Api(request) = &command
+            && is_bin_request(request)
+        {
+            let Command::Api(request) = command else {
+                return;
+            };
+            let _ = self.commands.send(Command::DemoBin(request));
+            return;
         }
         if self.offline
             && !matches!(
@@ -3376,6 +3402,7 @@ impl Worker {
                     generation,
                 ),
                 Command::CountExpiredInBin { keep } => self.count_expired_in_bin(keep),
+                Command::DemoBin(request) => self.demo_bin(request),
                 Command::DeleteFromBin {
                     account,
                     keys,
@@ -6474,13 +6501,7 @@ impl Worker {
         let commands = self.commands.clone();
         let mut session = self.session.subscribe();
         let generation = *session.borrow_and_update();
-        let bin = matches!(
-            request,
-            ApiRequest::RecyclePlaylist { .. }
-                | ApiRequest::RestoreFromBin { .. }
-                | ApiRequest::RecreateFromBin { .. }
-        )
-        .then(|| (self.dirs.clone(), self.art.clone()));
+        let bin = is_bin_request(&request).then(|| (self.dirs.clone(), self.art.clone()));
         tokio::spawn(async move {
             let (response, expired) = tokio::select! {
                 _ = session.changed() => return,
@@ -6575,6 +6596,40 @@ impl Worker {
                 generation,
                 shown,
             });
+            waker.wake();
+        });
+    }
+
+    /// Answers a recycling bin request as the demo's, on this computer
+    /// only: the copy is kept, read and taken out of the account's folder
+    /// as for real, and what Spotify would say comes from `DemoBinRoute`.
+    fn demo_bin(&self, request: ApiRequest) {
+        let dirs = self.dirs.clone();
+        let events = self.events.clone();
+        let waker = self.waker.clone();
+        tokio::spawn(async move {
+            let (account, entry) = match &request {
+                ApiRequest::RecyclePlaylist { entry, .. } => {
+                    (entry.account.clone(), Some(entry.as_ref().clone()))
+                }
+                ApiRequest::RestoreFromBin { key, account, .. }
+                | ApiRequest::RecreateFromBin { key, account } => {
+                    let dir = dirs.recycle_bin_dir(account);
+                    let key = key.clone();
+                    let entry = tokio::task::spawn_blocking(move || {
+                        crate::recycle_bin::read(&dir, &key).ok()
+                    })
+                    .await
+                    .ok()
+                    .flatten();
+                    (account.clone(), entry)
+                }
+                _ => return,
+            };
+            let signed_in = (!account.is_empty()).then(|| AccountId::new(account));
+            let route = DemoBinRoute { entry };
+            let response = bin_request(&route, &dirs, signed_in, request).await;
+            let _ = events.send(Event::Api(Box::new(response)));
             waker.wake();
         });
     }
@@ -6683,8 +6738,137 @@ impl crate::recycle_bin::Route for BinRoute<'_> {
     }
 }
 
+/// Whether a request is the recycling bin's own, kept apart from the rest.
+fn is_bin_request(request: &ApiRequest) -> bool {
+    matches!(
+        request,
+        ApiRequest::RecyclePlaylist { .. }
+            | ApiRequest::RestoreFromBin { .. }
+            | ApiRequest::RecreateFromBin { .. }
+    )
+}
+
+/// Whether an event is the answer to a recycling bin request, which the
+/// demo gives while offline.
+pub(crate) fn demo_bin_answer(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::Api(response) if matches!(
+            response.as_ref(),
+            ApiResponse::PlaylistFollowChanged { .. }
+                | ApiResponse::PlaylistNotRecycled { .. }
+                | ApiResponse::BinRestored { .. }
+                | ApiResponse::BinRecreated { .. }
+        )
+    )
+}
+
+/// The demo's stand-in for Spotify in the recycling bin: following and
+/// unfollowing, making a playlist and adding to it all succeed, on this
+/// computer, and no cover is fetched (round 178).
+struct DemoBinRoute {
+    /// The copy asked about, which names the playlist read back.
+    entry: Option<crate::recycle_bin::Entry>,
+}
+
+impl DemoBinRoute {
+    fn playlist(&self, id: &str) -> crate::api::models::Playlist {
+        let entry = self.entry.as_ref().filter(|entry| entry.id == id);
+        crate::api::models::Playlist {
+            id: id.to_string(),
+            uri: format!("spotify:playlist:{id}"),
+            name: entry.map(|entry| entry.name.clone()).unwrap_or_default(),
+            description: entry.map(|entry| entry.description.clone()),
+            owner: crate::api::models::Owner {
+                id: entry.and_then(|entry| entry.owner_id.clone()),
+                ..Default::default()
+            },
+            public: entry.and_then(|entry| entry.public),
+            tracks: entry.map(|entry| crate::api::models::TrackCount { total: entry.total }),
+            ..Default::default()
+        }
+    }
+}
+
+impl crate::recycle_bin::Route for DemoBinRoute {
+    async fn call(&self, request: ApiRequest) -> ApiResponse {
+        match request {
+            ApiRequest::FollowPlaylist { id, follow } => ApiResponse::PlaylistFollowChanged {
+                id,
+                followed: follow,
+                result: Ok(()),
+            },
+            ApiRequest::Playlist { id, generation } => ApiResponse::Playlist {
+                result: Ok(self.playlist(&id)),
+                id,
+                generation,
+            },
+            // The demo's songs aren't read: the copy keeps none.
+            ApiRequest::PlaylistItems {
+                id,
+                offset,
+                generation,
+            } => ApiResponse::PlaylistItems {
+                id,
+                offset,
+                generation,
+                result: Ok(Page::default()),
+            },
+            ApiRequest::CreatePlaylist {
+                name,
+                public,
+                description,
+            } => {
+                let id = format!("demo{}", jiff::Timestamp::now().as_millisecond());
+                ApiResponse::PlaylistCreated(Ok(crate::api::models::Playlist {
+                    uri: format!("spotify:playlist:{id}"),
+                    id,
+                    name,
+                    description: Some(description),
+                    public: Some(public),
+                    owner: crate::api::models::Owner {
+                        id: self.entry.as_ref().map(|entry| entry.account.clone()),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                }))
+            }
+            ApiRequest::AddToPlaylist {
+                playlist_id, write, ..
+            } => ApiResponse::PlaylistItemsChanged {
+                id: playlist_id,
+                write,
+                message: String::new(),
+                result: Ok(None),
+            },
+            ApiRequest::UploadPlaylistCover {
+                id,
+                request,
+                previous_urls,
+                cover,
+            } => ApiResponse::PlaylistCoverUploaded {
+                id,
+                request,
+                previous_urls,
+                cover,
+                result: Ok(()),
+            },
+            request => {
+                log::debug!("the demo's recycling bin has no answer for {request:?}");
+                ApiResponse::PlaylistCreated(Err(ApiError::Decode(
+                    "the demo can't answer that".into(),
+                )))
+            }
+        }
+    }
+
+    async fn cover(&self, _url: &str) -> Option<Arc<[u8]>> {
+        None
+    }
+}
+
 async fn bin_request(
-    route: &BinRoute<'_>,
+    route: &impl crate::recycle_bin::Route,
     dirs: &AppDirs,
     account: Option<AccountId>,
     request: ApiRequest,

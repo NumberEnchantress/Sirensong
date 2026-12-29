@@ -7324,3 +7324,33 @@ msgstr "居中"
 msgctxt "waveform place"
 msgid "Right"
 msgstr "右侧"
+
+#. Translators: In the dialog emptying the recycling bin: a playlist
+#: src/ui/dialogs.rs:340
+msgid "Any playlist being restored stays in the recycling bin."
+msgstr "正在恢复的歌单会留在回收站中。"
+
+#. Translators: Title of a dialog: Empty recycling bin was pressed while
+#: src/ui/dialogs.rs:345
+msgid "Nothing to empty yet"
+msgstr "暂时没有可清空的内容"
+
+#. Translators: In the dialog shown when Empty recycling bin is
+#: src/ui/dialogs.rs:354
+msgid "Every playlist in the recycling bin is being restored, so there is nothing to delete yet."
+msgstr "回收站中的所有歌单都在恢复，暂时没有可删除的内容。"
+
+#. Translators: A playlist was to be deleted, or taken out of the
+#: src/app.rs:10362
+msgid "No answer about moving “{name}” to the recycling bin, so it stays in the Library. Try again later."
+msgstr "将“{name}”移到回收站没有收到回应，所以它仍留在音乐库中。请稍后再试。"
+
+#. Translators: A playlist was to be put back from the recycling bin
+#: src/app.rs:10377
+msgid "No answer about restoring “{name}”. Try again later."
+msgstr "恢复“{name}”没有收到回应。请稍后再试。"
+
+#. Translators: What the setting Device name is, on a phone.
+#: src/ui/settings.rs:1094
+msgid "How this phone appears in Spotify Connect."
+msgstr "这部手机在 Spotify Connect 中显示的名称。"

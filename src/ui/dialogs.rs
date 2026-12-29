@@ -330,32 +330,67 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                         }
                     });
                 }
-                Dialog::ConfirmEmptyBin { keys } => {
+                Dialog::ConfirmEmptyBin { keys, restoring } => {
                     let count = keys.len();
-                    // Translators: Title of a dialog: delete every playlist in the recycling bin for good.
-                    theme::text(ui, gettext(locale, "Empty the recycling bin?"), theme::bold(20.0), palette.text);
-                    ui.add_space(8.0);
-                    let body = ngettext(
-                        locale,
-                        // Translators: {count} is how many playlists the recycling bin holds.
-                        "Sirensong's copy of {count} playlist will be deleted. This cannot be undone.",
-                        "Sirensong's copies of {count} playlists will be deleted. This cannot be undone.",
-                        u32::try_from(count).unwrap_or(u32::MAX),
-                    )
-                    .replace("{count}", &count.to_string());
-                    body_text(ui, &palette, body);
-                    ui.add_space(20.0);
-                    buttons(ui, |ui| {
-                        // Translators: Button: delete every playlist in the recycling bin.
-                        if theme::pill_button(ui, &palette, &gettext(locale, "Empty recycling bin"), true).clicked() {
-                            // The copies listed when this was asked, and no
-                            // copy that came in since.
-                            app.actions.push(Action::DeleteFromBin(keys.clone()));
-                        }
-                        if theme::pill_button(ui, &palette, &gettext(locale, "Cancel"), false).clicked() {
-                            app.actions.push(Action::CloseDialog);
-                        }
+                    // Copies being put back stay; the question counts only
+                    // what goes, and says what stays (round 178).
+                    let staying = (restoring > 0).then(|| {
+                        // Translators: In the dialog emptying the recycling bin: a playlist
+                        // being restored is not deleted.
+                        gettext(locale, "Any playlist being restored stays in the recycling bin.").into_owned()
                     });
+                    if count == 0 {
+                        // Translators: Title of a dialog: Empty recycling bin was pressed while
+                        // every playlist in it is being restored, so nothing is deleted.
+                        theme::text(ui, gettext(locale, "Nothing to empty yet"), theme::bold(20.0), palette.text);
+                        ui.add_space(8.0);
+                        body_text(
+                            ui,
+                            &palette,
+                            gettext(
+                                locale,
+                                // Translators: In the dialog shown when Empty recycling bin is
+                                // pressed while every playlist in it is being restored.
+                                "Every playlist in the recycling bin is being restored, so there is nothing to delete yet.",
+                            )
+                            .into_owned(),
+                        );
+                        ui.add_space(20.0);
+                        buttons(ui, |ui| {
+                            if theme::pill_button(ui, &palette, &gettext(locale, "OK"), true).clicked() {
+                                app.actions.push(Action::CloseDialog);
+                            }
+                        });
+                    } else {
+                        // Translators: Title of a dialog: delete every playlist in the recycling bin for good.
+                        theme::text(ui, gettext(locale, "Empty the recycling bin?"), theme::bold(20.0), palette.text);
+                        ui.add_space(8.0);
+                        let mut body = ngettext(
+                            locale,
+                            // Translators: {count} is how many playlists the recycling bin holds.
+                            "Sirensong's copy of {count} playlist will be deleted. This cannot be undone.",
+                            "Sirensong's copies of {count} playlists will be deleted. This cannot be undone.",
+                            u32::try_from(count).unwrap_or(u32::MAX),
+                        )
+                        .replace("{count}", &count.to_string());
+                        if let Some(staying) = staying {
+                            body.push(' ');
+                            body.push_str(&staying);
+                        }
+                        body_text(ui, &palette, body);
+                        ui.add_space(20.0);
+                        buttons(ui, |ui| {
+                            // Translators: Button: delete every playlist in the recycling bin.
+                            if theme::pill_button(ui, &palette, &gettext(locale, "Empty recycling bin"), true).clicked() {
+                                // The copies listed when this was asked, and no
+                                // copy that came in since.
+                                app.actions.push(Action::DeleteFromBin(keys.clone()));
+                            }
+                            if theme::pill_button(ui, &palette, &gettext(locale, "Cancel"), false).clicked() {
+                                app.actions.push(Action::CloseDialog);
+                            }
+                        });
+                    }
                 }
                 Dialog::ConfirmBinPrune { count } => {
                     // Translators: Title of a dialog shown when turning off the switch Keep

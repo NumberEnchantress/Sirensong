@@ -112,6 +112,32 @@ const PLAYLISTS_RETRY: Duration = Duration::from_secs(60);
 /// How long background work goes on before the top bar's spinner shows it,
 /// so fast answers never flash it.
 const BACKGROUND_QUIET: Duration = Duration::from_secs(1);
+/// How long a playlist going into the recycling bin, or one being put
+/// back, waits for its answer before its row comes back with an error
+/// (round 178). An answer that comes later is still taken.
+const BIN_ANSWER_WAIT: Duration = Duration::from_secs(90);
+
+/// A recycling bin request waiting for its answer.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+enum BinWait {
+    /// A playlist going into the bin, by its id.
+    Recycle(String),
+    /// A copy being put back, by its key.
+    Restore(String),
+}
+
+/// A playlist on its way into the recycling bin.
+#[derive(Clone, Debug)]
+struct Recycling {
+    /// Whether it is the listener's own.
+    owned: bool,
+    /// How it shows in the bin until the bin is read.
+    shown: crate::recycle_bin::Shown,
+    /// As the Library listed it, to list it again if no answer comes.
+    listed: Option<Playlist>,
+    /// No answer came in time, so the Library shows it again.
+    late: bool,
+}
 /// Between two reads for a playlist kept whole, so they never crowd out
 /// what the listener asks for.
 const FULL_COPY_GAP: Duration = Duration::from_secs(3);
@@ -866,10 +892,13 @@ pub struct App {
     /// The last recycling bin read asked for; a list from an earlier one,
     /// or for another account, is dropped.
     recycle_bin_generation: u64,
-    /// Playlists on their way into the recycling bin, by id: whether each
-    /// is the listener's own, and how each shows there until the bin is
-    /// read.
-    recycling: HashMap<String, (bool, crate::recycle_bin::Shown)>,
+    /// Playlists on their way into the recycling bin, by id.
+    recycling: HashMap<String, Recycling>,
+    /// When each recycling bin request still unanswered was asked.
+    bin_waits: HashMap<BinWait, Instant>,
+    /// Puts back that waited too long for an answer: their rows offer
+    /// Restore again, and an answer that still comes is taken.
+    late_restores: HashMap<String, crate::recycle_bin::Shown>,
     /// Copies in the recycling bin being put back, by key, with how each
     /// showed when asked: its color and folder place survive a read of
     /// the bin before the answer.
@@ -1996,6 +2025,8 @@ impl App {
             recycle_bin: Vec::new(),
             recycle_bin_generation: 0,
             recycling: HashMap::new(),
+            bin_waits: HashMap::new(),
+            late_restores: HashMap::new(),
             restoring: HashMap::new(),
             asking_bin_prune: false,
             live_snapshots: HashMap::new(),
@@ -4695,6 +4726,7 @@ impl App {
                         | Event::RecycleBin { .. }
                         | Event::RecycleBinExpired { .. }
                 )
+                && !crate::backend::demo_bin_answer(&event)
                 && (self.update_source.is_github()
                     || !matches!(
                         &event,
@@ -5994,6 +6026,8 @@ impl App {
         self.recycle_bin_generation += 1;
         self.recycling.clear();
         self.restoring.clear();
+        self.bin_waits.clear();
+        self.late_restores.clear();
         self.asking_bin_prune = false;
         self.live_snapshots.clear();
         self.toasts.retain(|toast| {
@@ -6983,6 +7017,9 @@ impl App {
                 viewport.focused
             }
         })) {
+            ctx.request_repaint_after(wait);
+        }
+        if let Some(wait) = self.expire_bin_waits(Instant::now()) {
             ctx.request_repaint_after(wait);
         }
         self.note_keep_since();
@@ -10095,7 +10132,12 @@ impl App {
     /// Copies no prune may take: those being put back, and the one a
     /// Restore as a new playlist question is open for.
     fn bin_keep(&self) -> Vec<String> {
-        let mut keep: Vec<String> = self.restoring.keys().cloned().collect();
+        let mut keep: Vec<String> = self
+            .restoring
+            .keys()
+            .chain(self.late_restores.keys())
+            .cloned()
+            .collect();
         if let Some(Dialog::RestoreAsNew { key, .. }) = &self.dialog {
             keep.push(key.clone());
         }
@@ -10180,13 +10222,23 @@ impl App {
         // Only a version Spotify told this session lets a page file on disk
         // stand in for reading the songs.
         let snapshot_id = self.live_snapshots.get(&id).cloned();
-        self.recycling
-            .insert(id, (owned, crate::recycle_bin::Shown::of(&key, &entry)));
+        let was_listed = listed.is_some();
+        self.bin_waits
+            .insert(BinWait::Recycle(id.clone()), Instant::now());
+        self.recycling.insert(
+            id,
+            Recycling {
+                owned,
+                shown: crate::recycle_bin::Shown::of(&key, &entry),
+                listed,
+                late: false,
+            },
+        );
         self.backend.api(ApiRequest::RecyclePlaylist {
             key,
             entry: Box::new(entry),
             snapshot_id,
-            listed: listed.is_some(),
+            listed: was_listed,
         });
     }
 
@@ -10251,10 +10303,96 @@ impl App {
         self.place_restored(&playlist.uri, &shown.place)
     }
 
+    /// The copy an answer to a put back is for: one waiting, or one that
+    /// waited too long and is still taken.
+    fn waited_restore(&mut self, key: &str) -> Option<crate::recycle_bin::Shown> {
+        self.bin_waits.remove(&BinWait::Restore(key.to_string()));
+        self.restoring
+            .remove(key)
+            .or_else(|| self.late_restores.remove(key))
+    }
+
+    /// A copy being put back: its row says so until the answer, or until
+    /// it waited too long.
+    fn ask_restore(&mut self, key: &str, shown: crate::recycle_bin::Shown) {
+        self.late_restores.remove(key);
+        self.bin_waits
+            .insert(BinWait::Restore(key.to_string()), Instant::now());
+        self.restoring.insert(key.to_string(), shown);
+    }
+
+    /// Recycling bin requests unanswered for too long come back with an
+    /// error: a playlist on its way into the bin is listed again, and a
+    /// copy being put back offers Restore again. Returns how long until the
+    /// next one is due.
+    fn expire_bin_waits(&mut self, now: Instant) -> Option<Duration> {
+        let due: Vec<BinWait> = self
+            .bin_waits
+            .iter()
+            .filter(|(_, asked)| now.saturating_duration_since(**asked) >= BIN_ANSWER_WAIT)
+            .map(|(wait, _)| wait.clone())
+            .collect();
+        for wait in due {
+            self.bin_waits.remove(&wait);
+            match wait {
+                BinWait::Recycle(id) => {
+                    let Some(recycling) = self.recycling.get_mut(&id) else {
+                        continue;
+                    };
+                    recycling.late = true;
+                    let listed = recycling.listed.clone();
+                    let name = crate::vacuum::gate::playlist(&id, None, &recycling.shown.name)
+                        .into_owned();
+                    let uri = format!("spotify:playlist:{id}");
+                    self.settle_playlist_edit(&uri, false);
+                    self.saved.insert(uri.clone(), true);
+                    if let Some(playlist) = listed
+                        && let Some(playlists) = self.library.playlists.get_mut()
+                        && !playlists.iter().any(|shown| shown.uri == uri)
+                    {
+                        playlists.insert(0, playlist);
+                        self.apply_detail_changes();
+                    }
+                    self.load_playlists();
+                    self.toast_error(
+                        // Translators: A playlist was to be deleted, or taken out of the
+                        // Library, and no answer came in time. {name} is a playlist name.
+                        gettext(
+                            self.locale,
+                            "No answer about moving “{name}” to the recycling bin, so it stays in the Library. Try again later.",
+                        )
+                        .replace("{name}", &name),
+                    );
+                }
+                BinWait::Restore(key) => {
+                    let Some(shown) = self.restoring.remove(&key) else {
+                        continue;
+                    };
+                    let name =
+                        crate::vacuum::gate::playlist(&shown.id, None, &shown.name).into_owned();
+                    self.late_restores.insert(key, shown);
+                    self.toast_error(
+                        // Translators: A playlist was to be put back from the recycling bin
+                        // and no answer came in time. {name} is a playlist name.
+                        gettext(
+                            self.locale,
+                            "No answer about restoring “{name}”. Try again later.",
+                        )
+                        .replace("{name}", &name),
+                    );
+                }
+            }
+        }
+        self.bin_waits
+            .values()
+            .map(|asked| BIN_ANSWER_WAIT.saturating_sub(now.saturating_duration_since(*asked)))
+            .min()
+    }
+
     fn answered_restore(&mut self, key: String, result: crate::backend::ApiResult<Playlist>) {
         // An answer for a put back nobody here is waiting on, as for an
         // account since signed out, changes nothing.
-        let Some(shown) = self.restoring.remove(&key) else {
+        let Some(shown) = self.waited_restore(&key) else {
             return;
         };
         // As it showed when asked: a read of the bin since may have left
@@ -10297,7 +10435,7 @@ impl App {
         key: String,
         result: crate::backend::ApiResult<crate::recycle_bin::Recreated>,
     ) {
-        let Some(shown) = self.restoring.remove(&key) else {
+        let Some(shown) = self.waited_restore(&key) else {
             return;
         };
         let shown = Some(shown);
@@ -14222,10 +14360,24 @@ impl App {
                 result,
             } => match self.answered_follow(&id, result) {
                 Ok(()) => {
+                    self.bin_waits.remove(&BinWait::Recycle(id.clone()));
+                    // Listed again when no answer came in time: out once more.
+                    if !followed
+                        && self
+                            .recycling
+                            .get(&id)
+                            .is_some_and(|recycling| recycling.late)
+                    {
+                        self.edit_playlists(PlaylistEdit {
+                            uri: format!("spotify:playlist:{id}"),
+                            added: None,
+                            settled_by: None,
+                        });
+                    }
                     self.settle_playlist_edit(&format!("spotify:playlist:{id}"), true);
                     self.saved
                         .insert(format!("spotify:playlist:{id}"), followed);
-                    if !followed && let Some((_, shown)) = self.recycling.remove(&id) {
+                    if !followed && let Some(Recycling { shown, .. }) = self.recycling.remove(&id) {
                         // In the bin at once, so Undo knows its place and
                         // color; the read after has its cover.
                         let key = shown.key.clone();
@@ -14267,6 +14419,7 @@ impl App {
                     }
                 }
                 Err(error) => {
+                    self.bin_waits.remove(&BinWait::Recycle(id.clone()));
                     // A copy kept for a removal that may yet have gone
                     // through stays in the bin.
                     if self.recycling.remove(&id).is_some() {
@@ -14283,10 +14436,11 @@ impl App {
                 }
             },
             ApiResponse::PlaylistNotRecycled { id, error } => {
+                self.bin_waits.remove(&BinWait::Recycle(id.clone()));
                 let owned = self
                     .recycling
                     .remove(&id)
-                    .is_some_and(|(owned, _)| owned);
+                    .is_some_and(|recycling| recycling.owned);
                 let uri = format!("spotify:playlist:{id}");
                 self.settle_playlist_edit(&uri, false);
                 self.saved.insert(uri, true);
@@ -21267,7 +21421,7 @@ impl App {
                     && let Some((account, shown)) = self.restorable_from_bin(&key)
                 {
                     let id = shown.id.clone();
-                    self.restoring.insert(key.clone(), shown);
+                    self.ask_restore(&key, shown);
                     self.backend
                         .api(ApiRequest::RestoreFromBin { key, id, account });
                 }
@@ -21277,7 +21431,7 @@ impl App {
                 if !self.restoring.contains_key(&key)
                     && let Some((account, shown)) = self.restorable_from_bin(&key)
                 {
-                    self.restoring.insert(key.clone(), shown);
+                    self.ask_restore(&key, shown);
                     self.backend
                         .api(ApiRequest::RecreateFromBin { key, account });
                 }
@@ -25429,7 +25583,7 @@ pub(crate) fn apply_press_timing(ctx: &egui::Context, phone: bool) {
     }
 }
 
-pub const FORK_VERSION: &str = "v177";
+pub const FORK_VERSION: &str = "v178";
 
 #[cfg(test)]
 #[test]
@@ -28622,6 +28776,96 @@ mod tests {
         assert!(app.restoring.contains_key(&key));
     }
 
+    /// Round 178: a bin request with no answer in time comes back with an
+    /// error. A playlist on its way in is listed again, and a copy being
+    /// put back offers Restore again; an answer that comes later still
+    /// counts.
+    #[test]
+    fn a_bin_request_with_no_answer_comes_back_with_an_error() {
+        let mut app = listener_app();
+        let ctx = egui::Context::default();
+        let mut playlists = cached_playlists(&["a", "b"]).unwrap();
+        playlists[0].name = "Road songs".into();
+        playlists[0].owner.id = Some("alice".into());
+        app.receive_account_caches("alice", 7, Some(playlists), None);
+        app.apply(Action::DeletePlaylist("a".into()), &ctx);
+        assert_eq!(listed_playlists(&app), playlist_ids(&["b"]));
+        let requests = app.backend.take_bin_requests();
+        let [ApiRequest::RecyclePlaylist { key, .. }] = requests.as_slice() else {
+            panic!("one copy asked for");
+        };
+        let key = key.clone();
+        let errors = |app: &App| {
+            app.toasts
+                .iter()
+                .filter(|toast| matches!(toast.kind, ToastKind::Error))
+                .map(|toast| toast.message.clone())
+                .collect::<Vec<_>>()
+        };
+
+        // Not yet due: nothing changes, and it says when.
+        let wait = app.expire_bin_waits(Instant::now()).expect("a wait");
+        assert!(wait > BIN_ANSWER_WAIT - Duration::from_secs(5), "{wait:?}");
+        assert_eq!(listed_playlists(&app), playlist_ids(&["b"]));
+        assert!(errors(&app).is_empty());
+
+        // Due: the row is back, with an error that names it.
+        let later = Instant::now() + BIN_ANSWER_WAIT + Duration::from_secs(1);
+        assert_eq!(app.expire_bin_waits(later), None);
+        assert_eq!(listed_playlists(&app), playlist_ids(&["a", "b"]));
+        assert_eq!(app.saved.get("spotify:playlist:a"), Some(&true));
+        assert_eq!(
+            errors(&app),
+            [
+                "No answer about moving “Road songs” to the recycling bin, so it stays in the Library. Try again later."
+            ]
+        );
+
+        // The answer, late: it is out after all.
+        app.handle_api(ApiResponse::PlaylistFollowChanged {
+            id: "a".into(),
+            followed: false,
+            result: Ok(()),
+        });
+        assert_eq!(listed_playlists(&app), playlist_ids(&["b"]));
+        assert_eq!(app.saved.get("spotify:playlist:a"), Some(&false));
+        assert!(
+            app.toasts
+                .iter()
+                .any(|toast| toast.message == "Moved to the recycling bin")
+        );
+
+        // Restoring it with no answer: the row offers Restore again.
+        app.toasts.clear();
+        app.apply(Action::RestoreFromBin(key.clone()), &ctx);
+        assert!(app.restoring.contains_key(&key));
+        assert!(app.expire_bin_waits(Instant::now()).is_some());
+        assert!(app.restoring.contains_key(&key), "still asking");
+        let restore_due = Instant::now() + BIN_ANSWER_WAIT + Duration::from_secs(1);
+        assert_eq!(app.expire_bin_waits(restore_due), None);
+        assert!(!app.restoring.contains_key(&key));
+        assert_eq!(
+            errors(&app),
+            ["No answer about restoring “Road songs”. Try again later."]
+        );
+        // Its late answer still puts it back.
+        app.handle_api(ApiResponse::BinRestored {
+            key: key.clone(),
+            result: Ok(Playlist {
+                id: "a".into(),
+                uri: "spotify:playlist:a".into(),
+                name: "Road songs".into(),
+                ..Playlist::default()
+            }),
+        });
+        assert!(
+            listed_playlists(&app).unwrap().contains(&"a".to_string()),
+            "{:?}",
+            listed_playlists(&app)
+        );
+        assert!(app.expire_bin_waits(restore_due).is_none());
+    }
+
     /// The version Spotify told this session goes with the copy, so a page
     /// file of it can give the songs.
     #[test]
@@ -29093,6 +29337,7 @@ mod tests {
         });
         app.dialog = Some(Dialog::ConfirmEmptyBin {
             keys: vec!["x-1".into()],
+            restoring: 0,
         });
         let generation = app.recycle_bin_generation;
         app.handle_auth(AuthStatus::SignedOut);

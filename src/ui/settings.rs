@@ -1089,7 +1089,12 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         ),
         RowText::new(
             gettext(locale, "Device name"),
-            gettext(locale, "How this computer appears in Spotify Connect."),
+            if app.phone {
+                // Translators: What the setting Device name is, on a phone.
+                gettext(locale, "How this phone appears in Spotify Connect.")
+            } else {
+                gettext(locale, "How this computer appears in Spotify Connect.")
+            },
         ),
         RowText::new(
             gettext(locale, "Audio quality"),
@@ -3346,27 +3351,44 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 ui.add_space(10.0);
                 eq_curve(ui, &palette, &crate::app::eq_settings(&app.settings));
                 ui.add_space(10.0);
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 14.0;
-                    let on = app.settings.eq_on;
-                    let mut preamp = app.settings.eq_preamp_db;
-                    if eq_slider(
-                        ui,
-                        &palette,
-                        // Translators: short label under the equalizer's preamplifier slider.
-                        &pgettext(locale, "equalizer", "Pre"),
-                        &mut preamp,
-                        on,
-                    ) {
-                        app.actions.push(Action::SetEqPreamp(preamp));
-                    }
-                    for (band, hz) in crate::eq::BANDS.iter().enumerate() {
-                        let mut gain = app.settings.eq_bands_db[band];
-                        if eq_slider(ui, &palette, &hertz(*hz), &mut gain, on) {
-                            app.actions.push(Action::SetEqBand(band, gain));
+                // The preamplifier, then a slider a band: in one row as
+                // wide as they fit, narrower on a phone, or in two rows
+                // where even that is too wide (round 178).
+                // Translators: short label under the equalizer's preamplifier slider.
+                let labels: Vec<String> = std::iter::once(pgettext(locale, "equalizer", "Pre").into_owned())
+                    .chain(crate::eq::BANDS.iter().map(|hz| hertz(*hz)))
+                    .collect();
+                let widest = labels
+                    .iter()
+                    .map(|label| {
+                        crate::bidi::layout_line(ui.painter(), label, theme::regular(11.5), palette.secondary)
+                            .size()
+                            .x
+                    })
+                    .fold(0.0, f32::max);
+                let fit = eq_fit(ui.available_width(), labels.len(), widest);
+                let on = app.settings.eq_on;
+                for (row, chunk) in labels.chunks(fit.per_row).enumerate() {
+                    let first = row * fit.per_row;
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = fit.gap;
+                        for (offset, label) in chunk.iter().enumerate() {
+                            let slider = first + offset;
+                            if slider == 0 {
+                                let mut preamp = app.settings.eq_preamp_db;
+                                if eq_slider(ui, &palette, label, &mut preamp, on, fit.width) {
+                                    app.actions.push(Action::SetEqPreamp(preamp));
+                                }
+                            } else {
+                                let band = slider - 1;
+                                let mut gain = app.settings.eq_bands_db[band];
+                                if eq_slider(ui, &palette, label, &mut gain, on, fit.width) {
+                                    app.actions.push(Action::SetEqBand(band, gain));
+                                }
+                            }
                         }
-                    }
-                });
+                    });
+                }
             }
         });
     }
@@ -5972,15 +5994,17 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 )
                 .clicked()
                 {
-                    // The copies listed now, but none being put back.
-                    let keys = app
+                    // The copies listed now, but none being put back:
+                    // those are counted apart, so the question says what
+                    // goes and what stays (round 178).
+                    let (restoring, listed): (Vec<_>, Vec<_>) = app
                         .recycle_bin
                         .iter()
-                        .filter(|shown| !app.restoring.contains_key(&shown.key))
-                        .map(|shown| shown.key.clone())
-                        .collect();
+                        .partition(|shown| app.restoring.contains_key(&shown.key));
+                    let keys = listed.into_iter().map(|shown| shown.key.clone()).collect();
+                    let restoring = restoring.len();
                     app.actions
-                        .push(Action::ShowDialog(Dialog::ConfirmEmptyBin { keys }));
+                        .push(Action::ShowDialog(Dialog::ConfirmEmptyBin { keys, restoring }));
                 }
             });
             if bin_count == 0 && needle.is_empty() {
@@ -6025,6 +6049,14 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     }
 }
 
+/// A recycling bin row's cover, square.
+const BIN_COVER: f32 = 44.0;
+/// What a soft button's icon adds to its width.
+const BIN_BUTTON_ICON: f32 = 21.0;
+/// The least room a recycling bin row's words keep beside its buttons;
+/// with less, the buttons go under the words.
+const BIN_WORDS_MIN: f32 = 160.0;
+
 /// One playlist in the recycling bin: its cover, name and what it held,
 /// with Restore and Delete from bin.
 fn bin_entry(app: &mut App, ui: &mut egui::Ui, palette: &Palette, index: usize) {
@@ -6050,8 +6082,52 @@ fn bin_entry(app: &mut App, ui: &mut egui::Ui, palette: &Palette, index: usize) 
         details.push(gettext(locale, "In {folder}").replace("{folder}", folder));
     }
     let name = crate::vacuum::gate::playlist(&shown.id, None, &shown.name).into_owned();
+    // Translators: Button on a playlist in the recycling bin: delete Sirensong's copy for good.
+    let delete = gettext(locale, "Delete from bin");
+    let restore = if restoring {
+        // Translators: On a playlist in the recycling bin while it is put back.
+        gettext(locale, "Restoring…")
+    } else {
+        // Translators: Button on a playlist in the recycling bin: put it back in the Library.
+        pgettext(locale, "recycling bin", "Restore")
+    };
+    // Round 178: the buttons keep their own room beside the words, and go
+    // under them where the row is too narrow for both (a phone).
+    let gap = ui.spacing().item_spacing.x;
+    let buttons_width = theme::soft_button_width(ui, &restore)
+        + theme::soft_button_width(ui, &delete)
+        + 2.0 * BIN_BUTTON_ICON
+        + gap;
+    let words_width = ui.available_width() - BIN_COVER - buttons_width - 2.0 * gap;
+    let stacked = words_width < BIN_WORDS_MIN;
+    let mut buttons = |ui: &mut egui::Ui| {
+        if theme::soft_button(ui, palette, Some(Icon::Undo), &restore, restoring).clicked()
+            && !restoring
+        {
+            app.actions.push(Action::RestoreFromBin(shown.key.clone()));
+        }
+        if theme::soft_button(ui, palette, Some(Icon::Trash), &delete, false).clicked() {
+            app.actions
+                .push(Action::ShowDialog(Dialog::ConfirmDeleteFromBin {
+                    key: shown.key.clone(),
+                    id: shown.id.clone(),
+                    name: shown.name.clone(),
+                }));
+        }
+    };
+    let words = |ui: &mut egui::Ui| {
+        theme::text(ui, &name, theme::medium(14.0), palette.text);
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(details.join(" · "))
+                    .font(theme::regular(12.5))
+                    .color(palette.secondary),
+            )
+            .wrap(),
+        );
+    };
     ui.horizontal(|ui| {
-        let size = vec2(44.0, 44.0);
+        let size = vec2(BIN_COVER, BIN_COVER);
         match &shown.cover {
             Some((uri, bytes)) => {
                 ui.ctx().include_bytes(uri.clone(), bytes.clone());
@@ -6067,42 +6143,32 @@ fn bin_entry(app: &mut App, ui: &mut egui::Ui, palette: &Palette, index: usize) 
                 widgets::cover(ui, palette, None, size.x, 4.0, Icon::ListMusic);
             }
         }
-        ui.vertical(|ui| {
-            theme::text(ui, &name, theme::medium(14.0), palette.text);
-            ui.add(
-                egui::Label::new(
-                    egui::RichText::new(details.join(" · "))
-                        .font(theme::regular(12.5))
-                        .color(palette.secondary),
-                )
-                .wrap(),
+        if stacked {
+            ui.vertical(words);
+        } else {
+            ui.allocate_ui_with_layout(
+                vec2(words_width, BIN_COVER),
+                Layout::top_down(Align::Min),
+                |ui| {
+                    ui.set_width(words_width);
+                    words(ui);
+                },
             );
-        });
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            // Translators: Button on a playlist in the recycling bin: delete Sirensong's copy for good.
-            let delete = gettext(locale, "Delete from bin");
-            if theme::soft_button(ui, palette, Some(Icon::Trash), &delete, false).clicked() {
-                app.actions
-                    .push(Action::ShowDialog(Dialog::ConfirmDeleteFromBin {
-                        key: shown.key.clone(),
-                        id: shown.id.clone(),
-                        name: shown.name.clone(),
-                    }));
+            // At the right edge.
+            let spare = ui.available_width() - buttons_width;
+            if spare > 0.0 {
+                ui.add_space(spare);
             }
-            let restore = if restoring {
-                // Translators: On a playlist in the recycling bin while it is put back.
-                gettext(locale, "Restoring…")
-            } else {
-                // Translators: Button on a playlist in the recycling bin: put it back in the Library.
-                pgettext(locale, "recycling bin", "Restore")
-            };
-            if theme::soft_button(ui, palette, Some(Icon::Undo), &restore, restoring).clicked()
-                && !restoring
-            {
-                app.actions.push(Action::RestoreFromBin(shown.key.clone()));
-            }
-        });
+            buttons(ui);
+        }
     });
+    if stacked {
+        ui.add_space(4.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.add_space(BIN_COVER + gap);
+            buttons(ui);
+        });
+    }
     ui.add_space(10.0);
 }
 
@@ -6362,15 +6428,76 @@ fn hertz(hz: f32) -> String {
     }
 }
 
+/// How wide an equalizer slider is where there is room.
+const EQ_SLIDER_WIDTH: f32 = 30.0;
+/// The room between equalizer sliders where there is room.
+const EQ_SLIDER_GAP: f32 = 14.0;
+/// The narrowest an equalizer slider goes before they take two rows: its
+/// handle is 14 points across.
+const EQ_SLIDER_LEAST: f32 = 22.0;
+
+/// How the equalizer's sliders fit a width.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct EqFit {
+    /// Sliders a row.
+    per_row: usize,
+    /// Each slider's width, its label under it.
+    width: f32,
+    /// The room between them.
+    gap: f32,
+}
+
+/// The equalizer's `count` sliders in `available` points: in one row as
+/// usual where they fit, else in one row of narrower sliders side by side,
+/// else in two rows. A slider is never narrower than its `label` (the
+/// widest label's width).
+fn eq_fit(available: f32, count: usize, label: f32) -> EqFit {
+    let count = count.max(1);
+    let n = count as f32;
+    let width = EQ_SLIDER_WIDTH.max(label);
+    if n * width + (n - 1.0) * EQ_SLIDER_GAP <= available {
+        return EqFit {
+            per_row: count,
+            width,
+            gap: EQ_SLIDER_GAP,
+        };
+    }
+    let least = EQ_SLIDER_LEAST.max(label + 2.0);
+    if available / n >= least {
+        return EqFit {
+            per_row: count,
+            width: (available / n).floor(),
+            gap: 0.0,
+        };
+    }
+    let per_row = count.div_ceil(2);
+    EqFit {
+        per_row,
+        width: (available / per_row as f32)
+            .floor()
+            .min(width + EQ_SLIDER_GAP)
+            .max(least),
+        gap: 0.0,
+    }
+}
+
 /// One vertical slider in the app's own style: the track filled from
 /// 0 dB, the handle in the middle when flat, a double-click to put it
-/// back there. Returns whether it moved.
-fn eq_slider(ui: &mut egui::Ui, palette: &Palette, label: &str, value: &mut f32, on: bool) -> bool {
+/// back there, its label centered under it. Returns whether it moved.
+fn eq_slider(
+    ui: &mut egui::Ui,
+    palette: &Palette,
+    label: &str,
+    value: &mut f32,
+    on: bool,
+    width: f32,
+) -> bool {
     use egui::{Rect, Stroke, pos2, vec2};
     let range = crate::eq::RANGE_DB;
-    ui.vertical(|ui| {
+    ui.allocate_ui_with_layout(vec2(width, 0.0), Layout::top_down(Align::Center), |ui| {
+        ui.set_width(width);
         let (rect, response) =
-            ui.allocate_exact_size(vec2(30.0, 118.0), egui::Sense::click_and_drag());
+            ui.allocate_exact_size(vec2(width, 118.0), egui::Sense::click_and_drag());
         let track = Rect::from_center_size(rect.center(), vec2(4.0, rect.height() - 20.0));
         let y_of = |db: f32| track.bottom() - (db + range) / (2.0 * range) * track.height();
         let mut changed = false;
@@ -6469,7 +6596,42 @@ fn eq_curve(ui: &mut egui::Ui, palette: &Palette, settings: &crate::eq::EqSettin
 
 #[cfg(test)]
 mod tests {
-    use super::{RowText, release_notes_url, row_matches, section_matches};
+    use super::{
+        EQ_SLIDER_GAP, EQ_SLIDER_WIDTH, EqFit, RowText, eq_fit, release_notes_url, row_matches,
+        section_matches,
+    };
+
+    /// Round 174's phone pictures: the equalizer's eleven sliders stay as
+    /// they were where there's room, go narrower side by side on a phone,
+    /// and take two rows where even that won't fit.
+    #[test]
+    fn the_equalizer_sliders_fit_the_width() {
+        let wide = eq_fit(800.0, 11, 20.0);
+        assert_eq!(
+            wide,
+            EqFit {
+                per_row: 11,
+                width: EQ_SLIDER_WIDTH,
+                gap: EQ_SLIDER_GAP
+            }
+        );
+        let phone = eq_fit(330.0, 11, 20.0);
+        assert_eq!(phone.per_row, 11);
+        assert!(
+            phone.width >= 22.0 && 11.0 * phone.width <= 330.0,
+            "{phone:?}"
+        );
+        let small = eq_fit(200.0, 11, 20.0);
+        assert_eq!(small.per_row, 6);
+        assert!(
+            6.0 * small.width <= 200.0 && small.width >= 22.0,
+            "{small:?}"
+        );
+        // A long label widens its slider; one that can't fit takes two rows.
+        let long = eq_fit(330.0, 11, 40.0);
+        assert_eq!(long.per_row, 6);
+        assert!(long.width >= 42.0, "{long:?}");
+    }
 
     /// macOS has a menu bar where Linux and Windows have a tray, and the
     /// start-up choices say so (#1006).

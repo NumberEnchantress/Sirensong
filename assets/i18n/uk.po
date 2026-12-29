@@ -7541,3 +7541,33 @@ msgstr "По центру"
 msgctxt "waveform place"
 msgid "Right"
 msgstr "Праворуч"
+
+#. Translators: In the dialog emptying the recycling bin: a playlist
+#: src/ui/dialogs.rs:340
+msgid "Any playlist being restored stays in the recycling bin."
+msgstr "Плейлисти, які зараз відновлюються, залишаються в кошику."
+
+#. Translators: Title of a dialog: Empty recycling bin was pressed while
+#: src/ui/dialogs.rs:345
+msgid "Nothing to empty yet"
+msgstr "Поки нічого очищати"
+
+#. Translators: In the dialog shown when Empty recycling bin is
+#: src/ui/dialogs.rs:354
+msgid "Every playlist in the recycling bin is being restored, so there is nothing to delete yet."
+msgstr "Усі плейлисти в кошику зараз відновлюються, тож видаляти поки нічого."
+
+#. Translators: A playlist was to be deleted, or taken out of the
+#: src/app.rs:10362
+msgid "No answer about moving “{name}” to the recycling bin, so it stays in the Library. Try again later."
+msgstr "Немає відповіді щодо переміщення «{name}» до кошика, тож плейлист залишається в Бібліотеці. Спробуйте пізніше."
+
+#. Translators: A playlist was to be put back from the recycling bin
+#: src/app.rs:10377
+msgid "No answer about restoring “{name}”. Try again later."
+msgstr "Немає відповіді щодо відновлення «{name}». Спробуйте пізніше."
+
+#. Translators: What the setting Device name is, on a phone.
+#: src/ui/settings.rs:1094
+msgid "How this phone appears in Spotify Connect."
+msgstr "Як цей телефон відображається в Spotify Connect."
