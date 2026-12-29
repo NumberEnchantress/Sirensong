@@ -6468,6 +6468,147 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
+    /// The Recycling bin page lists what the bin keeps, newest first, read
+    /// from its folder, with Restore and Delete from bin on each; its
+    /// buttons ask before deleting anything.
+    #[test]
+    fn the_recycling_bin_page_lists_kept_playlists_and_asks_before_deleting() {
+        use crate::model::{Dialog, SettingsCategory};
+        use crate::recycle_bin::{Entry, Song, Spot};
+        let (ctx, mut app) = accessible_app("settings-recycling-bin");
+        let dir = app.dirs.recycle_bin_dir();
+        let older = Entry {
+            id: "old".into(),
+            uri: "spotify:playlist:old".into(),
+            name: "Morning walk".into(),
+            deleted_at: 1_700_000_000,
+            ..Entry::default()
+        };
+        let newer = Entry {
+            id: "new".into(),
+            uri: "spotify:playlist:new".into(),
+            name: "Road songs".into(),
+            songs: vec![
+                Song {
+                    uri: "spotify:track:a".into(),
+                    ..Song::default()
+                },
+                Song {
+                    uri: "spotify:local:x:y:z:1".into(),
+                    is_local: true,
+                    ..Song::default()
+                },
+            ],
+            place: Spot {
+                folder: Some("f1".into()),
+                folder_name: Some("Gym".into()),
+                previous: None,
+            },
+            deleted_at: 1_700_100_000,
+            cover: true,
+            ..Entry::default()
+        };
+        crate::recycle_bin::keep(&dir, &older, None).unwrap();
+        crate::recycle_bin::keep(&dir, &newer, Some(&[1, 2, 3])).unwrap();
+        app.apply(
+            crate::model::Action::SetSettingsCategory(SettingsCategory::RecyclingBin),
+            &ctx,
+        );
+        app.open(Page::Settings);
+        // The folder is read on another thread.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while app.recycle_bin.len() < 2 {
+            assert!(std::time::Instant::now() < deadline, "the bin was not read");
+            app.background_frame(&ctx);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let names: Vec<&str> = app.recycle_bin.iter().map(|shown| shown.name.as_str()).collect();
+        assert_eq!(names, ["Road songs", "Morning walk"]);
+        assert!(app.recycle_bin[0].cover.is_some());
+
+        let text = settings_text(&ctx, &mut app, "");
+        for wanted in [
+            "Recycling bin",
+            "Keep deleted playlists forever",
+            "Empty recycling bin",
+            "Road songs",
+            "Morning walk",
+            "Restore",
+            "Delete from bin",
+        ] {
+            assert!(text.iter().any(|text| text == wanted), "{wanted} in {text:?}");
+        }
+        assert!(
+            text.iter()
+                .any(|text| text.contains("2 songs") && text.contains("In Gym")),
+            "{text:?}"
+        );
+        assert_eq!(text.iter().filter(|text| *text == "Restore").count(), 2);
+
+        // A search finds one playlist by name.
+        let found = settings_text(&ctx, &mut app, "morning");
+        assert!(found.iter().any(|text| text == "Morning walk"));
+        assert!(!found.iter().any(|text| text == "Road songs"));
+
+        // Delete from bin and Empty ask first.
+        settings_text(&ctx, &mut app, "");
+        let painted = view_frame(&ctx, &mut app, vec![], crate::ui::settings::show);
+        let delete = painted
+            .iter()
+            .find(|(text, _)| text == "Delete from bin")
+            .unwrap()
+            .1
+            .center();
+        app.actions.clear();
+        view_frame(
+            &ctx,
+            &mut app,
+            pointer_click(delete, egui::PointerButton::Primary),
+            crate::ui::settings::show,
+        );
+        assert!(app.actions.iter().any(|action| matches!(
+            action,
+            crate::model::Action::ShowDialog(Dialog::ConfirmDeleteFromBin { id, .. }) if id == "new"
+        )));
+        let painted = view_frame(&ctx, &mut app, vec![], crate::ui::settings::show);
+        // The row's title says it too; the button is the last.
+        let empty = painted
+            .iter()
+            .rfind(|(text, _)| text == "Empty recycling bin")
+            .unwrap()
+            .1
+            .center();
+        app.actions.clear();
+        view_frame(
+            &ctx,
+            &mut app,
+            pointer_click(empty, egui::PointerButton::Primary),
+            crate::ui::settings::show,
+        );
+        assert!(app.actions.iter().any(|action| matches!(
+            action,
+            crate::model::Action::ShowDialog(Dialog::ConfirmEmptyBin { count: 2 })
+        )));
+
+        // Emptying deletes the files.
+        app.actions.clear();
+        app.apply(
+            crate::model::Action::DeleteFromBin(vec!["old".into(), "new".into()]),
+            &ctx,
+        );
+        assert!(app.recycle_bin.is_empty());
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while std::fs::read_dir(&dir).unwrap().next().is_some() {
+            assert!(std::time::Instant::now() < deadline, "the bin was not emptied");
+            app.background_frame(&ctx);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let text = settings_text(&ctx, &mut app, "");
+        assert!(text.iter().any(|text| text == "The recycling bin is empty"));
+        assert!(!text.iter().any(|text| text == "Empty recycling bin"));
+        app.backend.shutdown();
+    }
+
     /// A Windows Media Player skin is listed under its own title, even from
     /// a `.zip`, and choosing one says what it lacks before it has loaded.
     #[test]
@@ -18695,6 +18836,16 @@ mod tests {
                 playlist_name: "x".into(),
                 items: vec![PlayableItem::Track(track(1))],
                 duplicate_uris: vec!["spotify:track:trk1".into()],
+            },
+            Dialog::ConfirmDeleteFromBin {
+                id: "pl1".into(),
+                name: "x".into(),
+            },
+            Dialog::ConfirmEmptyBin { count: 3 },
+            Dialog::RestoreAsNew {
+                id: "pl1".into(),
+                name: "x".into(),
+                local: 2,
             },
         ] {
             app.dialog = Some(dialog);

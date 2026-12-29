@@ -275,8 +275,9 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     );
                     ui.add_space(8.0);
                     let body = if owned {
-                        // Translators: {name} is a playlist name.
-                        gettext(locale, "Delete “{name}”? You can recover it from Spotify for 90 days.")
+                        // Translators: {name} is a playlist name. The recycling bin is
+                        // Sirensong's own, listed in Settings, where it can be put back.
+                        gettext(locale, "Delete “{name}”? It goes to Sirensong's recycling bin, where you can restore it.")
                     } else {
                         // Translators: {name} is a playlist name.
                         gettext(locale, "“{name}” will no longer appear in Your Library.")
@@ -305,6 +306,82 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                         .clicked()
                         {
                             app.actions.push(Action::DeletePlaylist(id.clone()));
+                        }
+                        if theme::pill_button(ui, &palette, &gettext(locale, "Cancel"), false).clicked() {
+                            app.actions.push(Action::CloseDialog);
+                        }
+                    });
+                }
+                Dialog::ConfirmDeleteFromBin { id, name } => {
+                    // Translators: Title of a dialog: take one playlist out of the recycling bin for good.
+                    theme::text(ui, gettext(locale, "Delete from the recycling bin?"), theme::bold(20.0), palette.text);
+                    ui.add_space(8.0);
+                    // Translators: {name} is a playlist name.
+                    let body = gettext(locale, "Sirensong's copy of “{name}” will be deleted. This cannot be undone.")
+                        .replace("{name}", &crate::vacuum::gate::playlist(&id, None, &name));
+                    body_text(ui, &palette, body);
+                    ui.add_space(20.0);
+                    buttons(ui, |ui| {
+                        if theme::pill_button(ui, &palette, &gettext(locale, "Delete"), true).clicked() {
+                            app.actions.push(Action::DeleteFromBin(vec![id.clone()]));
+                        }
+                        if theme::pill_button(ui, &palette, &gettext(locale, "Cancel"), false).clicked() {
+                            app.actions.push(Action::CloseDialog);
+                        }
+                    });
+                }
+                Dialog::ConfirmEmptyBin { count } => {
+                    // Translators: Title of a dialog: delete every playlist in the recycling bin for good.
+                    theme::text(ui, gettext(locale, "Empty the recycling bin?"), theme::bold(20.0), palette.text);
+                    ui.add_space(8.0);
+                    let body = ngettext(
+                        locale,
+                        // Translators: {count} is how many playlists the recycling bin holds.
+                        "Sirensong's copy of {count} playlist will be deleted. This cannot be undone.",
+                        "Sirensong's copies of {count} playlists will be deleted. This cannot be undone.",
+                        u32::try_from(count).unwrap_or(u32::MAX),
+                    )
+                    .replace("{count}", &count.to_string());
+                    body_text(ui, &palette, body);
+                    ui.add_space(20.0);
+                    buttons(ui, |ui| {
+                        // Translators: Button: delete every playlist in the recycling bin.
+                        if theme::pill_button(ui, &palette, &gettext(locale, "Empty recycling bin"), true).clicked() {
+                            let ids = app.recycle_bin.iter().map(|shown| shown.id.clone()).collect();
+                            app.actions.push(Action::DeleteFromBin(ids));
+                        }
+                        if theme::pill_button(ui, &palette, &gettext(locale, "Cancel"), false).clicked() {
+                            app.actions.push(Action::CloseDialog);
+                        }
+                    });
+                }
+                Dialog::RestoreAsNew { id, name, local } => {
+                    // Translators: Title of a dialog shown when Spotify no longer has a
+                    // playlist from the recycling bin, so it can come back only as a new one.
+                    theme::text(ui, gettext(locale, "Restore as a new playlist?"), theme::bold(20.0), palette.text);
+                    ui.add_space(8.0);
+                    // Translators: {name} is a playlist name.
+                    let mut body = gettext(locale, "Spotify no longer has “{name}”, so it can come back only as a new playlist. It gets a new link, its followers are lost, and every song's added date becomes today.")
+                        .replace("{name}", &crate::vacuum::gate::playlist(&id, None, &name));
+                    if local > 0 {
+                        body.push(' ');
+                        body.push_str(
+                            &ngettext(
+                                locale,
+                                // Translators: Local files are songs on a computer, which Spotify playlists made here can't hold. {count} is a number.
+                                "{count} local file can't be added.",
+                                "{count} local files can't be added.",
+                                u32::try_from(local).unwrap_or(u32::MAX),
+                            )
+                            .replace("{count}", &local.to_string()),
+                        );
+                    }
+                    body_text(ui, &palette, body);
+                    ui.add_space(20.0);
+                    buttons(ui, |ui| {
+                        // Translators: Button: make a playlist from the recycling bin again as a new playlist.
+                        if theme::pill_button(ui, &palette, &gettext(locale, "Restore as new"), true).clicked() {
+                            app.actions.push(Action::RecreateFromBin(id.clone()));
                         }
                         if theme::pill_button(ui, &palette, &gettext(locale, "Cancel"), false).clicked() {
                             app.actions.push(Action::CloseDialog);
@@ -779,6 +856,18 @@ fn last_crash(app: &mut App, ui: &mut egui::Ui, report: &str) {
             app.actions.push(Action::CloseDialog);
         }
     });
+}
+
+/// A dialog's body text, wrapped.
+fn body_text(ui: &mut egui::Ui, palette: &theme::Palette, body: String) {
+    ui.add(
+        egui::Label::new(
+            egui::RichText::new(body)
+                .font(theme::regular(14.0))
+                .color(palette.secondary),
+        )
+        .wrap(),
+    );
 }
 
 fn buttons(ui: &mut egui::Ui, add_buttons: impl FnOnce(&mut egui::Ui)) {

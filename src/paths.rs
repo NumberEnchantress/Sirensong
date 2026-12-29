@@ -323,6 +323,11 @@ impl AppDirs {
             .join(account_file_name(account_id))
     }
 
+    /// Copies of playlists deleted or taken out of the library.
+    pub fn recycle_bin_dir(&self) -> PathBuf {
+        self.state.join("recycle-bin")
+    }
+
     /// The account's last playlist list, shown while it is read again.
     pub fn library_cache_file(&self, account_id: &str) -> PathBuf {
         self.cache
@@ -365,7 +370,7 @@ impl AppDirs {
 /// before stay found; anything else, such as the `|-|shadow|-|` username
 /// Windows refuses as a folder (#1233), is hex encoded behind a `~`, which
 /// no plain id contains.
-fn path_component(id: &str) -> String {
+pub(crate) fn path_component(id: &str) -> String {
     let plain = !id.is_empty()
         && !id.starts_with('.')
         && id

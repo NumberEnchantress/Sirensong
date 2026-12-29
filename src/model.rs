@@ -1266,10 +1266,13 @@ pub enum SettingsCategory {
     Privacy,
     /// The window and system, the network, storage and About.
     System,
+    /// Playlists deleted or taken out of the library, kept to put back
+    /// (round 176).
+    RecyclingBin,
 }
 
 impl SettingsCategory {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Listening,
         Self::LibraryHome,
         Self::Search,
@@ -1277,6 +1280,7 @@ impl SettingsCategory {
         Self::Colors,
         Self::Privacy,
         Self::System,
+        Self::RecyclingBin,
     ];
 
     pub fn label(self, locale: crate::i18n::Locale) -> std::borrow::Cow<'static, str> {
@@ -1295,6 +1299,9 @@ impl SettingsCategory {
             Self::Privacy => gettext(locale, "Privacy"),
             // Translators: A Settings category: the window, the network, storage and About.
             Self::System => gettext(locale, "System"),
+            // Translators: A Settings category: playlists deleted or taken out
+            // of the Library, kept by Sirensong so they can be put back.
+            Self::RecyclingBin => gettext(locale, "Recycling bin"),
         }
     }
 }
@@ -1348,6 +1355,22 @@ pub enum Dialog {
         id: String,
         name: String,
         owned: bool,
+    },
+    /// Take one playlist out of the recycling bin for good.
+    ConfirmDeleteFromBin {
+        id: String,
+        name: String,
+    },
+    /// Take every playlist out of the recycling bin for good.
+    ConfirmEmptyBin {
+        count: usize,
+    },
+    /// Spotify would not follow a playlist in the recycling bin again:
+    /// offer to make it again as a new one. `local` songs can't go in.
+    RestoreAsNew {
+        id: String,
+        name: String,
+        local: usize,
     },
     /// Name a new folder, or rename the folder `id` names.
     NameFolder {
@@ -1694,6 +1717,12 @@ pub enum Action {
         public: Option<bool>,
     },
     DeletePlaylist(String),
+    /// Put a playlist in the recycling bin back in the library.
+    RestoreFromBin(String),
+    /// Make a playlist in the recycling bin again as a new one.
+    RecreateFromBin(String),
+    /// Take these playlists out of the recycling bin for good.
+    DeleteFromBin(Vec<String>),
     Transfer(String),
     /// Send the account to a receiver found on the local network.
     ActivateReceiver(Box<crate::zeroconf::Receiver>),

@@ -1262,6 +1262,9 @@ pub struct Settings {
     /// after a built-in one.
     #[serde(deserialize_with = "palette_in_use")]
     pub colour_palette_in_use: Option<u64>,
+    /// Keep playlists in the recycling bin until they are deleted from it
+    /// (round 176). Off, each goes 90 days after it went in.
+    pub recycle_bin_forever: bool,
     /// Keep Sirensong custom order in step with Spotify's: what Spotify's
     /// tree holds (playlists and folders) moves on both.
     pub library_sync: bool,
@@ -1562,6 +1565,7 @@ impl Default for Settings {
             recent_colours: Vec::new(),
             colour_palettes: Vec::new(),
             colour_palette_in_use: None,
+            recycle_bin_forever: true,
             library_sync: true,
             library_conflicts: LibraryConflicts::Ask,
             search_default: crate::model::SearchFilter::All,
@@ -2775,6 +2779,23 @@ mod tests {
         let restored: Settings = serde_json::from_str(&json).unwrap();
         assert_eq!(restored.item_colours, settings.item_colours);
         assert_eq!(restored.recent_colours, settings.recent_colours);
+        assert!(restored == settings);
+    }
+
+    /// The recycling bin keeps playlists forever unless told otherwise
+    /// (round 176), in older settings too, and the choice is kept.
+    #[test]
+    fn recycle_bin_forever_is_on_by_default_and_round_trips() {
+        let old: Settings = serde_json::from_str("{}").unwrap();
+        assert!(old.recycle_bin_forever);
+        assert!(Settings::default().recycle_bin_forever);
+        let settings = Settings {
+            recycle_bin_forever: false,
+            ..Settings::default()
+        };
+        let json = serde_json::to_string(&settings).unwrap();
+        let restored: Settings = serde_json::from_str(&json).unwrap();
+        assert!(!restored.recycle_bin_forever);
         assert!(restored == settings);
     }
 

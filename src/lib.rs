@@ -53,6 +53,7 @@ pub mod player;
 pub mod playlist_cover;
 pub mod power;
 pub mod prerelease;
+pub mod recycle_bin;
 pub mod relations;
 pub mod resample;
 pub mod search_log;

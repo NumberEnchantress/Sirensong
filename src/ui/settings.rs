@@ -64,6 +64,7 @@ fn category_icon(category: SettingsCategory) -> Icon {
         SettingsCategory::Colors => Icon::Palette,
         SettingsCategory::Privacy => Icon::EyeOff,
         SettingsCategory::System => Icon::Monitor,
+        SettingsCategory::RecyclingBin => Icon::Trash,
     }
 }
 
@@ -2529,7 +2530,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         take(&mut playback_rows, 12),
     ];
 
-    // Seven categories, one shown at a time, chosen from a list beside them
+    // Eight categories, one shown at a time, chosen from a list beside them
     // (above them in a narrow window). A search looks through every one, and
     // shows each match under its category's name.
     let category = app.settings_category;
@@ -5858,6 +5859,84 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         });
     }
 
+    // The Recycling bin page (round 176): playlists deleted or taken out of
+    // the Library, kept on this computer to put back.
+    // Translators: A section on the Recycling bin page in Settings: the
+    // playlists deleted or taken out of the Library, kept to put back.
+    let bin_title = gettext(locale, "Deleted playlists");
+    let bin_count = app.recycle_bin.len();
+    let mut bin_rows = vec![
+        RowText::new(
+            // Translators: A switch on the Recycling bin page in Settings.
+            gettext(locale, "Keep deleted playlists forever"),
+            gettext(
+                locale,
+                // Translators: What the switch Keep deleted playlists forever does.
+                "Playlists you delete or take out of the Library are kept on this computer, to restore later. Off, each is deleted from the recycling bin 90 days after it went in.",
+            ),
+        ),
+        RowText::new(
+            // Translators: Button and row on the Recycling bin page in Settings.
+            gettext(locale, "Empty recycling bin"),
+            // Translators: What the Empty recycling bin button does.
+            gettext(locale, "Delete every playlist in the recycling bin for good."),
+        )
+        .when(bin_count > 0),
+    ];
+    bin_rows.extend(
+        app.recycle_bin
+            .iter()
+            .map(|shown| RowText::new(shown.name.clone(), String::new())),
+    );
+    if shows(SettingsCategory::RecyclingBin) && section_matches(&needle, &bin_title, &bin_rows) {
+        any_visible = true;
+        heading.show(ui, &palette, locale, SettingsCategory::RecyclingBin);
+        section(ui, &palette, &bin_title, |ui| {
+            filtered_row(ui, &palette, &needle, &bin_title, &bin_rows[0], |ui| {
+                let keep = gettext(locale, "Keep deleted playlists forever");
+                if widgets::switch(ui, &palette, &keep, &mut app.settings.recycle_bin_forever)
+                    .changed()
+                {
+                    changed = true;
+                    // Off, copies older than 90 days go now.
+                    app.load_recycle_bin();
+                }
+            });
+            filtered_row(ui, &palette, &needle, &bin_title, &bin_rows[1], |ui| {
+                if theme::soft_button(
+                    ui,
+                    &palette,
+                    Some(Icon::Trash),
+                    &gettext(locale, "Empty recycling bin"),
+                    false,
+                )
+                .clicked()
+                {
+                    app.actions
+                        .push(Action::ShowDialog(Dialog::ConfirmEmptyBin { count: bin_count }));
+                }
+            });
+            if bin_count == 0 && needle.is_empty() {
+                widgets::setting_note(
+                    ui,
+                    &palette,
+                    // Translators: Shown on the Recycling bin page in Settings when it holds nothing.
+                    &gettext(locale, "The recycling bin is empty"),
+                    // Translators: Under The recycling bin is empty.
+                    &gettext(
+                        locale,
+                        "Playlists you delete or take out of the Library show up here.",
+                    ),
+                );
+            }
+            for (index, row) in bin_rows.iter().enumerate().skip(2) {
+                if row.matches(&needle, &bin_title) {
+                    bin_entry(app, ui, &palette, index - 2);
+                }
+            }
+        });
+    }
+
     if !needle.is_empty() && !any_visible {
         widgets::empty_state(
             ui,
@@ -5877,6 +5956,86 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     if changed {
         app.actions.push(Action::SettingsChanged);
     }
+}
+
+/// One playlist in the recycling bin: its cover, name and what it held,
+/// with Restore and Delete from bin.
+fn bin_entry(app: &mut App, ui: &mut egui::Ui, palette: &Palette, index: usize) {
+    let locale = app.locale;
+    let Some(shown) = app.recycle_bin.get(index).cloned() else {
+        return;
+    };
+    let restoring = app.restoring.contains(&shown.id);
+    let deleted = jiff::Timestamp::from_second(shown.deleted_at)
+        .map(|at| {
+            at.to_zoned(jiff::tz::TimeZone::system())
+                .strftime("%Y-%m-%d")
+                .to_string()
+        })
+        .unwrap_or_default();
+    let mut details = vec![
+        locale.song_count(u32::try_from(shown.songs).unwrap_or(u32::MAX)),
+        // Translators: When a playlist went into the recycling bin. {date} is a date.
+        gettext(locale, "Deleted {date}").replace("{date}", &deleted),
+    ];
+    if let Some(folder) = &shown.place.folder_name {
+        // Translators: The folder a playlist in the recycling bin was in. {folder} is a folder name.
+        details.push(gettext(locale, "In {folder}").replace("{folder}", folder));
+    }
+    let name = crate::vacuum::gate::playlist(&shown.id, None, &shown.name).into_owned();
+    ui.horizontal(|ui| {
+        let size = vec2(44.0, 44.0);
+        match &shown.cover {
+            Some((uri, bytes)) => {
+                ui.ctx().include_bytes(uri.clone(), bytes.clone());
+                ui.add(
+                    egui::Image::new(uri.clone())
+                        .texture_options(crate::images::COVER_TEXTURE)
+                        .fit_to_exact_size(size)
+                        .corner_radius(CornerRadius::same(4))
+                        .alt_text(name.clone()),
+                );
+            }
+            None => {
+                widgets::cover(ui, palette, None, size.x, 4.0, Icon::ListMusic);
+            }
+        }
+        ui.vertical(|ui| {
+            theme::text(ui, &name, theme::medium(14.0), palette.text);
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(details.join(" · "))
+                        .font(theme::regular(12.5))
+                        .color(palette.secondary),
+                )
+                .wrap(),
+            );
+        });
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            // Translators: Button on a playlist in the recycling bin: delete Sirensong's copy for good.
+            let delete = gettext(locale, "Delete from bin");
+            if theme::soft_button(ui, palette, Some(Icon::Trash), &delete, false).clicked() {
+                app.actions
+                    .push(Action::ShowDialog(Dialog::ConfirmDeleteFromBin {
+                        id: shown.id.clone(),
+                        name: shown.name.clone(),
+                    }));
+            }
+            let restore = if restoring {
+                // Translators: On a playlist in the recycling bin while it is put back.
+                gettext(locale, "Restoring…")
+            } else {
+                // Translators: Button on a playlist in the recycling bin: put it back in the Library.
+                pgettext(locale, "recycling bin", "Restore")
+            };
+            if theme::soft_button(ui, palette, Some(Icon::Undo), &restore, restoring).clicked()
+                && !restoring
+            {
+                app.actions.push(Action::RestoreFromBin(shown.id.clone()));
+            }
+        });
+    });
+    ui.add_space(10.0);
 }
 
 /// The choices for starting with the computer, left to right when side by

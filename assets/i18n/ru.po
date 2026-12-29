@@ -7284,3 +7284,162 @@ msgstr "Основано на Spotifast {version} от {name}, на услови
 #: src/ui/widgets.rs:4638
 msgid "Read the license"
 msgstr "Прочитать лицензию"
+
+#. Translators: A category in Settings: playlists deleted or taken out of the Library, kept to restore.
+#: src/model.rs:1304
+msgid "Recycling bin"
+msgstr "Корзина"
+
+#. Translators: Shown when a playlist was deleted or taken out of the Library. Sirensong keeps a copy, which Undo puts back.
+#: src/app.rs:14017
+msgid "Moved to the recycling bin"
+msgstr "Перемещено в корзину"
+
+#. Translators: A playlist was not deleted because Sirensong could not keep a copy of it first. {error} is an error message.
+#: src/app.rs:14073
+msgid "Couldn't keep a copy in the recycling bin, so the playlist wasn't deleted: {error}"
+msgstr "Не удалось сохранить копию в корзине, поэтому плейлист не удалён: {error}"
+
+#. Translators: A playlist was not taken out of the Library because Sirensong could not keep a copy of it first. {error} is an error message.
+#: src/app.rs:14080
+msgid "Couldn't keep a copy in the recycling bin, so the playlist wasn't removed: {error}"
+msgstr "Не удалось сохранить копию в корзине, поэтому плейлист не убран из медиатеки: {error}"
+
+#. Translators: A playlist was put back from the recycling bin.
+#: src/app.rs:10112
+msgid "Restored"
+msgstr "Восстановлено"
+
+#. Translators: A playlist from the recycling bin was made again as a new playlist, since Spotify no longer had it.
+#: src/app.rs:10159
+msgid "Restored as a new playlist"
+msgstr "Восстановлено как новый плейлист"
+
+#. Translators: Follows "Restored" when the folder a restored playlist was in no longer exists.
+#: src/app.rs:10181
+msgid "Its folder is gone, so it's at the top of your library."
+msgstr "Её папки больше нет, поэтому он в начале медиатеки."
+
+#. Translators: {error} is an error message.
+#: src/app.rs:10126
+msgid "Couldn't restore the playlist: {error}"
+msgstr "Не удалось восстановить плейлист: {error}"
+
+#. Translators: A playlist from the recycling bin was made again, but Spotify took only some of its songs. {added} and {count} are numbers.
+#: src/app.rs:10150
+msgid "Restored as a new playlist, but only {added} of {count} songs went in. Its copy stays in the recycling bin."
+msgstr "Восстановлено как новый плейлист, но добавлено только {added} из {count} треков. Копия остаётся в корзине."
+
+#. Translators: Asks before deleting a playlist the listener made. Sirensong keeps a copy in its recycling bin, listed in Settings. {name} is the playlist.
+#: src/ui/dialogs.rs:280
+msgid "Delete “{name}”? It goes to Sirensong's recycling bin, where you can restore it."
+msgstr "Удалить “{name}”? Плейлист попадёт в корзину Sirensong, откуда его можно восстановить."
+
+#. Translators: Title of the question before deleting Sirensong's copy of one playlist from its recycling bin.
+#: src/ui/dialogs.rs:317
+msgid "Delete from the recycling bin?"
+msgstr "Удалить из корзины?"
+
+#. Translators: Asks before deleting one playlist's copy from the recycling bin. {name} is the playlist.
+#: src/ui/dialogs.rs:320
+msgid "Sirensong's copy of “{name}” will be deleted. This cannot be undone."
+msgstr "Копия “{name}” в Sirensong будет удалена. Это действие нельзя отменить."
+
+#. Translators: Title of the question before deleting every copy in the recycling bin.
+#: src/ui/dialogs.rs:335
+msgid "Empty the recycling bin?"
+msgstr "Очистить корзину?"
+
+#. Translators: Button and row on the Recycling bin page in Settings, and the button that confirms it.
+#: src/ui/settings.rs:5880
+msgid "Empty recycling bin"
+msgstr "Очистить корзину"
+
+#. Translators: Title of the question when Spotify no longer has a playlist from the recycling bin.
+#: src/ui/dialogs.rs:361
+msgid "Restore as a new playlist?"
+msgstr "Восстановить как новый плейлист?"
+
+#. Translators: Says what restoring as a new playlist changes. {name} is the playlist.
+#: src/ui/dialogs.rs:364
+msgid "Spotify no longer has “{name}”, so it can come back only as a new playlist. It gets a new link, its followers are lost, and every song's added date becomes today."
+msgstr "В Spotify больше нет “{name}”, поэтому его можно вернуть только как новый плейлист. У него будет новая ссылка, подписчики пропадут, а датой добавления каждого трека станет сегодняшний день."
+
+#. Translators: Button that makes a playlist from the recycling bin again as a new playlist.
+#: src/ui/dialogs.rs:383
+msgid "Restore as new"
+msgstr "Восстановить как новый"
+
+#. Translators: A section on the Recycling bin page in Settings: the playlists deleted or taken out of the Library, kept to put back.
+#: src/ui/settings.rs:5866
+msgid "Deleted playlists"
+msgstr "Удалённые плейлисты"
+
+#. Translators: A switch on the Recycling bin page in Settings.
+#: src/ui/settings.rs:5871
+msgid "Keep deleted playlists forever"
+msgstr "Хранить удалённые плейлисты всегда"
+
+#. Translators: What the switch Keep deleted playlists forever does.
+#: src/ui/settings.rs:5875
+msgid "Playlists you delete or take out of the Library are kept on this computer, to restore later. Off, each is deleted from the recycling bin 90 days after it went in."
+msgstr "Плейлисты, которые вы удаляете или убираете из медиатеки, хранятся на этом компьютере, чтобы их можно было восстановить. Если выключить, каждый удаляется из корзины через 90 дней после попадания туда."
+
+#. Translators: What the Empty recycling bin button does.
+#: src/ui/settings.rs:5882
+msgid "Delete every playlist in the recycling bin for good."
+msgstr "Окончательно удаляет все плейлисты из корзины."
+
+#. Translators: Shown on the Recycling bin page in Settings when it holds nothing.
+#: src/ui/settings.rs:5924
+msgid "The recycling bin is empty"
+msgstr "Корзина пуста"
+
+#. Translators: Under The recycling bin is empty.
+#: src/ui/settings.rs:5928
+msgid "Playlists you delete or take out of the Library show up here."
+msgstr "Здесь появляются плейлисты, которые вы удаляете или убираете из медиатеки."
+
+#. Translators: When a playlist went into the recycling bin. {date} is a date.
+#: src/ui/settings.rs:5979
+msgid "Deleted {date}"
+msgstr "Удалён {date}"
+
+#. Translators: The folder a playlist in the recycling bin was in. {folder} is a folder name.
+#: src/ui/settings.rs:5983
+msgid "In {folder}"
+msgstr "В папке {folder}"
+
+#. Translators: Button on a playlist in the recycling bin: delete Sirensong's copy for good.
+#: src/ui/settings.rs:6016
+msgid "Delete from bin"
+msgstr "Удалить из корзины"
+
+#. Translators: On a playlist in the recycling bin while it is put back.
+#: src/ui/settings.rs:6026
+msgid "Restoring…"
+msgstr "Восстановление…"
+
+#. Translators: Button on a playlist in the recycling bin: put it back in the Library.
+#: src/ui/settings.rs:6029
+msgctxt "recycling bin"
+msgid "Restore"
+msgstr "Восстановить"
+
+#. Translators: Asks before emptying the recycling bin. {count} is a number of playlists.
+#: src/ui/dialogs.rs:340
+#, rust-format
+msgid "Sirensong's copy of {count} playlist will be deleted. This cannot be undone."
+msgid_plural "Sirensong's copies of {count} playlists will be deleted. This cannot be undone."
+msgstr[0] "Копия {count} плейлиста в Sirensong будет удалена. Это действие нельзя отменить."
+msgstr[1] "Копии {count} плейлистов в Sirensong будут удалены. Это действие нельзя отменить."
+msgstr[2] "Копии {count} плейлистов в Sirensong будут удалены. Это действие нельзя отменить."
+
+#. Translators: Part of the question before restoring as a new playlist. Files on a computer can't go into a new Spotify playlist. {count} is a number of songs.
+#: src/ui/dialogs.rs:372
+#, rust-format
+msgid "{count} local file can't be added."
+msgid_plural "{count} local files can't be added."
+msgstr[0] "{count} локальный файл нельзя добавить."
+msgstr[1] "{count} локальных файла нельзя добавить."
+msgstr[2] "{count} локальных файлов нельзя добавить."

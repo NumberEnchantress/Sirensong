@@ -474,6 +474,21 @@ pub enum ApiRequest {
         id: String,
         follow: bool,
     },
+    /// Keeps a copy of a playlist in the recycling bin, then takes it out
+    /// of the library. Answered as `PlaylistFollowChanged`, or as
+    /// `PlaylistNotRecycled` when no copy could be kept.
+    RecyclePlaylist {
+        entry: Box<crate::recycle_bin::Entry>,
+        snapshot_id: Option<String>,
+    },
+    /// Follows a playlist in the recycling bin again.
+    RestoreFromBin {
+        id: String,
+    },
+    /// Makes a playlist in the recycling bin again as a new one.
+    RecreateFromBin {
+        id: String,
+    },
     SavedTracks {
         offset: u32,
         generation: u64,
@@ -745,6 +760,19 @@ pub enum ApiResponse {
         id: String,
         followed: bool,
         result: ApiResult<()>,
+    },
+    /// No copy could be kept in the recycling bin, so the playlist stayed.
+    PlaylistNotRecycled {
+        id: String,
+        error: String,
+    },
+    BinRestored {
+        id: String,
+        result: ApiResult<Playlist>,
+    },
+    BinRecreated {
+        id: String,
+        result: ApiResult<crate::recycle_bin::Recreated>,
     },
     SavedTracks {
         offset: u32,
@@ -1035,6 +1063,13 @@ pub enum Command {
     RestartEngine(EngineConfig),
     /// Remove cached audio on the disk worker, keeping the active cache's accounting.
     ClearAudioCache,
+    /// Read the recycling bin; with `prune`, copies older than it keeps
+    /// go first.
+    LoadRecycleBin {
+        prune: bool,
+    },
+    /// Take these playlists out of the recycling bin for good.
+    DeleteFromBin(Vec<String>),
     /// Delete the saved playlists, Liked Songs, Library, Home and lyrics.
     ClearSaved,
     /// The disk worker finished clearing cached audio.
@@ -1318,6 +1353,8 @@ pub struct LyricsRequest {
 
 pub enum Event {
     Soloist(crate::soloist::Update),
+    /// The recycling bin, newest first.
+    RecycleBin(Vec<crate::recycle_bin::Shown>),
     AudioCacheCleared(Result<crate::storage::AudioCleared, crate::storage::ClearAudioError>),
     /// The folder picked in the local files dialog; `None` when cancelled.
     LocalFilesFolderChosen(Option<std::path::PathBuf>),
@@ -1611,6 +1648,11 @@ pub struct Backend {
     #[cfg(test)]
     playlist_add_requests: std::sync::Mutex<Vec<ApiRequest>>,
     #[cfg(test)]
+    bin_requests: std::sync::Mutex<Vec<ApiRequest>>,
+    /// Recycling bin reads (with whether old copies go) and deletions.
+    #[cfg(test)]
+    bin_commands: std::sync::Mutex<Vec<(Option<bool>, Vec<String>)>>,
+    #[cfg(test)]
     remote_play_requests: std::sync::Mutex<Vec<ApiRequest>>,
     #[cfg(test)]
     remote_shuffle_requests: std::sync::Mutex<Vec<ApiRequest>>,
@@ -1723,6 +1765,10 @@ impl Backend {
             #[cfg(test)]
             playlist_add_requests: std::sync::Mutex::new(Vec::new()),
             #[cfg(test)]
+            bin_requests: std::sync::Mutex::new(Vec::new()),
+            #[cfg(test)]
+            bin_commands: std::sync::Mutex::new(Vec::new()),
+            #[cfg(test)]
             remote_play_requests: std::sync::Mutex::new(Vec::new()),
             #[cfg(test)]
             remote_shuffle_requests: std::sync::Mutex::new(Vec::new()),
@@ -1775,6 +1821,20 @@ impl Backend {
 
     pub fn send(&self, command: Command) {
         #[cfg(test)]
+        match &command {
+            Command::LoadRecycleBin { prune } => self
+                .bin_commands
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .push((Some(*prune), Vec::new())),
+            Command::DeleteFromBin(ids) => self
+                .bin_commands
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .push((None, ids.clone())),
+            _ => {}
+        }
+        #[cfg(test)]
         if let Command::SetPin { uri, pinned } = &command {
             self.pin_requests
                 .lock()
@@ -1824,6 +1884,8 @@ impl Backend {
                 command,
                 Command::Accent { .. }
                     | Command::ClearAudioCache
+                    | Command::LoadRecycleBin { .. }
+                    | Command::DeleteFromBin(_)
                     | Command::LoadWaveform { .. }
                     | Command::StoreWaveforms(_)
                     | Command::Shutdown
@@ -1935,6 +1997,19 @@ impl Backend {
     }
 
     pub fn api(&self, request: ApiRequest) {
+        #[cfg(test)]
+        if matches!(
+            request,
+            ApiRequest::RecyclePlaylist { .. }
+                | ApiRequest::RestoreFromBin { .. }
+                | ApiRequest::RecreateFromBin { .. }
+                | ApiRequest::FollowPlaylist { .. }
+        ) {
+            self.bin_requests
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .push(request.clone());
+        }
         #[cfg(test)]
         if matches!(
             request,
@@ -2138,6 +2213,29 @@ impl Backend {
         std::mem::take(
             &mut *self
                 .playlist_sample_requests
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()),
+        )
+    }
+
+    /// Recycling bin reads and deletions, in order: a read has whether
+    /// old copies go, a deletion its ids.
+    #[cfg(test)]
+    pub fn take_bin_commands(&self) -> Vec<(Option<bool>, Vec<String>)> {
+        std::mem::take(
+            &mut *self
+                .bin_commands
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()),
+        )
+    }
+
+    /// Recycling bin requests and playlist follows and removals, in order.
+    #[cfg(test)]
+    pub fn take_bin_requests(&self) -> Vec<ApiRequest> {
+        std::mem::take(
+            &mut *self
+                .bin_requests
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner()),
         )
@@ -3189,6 +3287,8 @@ impl Worker {
                     self.replace_engine();
                 }
                 Command::ClearAudioCache => self.start_audio_cache_clear(),
+                Command::LoadRecycleBin { prune } => self.load_recycle_bin(prune, Vec::new()),
+                Command::DeleteFromBin(ids) => self.load_recycle_bin(false, ids),
                 Command::ClearSaved => {
                     let lyrics = self.dirs.lyrics_cache_dir();
                     for dir in self.dirs.account_snapshot_dirs().into_iter().chain([lyrics]) {
@@ -6273,10 +6373,32 @@ impl Worker {
         let commands = self.commands.clone();
         let mut session = self.session.subscribe();
         let generation = *session.borrow_and_update();
+        let bin = matches!(
+            request,
+            ApiRequest::RecyclePlaylist { .. }
+                | ApiRequest::RestoreFromBin { .. }
+                | ApiRequest::RecreateFromBin { .. }
+        )
+        .then(|| (self.dirs.clone(), self.art.clone()));
         tokio::spawn(async move {
             let (response, expired) = tokio::select! {
                 _ = session.changed() => return,
                 result = async {
+                    if let Some((dirs, art)) = bin {
+                        let route = BinRoute {
+                            api: &api,
+                            made_for_you: &made_for_you,
+                            new_releases: &new_releases,
+                            connect: &connect,
+                            engine: engine.as_deref(),
+                            background_session: &background_session,
+                            art,
+                            expired: std::sync::Mutex::new(Vec::new()),
+                        };
+                        let response = bin_request(&route, &dirs, api.account(), request).await;
+                        let expired = route.expired.into_inner().unwrap_or_default();
+                        return (response, expired);
+                    }
                     if let Some(soloist) = soloist && let Some(response) = soloist.dispatch(&request).await {
                         // Soloist describes only the first songs of its
                         // queue; the session looks up the rest, if it is
@@ -6311,6 +6433,23 @@ impl Worker {
             });
         })
         .abort_handle()
+    }
+
+    /// Takes `delete` out of the recycling bin, then reads what is left.
+    fn load_recycle_bin(&self, prune: bool, delete: Vec<String>) {
+        let dir = self.dirs.recycle_bin_dir();
+        let events = self.events.clone();
+        let waker = self.waker.clone();
+        tokio::task::spawn_blocking(move || {
+            for id in &delete {
+                if let Err(error) = crate::recycle_bin::remove(&dir, id) {
+                    log::warn!("couldn't take a playlist out of the recycling bin: {error}");
+                }
+            }
+            let now = jiff::Timestamp::now().as_second();
+            let _ = events.send(Event::RecycleBin(crate::recycle_bin::list(&dir, prune, now)));
+            waker.wake();
+        });
     }
 
     fn accent(&self, url: String) {
@@ -6361,6 +6500,70 @@ fn is_terminal_credential_error(error: Option<&str>) -> bool {
             || lower.contains("rejected the saved sign-in")
             || lower.contains("premium")
     })
+}
+
+/// The recycling bin's way to Spotify: each request as any other is sent.
+struct BinRoute<'a> {
+    api: &'a ApiGateway,
+    made_for_you: &'a crate::made_for_you::MadeForYou,
+    new_releases: &'a crate::new_releases::NewReleases,
+    connect: &'a crate::sonos::Controller,
+    engine: Option<&'a Engine>,
+    background_session: &'a tokio::sync::Semaphore,
+    art: ArtLoader,
+    expired: std::sync::Mutex<Vec<ApiSource>>,
+}
+
+impl crate::recycle_bin::Route for BinRoute<'_> {
+    async fn call(&self, request: ApiRequest) -> ApiResponse {
+        let (response, expired) = handle(
+            self.api,
+            self.made_for_you,
+            self.new_releases,
+            self.connect,
+            self.engine,
+            self.background_session,
+            request,
+        )
+        .await;
+        self.expired
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .extend(expired);
+        response
+    }
+
+    async fn cover(&self, url: &str) -> Option<Arc<[u8]>> {
+        // A cover that cannot be had never holds up the bin.
+        self.art
+            .fetch(url)
+            .await
+            .map_err(|error| log::debug!("no cover for the recycling bin: {error}"))
+            .ok()
+    }
+}
+
+async fn bin_request(
+    route: &BinRoute<'_>,
+    dirs: &AppDirs,
+    account: Option<AccountId>,
+    request: ApiRequest,
+) -> ApiResponse {
+    let dir = dirs.recycle_bin_dir();
+    match request {
+        ApiRequest::RecyclePlaylist { entry, snapshot_id } => {
+            let cache = account.map(|account| dirs.playlist_cache_file(account.as_str(), &entry.id));
+            let job = crate::recycle_bin::Recycle {
+                entry: *entry,
+                snapshot_id,
+                cache,
+            };
+            crate::recycle_bin::recycle(route, &dir, job).await
+        }
+        ApiRequest::RestoreFromBin { id } => crate::recycle_bin::restore(route, &dir, id).await,
+        ApiRequest::RecreateFromBin { id } => crate::recycle_bin::recreate(route, &dir, id).await,
+        request => unreachable!("not a recycling bin request: {request:?}"),
+    }
 }
 
 /// Classify a request by the coverage and playlist permissions its source must provide.
@@ -6415,9 +6618,14 @@ fn operation_for(api: &ApiGateway, request: &ApiRequest) -> Operation {
         } => Operation::PlaylistItems(api.playlist_access(id)),
         ApiRequest::UploadPlaylistCover { id, .. }
         | ApiRequest::UpdatePlaylist { id, .. }
-        | ApiRequest::FollowPlaylist { id, .. } => {
+        | ApiRequest::FollowPlaylist { id, .. }
+        | ApiRequest::RestoreFromBin { id } => {
             Operation::PlaylistMutation(api.playlist_access(id))
         }
+        ApiRequest::RecyclePlaylist { entry, .. } => {
+            Operation::PlaylistMutation(api.playlist_access(&entry.id))
+        }
+        ApiRequest::RecreateFromBin { .. } => Operation::PlaylistCreation,
         ApiRequest::AddToPlaylist { playlist_id, .. }
         | ApiRequest::RemoveFromPlaylist { playlist_id, .. }
         | ApiRequest::ReorderPlaylist { playlist_id, .. } => {
@@ -7032,7 +7240,10 @@ async fn handle_routed(
         | ApiRequest::NewReleases { .. }
         | ApiRequest::NewReleaseTracks { .. }
         | ApiRequest::HiddenSongs { .. }
-        | ApiRequest::SetHiddenInPlaylist { .. } => unreachable!("handled before Web API routing"),
+        | ApiRequest::SetHiddenInPlaylist { .. }
+        | ApiRequest::RecyclePlaylist { .. }
+        | ApiRequest::RestoreFromBin { .. }
+        | ApiRequest::RecreateFromBin { .. } => unreachable!("handled before Web API routing"),
         ApiRequest::MyPlaylists { offset, generation } => ApiResponse::MyPlaylists {
             offset,
             generation,
@@ -8095,6 +8306,38 @@ async fn read_playlist_cache(path: std::path::PathBuf) -> std::io::Result<(Cache
     })
     .await
     .map_err(std::io::Error::other)?
+}
+
+/// A playlist's rows from its page file, when that holds the whole playlist
+/// at `snapshot`.
+pub(crate) async fn whole_cached_playlist(
+    path: std::path::PathBuf,
+    snapshot: &str,
+) -> Option<Vec<PlaylistItem>> {
+    let (cached, _) = read_playlist_cache(path).await.ok()?;
+    (cached.next_offset.is_none() && cached.snapshot == snapshot).then_some(cached.items)
+}
+
+/// Writes a whole playlist's page file, as a test of the recycling bin
+/// needs one.
+#[cfg(test)]
+pub(crate) async fn write_whole_playlist_cache(
+    path: std::path::PathBuf,
+    snapshot: &str,
+    items: Vec<PlaylistItem>,
+) {
+    let total = u32::try_from(items.len()).ok();
+    write_cached_playlist(
+        path,
+        CachedPlaylist {
+            snapshot: snapshot.to_string(),
+            items,
+            total,
+            next_offset: None,
+        },
+    )
+    .await
+    .unwrap();
 }
 
 #[cfg(test)]

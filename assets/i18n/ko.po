@@ -7172,3 +7172,158 @@ msgstr "{name}의 Spotifast {version}을 바탕으로 합니다(MIT License)."
 #: src/ui/widgets.rs:4638
 msgid "Read the license"
 msgstr "라이선스 보기"
+
+#. Translators: A category in Settings: playlists deleted or taken out of the Library, kept to restore.
+#: src/model.rs:1304
+msgid "Recycling bin"
+msgstr "휴지통"
+
+#. Translators: Shown when a playlist was deleted or taken out of the Library. Sirensong keeps a copy, which Undo puts back.
+#: src/app.rs:14017
+msgid "Moved to the recycling bin"
+msgstr "휴지통으로 이동했습니다"
+
+#. Translators: A playlist was not deleted because Sirensong could not keep a copy of it first. {error} is an error message.
+#: src/app.rs:14073
+msgid "Couldn't keep a copy in the recycling bin, so the playlist wasn't deleted: {error}"
+msgstr "휴지통에 사본을 보관하지 못해 플레이리스트를 삭제하지 않았습니다: {error}"
+
+#. Translators: A playlist was not taken out of the Library because Sirensong could not keep a copy of it first. {error} is an error message.
+#: src/app.rs:14080
+msgid "Couldn't keep a copy in the recycling bin, so the playlist wasn't removed: {error}"
+msgstr "휴지통에 사본을 보관하지 못해 플레이리스트를 제거하지 않았습니다: {error}"
+
+#. Translators: A playlist was put back from the recycling bin.
+#: src/app.rs:10112
+msgid "Restored"
+msgstr "복원했습니다"
+
+#. Translators: A playlist from the recycling bin was made again as a new playlist, since Spotify no longer had it.
+#: src/app.rs:10159
+msgid "Restored as a new playlist"
+msgstr "새 플레이리스트로 복원했습니다"
+
+#. Translators: Follows "Restored" when the folder a restored playlist was in no longer exists.
+#: src/app.rs:10181
+msgid "Its folder is gone, so it's at the top of your library."
+msgstr "폴더가 없어져서 라이브러리 맨 위에 있습니다."
+
+#. Translators: {error} is an error message.
+#: src/app.rs:10126
+msgid "Couldn't restore the playlist: {error}"
+msgstr "플레이리스트를 복원하지 못했습니다: {error}"
+
+#. Translators: A playlist from the recycling bin was made again, but Spotify took only some of its songs. {added} and {count} are numbers.
+#: src/app.rs:10150
+msgid "Restored as a new playlist, but only {added} of {count} songs went in. Its copy stays in the recycling bin."
+msgstr "새 플레이리스트로 복원했지만 {count}곡 중 {added}곡만 추가되었습니다. 사본은 휴지통에 남아 있습니다."
+
+#. Translators: Asks before deleting a playlist the listener made. Sirensong keeps a copy in its recycling bin, listed in Settings. {name} is the playlist.
+#: src/ui/dialogs.rs:280
+msgid "Delete “{name}”? It goes to Sirensong's recycling bin, where you can restore it."
+msgstr "“{name}”을(를) 삭제할까요? Sirensong의 휴지통으로 이동하며, 그곳에서 복원할 수 있습니다."
+
+#. Translators: Title of the question before deleting Sirensong's copy of one playlist from its recycling bin.
+#: src/ui/dialogs.rs:317
+msgid "Delete from the recycling bin?"
+msgstr "휴지통에서 삭제할까요?"
+
+#. Translators: Asks before deleting one playlist's copy from the recycling bin. {name} is the playlist.
+#: src/ui/dialogs.rs:320
+msgid "Sirensong's copy of “{name}” will be deleted. This cannot be undone."
+msgstr "Sirensong에 보관된 “{name}”의 사본이 삭제됩니다. 되돌릴 수 없습니다."
+
+#. Translators: Title of the question before deleting every copy in the recycling bin.
+#: src/ui/dialogs.rs:335
+msgid "Empty the recycling bin?"
+msgstr "휴지통을 비울까요?"
+
+#. Translators: Button and row on the Recycling bin page in Settings, and the button that confirms it.
+#: src/ui/settings.rs:5880
+msgid "Empty recycling bin"
+msgstr "휴지통 비우기"
+
+#. Translators: Title of the question when Spotify no longer has a playlist from the recycling bin.
+#: src/ui/dialogs.rs:361
+msgid "Restore as a new playlist?"
+msgstr "새 플레이리스트로 복원할까요?"
+
+#. Translators: Says what restoring as a new playlist changes. {name} is the playlist.
+#: src/ui/dialogs.rs:364
+msgid "Spotify no longer has “{name}”, so it can come back only as a new playlist. It gets a new link, its followers are lost, and every song's added date becomes today."
+msgstr "Spotify에 더 이상 “{name}”이(가) 없어서 새 플레이리스트로만 복원할 수 있습니다. 새 링크가 생기고, 팔로워는 사라지며, 모든 곡의 추가 날짜가 오늘이 됩니다."
+
+#. Translators: Button that makes a playlist from the recycling bin again as a new playlist.
+#: src/ui/dialogs.rs:383
+msgid "Restore as new"
+msgstr "새로 복원"
+
+#. Translators: A section on the Recycling bin page in Settings: the playlists deleted or taken out of the Library, kept to put back.
+#: src/ui/settings.rs:5866
+msgid "Deleted playlists"
+msgstr "삭제한 플레이리스트"
+
+#. Translators: A switch on the Recycling bin page in Settings.
+#: src/ui/settings.rs:5871
+msgid "Keep deleted playlists forever"
+msgstr "삭제한 플레이리스트 영구 보관"
+
+#. Translators: What the switch Keep deleted playlists forever does.
+#: src/ui/settings.rs:5875
+msgid "Playlists you delete or take out of the Library are kept on this computer, to restore later. Off, each is deleted from the recycling bin 90 days after it went in."
+msgstr "삭제하거나 라이브러리에서 뺀 플레이리스트는 나중에 복원할 수 있도록 이 컴퓨터에 보관됩니다. 끄면 휴지통에 들어간 지 90일 후에 삭제됩니다."
+
+#. Translators: What the Empty recycling bin button does.
+#: src/ui/settings.rs:5882
+msgid "Delete every playlist in the recycling bin for good."
+msgstr "휴지통의 모든 플레이리스트를 영구히 삭제합니다."
+
+#. Translators: Shown on the Recycling bin page in Settings when it holds nothing.
+#: src/ui/settings.rs:5924
+msgid "The recycling bin is empty"
+msgstr "휴지통이 비어 있습니다"
+
+#. Translators: Under The recycling bin is empty.
+#: src/ui/settings.rs:5928
+msgid "Playlists you delete or take out of the Library show up here."
+msgstr "삭제하거나 라이브러리에서 뺀 플레이리스트가 여기에 표시됩니다."
+
+#. Translators: When a playlist went into the recycling bin. {date} is a date.
+#: src/ui/settings.rs:5979
+msgid "Deleted {date}"
+msgstr "{date}에 삭제됨"
+
+#. Translators: The folder a playlist in the recycling bin was in. {folder} is a folder name.
+#: src/ui/settings.rs:5983
+msgid "In {folder}"
+msgstr "{folder} 안"
+
+#. Translators: Button on a playlist in the recycling bin: delete Sirensong's copy for good.
+#: src/ui/settings.rs:6016
+msgid "Delete from bin"
+msgstr "휴지통에서 삭제"
+
+#. Translators: On a playlist in the recycling bin while it is put back.
+#: src/ui/settings.rs:6026
+msgid "Restoring…"
+msgstr "복원 중…"
+
+#. Translators: Button on a playlist in the recycling bin: put it back in the Library.
+#: src/ui/settings.rs:6029
+msgctxt "recycling bin"
+msgid "Restore"
+msgstr "복원"
+
+#. Translators: Asks before emptying the recycling bin. {count} is a number of playlists.
+#: src/ui/dialogs.rs:340
+#, rust-format
+msgid "Sirensong's copy of {count} playlist will be deleted. This cannot be undone."
+msgid_plural "Sirensong's copies of {count} playlists will be deleted. This cannot be undone."
+msgstr[0] "Sirensong에 보관된 플레이리스트 {count}개의 사본이 삭제됩니다. 되돌릴 수 없습니다."
+
+#. Translators: Part of the question before restoring as a new playlist. Files on a computer can't go into a new Spotify playlist. {count} is a number of songs.
+#: src/ui/dialogs.rs:372
+#, rust-format
+msgid "{count} local file can't be added."
+msgid_plural "{count} local files can't be added."
+msgstr[0] "로컬 파일 {count}개는 추가할 수 없습니다."

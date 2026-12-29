@@ -1780,6 +1780,15 @@ Installed at once at the user's word: from now on a tested round is installed an
 - **The built-in skin's card in Appearance says Sirensong** instead of Spotifast (only its label; the skin is the same).
 - Test: `the_about_card_credits_the_author` checks the headline, that "Spotifast" appears only in the credit, and that both links open the right pages.
 
+### Recycling bin, 29 December 2026 (round 176)
+
+- **Deleting a playlist, or taking one someone else made out of the Library, now puts it in Sirensong's recycling bin first.** A copy is kept on this computer: its name, description, songs in order with their added dates, cover, color, and where it sat (its folder and the playlist above it). Only once the copy is written does the playlist go; if it can't be written, nothing is taken out and a notice says why. The delete question for your own playlists now says it goes to the recycling bin. Code: `recycle_bin`, `ApiRequest::RecyclePlaylist`.
+- **The notice "Moved to the recycling bin" has Undo**, which restores it at once.
+- **Settings has a new Recycling bin page, last in the list:** each deleted playlist with its cover, name, song count, date deleted and folder, newest first, with Restore and Delete from bin; Empty recycling bin; and a switch, Keep deleted playlists forever, on by default. Turned off, copies older than 90 days are deleted (when Sirensong starts and when the page opens). Delete from bin and Empty ask first. The page is searchable by playlist name.
+- **Restore follows the playlist again**, lists it at once with its color, and puts it back after the playlist it followed or into its folder; if the folder is gone it stays at the top and the notice says so. If Spotify no longer has it, Sirensong asks whether to restore it as a new playlist (new link, followers lost, added dates become today, local files can't go in); yes makes it again with its name, description, songs in order and cover. If only some songs go in, the notice says how many and the copy stays in the bin.
+- Not done (left for 176b): a Recycling bin entry in the Library.
+- Untested live: restoring a really deleted playlist on Spotify (following it again, and the restore-as-new path against Spotify). Tests cover these with recorded answers only: `the_copy_is_kept_before_the_playlist_is_taken_out`, `a_whole_page_file_of_the_same_version_gives_the_songs`, `no_copy_no_removal_and_a_refused_removal_leaves_no_copy`, `restoring_follows_again_and_empties_the_entry`, `recreating_adds_the_songs_in_order_without_local_files`, `a_deleted_playlist_goes_to_the_bin_and_undo_restores_it`, `a_refused_restore_offers_a_new_playlist`, `a_restored_playlist_comes_back_with_its_color_and_folder`, `the_recycling_bin_page_lists_kept_playlists_and_asks_before_deleting`.
+
 ### Still open
 
 - Soloist, not verified here: whether Spotify's Soloist player shows the

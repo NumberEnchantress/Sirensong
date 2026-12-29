@@ -7282,3 +7282,160 @@ msgstr "Basiert auf Spotifast {version} von {name}, unter der MIT License."
 #: src/ui/widgets.rs:4638
 msgid "Read the license"
 msgstr "Lizenz lesen"
+
+#. Translators: A category in Settings: playlists deleted or taken out of the Library, kept to restore.
+#: src/model.rs:1304
+msgid "Recycling bin"
+msgstr "Papierkorb"
+
+#. Translators: Shown when a playlist was deleted or taken out of the Library. Sirensong keeps a copy, which Undo puts back.
+#: src/app.rs:14017
+msgid "Moved to the recycling bin"
+msgstr "In den Papierkorb verschoben"
+
+#. Translators: A playlist was not deleted because Sirensong could not keep a copy of it first. {error} is an error message.
+#: src/app.rs:14073
+msgid "Couldn't keep a copy in the recycling bin, so the playlist wasn't deleted: {error}"
+msgstr "Im Papierkorb konnte keine Kopie behalten werden, daher wurde die Playlist nicht gelöscht: {error}"
+
+#. Translators: A playlist was not taken out of the Library because Sirensong could not keep a copy of it first. {error} is an error message.
+#: src/app.rs:14080
+msgid "Couldn't keep a copy in the recycling bin, so the playlist wasn't removed: {error}"
+msgstr "Im Papierkorb konnte keine Kopie behalten werden, daher wurde die Playlist nicht entfernt: {error}"
+
+#. Translators: A playlist was put back from the recycling bin.
+#: src/app.rs:10112
+msgid "Restored"
+msgstr "Wiederhergestellt"
+
+#. Translators: A playlist from the recycling bin was made again as a new playlist, since Spotify no longer had it.
+#: src/app.rs:10159
+msgid "Restored as a new playlist"
+msgstr "Als neue Playlist wiederhergestellt"
+
+#. Translators: Follows "Restored" when the folder a restored playlist was in no longer exists.
+#: src/app.rs:10181
+msgid "Its folder is gone, so it's at the top of your library."
+msgstr "Ihr Ordner existiert nicht mehr, daher steht sie oben in deiner Mediathek."
+
+#. Translators: {error} is an error message.
+#: src/app.rs:10126
+msgid "Couldn't restore the playlist: {error}"
+msgstr "Die Playlist konnte nicht wiederhergestellt werden: {error}"
+
+#. Translators: A playlist from the recycling bin was made again, but Spotify took only some of its songs. {added} and {count} are numbers.
+#: src/app.rs:10150
+msgid "Restored as a new playlist, but only {added} of {count} songs went in. Its copy stays in the recycling bin."
+msgstr "Als neue Playlist wiederhergestellt, aber nur {added} von {count} Songs wurden hinzugefügt. Ihre Kopie bleibt im Papierkorb."
+
+#. Translators: Asks before deleting a playlist the listener made. Sirensong keeps a copy in its recycling bin, listed in Settings. {name} is the playlist.
+#: src/ui/dialogs.rs:280
+msgid "Delete “{name}”? It goes to Sirensong's recycling bin, where you can restore it."
+msgstr "“{name}” löschen? Sie kommt in den Papierkorb von Sirensong, wo du sie wiederherstellen kannst."
+
+#. Translators: Title of the question before deleting Sirensong's copy of one playlist from its recycling bin.
+#: src/ui/dialogs.rs:317
+msgid "Delete from the recycling bin?"
+msgstr "Aus dem Papierkorb löschen?"
+
+#. Translators: Asks before deleting one playlist's copy from the recycling bin. {name} is the playlist.
+#: src/ui/dialogs.rs:320
+msgid "Sirensong's copy of “{name}” will be deleted. This cannot be undone."
+msgstr "Die Kopie von “{name}” in Sirensong wird gelöscht. Das kann nicht rückgängig gemacht werden."
+
+#. Translators: Title of the question before deleting every copy in the recycling bin.
+#: src/ui/dialogs.rs:335
+msgid "Empty the recycling bin?"
+msgstr "Papierkorb leeren?"
+
+#. Translators: Button and row on the Recycling bin page in Settings, and the button that confirms it.
+#: src/ui/settings.rs:5880
+msgid "Empty recycling bin"
+msgstr "Papierkorb leeren"
+
+#. Translators: Title of the question when Spotify no longer has a playlist from the recycling bin.
+#: src/ui/dialogs.rs:361
+msgid "Restore as a new playlist?"
+msgstr "Als neue Playlist wiederherstellen?"
+
+#. Translators: Says what restoring as a new playlist changes. {name} is the playlist.
+#: src/ui/dialogs.rs:364
+msgid "Spotify no longer has “{name}”, so it can come back only as a new playlist. It gets a new link, its followers are lost, and every song's added date becomes today."
+msgstr "Spotify hat “{name}” nicht mehr, daher kann sie nur als neue Playlist zurückkommen. Sie bekommt einen neuen Link, ihre Follower gehen verloren, und jeder Song gilt als heute hinzugefügt."
+
+#. Translators: Button that makes a playlist from the recycling bin again as a new playlist.
+#: src/ui/dialogs.rs:383
+msgid "Restore as new"
+msgstr "Als neu wiederherstellen"
+
+#. Translators: A section on the Recycling bin page in Settings: the playlists deleted or taken out of the Library, kept to put back.
+#: src/ui/settings.rs:5866
+msgid "Deleted playlists"
+msgstr "Gelöschte Playlists"
+
+#. Translators: A switch on the Recycling bin page in Settings.
+#: src/ui/settings.rs:5871
+msgid "Keep deleted playlists forever"
+msgstr "Gelöschte Playlists für immer behalten"
+
+#. Translators: What the switch Keep deleted playlists forever does.
+#: src/ui/settings.rs:5875
+msgid "Playlists you delete or take out of the Library are kept on this computer, to restore later. Off, each is deleted from the recycling bin 90 days after it went in."
+msgstr "Playlists, die du löschst oder aus der Mediathek entfernst, werden auf diesem Computer behalten, um sie später wiederherzustellen. Aus: Jede wird 90 Tage, nachdem sie in den Papierkorb kam, daraus gelöscht."
+
+#. Translators: What the Empty recycling bin button does.
+#: src/ui/settings.rs:5882
+msgid "Delete every playlist in the recycling bin for good."
+msgstr "Jede Playlist im Papierkorb endgültig löschen."
+
+#. Translators: Shown on the Recycling bin page in Settings when it holds nothing.
+#: src/ui/settings.rs:5924
+msgid "The recycling bin is empty"
+msgstr "Der Papierkorb ist leer"
+
+#. Translators: Under The recycling bin is empty.
+#: src/ui/settings.rs:5928
+msgid "Playlists you delete or take out of the Library show up here."
+msgstr "Playlists, die du löschst oder aus der Mediathek entfernst, erscheinen hier."
+
+#. Translators: When a playlist went into the recycling bin. {date} is a date.
+#: src/ui/settings.rs:5979
+msgid "Deleted {date}"
+msgstr "Gelöscht am {date}"
+
+#. Translators: The folder a playlist in the recycling bin was in. {folder} is a folder name.
+#: src/ui/settings.rs:5983
+msgid "In {folder}"
+msgstr "In {folder}"
+
+#. Translators: Button on a playlist in the recycling bin: delete Sirensong's copy for good.
+#: src/ui/settings.rs:6016
+msgid "Delete from bin"
+msgstr "Aus Papierkorb löschen"
+
+#. Translators: On a playlist in the recycling bin while it is put back.
+#: src/ui/settings.rs:6026
+msgid "Restoring…"
+msgstr "Wird wiederhergestellt…"
+
+#. Translators: Button on a playlist in the recycling bin: put it back in the Library.
+#: src/ui/settings.rs:6029
+msgctxt "recycling bin"
+msgid "Restore"
+msgstr "Wiederherstellen"
+
+#. Translators: Asks before emptying the recycling bin. {count} is a number of playlists.
+#: src/ui/dialogs.rs:340
+#, rust-format
+msgid "Sirensong's copy of {count} playlist will be deleted. This cannot be undone."
+msgid_plural "Sirensong's copies of {count} playlists will be deleted. This cannot be undone."
+msgstr[0] "Die Kopie von {count} Playlist in Sirensong wird gelöscht. Das kann nicht rückgängig gemacht werden."
+msgstr[1] "Die Kopien von {count} Playlists in Sirensong werden gelöscht. Das kann nicht rückgängig gemacht werden."
+
+#. Translators: Part of the question before restoring as a new playlist. Files on a computer can't go into a new Spotify playlist. {count} is a number of songs.
+#: src/ui/dialogs.rs:372
+#, rust-format
+msgid "{count} local file can't be added."
+msgid_plural "{count} local files can't be added."
+msgstr[0] "{count} lokale Datei kann nicht hinzugefügt werden."
+msgstr[1] "{count} lokale Dateien können nicht hinzugefügt werden."
