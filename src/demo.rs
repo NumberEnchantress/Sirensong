@@ -3778,6 +3778,7 @@ mod tests {
     }
 
     /// One frame of the player bar alone in a computer's window.
+    #[cfg(feature = "demo")]
     fn bar_frame(
         ctx: &egui::Context,
         app: &mut App,
@@ -3799,6 +3800,7 @@ mod tests {
     }
 
     /// Where a control of the bar's last frame stands, by its name.
+    #[cfg(feature = "demo")]
     fn bar_bounds(output: &egui::FullOutput, label: &str) -> egui::Rect {
         let tree = output
             .platform_output
@@ -3818,6 +3820,7 @@ mod tests {
     }
 
     /// The words the bar's last frame painted.
+    #[cfg(feature = "demo")]
     fn bar_texts(output: &egui::FullOutput) -> Vec<String> {
         fn gather(shape: &egui::Shape, texts: &mut Vec<String>) {
             match shape {
