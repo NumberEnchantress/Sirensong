@@ -1417,13 +1417,15 @@ fn toasts(app: &mut App, ctx: &egui::Context, bottom_offset: f32) {
     // Translators: A button on a notice that takes back the Library change just made.
     let undo = crate::i18n::gettext(app.locale, "Undo");
     let mut actions = Vec::new();
+    // A notice whose Undo was pressed goes at once.
+    let mut taken = None;
     egui::Area::new(egui::Id::new("toasts"))
         .anchor(Align2::RIGHT_BOTTOM, vec2(-20.0, -bottom_offset))
         .order(egui::Order::Tooltip)
         .interactable(interactable)
         .show(ctx, |ui| {
             ui.spacing_mut().item_spacing.y = 8.0;
-            for toast in &app.toasts {
+            for (index, toast) in app.toasts.iter().enumerate() {
                 let age = toast.created.elapsed().as_secs_f32();
                 let life = toast.lifetime().as_secs_f32();
                 let alpha = if age < 0.15 {
@@ -1489,10 +1491,22 @@ fn toasts(app: &mut App, ctx: &egui::Context, bottom_offset: f32) {
                                     actions.push(Action::Undo);
                                 }
                             });
+                        } else if let Some(take_back) = &toast.take_back {
+                            ui.add_space(6.0);
+                            ui.horizontal(|ui| {
+                                ui.add_space(22.0);
+                                if theme::soft_button(ui, &palette, None, &undo, false).clicked() {
+                                    actions.push((**take_back).clone());
+                                    taken = Some(index);
+                                }
+                            });
                         }
                     });
             }
         });
+    if let Some(index) = taken {
+        let _ = app.toasts.remove(index);
+    }
     app.actions.extend(actions);
 }
 

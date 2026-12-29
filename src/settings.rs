@@ -990,6 +990,9 @@ pub struct Settings {
     pub queue_flipped: bool,
     /// Use compact single-line rows without cover art in track lists.
     pub tracklist_compact: bool,
+    /// A playlist scrolls on half a pane past its last song, so there is
+    /// room to drop songs at its end.
+    pub playlist_end_room: bool,
     /// Linux: middle-click a list to autoscroll it. Off by default, because
     /// Linux desktops usually paste the primary selection on middle click.
     /// Windows always autoscrolls and macOS never does.
@@ -1320,6 +1323,7 @@ impl Default for Settings {
             queue_width: 360.0,
             queue_flipped: false,
             tracklist_compact: false,
+            playlist_end_room: true,
             middle_click_autoscroll: false,
             search_history: Vec::new(),
             show_shortcut_hints: true,

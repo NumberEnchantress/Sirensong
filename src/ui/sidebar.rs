@@ -1010,18 +1010,24 @@ fn custom_map_rows(app: &App, ticked: &[Filter], needle: &str, rows: &mut Vec<Ma
 }
 
 /// A folder is listed while anything inside it is: walking back, each
-/// depth remembers whether a listed row lay below it.
+/// depth remembers whether a listed row lay below it. An empty folder keeps
+/// its own choice, so it shows wherever folders show.
 fn folders_listed(rows: &mut [MapRow]) {
     let mut below = vec![false; 258];
+    let mut any_below = vec![false; 258];
     for row in rows.iter_mut().rev() {
         let depth = usize::from(row.depth);
         if row.folder.is_some() {
-            row.listed = below[depth + 1];
+            if any_below[depth + 1] {
+                row.listed = below[depth + 1];
+            }
             below[depth + 1..].iter_mut().for_each(|seen| *seen = false);
+            any_below[depth + 1..].iter_mut().for_each(|seen| *seen = false);
         }
         if row.listed {
             below[..=depth].iter_mut().for_each(|seen| *seen = true);
         }
+        any_below[..=depth].iter_mut().for_each(|seen| *seen = true);
     }
 }
 
@@ -2150,6 +2156,7 @@ fn folder_rows_in(app: &App, user_id: &str, whole: bool, entries: &mut Vec<Entry
                 .is_some_and(|(_, playlist)| playlist.owned_by(user_id))
     };
     let counts = folder_counts(&app.rootlist, keep);
+    let totals = folder_counts(&app.rootlist, |_| true);
     let holdings = folder_holdings(&app.rootlist);
     let pins = shown_pins(app);
     // Opened into a folder, only what it holds is listed, from its own rows
@@ -2174,9 +2181,11 @@ fn folder_rows_in(app: &App, user_id: &str, whole: bool, entries: &mut Vec<Entry
                 let count = counts.get(id.as_str()).copied().unwrap_or(0);
                 let (own_playlists, own_folders) =
                     holdings.get(id.as_str()).copied().unwrap_or_default();
-                if by_you && count == 0 && hidden_from.is_none() {
+                let total = totals.get(id.as_str()).copied().unwrap_or(0);
+                if by_you && count == 0 && total > 0 && hidden_from.is_none() {
                     // Nothing of the account's inside: the folder and all it
-                    // holds stay off the list.
+                    // holds stay off the list. An empty folder stays in
+                    // sight, as in the custom order.
                     hidden_from = Some(depth);
                 } else if hidden_from.is_none() {
                     entries.push(folder_entry(
@@ -3688,9 +3697,8 @@ fn library_grid(
     pinned_rows: usize,
     grid_art: Option<Rect>,
 ) {
-    if entries.is_empty() {
-        return;
-    }
+    // An opened empty folder has no cards, but a card let go over it still
+    // goes inside it, so the grid carries on with none.
     let colours = folder_colours(app, ui, entries);
     let palette = app.palette;
     let pins = shown_pins(app);
@@ -4807,10 +4815,10 @@ mod ordering_tests {
 
     /// By You keeps Spotify's tree: folders stay, rolled up or open as they
     /// were, holding only the account's own playlists, and a folder with
-    /// none of them leaves the view. Turning it off restores the full tree
-    /// without touching which folders are rolled up.
+    /// none of them leaves the view; an empty folder stays. Turning it off
+    /// restores the full tree without touching which folders are rolled up.
     #[test]
-    fn by_you_keeps_folders_as_they_were_and_drops_the_empty_ones() {
+    fn by_you_keeps_folders_as_they_were_and_drops_those_with_none_of_its_own() {
         use crate::player::RootlistEntry::{FolderEnd, FolderStart, Playlist};
         let mut app = ownership_app("by-you-folders");
         let folder = |id: &str| FolderStart {
@@ -4828,6 +4836,8 @@ mod ordering_tests {
             FolderEnd,
             folder("rolled"),
             Playlist(uri("c")),
+            FolderEnd,
+            folder("empty"),
             FolderEnd,
         ];
         app.collapsed_folders = vec!["rolled".into()];
@@ -4849,7 +4859,8 @@ mod ordering_tests {
             folders(&entries),
             [
                 ("mine".to_string(), false, 1),
-                ("rolled".to_string(), true, 1)
+                ("rolled".to_string(), true, 1),
+                ("empty".to_string(), false, 0)
             ]
         );
         // a shows inside its open folder; c stays inside the rolled-up one.
@@ -4873,10 +4884,20 @@ mod ordering_tests {
             [
                 ("mine".to_string(), false, 2),
                 ("theirs".to_string(), false, 1),
-                ("rolled".to_string(), true, 1)
+                ("rolled".to_string(), true, 1),
+                ("empty".to_string(), false, 0)
             ]
         );
         assert_eq!(app.collapsed_folders, ["rolled"]);
+        // The map lists the empty folder as well, both with By You and without.
+        let empty_listed = |app: &App| {
+            map_rows(app)
+                .iter()
+                .any(|row| row.key == "folder:empty" && row.listed)
+        };
+        assert!(empty_listed(&app));
+        app.settings.library_by_you = true;
+        assert!(empty_listed(&app));
         app.backend.shutdown();
     }
 

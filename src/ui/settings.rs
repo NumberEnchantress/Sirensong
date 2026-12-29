@@ -2137,6 +2137,15 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 "A dimmed song shows a + while it is being added and a − while it is being removed.",
             ),
         ),
+        RowText::new(
+            // Translators: A setting: a playlist can scroll on past its last song.
+            gettext(locale, "Room past the end of a playlist"),
+            gettext(
+                locale,
+                // Translators: Explains the setting Room past the end of a playlist.
+                "A playlist scrolls on half a pane past its last song, so songs are easy to drop at its end.",
+            ),
+        ),
     ];
     if !app.settings.show_pending_sync {
         library_sync_rows[1].needs = Some(needs_on(locale, &show_waiting));
@@ -3170,6 +3179,18 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     &palette,
                     &library_sync_rows[1].title,
                     &mut app.settings.show_change_signs,
+                )
+                .changed()
+                {
+                    changed = true;
+                }
+            });
+            filtered_row(ui, &palette, &needle, &library, &library_sync_rows[2], |ui| {
+                if widgets::switch(
+                    ui,
+                    &palette,
+                    &library_sync_rows[2].title,
+                    &mut app.settings.playlist_end_room,
                 )
                 .changed()
                 {

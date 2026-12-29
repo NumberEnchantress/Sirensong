@@ -6783,3 +6783,23 @@ msgstr "Streckt die Suchleiste über den ganzen Platz zwischen Song und Lautstä
 #: src/ui/settings.rs
 msgid "While the visualizer moves behind the player bar, a soft box of the bar's colour stands behind the play buttons, the song, the seek bar and the volume, so they stay easy to read."
 msgstr "Während sich die Visualisierung hinter der Wiedergabeleiste bewegt, steht ein weiches Feld in der Farbe der Leiste hinter den Wiedergabetasten, dem Song, der Suchleiste und der Lautstärke, damit sie gut lesbar bleiben."
+
+#. Shown under the name field after Create was pressed with no name.
+#: src/ui/dialogs.rs:999
+msgid "Type a name for the playlist."
+msgstr "Gib einen Namen für die Playlist ein."
+
+#. Shown under the name field after Create was pressed with no name.
+#: src/ui/dialogs.rs:1075
+msgid "Type a name for the folder."
+msgstr "Gib einen Namen für den Ordner ein."
+
+#. A setting: a playlist can scroll on past its last song.
+#: src/ui/settings.rs:2142
+msgid "Room past the end of a playlist"
+msgstr "Platz nach dem Ende einer Playlist"
+
+#. Explains the setting Room past the end of a playlist.
+#: src/ui/settings.rs:2146
+msgid "A playlist scrolls on half a pane past its last song, so songs are easy to drop at its end."
+msgstr "Eine Playlist lässt sich eine halbe Fensterhöhe über ihren letzten Song hinaus scrollen, damit sich Songs leicht ans Ende ziehen lassen."

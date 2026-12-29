@@ -860,6 +860,42 @@ fn duplicate_message(
     message.replace("{playlist}", playlist_name)
 }
 
+/// Enter in `field` submits: as it lets go of the focus on a computer, and
+/// while it keeps it, as a phone's keyboard may.
+fn enter_in(ui: &egui::Ui, field: &egui::Response) -> bool {
+    (field.lost_focus() || field.has_focus())
+        && ui.input(|input| input.key_pressed(egui::Key::Enter))
+}
+
+/// A name field's note on what is missing, shown once Create was pressed
+/// with no name and until one is typed.
+struct NameMissing(egui::Id);
+
+impl NameMissing {
+    /// Create was pressed with no name: the note shows from the next frame.
+    fn tried(&self, ui: &egui::Ui) {
+        ui.data_mut(|data| data.insert_temp(self.0, true));
+        ui.ctx().request_repaint();
+    }
+}
+
+fn name_missing(
+    ui: &mut egui::Ui,
+    palette: &theme::Palette,
+    id: &str,
+    empty: bool,
+    message: &str,
+) -> NameMissing {
+    let key = egui::Id::new((id, "name-missing"));
+    if !empty {
+        ui.data_mut(|data| data.remove::<bool>(key));
+    } else if ui.data(|data| data.get_temp::<bool>(key)).unwrap_or(false) {
+        ui.add_space(6.0);
+        theme::text(ui, message, theme::regular(13.0), palette.danger);
+    }
+    NameMissing(key)
+}
+
 fn text_field(
     ui: &mut egui::Ui,
     palette: &theme::Palette,
@@ -954,8 +990,16 @@ fn create_playlist(app: &mut App, ui: &mut egui::Ui) {
             palette.secondary,
         );
     }
+    let missing = name_missing(
+        ui,
+        &palette,
+        "playlist-name",
+        name.trim().is_empty(),
+        // Translators: Shown under the name field after Create was pressed with no name.
+        &gettext(locale, "Type a name for the playlist."),
+    );
     ui.add_space(20.0);
-    let submit = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+    let submit = enter_in(ui, &field);
     let name_value = name.trim().to_string();
     let public_value = *public;
     let uris = add_uris.clone();
@@ -966,6 +1010,9 @@ fn create_playlist(app: &mut App, ui: &mut egui::Ui) {
             let create = theme::pill_button(ui, &palette, &gettext(locale, "Create"), true)
                 .clicked()
                 || submit;
+            if create && name_value.is_empty() {
+                missing.tried(ui);
+            }
             if create && !name_value.is_empty() {
                 app.actions.push(Action::CreatePlaylist {
                     name: name_value.clone(),
@@ -1019,8 +1066,16 @@ fn name_folder(app: &mut App, ui: &mut egui::Ui) {
         &gettext(locale, "My folder"),
         true,
     );
+    let missing = name_missing(
+        ui,
+        &palette,
+        "folder-name",
+        crate::folders::folder_name(name).is_none(),
+        // Translators: Shown under the name field after Create was pressed with no name.
+        &gettext(locale, "Type a name for the folder."),
+    );
     ui.add_space(20.0);
-    let submit = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+    let submit = enter_in(ui, &field);
     let local = *local;
     let edit = crate::folders::folder_name(name).map(|name| match id {
         Some(id) => crate::folders::FolderEdit::Rename {
@@ -1040,14 +1095,15 @@ fn name_folder(app: &mut App, ui: &mut egui::Ui) {
         gettext(locale, "Create")
     };
     buttons(ui, |ui| {
-        if (theme::pill_button(ui, &palette, &label, true).clicked() || submit)
-            && let Some(edit) = edit
-        {
-            app.actions.push(if local {
-                Action::EditLibraryTree(edit)
-            } else {
-                Action::EditFolders(edit)
-            });
+        if theme::pill_button(ui, &palette, &label, true).clicked() || submit {
+            match edit {
+                Some(edit) => app.actions.push(if local {
+                    Action::EditLibraryTree(edit)
+                } else {
+                    Action::EditFolders(edit)
+                }),
+                None => missing.tried(ui),
+            }
         }
         if theme::pill_button(ui, &palette, &gettext(locale, "Cancel"), false).clicked() {
             app.actions.push(Action::CloseDialog);

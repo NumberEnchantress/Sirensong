@@ -1379,6 +1379,9 @@ fn table_contents(app: &mut App, ui: &mut egui::Ui, table: Table<'_>) {
         ui.add_space(8.0);
         widgets::error_row(ui, app, error, Some(table.page.clone()));
     }
+    let end_room = rows > 0
+        && app.settings.playlist_end_room
+        && matches!(table.page, Page::Playlist(_));
     if rows == 0 && needle.is_empty() && !table.loading && table.error.is_none() {
         widgets::empty_state(
             ui,
@@ -1404,6 +1407,11 @@ fn table_contents(app: &mut App, ui: &mut egui::Ui, table: Table<'_>) {
     }
     if rows > 0 && has_ends {
         super::jump_band(app, ui);
+    }
+    // Room past a playlist's last song, half the pane, to drop onto: a
+    // drop there adds at the end.
+    if end_room {
+        ui.add_space(ui.clip_rect().height() * 0.5);
     }
 }
 

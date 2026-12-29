@@ -582,6 +582,12 @@ impl Node {
     fn holds(&self) -> bool {
         matches!(self.kind, Kind::Library | Kind::Folder(_) | Kind::Group(_))
     }
+
+    /// Laid out and drawn as something that holds: anything with children,
+    /// and a folder even while it is empty, so it still looks like one.
+    fn container(&self) -> bool {
+        !self.children.is_empty() || matches!(self.kind, Kind::Folder(_))
+    }
 }
 
 /// The map's nodes, the root first and every node before what it holds:
@@ -686,8 +692,14 @@ pub(crate) fn graph(app: &App, side: bool) -> Vec<Node> {
     // Every node comes after the one holding it, so one pass settles each.
     let mut keep = vec![true; count];
     if home.map_filters == MapFocus::Only {
+        // The open folder stays, even when nothing in it is listed.
+        let opened = |index: usize| {
+            app.library_folder
+                .as_ref()
+                .is_some_and(|id| raw[index].kind == Kind::Folder(id.clone()))
+        };
         for index in 1..count {
-            keep[index] = listed[index] && keep[parent_of(index)];
+            keep[index] = (listed[index] || opened(index)) && keep[parent_of(index)];
         }
     }
     let folder = app.library_folder.as_ref().and_then(|id| {
@@ -1026,7 +1038,7 @@ pub(crate) fn arrange(given: &[Node], outside: f32, how: Arrange) -> (Vec<Place>
     let mut owned: Vec<Node> = given.to_vec();
     let mut near = vec![false; real];
     if how.loose {
-        let holds = |index: usize| index == 0 || !given[index].children.is_empty();
+        let holds = |index: usize| index == 0 || given[index].container();
         for index in 0..real {
             let leaves: Vec<usize> = given[index]
                 .children
@@ -1078,7 +1090,7 @@ pub(crate) fn arrange(given: &[Node], outside: f32, how: Arrange) -> (Vec<Place>
     let aside: Vec<bool> = (0..count)
         .map(|index| index != 0 && (nodes[index].away || !listed(nodes, index)))
         .collect();
-    let branch = |index: usize| index == 0 || !nodes[index].children.is_empty();
+    let branch = |index: usize| index == 0 || nodes[index].container();
     let branches = |index: usize| {
         nodes[index]
             .children
@@ -1478,7 +1490,12 @@ pub(crate) fn nested(nodes: &[Node], outside: f32) -> Vec<Place> {
     for index in (0..count).rev() {
         let node = &nodes[index];
         if node.children.is_empty() {
-            size[index] = node.radius;
+            // An empty folder keeps room for its name.
+            size[index] = if node.container() {
+                (NAME_BAND / 2.0 + GAP).max(node.radius)
+            } else {
+                node.radius
+            };
             continue;
         }
         let mut order = node.children.clone();
@@ -2588,7 +2605,7 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
         .as_ref()
         .and_then(|key| nodes.iter().position(|node| &node.key == key));
     if let Some(hovered) = hovered
-        && !(circles && !nodes[hovered].children.is_empty())
+        && !(circles && nodes[hovered].container())
     {
         let grown = (base[hovered].radius * 1.6).max(GROWN / zoom);
         make_room(&mut goal, &nodes, hovered, grown, circles);
@@ -3029,10 +3046,10 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
     // top of them.
     let (containers, items): (Vec<Shown>, Vec<Shown>) = order
         .iter()
-        .partition(|(_, node)| circles && !node.children.is_empty());
+        .partition(|(_, node)| circles && node.container());
     for (drawn, node) in containers.into_iter().chain(items) {
         let centre = screen(drawn.at);
-        let container = circles && !node.children.is_empty();
+        let container = circles && node.container();
         let radius = (drawn.radius * zoom).max(if container { 4.0 } else { 2.5 });
         let area = Rect::from_center_size(centre, Vec2::splat(radius * 2.0));
         if !area.intersects(rect) || drawn.shown < 0.02 {

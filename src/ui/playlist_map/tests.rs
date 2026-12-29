@@ -860,3 +860,31 @@ fn the_loose_box_lines_up_with_the_folders_beside_it() {
         }
     }
 }
+
+/// An empty folder is laid out as a folder, not taken for a playlist: it
+/// keeps a place of its own, overlapping nothing, in every arrangement, and
+/// as a circle it keeps room for its name.
+#[test]
+fn an_empty_folder_keeps_a_place_of_its_own() {
+    let nodes = folders_of(&[4, 0, 4]);
+    // The root, the first folder and its four, then the empty one.
+    let empty = 6;
+    assert!(matches!(nodes[empty].kind, Kind::Folder(_)));
+    assert!(nodes[empty].children.is_empty() && nodes[empty].container());
+    for leaves in [
+        crate::settings::MapLeaves::Clump,
+        crate::settings::MapLeaves::Line,
+        crate::settings::MapLeaves::Grid,
+    ] {
+        let how = Arrange {
+            leaves,
+            loose: true,
+            near: false,
+        };
+        let (places, _) = arrange(&nodes, 2.0, how);
+        assert_eq!(overlapping(&nodes, &places), None, "{leaves:?}");
+        assert!(places[empty].at.length() > 0.5, "{leaves:?}: at the centre");
+    }
+    let circles = nested(&nodes, 2.0);
+    assert!(circles[empty].radius >= NAME_BAND / 2.0 + GAP);
+}

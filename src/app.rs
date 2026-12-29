@@ -1327,6 +1327,9 @@ pub struct App {
     /// Library edits that can be taken back, the newest last, and the ones
     /// taken back that can be made again.
     undo_steps: Vec<LibraryStep>,
+    /// Adds whose songs the playlist did not hold before, so taking them
+    /// back by song takes out exactly what the add put in.
+    fresh_adds: std::collections::HashSet<u64>,
     redo_steps: Vec<LibraryStep>,
     /// For each folder edit out, in the order sent, the id of a playlist
     /// just made to go into a folder by it: if Spotify refuses the move,
@@ -2178,6 +2181,7 @@ impl App {
             folder_edits: 0,
             folder_edits_since: None,
             undo_steps: Vec::new(),
+            fresh_adds: std::collections::HashSet::new(),
             redo_steps: Vec::new(),
             folder_edit_owners: std::collections::VecDeque::new(),
             rootlist_asked: 0,
@@ -13001,7 +13005,15 @@ impl App {
                 result,
             } => match result {
                 Ok(duplicate_uris) if duplicate_uris.is_empty() => {
-                    self.send_playlist_add(playlist_id, playlist_name, items, position, Some(write))
+                    if let Some(write) = self.send_playlist_add(
+                        playlist_id,
+                        playlist_name,
+                        items,
+                        position,
+                        Some(write),
+                    ) {
+                        self.fresh_adds.insert(write);
+                    }
                 }
                 Ok(duplicate_uris) => {
                     self.playlist_busy = false;
@@ -17437,7 +17449,11 @@ impl App {
         }
         match self.local_playlist_duplicates(&playlist_id, &items) {
             Some(duplicate_uris) if duplicate_uris.is_empty() => {
-                self.add_to_playlist_now(playlist_id, playlist_name, items, position);
+                if let Some(write) =
+                    self.send_playlist_add(playlist_id, playlist_name, items, position, None)
+                {
+                    self.fresh_adds.insert(write);
+                }
             }
             Some(duplicate_uris) => {
                 self.confirm_duplicates(Dialog::ConfirmPlaylistDuplicates {
@@ -17502,7 +17518,7 @@ impl App {
     }
 
     /// Sends an add, whose rows `write` may already have put in place
-    /// while the playlist was read for duplicates.
+    /// while the playlist was read for duplicates; returns the add's number.
     fn send_playlist_add(
         &mut self,
         playlist_id: String,
@@ -17510,9 +17526,9 @@ impl App {
         items: Vec<PlayableItem>,
         position: Option<u32>,
         write: Option<u64>,
-    ) {
+    ) -> Option<u64> {
         if items.is_empty() {
-            return;
+            return None;
         }
         self.playlist_busy = true;
         let write = match write.filter(|write| self.playlist_changes.contains_key(write)) {
@@ -17535,6 +17551,7 @@ impl App {
             position,
             write,
         });
+        Some(write)
     }
 
     /// Puts an add's rows in place at once and follows it; returns its
@@ -17794,6 +17811,17 @@ impl App {
             return false;
         };
         let name = change.playlist_name.clone();
+        // An add of songs the playlist did not hold can be taken back by
+        // song: that takes out exactly what it put in.
+        let fresh = self.fresh_adds.remove(&write);
+        let take_back = match &change.kind {
+            ChangeKind::Add { uris, .. } if fresh => Some(Box::new(Action::RemoveFromPlaylist {
+                playlist_id: change.playlist_id.clone(),
+                uris: uris.clone(),
+                positions: Vec::new(),
+            })),
+            _ => None,
+        };
         let notice = match &change.kind {
             ChangeKind::Add { uris, .. } if uris.len() == 1 => Some(
                 // Translators: {name} is a playlist name; Spotify confirmed the song was added.
@@ -17829,8 +17857,18 @@ impl App {
         }
         // A retried change's earlier failure notice is settled too.
         self.toasts.retain(|toast| toast.write != Some(write));
-        if let Some(notice) = notice {
-            self.toast(notice);
+        match (notice, take_back) {
+            (Some(notice), Some(take_back)) => self.push_toast(Toast {
+                message: notice,
+                kind: ToastKind::Info,
+                created: Instant::now(),
+                write: None,
+                retry: false,
+                undo: false,
+                take_back: Some(take_back),
+            }),
+            (Some(notice), None) => self.toast(notice),
+            (None, _) => {}
         }
         true
     }
@@ -17839,6 +17877,7 @@ impl App {
     /// dismissed says which and why. Returns whether its rows stay, marked
     /// failed, rather than the playlist being read again.
     fn fail_playlist_change(&mut self, write: u64, error: &crate::api::ApiError) -> Option<bool> {
+        self.fresh_adds.remove(&write);
         let reason = playlist_change_reason(self.locale, error);
         let change = self.playlist_changes.get_mut(&write)?;
         let name = change.playlist_name.clone();
@@ -17900,6 +17939,7 @@ impl App {
             write: Some(write),
             retry,
             undo: false,
+            take_back: None,
         });
         Some(keep_rows)
     }
@@ -20751,6 +20791,7 @@ impl App {
             write: None,
             retry: false,
             undo: false,
+            take_back: None,
         });
     }
 
@@ -20765,6 +20806,7 @@ impl App {
             write: None,
             retry: false,
             undo: true,
+            take_back: None,
         });
     }
 
@@ -20778,6 +20820,7 @@ impl App {
             write: None,
             retry: false,
             undo: false,
+            take_back: None,
         });
     }
 
@@ -23182,7 +23225,7 @@ fn moved_index(index: usize, from: usize, to: usize) -> usize {
     }
 }
 
-pub const FORK_VERSION: &str = "v162";
+pub const FORK_VERSION: &str = "v164";
 
 #[cfg(test)]
 #[test]
@@ -51266,6 +51309,63 @@ mod tests {
         assert!(app.backend.take_playlist_add_requests().is_empty());
     }
 
+    /// Songs the playlist did not hold, once Spotify confirms the add, get a
+    /// notice with Undo that takes those songs out again; an add the user
+    /// confirmed over duplicates does not, as by song it would take out the
+    /// copies that were there before.
+    #[test]
+    fn a_confirmed_add_of_new_songs_offers_undo_that_takes_them_out() {
+        let mut app = app_with_a_read_playlist();
+        let added = cached_playlist_row("spotify:track:honey")
+            .playable()
+            .unwrap()
+            .clone();
+        app.apply(
+            Action::AddToPlaylist {
+                playlist_id: "best".into(),
+                playlist_name: "The best music ever".into(),
+                items: vec![added],
+            },
+            &egui::Context::default(),
+        );
+        let sent = app.backend.take_playlist_add_requests();
+        let [ApiRequest::AddToPlaylist { write, .. }] = sent.as_slice() else {
+            panic!("the read playlist holds no copy, so the add goes at once: {sent:?}");
+        };
+        let write = *write;
+        app.handle_api(ApiResponse::PlaylistItemsChanged {
+            write,
+            id: "best".into(),
+            message: "Added to The best music ever".into(),
+            result: Ok(Some("new".into())),
+        });
+        let notice = app
+            .toasts
+            .iter()
+            .find(|toast| toast.message == "Added to The best music ever")
+            .expect("the notice");
+        assert!(notice.has_buttons());
+        let Some(Action::RemoveFromPlaylist {
+            playlist_id, uris, ..
+        }) = notice.take_back.as_deref()
+        else {
+            panic!("Undo takes the song out: {:?}", notice.take_back);
+        };
+        assert_eq!(playlist_id, "best");
+        assert_eq!(uris, &["spotify:track:honey".to_string()]);
+
+        // Added again over a duplicate question: no Undo.
+        app.toasts.clear();
+        let write = add_honey(&mut app);
+        app.handle_api(ApiResponse::PlaylistItemsChanged {
+            write,
+            id: "best".into(),
+            message: "Added to The best music ever".into(),
+            result: Ok(Some("newer".into())),
+        });
+        assert!(app.toasts.iter().all(|toast| toast.take_back.is_none()));
+    }
+
     #[test]
     fn a_refused_add_stays_marked_with_its_reason_and_retries_as_the_same_write() {
         let mut app = app_with_a_read_playlist();
@@ -51396,6 +51496,7 @@ mod tests {
             write: Some(9),
             retry: true,
             undo: false,
+            take_back: None,
         };
         app.toasts.push(failed);
         for n in 0..5 {

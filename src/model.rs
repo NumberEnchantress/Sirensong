@@ -1414,6 +1414,9 @@ pub struct Toast {
     pub retry: bool,
     /// The notice offers Undo, for the Library edit just made.
     pub undo: bool,
+    /// The notice offers Undo that takes back a playlist change Spotify
+    /// just confirmed, by this action: the songs an add put in, out again.
+    pub take_back: Option<Box<Action>>,
 }
 
 impl Toast {
@@ -1425,12 +1428,16 @@ impl Toast {
     /// How long a fading notice shows. One with Undo stays longer, so its
     /// button can be reached.
     pub fn lifetime(&self) -> std::time::Duration {
-        std::time::Duration::from_millis(if self.undo { 8_000 } else { 3_200 })
+        std::time::Duration::from_millis(if self.undo || self.take_back.is_some() {
+            8_000
+        } else {
+            3_200
+        })
     }
 
     /// Whether the notice takes clicks: one that stays, or one with Undo.
     pub fn has_buttons(&self) -> bool {
-        self.sticky() || self.undo
+        self.sticky() || self.undo || self.take_back.is_some()
     }
 }
 
