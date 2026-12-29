@@ -330,7 +330,7 @@ fn finish_entry_interaction(
             offset_index: None,
         });
     }
-    entry_menu(app, response, entry, custom_order);
+    entry_menu(app, response, entry, custom_order, false);
     crate::autoscroll::row(ui, response);
 }
 
@@ -3971,7 +3971,15 @@ fn library_grid(
     }
 }
 
-fn entry_menu(app: &mut App, response: &egui::Response, entry: &Entry, custom_order: bool) {
+/// `band`: the menu of a folder's band on the map, rather than of a row
+/// or a node.
+fn entry_menu(
+    app: &mut App,
+    response: &egui::Response,
+    entry: &Entry,
+    custom_order: bool,
+    band: bool,
+) {
     if !entry.uri.is_empty() {
         let owned_playlist = entry
             .owned
@@ -4003,6 +4011,7 @@ fn entry_menu(app: &mut App, response: &egui::Response, entry: &Entry, custom_or
                         response,
                         entry.uri.clone(),
                         &entry.name,
+                        band,
                     );
                 }
                 if custom_order
@@ -4055,7 +4064,7 @@ fn entry_menu(app: &mut App, response: &egui::Response, entry: &Entry, custom_or
                 move_to_folder_menu(app, ui, &Row::Playlist(entry.ordering_key().to_string()));
             });
     } else if let Some((id, _, _)) = &entry.folder {
-        // Colour… whether or not the tree may change; the rest only where
+        // Color… whether or not the tree may change; the rest only where
         // it may.
         let editable = tree_editable(app);
         let palette = app.palette;
@@ -4083,6 +4092,7 @@ fn entry_menu(app: &mut App, response: &egui::Response, entry: &Entry, custom_or
                         response,
                         super::item_colour::folder_key(id),
                         &entry.name,
+                        band,
                     );
                     return;
                 }
@@ -4119,6 +4129,7 @@ fn entry_menu(app: &mut App, response: &egui::Response, entry: &Entry, custom_or
                     response,
                     super::item_colour::folder_key(id),
                     &entry.name,
+                    band,
                 );
                 move_to_folder_menu(app, ui, &Row::Folder(id.clone()));
                 if !local
@@ -4147,9 +4158,15 @@ fn entry_menu(app: &mut App, response: &egui::Response, entry: &Entry, custom_or
 
 /// The menu a right click opens on the map: what the thing's own row in the
 /// Library offers, or, on the Library itself, a new playlist or folder.
-pub(crate) fn map_menu(app: &mut App, response: &egui::Response, entry: Option<&Entry>) {
+/// `band`: opened on a folder's band rather than its node.
+pub(crate) fn map_menu(
+    app: &mut App,
+    response: &egui::Response,
+    entry: Option<&Entry>,
+    band: bool,
+) {
     if let Some(entry) = entry {
-        entry_menu(app, response, entry, false);
+        entry_menu(app, response, entry, false, band);
         return;
     }
     let palette = app.palette;

@@ -378,7 +378,7 @@ pub(crate) enum Tint {
     /// whether it is an odd one of the folders beside it, drawn a shade
     /// darker to stand apart from its neighbours.
     Band { hue: f32, level: u8, odd: bool },
-    /// A colour chosen for it with Colour…, or for a folder it is in:
+    /// A colour chosen for it with Color…, or for a folder it is in:
     /// `shade` folders down from the one it was chosen for, from 0 for the
     /// colour itself; whether it is an odd one of the folders beside it,
     /// drawn a shade apart; and whether it lies loose where the colours
@@ -462,10 +462,20 @@ pub(crate) fn tints_with(
         Some(base) => std::mem::take(&mut children[base]),
         None => top,
     };
+    // Colours that start at a folder with a colour of its own start from
+    // that colour, as they would below it were they to start higher up:
+    // what lies loose in it takes the colour itself, still loose where the
+    // colours start, and the folders in it shades of it.
+    let start = base.and_then(own_at).map(|colour| Tint::Own {
+        colour,
+        shade: 0,
+        odd: false,
+        loose: true,
+    });
     // What shares out a part of the rainbow: its members, the part, the
     // tint of the folder holding them, and the level they are at.
     type Share = (Vec<usize>, f32, f32, Option<Tint>, u8);
-    let mut stack: Vec<Share> = vec![(first, 0.0, RAINBOW, None, 1)];
+    let mut stack: Vec<Share> = vec![(first, 0.0, RAINBOW, start, 1)];
     while let Some((members, from, to, holder, level)) = stack.pop() {
         let mut folders = Vec::new();
         let mut loose = Vec::new();
@@ -485,7 +495,7 @@ pub(crate) fn tints_with(
                     colour,
                     shade: 0,
                     odd: false,
-                    loose: holder.is_none(),
+                    loose: holder.is_none_or(Tint::loose),
                 },
                 None => holder.unwrap_or(Tint::Loose),
             };
@@ -573,7 +583,7 @@ fn own_shade(colour: Color32, shade: u8, odd: bool, palette: &theme::Palette) ->
     hsva.into()
 }
 
-/// The colour chosen for a folder or playlist with Colour…, by its key:
+/// The colour chosen for a folder or playlist with Color…, by its key:
 /// `folder:` and the folder's id, or the playlist's URI.
 pub(crate) fn own_colour(settings: &crate::settings::Settings, key: &str) -> Option<Color32> {
     settings
@@ -3561,9 +3571,9 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
         // The menu its row in the Library has; the Library's own makes a
         // playlist or folder.
         match &node.kind {
-            Kind::Library => super::sidebar::map_menu(app, &response, None),
+            Kind::Library => super::sidebar::map_menu(app, &response, None, false),
             Kind::Folder(_) | Kind::Item(_) if node.entry.is_some() => {
-                super::sidebar::map_menu(app, &response, node.entry.as_ref());
+                super::sidebar::map_menu(app, &response, node.entry.as_ref(), false);
             }
             _ => {}
         }
@@ -3753,7 +3763,7 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
                 .find(|node| matches!(&node.kind, Kind::Folder(id) if *id == folder))
                 .and_then(|node| node.entry.as_ref());
             if entry.is_some() {
-                super::sidebar::map_menu(app, &background, entry);
+                super::sidebar::map_menu(app, &background, entry, true);
             }
             let open =
                 egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&background));

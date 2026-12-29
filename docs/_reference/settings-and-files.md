@@ -454,8 +454,8 @@ main fields are:
 | `liked_songs_pinned` | `true` | Keep Liked Songs in the pin block; older settings place it first until moved |
 | `sidebar_compact` | `false` | Names only in the library sidebar, no covers |
 | `library_trees` | `{}` | **Sirensong custom order** for each Spotify account, by account id: its `rows` (the Library as you arranged it, folders and all, made from your Spotify folders the first time that order is chosen), the `kinds` it has placed, whether it was `edited`, and the `base` Spotify tree the two last agreed on |
-| `item_colours` | `{}` | Colours of their own chosen with **Colour…** on a folder's or a playlist's menu, as `#RRGGBB`, by `folder:` and the folder's id, or by the playlist's URI |
-| `recent_colours` | `[]` | The colours last chosen with **Colour…**, as `#RRGGBB`, newest first, at most 8 and none twice |
+| `item_colours` | `{}` | Colours of their own chosen with **Color…** on a folder's or a playlist's menu, as `#RRGGBB`, by `folder:` and the folder's id, or by the playlist's URI |
+| `recent_colours` | `[]` | The colours last chosen with **Color…**, as `#RRGGBB`, newest first, at most 8 and none twice |
 | `library_sync` | `true` | **Keep in step with Spotify**: playlists and folders moved in Sirensong custom order move in your Spotify library too, and changes made in Spotify's apps come into it |
 | `library_conflicts` | `"ask"` | **When both changed** apart: `ask` shows both and lets you choose, `spotify` takes Spotify's, `local` keeps this computer's and sends it to Spotify |
 | `sidebar_grid` | `false` | Library entries as responsive cover cards instead of rows |
@@ -777,7 +777,7 @@ branches and name take the colour. **Folder colours end with the folder**
 thing in it, with its subfolders and names inside, rather than at the edge
 of the map; a click past it then opens nothing.
 
-**Colour…** on a folder's or a playlist's menu (in the Library or on the
+**Color…** on a folder's or a playlist's menu (in the Library or on the
 map) gives it a colour of its own, kept in `"item_colours"`. A folder's
 own colour takes the place of its share of the colour wheel; what lies
 loose in it takes the colour itself, and the folders inside it shades of

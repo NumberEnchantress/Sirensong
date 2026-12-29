@@ -57,6 +57,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         || (app.is_connected() && app.user.is_none());
     if !signed_in {
         player_bar::end_tint_session(ctx);
+        item_colour::close_if_open(app, ctx);
         login::show(app, ui, connecting);
         update::show(app, ctx);
         toasts(app, ctx, 20.0);
@@ -67,6 +68,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let soloist_view = app.soloist_view();
     if soloist_view != crate::app::SoloistView::App {
         player_bar::end_tint_session(ctx);
+        item_colour::close_if_open(app, ctx);
         if soloist_view == crate::app::SoloistView::Loading {
             login::show(app, ui, true);
         } else {
@@ -79,6 +81,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     }
     #[cfg(feature = "milkdrop")]
     if app.immersive() {
+        // Nothing the colour panel opened beside is on screen.
+        item_colour::close_if_open(app, ctx);
         if lyrics::immersive(app, ui) {
             player_bar::show(app, ui);
         }

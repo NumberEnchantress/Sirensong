@@ -1901,7 +1901,7 @@ pub enum Action {
     },
     /// Back to automatic: the colour the map gives it, or its folder.
     ClearItemColour(String),
-    /// A colour chosen with Colour…, first among the recent colours.
+    /// A colour chosen with Color…, first among the recent colours.
     RememberColour(String),
     SetLibraryGrid(bool),
     /// Show the Library as the map in the sidebar, or as it was.

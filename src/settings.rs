@@ -1215,12 +1215,12 @@ pub struct Settings {
     /// (`crate::library_tree`). An account has none until that order is
     /// first shown, when it starts from Spotify's tree.
     pub library_trees: std::collections::BTreeMap<String, crate::library_tree::LibraryTree>,
-    /// Colours of their own, chosen with Colour… in a folder's or a
+    /// Colours of their own, chosen with Color… in a folder's or a
     /// playlist's menu, as `#RRGGBB`: a folder's under `folder:` and its
     /// id, a playlist's under its URI. Anything not here takes its colour
     /// from the map's rainbow, or from the folder it is in.
     pub item_colours: std::collections::BTreeMap<String, String>,
-    /// The colours last chosen with Colour…, the newest first, eight at
+    /// The colours last chosen with Color…, the newest first, eight at
     /// most ([`remember_colour`]).
     pub recent_colours: Vec<String>,
     /// Keep Sirensong custom order in step with Spotify's: what Spotify's

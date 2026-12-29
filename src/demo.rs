@@ -12832,15 +12832,15 @@ mod tests {
                 "frames while held: {frames_while_held}: still open once the finger lifts"
             );
             assert_eq!(app.library_folder, None, "the folder stays shut");
-            // Colour… is on it too (round 170), and its panel opens inside
+            // Color… is on it too (round 170), and its panel opens inside
             // the screen.
             time += 1.0 / 60.0;
             let tree = phone_frame(&ctx, &mut app, time, vec![]).0;
             let colour = tree
                 .nodes
                 .iter()
-                .find(|(_, node)| node.label() == Some("Colour…"))
-                .expect("Colour… on the band's menu")
+                .find(|(_, node)| node.label() == Some("Color…"))
+                .expect("Color… on the band's menu")
                 .0;
             time += 1.0 / 60.0;
             phone_frame(
@@ -12872,7 +12872,7 @@ mod tests {
         crate::ui::phone::panes::TEST_PANES.with(|panes| panes.set(false));
     }
 
-    /// Colour… (round 170): a folder's menu offers it whether or not the
+    /// Color… (round 170): a folder's menu offers it whether or not the
     /// tree may change, and a playlist's does, in the Library and on the
     /// map; Liked Songs' does not. It opens a panel beside the row, inside
     /// the window; a colour chosen there shows at once, stays when the panel
@@ -12930,7 +12930,7 @@ mod tests {
         };
         let automatic = crate::ui::playlist_map::folder_colours(&app)["f1"];
 
-        // A folder's menu, signed out: Colour… and nothing that changes the
+        // A folder's menu, signed out: Color… and nothing that changes the
         // tree.
         let tree = accessible_frame(&ctx, &mut app, vec![]);
         let focus = row(&tree, "Focus, folder, expanded");
@@ -12940,12 +12940,12 @@ mod tests {
             pointer_click(focus.center(), egui::PointerButton::Secondary),
         );
         let tree = accessible_frame(&ctx, &mut app, vec![]);
-        assert!(has(&tree, "Colour…"), "the folder's menu");
+        assert!(has(&tree, "Color…"), "the folder's menu");
         assert!(!has(&tree, "Rename"), "the tree may not change");
-        let tree = click(&mut app, &tree, "Colour…");
+        let tree = click(&mut app, &tree, "Color…");
         let open = crate::ui::item_colour::open_now(&ctx).expect("the panel");
         assert_eq!(open.key, "folder:f1");
-        assert!(has(&tree, "Colour of Focus"), "its title");
+        assert!(has(&tree, "Color of Focus"), "its title");
         let tree = accessible_frame(&ctx, &mut app, vec![]);
         let panel = ctx
             .memory(|memory| memory.area_rect(egui::Id::new("item-colour-panel")))
@@ -12963,7 +12963,7 @@ mod tests {
         );
 
         // A recent colour, chosen, shows at once, in the Library too.
-        click(&mut app, &tree, "Recent colour #E85AB4");
+        click(&mut app, &tree, "Recent color #E85AB4");
         let pink = egui::Color32::from_rgb(0xE8, 0x5A, 0xB4);
         assert_eq!(
             app.settings
@@ -12991,7 +12991,7 @@ mod tests {
             pointer_click(focus.center(), egui::PointerButton::Secondary),
         );
         let tree = accessible_frame(&ctx, &mut app, vec![]);
-        let tree = click(&mut app, &tree, "Colour…");
+        let tree = click(&mut app, &tree, "Color…");
         let tree = click(&mut app, &tree, "Back to automatic");
         assert!(!has(&tree, "Back to automatic"), "closed");
         assert!(app.settings.item_colours.is_empty());
@@ -13009,8 +13009,8 @@ mod tests {
             pointer_click(late.center(), egui::PointerButton::Secondary),
         );
         let tree = accessible_frame(&ctx, &mut app, vec![]);
-        assert!(has(&tree, "Colour…"), "the playlist's menu");
-        let tree = click(&mut app, &tree, "Colour…");
+        assert!(has(&tree, "Color…"), "the playlist's menu");
+        let tree = click(&mut app, &tree, "Color…");
         assert_eq!(
             crate::ui::item_colour::open_now(&ctx).map(|open| open.key),
             Some("spotify:playlist:pl1".to_string())
@@ -13028,7 +13028,7 @@ mod tests {
         );
         let tree = accessible_frame(&ctx, &mut app, vec![]);
         assert!(has(&tree, "Play"), "Liked Songs' menu");
-        assert!(!has(&tree, "Colour…"));
+        assert!(!has(&tree, "Color…"));
         accessible_frame(&ctx, &mut app, vec![escape()]);
 
         // On the map, a folder's node and a playlist's.
@@ -13050,9 +13050,114 @@ mod tests {
             );
             accessible_frame(&ctx, &mut app, vec![right(false)]);
             let tree = accessible_frame(&ctx, &mut app, vec![]);
-            assert!(has(&tree, "Colour…"), "{name}'s menu on the map");
+            assert!(has(&tree, "Color…"), "{name}'s menu on the map");
             accessible_frame(&ctx, &mut app, vec![escape()]);
         }
+        app.backend.shutdown();
+    }
+
+    /// The color panel (round 170): Paste takes `#RGB`, `RGB` and
+    /// `#RRGGBBAA`, its alpha let go, and only in the frame after it is
+    /// pressed; a panel opened over another closes that one first, putting
+    /// its color among the recent ones; one nothing draws, signed out,
+    /// closes as Escape would, and one never drawn holds no Escape back.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn the_colour_panel_pastes_short_codes_and_closes_where_it_is_not_drawn() {
+        use crate::ui::item_colour::{open, open_now, shown};
+        use egui::accesskit::{Action as AccessibleAction, Role, TreeUpdate};
+        let (ctx, mut app) = accessible_app("item-colour-paste");
+        apply_flags(&mut app, None, Some("folders"));
+        let anchor = egui::Rect::from_min_size(egui::pos2(20.0, 200.0), egui::vec2(200.0, 32.0));
+        let escape = || egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let own = |app: &App, key: &str| app.settings.item_colours.get(key).cloned();
+        let press_paste = |app: &mut App, tree: &TreeUpdate| {
+            let node = accessible_node(tree, "Paste", Role::Button);
+            accessible_frame(
+                &ctx,
+                app,
+                vec![accessible_action(node, AccessibleAction::Click, None)],
+            );
+        };
+        accessible_frame(&ctx, &mut app, vec![]);
+        open(&mut app, &ctx, "folder:f1".into(), "Focus".into(), anchor);
+        assert!(!shown(&ctx), "not drawn yet");
+        accessible_frame(&ctx, &mut app, vec![]);
+        assert!(shown(&ctx), "drawn");
+        let mut tree = accessible_frame(&ctx, &mut app, vec![]);
+
+        // Short codes, codes without #, and alpha let go.
+        for (text, kept) in [
+            ("#e85", "#EE8855"),
+            ("3a6", "#33AA66"),
+            ("#E85AB480", "#E85AB4"),
+            ("12345f", "#12345F"),
+        ] {
+            press_paste(&mut app, &tree);
+            accessible_frame(&ctx, &mut app, vec![egui::Event::Paste(text.into())]);
+            tree = accessible_frame(&ctx, &mut app, vec![]);
+            assert_eq!(own(&app, "folder:f1").as_deref(), Some(kept), "{text}");
+        }
+        // Nothing that is not a code.
+        press_paste(&mut app, &tree);
+        accessible_frame(&ctx, &mut app, vec![egui::Event::Paste("#12".into())]);
+        tree = accessible_frame(&ctx, &mut app, vec![]);
+        assert_eq!(own(&app, "folder:f1").as_deref(), Some("#12345F"));
+        // A paste a frame later than that is not the panel's.
+        press_paste(&mut app, &tree);
+        accessible_frame(&ctx, &mut app, vec![]);
+        accessible_frame(&ctx, &mut app, vec![egui::Event::Paste("#000000".into())]);
+        accessible_frame(&ctx, &mut app, vec![]);
+        assert_eq!(
+            own(&app, "folder:f1").as_deref(),
+            Some("#12345F"),
+            "a later paste"
+        );
+
+        // Opened over another, that one closes first, into Recent.
+        app.settings.recent_colours.clear();
+        open(
+            &mut app,
+            &ctx,
+            "spotify:playlist:pl1".into(),
+            "Late night focus".into(),
+            anchor,
+        );
+        accessible_frame(&ctx, &mut app, vec![]);
+        assert_eq!(app.settings.recent_colours, ["#12345F"]);
+        assert_eq!(
+            open_now(&ctx).map(|open| open.key).as_deref(),
+            Some("spotify:playlist:pl1")
+        );
+
+        // Signed out, nothing draws it: it closes, keeping its colour.
+        app.settings
+            .item_colours
+            .insert("spotify:playlist:pl1".into(), "#3366FF".into());
+        let user = app.user.take();
+        accessible_frame(&ctx, &mut app, vec![]);
+        assert!(open_now(&ctx).is_none(), "closed, signed out");
+        app.user = user;
+        accessible_frame(&ctx, &mut app, vec![]);
+        assert_eq!(app.settings.recent_colours, ["#3366FF", "#12345F"]);
+
+        // Drawn, it takes Escape for itself...
+        open(&mut app, &ctx, "folder:f1".into(), "Focus".into(), anchor);
+        accessible_frame(&ctx, &mut app, vec![]);
+        app.show_devices = true;
+        accessible_frame(&ctx, &mut app, vec![escape()]);
+        assert!(open_now(&ctx).is_none(), "Escape closes it");
+        assert!(app.show_devices, "and only it");
+        // ...but one never drawn does not hold it back.
+        open(&mut app, &ctx, "folder:f1".into(), "Focus".into(), anchor);
+        accessible_frame(&ctx, &mut app, vec![escape()]);
+        assert!(!app.show_devices, "Escape reaches the devices");
         app.backend.shutdown();
     }
 

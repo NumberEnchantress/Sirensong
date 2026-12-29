@@ -541,6 +541,51 @@ fn a_playlists_own_colour_beats_its_folders() {
     );
 }
 
+/// Colours that start at an open folder with a colour of its own start from
+/// that colour: what it holds takes the colour and its shades as it does
+/// when the colours start higher up, and what lies loose in it is still
+/// loose where they start. A folder with none starts a fresh rainbow, as
+/// before.
+#[test]
+fn colours_starting_at_a_folder_of_its_own_colour_follow_it() {
+    // A, holding x, the folder a1 (holding y) and the folder a2; B.
+    let rows = [
+        (0, Role::Folder),
+        (1, Role::Item),
+        (1, Role::Folder),
+        (2, Role::Item),
+        (1, Role::Folder),
+        (0, Role::Folder),
+    ];
+    let pink = Color32::from_rgb(0xE8, 0x5A, 0xB4);
+    let mut own = vec![None; rows.len()];
+    own[0] = Some(pink);
+    let from_top = tints_with(&rows, None, &own);
+    let from_a = tints_with(&rows, Some(0), &own);
+    for palette in [theme::Palette::dark(), theme::Palette::light()] {
+        for inside in 1..=4 {
+            assert_eq!(
+                tint_colour(from_a[inside], &palette),
+                tint_colour(from_top[inside], &palette),
+                "row {inside} as it is below A"
+            );
+        }
+        assert_eq!(tint_colour(from_a[1], &palette), Some(pink), "x");
+        assert_ne!(tint_colour(from_a[2], &palette), Some(pink), "a1, a shade");
+    }
+    assert_eq!(from_a[2], from_top[2]);
+    assert_eq!(from_a[4], from_top[4]);
+    assert!(from_a[1].loose(), "x, loose where the colours start");
+    assert!(!from_a[3].loose(), "y, in a1");
+    // With no colour of its own, A's folders share out a fresh rainbow.
+    assert_eq!(tints_with(&rows, Some(0), &[]), tints(&rows, Some(0)));
+    assert!(matches!(from_a[5], Tint::Plain), "B lies outside");
+    assert!(matches!(
+        tints(&rows, Some(0))[2],
+        Tint::Band { level: 1, .. }
+    ));
+}
+
 /// A click falls in a folder's band between its rings and across its
 /// angles, where those cross the left, too.
 #[test]
