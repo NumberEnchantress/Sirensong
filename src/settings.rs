@@ -457,9 +457,9 @@ pub enum ShuffleFavour {
     Liked,
 }
 
-/// The Custom shuffle's rules.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+/// The Custom shuffle's rules. Read leniently: a rule this version does
+/// not understand keeps its default, and the others stay.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ShuffleRules {
     /// No two songs by the same artist in a row where it can be helped.
     pub spread_artists: bool,
@@ -488,6 +488,47 @@ impl Default for ShuffleRules {
             seed: 1,
         }
     }
+}
+
+impl<'de> Deserialize<'de> for ShuffleRules {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        fn read<T: serde::de::DeserializeOwned>(
+            map: &serde_json::Map<String, serde_json::Value>,
+            key: &str,
+            slot: &mut T,
+        ) {
+            if let Some(value) = map.get(key)
+                && let Ok(read) = T::deserialize(value)
+            {
+                *slot = read;
+            }
+        }
+        let value = serde_json::Value::deserialize(deserializer)?;
+        let mut rules = Self::default();
+        if let Some(map) = value.as_object() {
+            read(map, "spread_artists", &mut rules.spread_artists);
+            read(map, "spread_albums", &mut rules.spread_albums);
+            read(map, "hold_back", &mut rules.hold_back);
+            read(map, "favour", &mut rules.favour);
+            read(map, "albums_together", &mut rules.albums_together);
+            read(map, "repeatable", &mut rules.repeatable);
+            read(map, "seed", &mut rules.seed);
+        }
+        rules.hold_back = rules.hold_back.min(100);
+        Ok(rules)
+    }
+}
+
+/// Reads a setting, or its default when the file holds a value this
+/// version does not understand, so that one odd value cannot reset every
+/// setting.
+fn lenient<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::de::DeserializeOwned + Default,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(T::deserialize(value).unwrap_or_default())
 }
 
 /// The shape of the map's playlists and folders: circles, squares, or
@@ -897,8 +938,10 @@ pub struct Settings {
     pub gapless: bool,
     /// Whether a right click (or a long touch) on the Shuffle button
     /// opens a menu of the shuffle modes.
+    #[serde(deserialize_with = "lenient")]
     pub shuffle_menu: bool,
     /// How Shuffle orders the songs when playing on this computer.
+    #[serde(deserialize_with = "lenient")]
     pub shuffle_mode: ShuffleMode,
     pub shuffle_rules: ShuffleRules,
     /// The output local playback uses: the id of a device
@@ -2246,6 +2289,30 @@ mod tests {
         let encoded = serde_json::to_string(&hidden).unwrap();
         let decoded: Settings = serde_json::from_str(&encoded).unwrap();
         assert!(!decoded.mac_show_in_dock);
+    }
+
+    #[test]
+    fn odd_shuffle_values_keep_their_defaults_and_the_other_settings() {
+        use super::{ShuffleFavour, ShuffleMode, ShuffleRules};
+        let read: Settings = serde_json::from_str(
+            r#"{"gapless": false, "shuffle_menu": "yes", "shuffle_mode": "sideways",
+                "shuffle_rules": {"favour": "loud", "hold_back": 300, "spread_albums": true}}"#,
+        )
+        .expect("one odd value does not fail the file");
+        assert!(!read.gapless, "the other settings stay");
+        assert!(!read.shuffle_menu);
+        assert_eq!(read.shuffle_mode, ShuffleMode::Spotify);
+        assert_eq!(read.shuffle_rules.favour, ShuffleFavour::None);
+        assert_eq!(
+            read.shuffle_rules.hold_back,
+            ShuffleRules::default().hold_back
+        );
+        assert!(
+            read.shuffle_rules.spread_albums,
+            "the rules it understood stay"
+        );
+        let odd: Settings = serde_json::from_str(r#"{"shuffle_rules": 7}"#).unwrap();
+        assert_eq!(odd.shuffle_rules, ShuffleRules::default());
     }
 
     #[test]

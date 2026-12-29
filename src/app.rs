@@ -287,12 +287,23 @@ enum OwnShuffle {
 }
 
 /// What an own-order change puts behind the playing song.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 enum Reorder {
     /// Sirensong's order, by the shuffle mode.
     Own,
     /// The context's own order, which the engine shuffles or not.
-    Context { shuffle: bool },
+    /// `members` are the songs of the own order it replaces, so a song
+    /// queued by hand from elsewhere is known not to be in the context.
+    Context { shuffle: bool, members: Vec<String> },
+}
+
+/// Whether Sirensong can read all of `context`'s songs for an own order:
+/// a playlist, an album or Liked Songs. Anything else shuffles as Spotify
+/// does.
+fn own_order_readable(context: &str) -> bool {
+    context.starts_with("spotify:playlist:")
+        || context.starts_with("spotify:album:")
+        || context.ends_with(":collection")
 }
 
 /// How long the engine's queue is watched after an own-order load for the
@@ -1234,6 +1245,10 @@ pub struct App {
     /// Until when the engine's queue is checked for the songs queued by
     /// hand after an own-order load.
     own_shuffle_queue_check: Option<Instant>,
+    /// A song started with an own order about: its change goes in once
+    /// the engine says where that song is and whether it plays, which
+    /// comes after the song change itself.
+    own_shuffle_due: bool,
     /// When tracks recently came up unavailable, to spot a key-service
     /// cascade and reconnect once instead of skipping through an album.
     unavailable_at: Vec<Instant>,
@@ -2165,6 +2180,7 @@ impl App {
             shuffle_set_at: None,
             own_shuffle: None,
             own_shuffle_queue_check: None,
+            own_shuffle_due: false,
             unavailable_at: Vec::new(),
             last_unavailable_reconnect: None,
             premium_notice_shown: false,
@@ -5758,6 +5774,8 @@ impl App {
 
     /// Clears account data while preserving request serials that reject late answers.
     fn reset_data(&mut self) {
+        self.own_shuffle = None;
+        self.own_shuffle_due = false;
         self.pending_remote_volume = None;
         self.settled_remote_volume = None;
         self.local_transfer_sequence = None;
@@ -5924,6 +5942,13 @@ impl App {
         let track_changed =
             state.track != self.local.track || state.track_sequence != self.local.track_sequence;
         let new_song = state.track_sequence != self.local.track_sequence;
+        // Before the queue moves on: a song queued by hand belongs with
+        // whatever order plays around it.
+        let hand_queued = new_song
+            && state
+                .track
+                .as_ref()
+                .is_some_and(|track| self.manual_queue.contains(&track.uri));
         let reconnected = state.connected && !self.local.connected;
         if state.shuffle != self.local.shuffle
             && self
@@ -6002,6 +6027,9 @@ impl App {
         ) {
             log::info!("the list ended; playing what Spotify follows {seed} with");
             self.local_list = None;
+            // What follows is Spotify's, not an own order.
+            self.own_shuffle = None;
+            self.own_shuffle_due = false;
             self.backend.player(PlayerCommand::Load(LoadSpec {
                 context_uri: Some(seed),
                 play: true,
@@ -6013,6 +6041,9 @@ impl App {
         // names this one.
         if self.local.is_active() && !state.is_active() {
             self.poll_remote_soon();
+            // Playback left this computer, and an own order with it.
+            self.own_shuffle = None;
+            self.own_shuffle_due = false;
         }
         self.local = state;
         if self.local.playback == Playback::Playing
@@ -6030,7 +6061,17 @@ impl App {
             self.on_now_playing_changed();
         }
         if new_song && matches!(self.target(), Target::Local) {
-            self.own_shuffle_next_song();
+            self.own_shuffle_drop_if_foreign(hand_queued);
+            self.own_shuffle_due = self.own_shuffle.is_some();
+        }
+        // The new song's place and play state arrive with its Playing or
+        // Paused, after the song change: a reorder waits for them, so it
+        // loads the song where it is, not where the one before it ended.
+        if self.own_shuffle_due && self.local.settled_sequence == self.local.track_sequence {
+            self.own_shuffle_due = false;
+            if matches!(self.target(), Target::Local) {
+                self.own_shuffle_next_song();
+            }
         }
         if reconnected {
             self.replay_queued_play();
@@ -16087,7 +16128,6 @@ impl App {
                 if let Some(context) = self.own_list_context() {
                     // Spotify's mode while the engine still plays an own
                     // order: the context comes back, shuffled or not.
-                    self.own_shuffle = None;
                     self.reorder_to_context(context, shuffle);
                 } else {
                     self.own_shuffle = None;
@@ -16176,6 +16216,18 @@ impl App {
                 return;
             }
             let context = self.playing_context_uri();
+            if !context.as_deref().is_some_and(own_order_readable) {
+                // An artist, a radio, a search or a plain list: Sirensong
+                // cannot read its songs, so Spotify shuffles it.
+                if let Some(context) = self.own_list_context() {
+                    self.reorder_to_context(context, true);
+                } else {
+                    self.own_shuffle = None;
+                    self.local.shuffle = true;
+                    self.backend.player(PlayerCommand::Shuffle(true));
+                }
+                return;
+            }
             let ready = context
                 .as_deref()
                 .is_some_and(|context| self.shuffle_songs(context).is_some());
@@ -16219,17 +16271,85 @@ impl App {
     }
 
     /// Puts the context's own order back behind the playing song: at once
-    /// while paused, else when the next song starts.
+    /// while paused, else when the next song starts. A song that is not in
+    /// the context, such as one queued by hand, plays out first: a load of
+    /// the context from it would start the context's first song instead.
     fn reorder_to_context(&mut self, context: String, shuffle: bool) {
-        if self.local.playback == Playback::Paused {
+        let members = self.own_members();
+        let current = self.local.track.as_ref().map(|track| track.uri.clone());
+        if self.local.playback == Playback::Paused
+            && current
+                .as_deref()
+                .is_some_and(|uri| self.context_holds(&context, &members, uri))
+        {
             self.put_back_context_order(&context, shuffle);
         } else {
             self.own_shuffle = Some(OwnShuffle::Waiting {
-                reorder: Reorder::Context { shuffle },
+                reorder: Reorder::Context { shuffle, members },
                 context: Some(context),
                 // The engine plays the own order until then.
                 ours: true,
             });
+        }
+    }
+
+    /// The songs of the own order the engine plays, as far as known.
+    fn own_members(&self) -> Vec<String> {
+        match &self.own_shuffle {
+            Some(OwnShuffle::Playing { loaded, rest, .. }) => {
+                loaded.iter().chain(rest).cloned().collect()
+            }
+            Some(OwnShuffle::Waiting {
+                reorder: Reorder::Context { members, .. },
+                ..
+            }) => members.clone(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Whether `uri` is one of `context`'s songs: among `members`, or in
+    /// its rows as read.
+    fn context_holds(&self, context: &str, members: &[String], uri: &str) -> bool {
+        members.iter().any(|member| member == uri)
+            || self
+                .shuffle_songs(context)
+                .is_some_and(|songs| songs.iter().any(|song| song.uri == uri))
+    }
+
+    /// A new song started: an own order that the song is no part of, and
+    /// not a song queued by hand, was replaced from elsewhere (another
+    /// device's load, Sirensong's autoplay) and is let go.
+    fn own_shuffle_drop_if_foreign(&mut self, hand_queued: bool) {
+        if hand_queued {
+            return;
+        }
+        let Some(current) = self.local.track.as_ref().map(|track| track.uri.clone()) else {
+            return;
+        };
+        let belongs = match &self.own_shuffle {
+            None => return,
+            Some(OwnShuffle::Playing { loaded, .. }) => loaded.contains(&current),
+            Some(OwnShuffle::Waiting {
+                reorder: Reorder::Context { members, .. },
+                context,
+                ..
+            }) => context
+                .as_deref()
+                .is_some_and(|context| self.context_holds(context, members, &current)),
+            Some(OwnShuffle::Waiting {
+                reorder: Reorder::Own,
+                context,
+                ..
+            }) => context.as_deref().is_some_and(|context| {
+                match self.shuffle_songs(context) {
+                    Some(songs) => songs.iter().any(|song| song.uri == current),
+                    // Rows still being read: the context still playing.
+                    None => self.playing_context_uri().as_deref() == Some(context),
+                }
+            }),
+        };
+        if !belongs {
+            self.own_shuffle = None;
         }
     }
 
@@ -16417,12 +16537,26 @@ impl App {
                 }
             }
             OwnShuffle::Waiting {
-                reorder: Reorder::Context { shuffle },
+                reorder: Reorder::Context { shuffle, members },
                 context,
-                ..
+                ours,
             } => {
-                if let Some(context) = context {
+                let Some(context) = context else {
+                    return;
+                };
+                let current = self.local.track.as_ref().map(|track| track.uri.clone());
+                if current
+                    .as_deref()
+                    .is_some_and(|uri| self.context_holds(&context, &members, uri))
+                {
                     self.put_back_context_order(&context, shuffle);
+                } else {
+                    // A song queued by hand: the context comes back after it.
+                    self.own_shuffle = Some(OwnShuffle::Waiting {
+                        reorder: Reorder::Context { shuffle, members },
+                        context: Some(context),
+                        ours,
+                    });
                 }
             }
             OwnShuffle::Playing {
@@ -29066,6 +29200,7 @@ mod tests {
                 ..Default::default()
             }),
             track_sequence: 1,
+            settled_sequence: 1,
             ..LocalState::default()
         };
         app.assumed_context = Some(AssumedContext {
@@ -29076,6 +29211,28 @@ mod tests {
         app.settings.shuffle_mode = ShuffleMode::Even;
         app.backend.take_player_commands();
         app
+    }
+
+    /// The engine moving on to `uri` as it does: first the song change,
+    /// still with the song before's place and play state, then the new
+    /// song's own Playing or Paused at `position_ms`.
+    fn own_song_changes(app: &mut App, uri: &str, playback: Playback, position_ms: u32) -> bool {
+        let mut changed = app.local.clone();
+        changed.track = Some(crate::player::LocalTrack {
+            uri: uri.into(),
+            duration_ms: 200_000,
+            ..Default::default()
+        });
+        changed.track_sequence += 1;
+        app.handle_local(changed.clone());
+        let early = !app.backend.take_player_commands().is_empty();
+        let mut settled = changed;
+        settled.playback = playback;
+        settled.position_ms = position_ms;
+        settled.position_at = (playback == Playback::Playing).then(Instant::now);
+        settled.settled_sequence = settled.track_sequence;
+        app.handle_local(settled);
+        early
     }
 
     fn own_loads(app: &App) -> (Vec<LoadSpec>, Vec<PlayerCommand>) {
@@ -29134,20 +29291,19 @@ mod tests {
         assert!(!commands.contains(&PlayerCommand::Shuffle(true)));
         assert!(app.now_playing().is_some_and(|now| now.shuffle));
 
-        // The next song starts: the order goes in behind it.
-        let mut next = app.local.clone();
-        next.track = Some(crate::player::LocalTrack {
-            uri: "spotify:track:s3".into(),
-            duration_ms: 200_000,
-            ..Default::default()
-        });
-        next.track_sequence = 2;
-        next.position_ms = 0;
-        app.handle_local(next.clone());
+        // The next song starts: the order goes in behind it, once the
+        // song says where it is, not where the song before it ended.
+        app.local.position_ms = 199_000;
+        app.local.position_at = Some(Instant::now());
+        assert!(
+            !own_song_changes(&mut app, "spotify:track:s3", Playback::Playing, 0),
+            "nothing loads on the song change alone"
+        );
         let (loads, _) = own_loads(&app);
         assert_eq!(loads.len(), 1);
         assert_eq!(loads[0].uris[0], "spotify:track:s3");
         assert_eq!(loads[0].uris.len(), 8);
+        assert!(loads[0].position_ms < 2_000, "{}", loads[0].position_ms);
         assert!(loads[0].play && loads[0].keep_playing);
         // The engine turning its own shuffle off is the order, not a
         // listener turning shuffle off.
@@ -29158,14 +29314,8 @@ mod tests {
         let (loads, _) = own_loads(&app);
         assert!(loads.is_empty());
         assert!(app.now_playing().is_some_and(|now| !now.shuffle));
-        let mut after = next;
-        after.track = Some(crate::player::LocalTrack {
-            uri: "spotify:track:s6".into(),
-            duration_ms: 200_000,
-            ..Default::default()
-        });
-        after.track_sequence = 3;
-        app.handle_local(after);
+        app.local.position_ms = 150_000;
+        own_song_changes(&mut app, "spotify:track:s6", Playback::Playing, 0);
         let (loads, _) = own_loads(&app);
         assert_eq!(loads.len(), 1);
         assert_eq!(
@@ -29174,7 +29324,103 @@ mod tests {
         );
         assert_eq!(loads[0].offset_uri.as_deref(), Some("spotify:track:s6"));
         assert_eq!(loads[0].shuffle, Some(false));
+        assert!(loads[0].position_ms < 2_000, "{}", loads[0].position_ms);
         assert!(loads[0].keep_playing);
+    }
+
+    /// A paused song left behind for a new one that plays: the order goes
+    /// in playing, from the new song's start, not paused at the old place.
+    #[test]
+    fn a_reorder_at_a_song_change_takes_the_new_songs_place_and_play_state() {
+        let mut app = own_shuffle_app(8, 2, Playback::Paused);
+        app.local.position_ms = 120_000;
+        app.own_shuffle = Some(OwnShuffle::Waiting {
+            reorder: Reorder::Own,
+            context: Some("spotify:playlist:mix".into()),
+            ours: false,
+        });
+        assert!(!own_song_changes(
+            &mut app,
+            "spotify:track:s5",
+            Playback::Playing,
+            0
+        ));
+        let (loads, _) = own_loads(&app);
+        assert_eq!(loads.len(), 1);
+        assert_eq!(loads[0].uris[0], "spotify:track:s5");
+        assert!(loads[0].play, "the new song plays");
+        assert!(loads[0].position_ms < 2_000, "{}", loads[0].position_ms);
+    }
+
+    /// Shuffle off while a song queued by hand from elsewhere plays: a
+    /// load of the playlist from that song would start the playlist's
+    /// first song instead, so the playlist comes back after it.
+    #[test]
+    fn shuffle_off_waits_out_a_song_queued_by_hand() {
+        let ctx = egui::Context::default();
+        let mut app = own_shuffle_app(8, 2, Playback::Paused);
+        app.apply(Action::ToggleShuffle, &ctx);
+        let (loads, _) = own_loads(&app);
+        let order = loads[0].uris.clone();
+        let queued = "spotify:track:elsewhere";
+        app.manual_queue = vec![queued.into()];
+        own_song_changes(&mut app, queued, Playback::Paused, 0);
+        own_loads(&app);
+        assert!(
+            app.own_shuffle.is_some(),
+            "a song queued by hand keeps the order"
+        );
+        app.apply(Action::ToggleShuffle, &ctx);
+        let (loads, _) = own_loads(&app);
+        assert!(
+            loads.is_empty(),
+            "nothing loads from the queued song: {loads:?}"
+        );
+        own_song_changes(&mut app, &order[1], Playback::Playing, 0);
+        let (loads, _) = own_loads(&app);
+        assert_eq!(loads.len(), 1);
+        assert_eq!(
+            loads[0].context_uri.as_deref(),
+            Some("spotify:playlist:mix")
+        );
+        assert_eq!(loads[0].offset_uri.as_deref(), Some(order[1].as_str()));
+        assert_eq!(loads[0].shuffle, Some(false));
+    }
+
+    /// A song from elsewhere (another device's load, Sirensong's autoplay)
+    /// lets an own order go, and so do signing out and an order asked for
+    /// on a context Sirensong cannot read.
+    #[test]
+    fn an_own_order_is_let_go_when_something_else_plays() {
+        let ctx = egui::Context::default();
+        let mut app = own_shuffle_app(8, 2, Playback::Paused);
+        app.apply(Action::ToggleShuffle, &ctx);
+        own_loads(&app);
+        assert!(app.own_shuffle.is_some());
+        own_song_changes(&mut app, "spotify:track:other", Playback::Playing, 0);
+        assert!(app.own_shuffle.is_none(), "another load took over");
+        assert!(own_loads(&app).0.is_empty());
+
+        let mut app = own_shuffle_app(8, 2, Playback::Paused);
+        app.apply(Action::ToggleShuffle, &ctx);
+        assert!(app.own_shuffle.is_some());
+        app.reset_data();
+        assert!(app.own_shuffle.is_none(), "signing out lets it go");
+
+        let mut app = own_shuffle_app(8, 2, Playback::Playing);
+        app.assumed_context = Some(AssumedContext {
+            uri: "spotify:artist:someone".into(),
+            shuffle: None,
+            at: Instant::now(),
+        });
+        app.apply(Action::ToggleShuffle, &ctx);
+        let (loads, commands) = own_loads(&app);
+        assert!(loads.is_empty());
+        assert!(
+            commands.contains(&PlayerCommand::Shuffle(true)),
+            "{commands:?}"
+        );
+        assert!(app.own_shuffle.is_none(), "nothing waits on an artist");
     }
 
     #[test]

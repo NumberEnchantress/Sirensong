@@ -202,6 +202,10 @@ pub struct LocalState {
     pub loading_uri: Option<String>,
     /// A newly loaded track, including another play of the same URI.
     pub track_sequence: u64,
+    /// The `track_sequence` the last Playing or Paused belonged to. Equal
+    /// to it once the song's position and play state have arrived, which
+    /// come after the song change.
+    pub settled_sequence: u64,
     /// Another play of the same track started, and its start position has
     /// not arrived yet. The track looks unchanged, so the `Playing` or
     /// `Paused` that brings the position counts as a seek for media
@@ -1252,7 +1256,7 @@ impl Engine {
             }
         }
         if let PlayerCommand::Load(spec) = &command {
-            lock(&self.watch).keep_track = spec
+            let keep = spec
                 .keep_playing
                 .then(|| {
                     spec.offset_uri.clone().or_else(|| {
@@ -1262,6 +1266,7 @@ impl Engine {
                     })
                 })
                 .flatten();
+            lock(&self.watch).note_load(keep, Instant::now());
         }
         let interrupts_audio = command_interrupts_audio(
             &self.state.lock().unwrap_or_else(|p| p.into_inner()),
@@ -1524,7 +1529,7 @@ async fn run_events(
         } = &event
         {
             play_request_id = Some(*next);
-            lock(&watch).request = Some(*next);
+            lock(&watch).request_changed(*next, Instant::now());
             continue;
         }
         if let (Some(current), Some(incoming)) = (play_request_id, event.get_play_request_id())
@@ -1607,10 +1612,17 @@ struct Watch {
     /// The session the player loads through, whose audio-key back-off is
     /// a wait of its own, not a stall.
     session: Option<Session>,
-    /// The song a `keep_playing` load goes on with: its track change, the
-    /// song carrying on, is not a new play.
+    /// The loads asked for whose play requests have not started yet, each
+    /// with the song a `keep_playing` load goes on with, oldest first.
+    loads: std::collections::VecDeque<(Option<String>, Instant)>,
+    /// The song the current play request's `keep_playing` load goes on
+    /// with: its track change, the song carrying on, is not a new play.
     keep_track: Option<String>,
 }
+
+/// How long a load may take to start its play request before it is taken
+/// for failed, so that it cannot hide a later play of the same song.
+const LOAD_STARTS_WITHIN: Duration = Duration::from_secs(10);
 
 #[derive(Debug, PartialEq, Eq)]
 struct Reload {
@@ -1629,6 +1641,22 @@ enum Seen {
 }
 
 impl Watch {
+    /// A load was asked for; `keep` is the song a `keep_playing` load goes
+    /// on with.
+    fn note_load(&mut self, keep: Option<String>, now: Instant) {
+        self.loads.push_back((keep, now));
+    }
+
+    /// A play request started: the oldest load still waiting is the one
+    /// it belongs to, unless it is too old to be. A request no load asked
+    /// for (the next song, a skip) keeps nothing.
+    fn request_changed(&mut self, request: u64, now: Instant) {
+        self.request = Some(request);
+        self.loads
+            .retain(|(_, at)| now.saturating_duration_since(*at) < LOAD_STARTS_WITHIN);
+        self.keep_track = self.loads.pop_front().and_then(|(keep, _)| keep);
+    }
+
     fn observe(&mut self, event: &PlayerEvent, state: &mut LocalState, now: Instant) -> Seen {
         self.heard_at = Some(now);
         if let Some(reload) = &mut self.reloading
@@ -1837,6 +1865,7 @@ fn apply_event(state: &mut LocalState, event: PlayerEvent) -> bool {
         PlayerEvent::Playing { position_ms, .. } => {
             set(&mut state.playback, Playback::Playing);
             set(&mut state.position_ms, position_ms);
+            state.settled_sequence = state.track_sequence;
             state.position_at = Some(Instant::now());
             state.loading = false;
             state.loading_uri = None;
@@ -1849,6 +1878,8 @@ fn apply_event(state: &mut LocalState, event: PlayerEvent) -> bool {
             changed |= set(&mut state.loading_uri, None);
             changed |= set(&mut state.position_ms, position_ms);
             changed |= set(&mut state.position_at, None);
+            let sequence = state.track_sequence;
+            changed |= set(&mut state.settled_sequence, sequence);
             changed | start_replay(state)
         }
         PlayerEvent::PositionCorrection { position_ms, .. }
@@ -2692,11 +2723,76 @@ mod tests {
         assert_eq!(watch.observe(&changed(), &mut state, start), Seen::Apply);
         apply_event(&mut state, changed());
         assert_eq!(state.track_sequence, 1);
-        watch.keep_track = Some(uri().to_uri());
+        watch.note_load(Some(uri().to_uri()), start);
+        watch.request_changed(2, start);
         assert_eq!(watch.observe(&changed(), &mut state, start), Seen::Ignore);
         assert_eq!(state.track_sequence, 1);
         // Only once: the song played again later is a new play.
         assert_eq!(watch.observe(&changed(), &mut state, start), Seen::Apply);
+    }
+
+    /// Two reorders asked for before the first one starts (shuffle turned
+    /// on and off quickly while paused) each keep the song, and a play
+    /// request no load asked for keeps nothing.
+    #[test]
+    fn each_reorder_load_keeps_its_own_play_request() {
+        let start = Instant::now();
+        let mut state = LocalState::default();
+        let changed = || PlayerEvent::TrackChanged {
+            audio_item: Box::new(interlude()),
+        };
+        let mut watch = Watch::default();
+        watch.observe(&changed(), &mut state, start);
+        apply_event(&mut state, changed());
+        watch.note_load(Some(uri().to_uri()), start);
+        watch.note_load(Some(uri().to_uri()), start);
+        watch.request_changed(2, start);
+        assert_eq!(watch.observe(&changed(), &mut state, start), Seen::Ignore);
+        watch.request_changed(3, start);
+        assert_eq!(watch.observe(&changed(), &mut state, start), Seen::Ignore);
+        // The same song played again by Repeat One, on its own request.
+        watch.request_changed(4, start);
+        assert_eq!(watch.observe(&changed(), &mut state, start), Seen::Apply);
+    }
+
+    /// A reorder load that never started does not hide a later play of the
+    /// same song, such as Repeat One going round.
+    #[test]
+    fn a_reorder_load_that_never_started_hides_nothing_later() {
+        let start = Instant::now();
+        let mut state = LocalState::default();
+        let changed = || PlayerEvent::TrackChanged {
+            audio_item: Box::new(interlude()),
+        };
+        let mut watch = Watch::default();
+        watch.observe(&changed(), &mut state, start);
+        apply_event(&mut state, changed());
+        watch.note_load(Some(uri().to_uri()), start);
+        let later = start + LOAD_STARTS_WITHIN + Duration::from_secs(1);
+        watch.request_changed(2, later);
+        assert_eq!(watch.observe(&changed(), &mut state, later), Seen::Apply);
+    }
+
+    /// The song's own Playing or Paused, after its change, settles it.
+    #[test]
+    fn a_song_settles_with_its_playing_or_paused() {
+        let mut state = LocalState::default();
+        apply_event(
+            &mut state,
+            PlayerEvent::TrackChanged {
+                audio_item: Box::new(interlude()),
+            },
+        );
+        assert_ne!(state.settled_sequence, state.track_sequence);
+        apply_event(
+            &mut state,
+            PlayerEvent::Paused {
+                play_request_id: 1,
+                track_id: uri(),
+                position_ms: 0,
+            },
+        );
+        assert_eq!(state.settled_sequence, state.track_sequence);
     }
 
     /// Spotify making this Connect device inactive must not be mistaken for
