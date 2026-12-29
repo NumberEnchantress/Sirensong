@@ -6618,3 +6618,103 @@ msgstr "Cópias completas só em Wi-Fi"
 #: src/ui/settings.rs
 msgid "Sirensong sees only whether the phone is on Wi-Fi or mobile data, so playlists kept as a full copy are read on Wi-Fi and never use your mobile data."
 msgstr "O Sirensong vê apenas se o telemóvel está em Wi-Fi ou em dados móveis, para que as playlists guardadas como cópia completa sejam lidas em Wi-Fi e nunca usem os seus dados móveis."
+
+#. Translators: Shown on a song being added to a playlist that Spotify has not confirmed yet.
+#: src/ui/widgets.rs:3014
+msgid "Being added"
+msgstr "A ser adicionada"
+
+#. Translators: Shown on a song being removed from a playlist that Spotify has not confirmed yet.
+#: src/ui/widgets.rs:3016
+msgid "Being removed"
+msgstr "A ser removida"
+
+#. Translators: A song was picked for removal while it is still being added to the playlist.
+#: src/app.rs:16990
+msgid "Still saving this song to Spotify. Try again in a moment."
+msgstr "Esta música ainda está a ser guardada no Spotify. Tenta novamente daqui a pouco."
+
+#. Translators: A setting: playlist changes Spotify has not confirmed yet show at once, marked.
+#: src/ui/settings.rs:2117
+msgid "Show changes waiting for Spotify"
+msgstr "Mostrar alterações à espera do Spotify"
+
+#. Translators: Explains the setting Show changes waiting for Spotify.
+#: src/ui/settings.rs:2124
+msgid "A song added to or removed from a playlist stays dimmed until Spotify confirms it, and a change Spotify refused stays marked until you retry or dismiss it."
+msgstr "Uma música adicionada a uma playlist ou removida dela fica esbatida até o Spotify confirmar, e uma alteração recusada pelo Spotify fica assinalada até tentares novamente ou a ignorares."
+
+#. Translators: A setting: a song being added to or removed from a playlist shows a + or a − before its name.
+#: src/ui/settings.rs:2130
+msgid "Show + or − on songs being added or removed"
+msgstr "Mostrar + ou − nas músicas a ser adicionadas ou removidas"
+
+#. Translators: Explains the setting Show + or − on songs being added or removed.
+#: src/ui/settings.rs:2134
+msgid "A dimmed song shows a + while it is being added and a − while it is being removed."
+msgstr "Uma música esbatida mostra um + enquanto é adicionada e um − enquanto é removida."
+
+#. Translators: A notice after a change in the Library, with an Undo button.
+#: src/app.rs:9110
+msgid "Moved"
+msgstr "Movido"
+
+#. Translators: A notice after a folder was renamed, with an Undo button.
+#: src/app.rs:9114
+msgid "Folder renamed"
+msgstr "Pasta renomeada"
+
+#. Translators: A notice after a folder was made, with an Undo button.
+#: src/app.rs:9116
+msgid "Folder made"
+msgstr "Pasta criada"
+
+#. Translators: A notice after a folder was removed, with an Undo button.
+#: src/app.rs:9118
+msgid "Folder removed"
+msgstr "Pasta removida"
+
+#. Translators: A notice after a Library change was taken back.
+#: src/app.rs:9145
+msgid "Undone"
+msgstr "Anulado"
+
+#. Translators: A notice after a Library change taken back was made again.
+#: src/app.rs:9162
+msgid "Redone"
+msgstr "Refeito"
+
+#. Translators: Undo or redo was asked for, but the Library has changed since (for example on another device).
+#: src/app.rs:9177
+msgid "That change can't be undone any more: the Library has changed since."
+msgstr "Essa alteração já não pode ser anulada: a biblioteca mudou entretanto."
+
+#. Translators: A button on a notice that takes back the Library change just made.
+#: src/ui/mod.rs:1403
+msgid "Undo"
+msgstr "Anular"
+
+#. Translators: A line in the list of keyboard shortcuts.
+#: src/ui/keys.rs:384
+msgid "Undo or redo a Library change"
+msgstr "Anular ou refazer uma alteração na biblioteca"
+
+#. Translators: A top bar button's hover text. Keep the key names.
+#: src/ui/topbar.rs:316
+msgid "Undo (Ctrl+Z)"
+msgstr "Anular (Ctrl+Z)"
+
+#. Translators: A top bar button's hover text. Keep the key names.
+#: src/ui/topbar.rs:317
+msgid "Undo (Cmd+Z)"
+msgstr "Anular (Cmd+Z)"
+
+#. Translators: A top bar button's hover text. Keep the key names.
+#: src/ui/topbar.rs:331
+msgid "Redo (Ctrl+Y)"
+msgstr "Refazer (Ctrl+Y)"
+
+#. Translators: A top bar button's hover text. Keep the key names.
+#: src/ui/topbar.rs:332
+msgid "Redo (Cmd+Shift+Z)"
+msgstr "Refazer (Cmd+Shift+Z)"

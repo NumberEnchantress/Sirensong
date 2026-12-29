@@ -389,6 +389,7 @@ Winamp skins do not yet have equivalent accessibility coverage.
 | `Ctrl+F` or `/` | Search |
 | `Ctrl+B` | Show or hide the sidebar |
 | `Alt+←` / `Alt+→` | Back or forward |
+| `Ctrl+Z` / `Ctrl+Y` or `Ctrl+Shift+Z` | Undo or redo a Library change |
 | `Page Up` / `Page Down` | Scroll the main page one page |
 | `Home` / `End` | Top or bottom of the main page |
 | `Ctrl+H` / `Ctrl+L` | Home / Liked Songs |
@@ -551,9 +552,13 @@ Spotify has taken them. If Spotify refuses or the connection drops, a notice
 says so and why, and stays until you choose **Retry** or **Dismiss**. With
 **Show changes waiting for Spotify**, in **Settings > Library & Home >
 Library** and on by default, added songs appear in the playlist straight away
-with a clock before the name, and the playlist's row and header show the
-clock too, until Spotify answers. A refused song stays marked with a warning,
-its reason on hover, until you retry or dismiss it.
+and removed songs stay in place, both dimmed, and the playlist's header says
+**Saving to Spotify…** until Spotify answers. Removing a song you have just
+added waits until Spotify has taken it. **Show + or − on songs being added or
+removed**, just below and off by default, also puts a + or a − before a dimmed
+song's name. A refused song stays marked with a warning, its reason on hover,
+until you retry or dismiss it; a refused removal stops being dimmed, and a
+notice says why.
 Inside an opened folder, a new **Folder** from the **+** button goes inside it,
 and a playlist dragged below the last row stays in it. A folder's subtitle
 counts the playlists and folders it holds itself, as Spotify's does.
@@ -599,6 +604,16 @@ folder** is in every row's menu, Liked Songs' and Local Files' too. It lists sev
 filter or **By You** leaves things out, a folder holding none of what is
 listed is hidden. Dragging a row in **Name** or **Recently played** moves it
 in this order and switches to it.
+
+Since 0.160.0, a move in the Library, and a folder made, renamed or removed,
+can be taken back, in Spotify's folders and in Sirensong custom order alike.
+A notice says what changed and has an **Undo** button; the arrows beside
+**Back** and **Forward** at the top undo and redo (in a narrow window they
+move to the Library's header), as do `Ctrl+Z` and
+`Ctrl+Y` or `Ctrl+Shift+Z` (`Cmd+Z` and `Cmd+Shift+Z` on a Mac) while no
+text field has the keys. The last 50 changes are kept. If the Library has
+changed since, from another device for example, so that a change no longer
+fits, Sirensong says so and lets the kept changes go rather than guess.
 
 The first time you choose it, it starts from your Spotify folders and order,
 with Liked Songs and your pins at the top, so nothing needs pinning: what you

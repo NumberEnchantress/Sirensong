@@ -6578,3 +6578,103 @@ msgstr "完全なコピーはWi-Fiのみ"
 #: src/ui/settings.rs
 msgid "Sirensong sees only whether the phone is on Wi-Fi or mobile data, so playlists kept as a full copy are read on Wi-Fi and never use your mobile data."
 msgstr "Sirensong が見るのは、スマートフォンが Wi-Fi かモバイルデータかだけです。完全なコピーを保存するプレイリストは Wi-Fi で読み込まれ、モバイルデータは使いません。"
+
+#. Translators: Shown on a song being added to a playlist that Spotify has not confirmed yet.
+#: src/ui/widgets.rs:3014
+msgid "Being added"
+msgstr "追加中"
+
+#. Translators: Shown on a song being removed from a playlist that Spotify has not confirmed yet.
+#: src/ui/widgets.rs:3016
+msgid "Being removed"
+msgstr "削除中"
+
+#. Translators: A song was picked for removal while it is still being added to the playlist.
+#: src/app.rs:16990
+msgid "Still saving this song to Spotify. Try again in a moment."
+msgstr "この曲はまだ Spotify に保存中です。少し待ってからもう一度お試しください。"
+
+#. Translators: A setting: playlist changes Spotify has not confirmed yet show at once, marked.
+#: src/ui/settings.rs:2117
+msgid "Show changes waiting for Spotify"
+msgstr "Spotify の確認待ちの変更を表示"
+
+#. Translators: Explains the setting Show changes waiting for Spotify.
+#: src/ui/settings.rs:2124
+msgid "A song added to or removed from a playlist stays dimmed until Spotify confirms it, and a change Spotify refused stays marked until you retry or dismiss it."
+msgstr "プレイリストに追加または削除した曲は Spotify が確認するまで薄く表示され、Spotify が拒否した変更は再試行するか閉じるまで印が付いたままになります。"
+
+#. Translators: A setting: a song being added to or removed from a playlist shows a + or a − before its name.
+#: src/ui/settings.rs:2130
+msgid "Show + or − on songs being added or removed"
+msgstr "追加中または削除中の曲に + か − を表示"
+
+#. Translators: Explains the setting Show + or − on songs being added or removed.
+#: src/ui/settings.rs:2134
+msgid "A dimmed song shows a + while it is being added and a − while it is being removed."
+msgstr "薄く表示された曲には、追加中は +、削除中は − が付きます。"
+
+#. Translators: A notice after a change in the Library, with an Undo button.
+#: src/app.rs:9110
+msgid "Moved"
+msgstr "移動しました"
+
+#. Translators: A notice after a folder was renamed, with an Undo button.
+#: src/app.rs:9114
+msgid "Folder renamed"
+msgstr "フォルダ名を変更しました"
+
+#. Translators: A notice after a folder was made, with an Undo button.
+#: src/app.rs:9116
+msgid "Folder made"
+msgstr "フォルダを作成しました"
+
+#. Translators: A notice after a folder was removed, with an Undo button.
+#: src/app.rs:9118
+msgid "Folder removed"
+msgstr "フォルダを削除しました"
+
+#. Translators: A notice after a Library change was taken back.
+#: src/app.rs:9145
+msgid "Undone"
+msgstr "元に戻しました"
+
+#. Translators: A notice after a Library change taken back was made again.
+#: src/app.rs:9162
+msgid "Redone"
+msgstr "やり直しました"
+
+#. Translators: Undo or redo was asked for, but the Library has changed since (for example on another device).
+#: src/app.rs:9177
+msgid "That change can't be undone any more: the Library has changed since."
+msgstr "この変更はもう元に戻せません。その後ライブラリが変更されました。"
+
+#. Translators: A button on a notice that takes back the Library change just made.
+#: src/ui/mod.rs:1403
+msgid "Undo"
+msgstr "元に戻す"
+
+#. Translators: A line in the list of keyboard shortcuts.
+#: src/ui/keys.rs:384
+msgid "Undo or redo a Library change"
+msgstr "ライブラリの変更を元に戻す／やり直す"
+
+#. Translators: A top bar button's hover text. Keep the key names.
+#: src/ui/topbar.rs:316
+msgid "Undo (Ctrl+Z)"
+msgstr "元に戻す (Ctrl+Z)"
+
+#. Translators: A top bar button's hover text. Keep the key names.
+#: src/ui/topbar.rs:317
+msgid "Undo (Cmd+Z)"
+msgstr "元に戻す (Cmd+Z)"
+
+#. Translators: A top bar button's hover text. Keep the key names.
+#: src/ui/topbar.rs:331
+msgid "Redo (Ctrl+Y)"
+msgstr "やり直す (Ctrl+Y)"
+
+#. Translators: A top bar button's hover text. Keep the key names.
+#: src/ui/topbar.rs:332
+msgid "Redo (Cmd+Shift+Z)"
+msgstr "やり直す (Cmd+Shift+Z)"

@@ -2869,7 +2869,7 @@ fn playlist_hero<'a>(
 ) {
     // The header says when a change to this playlist waits for Spotify.
     match app.playlist_sync(&playlist.id) {
-        Some(crate::model::RowSync::Waiting) => byline.push((
+        Some(crate::model::RowSync::Waiting | crate::model::RowSync::Removing) => byline.push((
             // Translators: In a playlist's header while a change to it waits for Spotify.
             gettext(app.locale, "Saving to Spotify…").into_owned(),
             None,

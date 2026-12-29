@@ -83,6 +83,34 @@ fn lead_id() -> egui::Id {
     egui::Id::new("topbar-lead")
 }
 
+/// Between Forward and Undo: a little wider than between the buttons of a pair.
+const UNDO_ARROWS_GAP: f32 = 14.0;
+/// What the undo and redo arrows take from the bar, with the gaps before them.
+const UNDO_ARROWS_WIDTH: f32 = UNDO_ARROWS_GAP + 32.0 + ITEM_SPACING + 32.0;
+
+fn undo_arrows_id() -> egui::Id {
+    egui::Id::new("topbar-undo-arrows")
+}
+
+/// Whether the top bar showed the undo arrows this frame; where it didn't,
+/// the Library's header shows them instead.
+pub fn undo_arrows_shown(ctx: &egui::Context) -> bool {
+    ctx.data(|data| data.get_temp(undo_arrows_id()))
+        .unwrap_or(false)
+}
+
+/// The arrows show only where the bar keeps, beside them, all it would have
+/// without them at its narrowest: every pane tile and a readable field.
+fn undo_arrows_fit(width: f32, least: f32) -> bool {
+    !cfg!(target_os = "android")
+        && width
+            >= least
+                + UNDO_ARROWS_WIDTH
+                + PANE_TILES_GAP
+                + PANE_TILES as f32 * PANE_TILE_WIDTH
+                + (SEARCH_FLOOR - SEARCH_MIN)
+}
+
 /// The narrowest the bar, and so the page under it, can be before its
 /// controls run into each other: the narrowest field, with the spinner, the
 /// sleep timer's moon and both badges as icons. Counting them even while they are away keeps the
@@ -305,6 +333,32 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             {
                 app.actions.push(Action::Forward);
             }
+            // Undo and redo stand beside Back and Forward, greyed out while
+            // there is nothing to take back, and give way first where the
+            // window is narrow (the Library's header then holds them), so the
+            // bar's narrowest width stays what it was.
+            let arrows = undo_arrows_fit(width, least_width(ui.ctx()));
+            ui.ctx()
+                .data_mut(|data| data.insert_temp(undo_arrows_id(), arrows));
+            if arrows {
+                ui.add_space(UNDO_ARROWS_GAP - ITEM_SPACING);
+                let undo = super::keys::platform_shortcut(
+                    &gettext(locale, "Undo (Ctrl+Z)"),
+                    &gettext(locale, "Undo (Cmd+Z)"),
+                )
+                .to_owned();
+                let redo = super::keys::platform_shortcut(
+                    &gettext(locale, "Redo (Ctrl+Y)"),
+                    &gettext(locale, "Redo (Cmd+Shift+Z)"),
+                )
+                .to_owned();
+                if nav_button(ui, &palette, Icon::Undo, app.can_undo(), &undo).clicked() {
+                    app.actions.push(Action::Undo);
+                }
+                if nav_button(ui, &palette, Icon::Redo, app.can_redo(), &redo).clicked() {
+                    app.actions.push(Action::Redo);
+                }
+            }
             // A phone's Library is a pane of its own, never hidden.
             if !cfg!(target_os = "android")
                 && !app.settings.sidebar_visible
@@ -458,7 +512,10 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             // What sits before the field: the page padding, the navigation
             // buttons, and any window buttons. The panels beside the page
             // keep room for it (`least_width`).
-            let lead = width - ui.available_width() + window_controls.topbar_width;
+            // Without the undo arrows, which give way before the bar would
+            // need more room than it does without them.
+            let lead = width - ui.available_width() + window_controls.topbar_width
+                - if arrows { UNDO_ARROWS_WIDTH } else { 0.0 };
             ui.ctx().data_mut(|data| data.insert_temp(lead_id(), lead));
             // The versions give way first, before the badges lose their
             // labels: they show only where everything fits with them.
@@ -1191,6 +1248,25 @@ mod topbar_fit_tests {
         assert!(!fit.labels);
         assert_eq!(fit.search, SEARCH_MIN);
         assert!(controls + CHIP * 2.0 + fit.search <= room);
+    }
+
+    /// The undo arrows show in an ordinary window and give way in a narrow
+    /// one before anything else does, so the narrowest bar is what it was.
+    #[test]
+    #[cfg(not(target_os = "android"))]
+    fn the_undo_arrows_give_way_before_anything_else() {
+        let least = least_width_after(LEAD_GUESS);
+        assert!(!undo_arrows_fit(least, least));
+        assert!(!undo_arrows_fit(least + UNDO_ARROWS_WIDTH, least));
+        assert!(undo_arrows_fit(1200.0, least));
+        // Where they show, every tile and a readable field still fit beside them.
+        let width = (0..2000)
+            .map(|w| w as f32)
+            .find(|&w| undo_arrows_fit(w, least))
+            .unwrap();
+        let controls = RIGHT_CONTROLS_WIDTH + SLEEP_WIDTH + SPINNER_SIZE + ITEM_SPACING;
+        let room = width - LEAD_GUESS - UNDO_ARROWS_WIDTH;
+        assert_eq!(pane_tiles_fit(room, controls, CHIP * 2.0), PANE_TILES);
     }
 
     /// The tiles stay while the field stays readable beside them,

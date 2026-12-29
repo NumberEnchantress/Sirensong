@@ -1117,9 +1117,13 @@ pub struct Settings {
     /// quarter hour, against how many were sent in the latest one in which
     /// Spotify refused one.
     pub request_counter: RequestCounter,
-    /// Playlist changes Spotify has not confirmed show at once, with a clock,
-    /// and a refused one stays marked until retried or dismissed.
+    /// Playlist changes Spotify has not confirmed show at once, dimmed until
+    /// Spotify answers, and a refused one stays marked until retried or
+    /// dismissed.
     pub show_pending_sync: bool,
+    /// A song dimmed while it goes into or out of a playlist also shows a +
+    /// or a − before its name.
+    pub show_change_signs: bool,
     /// Show only what was asked for: none of Spotify's suggestions (Made
     /// for you, top mixes, new releases, recommendations, Fans also like),
     /// and no Autoplay. Nothing is asked of Spotify for them either.
@@ -1355,6 +1359,7 @@ impl Default for Settings {
             show_version: false,
             request_counter: RequestCounter::Off,
             show_pending_sync: true,
+            show_change_signs: false,
             only_what_i_ask_for: false,
             // New installs open the mini player in our own wide skin; a file
             // that says null keeps the classic one it chose.

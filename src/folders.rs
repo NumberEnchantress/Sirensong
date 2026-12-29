@@ -414,6 +414,170 @@ pub fn apply(rows: &[RootlistEntry], edit: &FolderEdit) -> Result<Vec<RootlistEn
     Ok(rows)
 }
 
+// ---- taking an edit back -------------------------------------------------------
+
+/// The move that puts `row` at `place`.
+fn moved_to(row: &Row, place: Place) -> FolderEdit {
+    match row {
+        Row::Playlist(uri) => FolderEdit::MovePlaylist {
+            uri: uri.clone(),
+            place,
+        },
+        Row::Folder(id) => FolderEdit::MoveFolder {
+            id: id.clone(),
+            place,
+        },
+    }
+}
+
+/// The folder whose end marker is row `end`.
+fn folder_ending_at(rows: &[RootlistEntry], end: usize) -> Option<String> {
+    let mut depth = 0usize;
+    for row in rows[..=end].iter().rev() {
+        match row {
+            RootlistEntry::FolderEnd => depth += 1,
+            RootlistEntry::FolderStart { id, .. } => {
+                depth = depth.checked_sub(1)?;
+                if depth == 0 {
+                    return Some(id.clone());
+                }
+            }
+            RootlistEntry::Playlist(_) => {}
+        }
+    }
+    None
+}
+
+/// The rows of a folder's own level, without what its folders hold.
+fn children(rows: &[RootlistEntry], id: &str) -> Option<Vec<Row>> {
+    let (start, end) = folder_span(rows, id)?;
+    let mut found = Vec::new();
+    let mut depth = 0usize;
+    for row in &rows[start + 1..end] {
+        match row {
+            RootlistEntry::Playlist(uri) if depth == 0 => found.push(Row::Playlist(uri.clone())),
+            RootlistEntry::Playlist(_) => {}
+            RootlistEntry::FolderStart { id, .. } => {
+                if depth == 0 {
+                    found.push(Row::Folder(id.clone()));
+                }
+                depth += 1;
+            }
+            RootlistEntry::FolderEnd => depth = depth.saturating_sub(1),
+        }
+    }
+    Some(found)
+}
+
+/// The moves that bring `row` back to where it stands in `rows` once it has
+/// gone elsewhere and nothing else has moved: before the row after it,
+/// after the playlist before it, first in its folder, or last in the
+/// library. The last row of a folder that comes after another folder has
+/// no such place, so it goes before that folder, which then goes back
+/// before it.
+fn put_back(rows: &[RootlistEntry], row: &Row) -> Option<Vec<FolderEdit>> {
+    let (start, end) = match row {
+        Row::Playlist(uri) => {
+            let at = playlist_at(rows, uri)?;
+            (at, at)
+        }
+        Row::Folder(id) => folder_span(rows, id)?,
+    };
+    let place = match rows.get(end + 1) {
+        Some(RootlistEntry::Playlist(next)) => Place::Before(Row::Playlist(next.clone())),
+        Some(RootlistEntry::FolderStart { id, .. }) => Place::Before(Row::Folder(id.clone())),
+        None => Place::End,
+        Some(RootlistEntry::FolderEnd) => match start.checked_sub(1).map(|at| &rows[at]) {
+            Some(RootlistEntry::Playlist(previous)) => Place::AfterPlaylist(previous.clone()),
+            Some(RootlistEntry::FolderStart { id, .. }) => Place::InFolder(id.clone()),
+            Some(RootlistEntry::FolderEnd) => {
+                let previous = folder_ending_at(rows, start - 1)?;
+                return Some(vec![
+                    moved_to(row, Place::Before(Row::Folder(previous.clone()))),
+                    FolderEdit::MoveFolder {
+                        id: previous,
+                        place: Place::Before(row.clone()),
+                    },
+                ]);
+            }
+            None => return None,
+        },
+    };
+    Some(vec![moved_to(row, place)])
+}
+
+/// The edits that take `edit` back, planned against the rows it is made
+/// on, in the order they go. `None` when the edit would not be made, or
+/// when those edits would not bring back exactly these rows.
+pub fn undo_of(rows: &[RootlistEntry], edit: &FolderEdit) -> Option<Vec<FolderEdit>> {
+    let after = apply(rows, edit).ok()?;
+    let name_of = |id: &str| match rows.get(folder_span(rows, id)?.0) {
+        Some(RootlistEntry::FolderStart { name, .. }) => Some(name.clone()),
+        _ => None,
+    };
+    let back = match edit {
+        FolderEdit::MovePlaylist { uri, .. } => put_back(rows, &Row::Playlist(uri.clone()))?,
+        FolderEdit::MoveFolder { id, .. } => put_back(rows, &Row::Folder(id.clone()))?,
+        FolderEdit::Rename { id, .. } => vec![FolderEdit::Rename {
+            id: id.clone(),
+            name: name_of(id)?,
+        }],
+        FolderEdit::Create { id, adopt, .. } => {
+            let mut back = match adopt {
+                Some(uri) => put_back(rows, &Row::Playlist(uri.clone()))?,
+                None => Vec::new(),
+            };
+            back.push(FolderEdit::Remove { id: id.clone() });
+            back
+        }
+        // The folder comes back empty where its rows begin, and takes them
+        // in again from the last, each going first inside it.
+        FolderEdit::Remove { id } => {
+            let held = children(rows, id)?;
+            let (place, then) = match held.first() {
+                Some(row) => (Place::Before(row.clone()), Vec::new()),
+                // An empty folder goes where a move would put it back.
+                None => {
+                    let mut moves = put_back(rows, &Row::Folder(id.clone()))?;
+                    match moves.remove(0) {
+                        FolderEdit::MoveFolder { place, .. } => (place, moves),
+                        _ => return None,
+                    }
+                }
+            };
+            let mut back = vec![FolderEdit::Create {
+                id: id.clone(),
+                name: name_of(id)?,
+                place,
+                adopt: None,
+            }];
+            back.extend(then);
+            back.extend(
+                held.iter()
+                    .rev()
+                    .map(|row| moved_to(row, Place::InFolder(id.clone()))),
+            );
+            back
+        }
+    };
+    // A step the edit itself already made (the row it moved now stands
+    // where the first step would put it) is left out: it would change
+    // nothing, and Spotify would be sent a move for no reason.
+    let mut undone = after;
+    let mut kept = Vec::with_capacity(back.len());
+    for step in back {
+        match apply(&undone, &step) {
+            Ok(next) => {
+                undone = next;
+                kept.push(step);
+            }
+            Err(Refusal::Unchanged) => {}
+            Err(_) => return None,
+        }
+    }
+    (undone == rows && !kept.is_empty()).then_some(kept)
+}
+
 // ---- the request ------------------------------------------------------------
 
 /// The rootlist as Spotify keeps it: every row's URI, folder markers and

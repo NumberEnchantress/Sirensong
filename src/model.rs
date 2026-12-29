@@ -1412,12 +1412,25 @@ pub struct Toast {
     /// until dismissed, and offers Retry when `retry` is set.
     pub write: Option<u64>,
     pub retry: bool,
+    /// The notice offers Undo, for the Library edit just made.
+    pub undo: bool,
 }
 
 impl Toast {
     /// Whether the notice stays until dismissed rather than fading.
     pub fn sticky(&self) -> bool {
         self.write.is_some() && self.kind == ToastKind::Error
+    }
+
+    /// How long a fading notice shows. One with Undo stays longer, so its
+    /// button can be reached.
+    pub fn lifetime(&self) -> std::time::Duration {
+        std::time::Duration::from_millis(if self.undo { 8_000 } else { 3_200 })
+    }
+
+    /// Whether the notice takes clicks: one that stays, or one with Undo.
+    pub fn has_buttons(&self) -> bool {
+        self.sticky() || self.undo
     }
 }
 
@@ -1427,6 +1440,9 @@ impl Toast {
 pub enum RowSync {
     /// Sent, or about to be, and not yet answered.
     Waiting,
+    /// Picked for removal and not yet gone from Spotify: the row stays,
+    /// dimmed, until Spotify answers.
+    Removing,
     /// Refused or lost, with the reason.
     Failed(String),
 }
@@ -1453,6 +1469,11 @@ pub enum Action {
     OpenLink(String),
     Back,
     Forward,
+    /// Takes back the newest Library edit (a move, or a folder made,
+    /// renamed or removed).
+    Undo,
+    /// Makes again the Library edit taken back last.
+    Redo,
     /// Opens a page in the Library's pane, in place of the Library.
     OpenInLibraryPane(Page),
     /// What the page in the Library's pane asked for: it opens and goes back

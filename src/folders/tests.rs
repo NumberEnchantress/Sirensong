@@ -1079,6 +1079,79 @@ fn a_long_session_of_edits_stays_in_step() {
     }
 }
 
+/// Every edit the sidebar makes can be taken back, and Spotify takes the
+/// edits that do it: the tree it then holds is the one before the edit.
+#[test]
+fn every_edit_made_can_be_taken_back() {
+    let mut undone = 0;
+    for seed in 1..=4_000u64 {
+        let mut rng = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+        let mut server = Server::new(rootlist(&mut rng));
+        let mut shown = crate::player::parse_rootlist(&server.uris);
+        let before = shown.clone();
+        let edit = edit(&mut rng, &shown, 0);
+        let back = undo_of(&before, &edit);
+        if !check(&mut server, &mut shown, &edit, seed) {
+            assert_eq!(back, None, "seed {seed}: {edit:?} was not made");
+            continue;
+        }
+        // Only a folder whose name Spotify never kept cannot come back.
+        let Some(back) = back else {
+            assert!(
+                matches!(edit, FolderEdit::Rename { .. } | FolderEdit::Remove { .. }),
+                "seed {seed}: no way back from {edit:?}\nrows {before:#?}"
+            );
+            continue;
+        };
+        for step in &back {
+            assert!(
+                check(&mut server, &mut shown, step, seed),
+                "seed {seed}: {step:?} taking back {edit:?} was not made"
+            );
+        }
+        assert_eq!(shown, before, "seed {seed}: {edit:?} then {back:?}");
+        undone += 1;
+    }
+    assert!(undone > 1_500, "only {undone} edits were taken back");
+}
+
+/// The last row of a folder, after another folder, goes back by two moves.
+#[test]
+fn the_last_row_after_a_folder_goes_back_in_two_moves() {
+    let rows = vec![
+        RootlistEntry::FolderStart {
+            id: "outer".into(),
+            name: "Outer".into(),
+        },
+        RootlistEntry::FolderStart {
+            id: "inner".into(),
+            name: "Inner".into(),
+        },
+        RootlistEntry::Playlist("spotify:playlist:a".into()),
+        RootlistEntry::FolderEnd,
+        RootlistEntry::Playlist("spotify:playlist:b".into()),
+        RootlistEntry::FolderEnd,
+    ];
+    let edit = FolderEdit::MovePlaylist {
+        uri: "spotify:playlist:b".into(),
+        place: Place::End,
+    };
+    let back = undo_of(&rows, &edit).unwrap();
+    assert_eq!(
+        back,
+        vec![
+            FolderEdit::MovePlaylist {
+                uri: "spotify:playlist:b".into(),
+                place: Place::Before(Row::Folder("inner".into())),
+            },
+            FolderEdit::MoveFolder {
+                id: "inner".into(),
+                place: Place::Before(Row::Playlist("spotify:playlist:b".into())),
+            },
+        ]
+    );
+}
+
 // ---- sending ---------------------------------------------------------------
 
 /// Reads served in order from a list; the last one repeats.

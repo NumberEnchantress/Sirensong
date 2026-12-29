@@ -133,7 +133,6 @@ const ROOTLIST_REFRESH: Duration = Duration::from_secs(5);
 /// matching what librespot does during playback.
 const RESTART_BEFORE_PREVIOUS: u32 = 3_000;
 
-const TOAST_LIFETIME: Duration = Duration::from_millis(3200);
 /// How many notices show at once.
 const TOAST_LIMIT: usize = 4;
 /// Match other interface animations. egui subtracts the predicted frame time
@@ -1325,6 +1324,10 @@ pub struct App {
     /// and is set aside; the edit's own answer brings the tree back.
     folder_edits: usize,
     folder_edits_since: Option<Instant>,
+    /// Library edits that can be taken back, the newest last, and the ones
+    /// taken back that can be made again.
+    undo_steps: Vec<LibraryStep>,
+    redo_steps: Vec<LibraryStep>,
     /// For each folder edit out, in the order sent, the id of a playlist
     /// just made to go into a folder by it: if Spotify refuses the move,
     /// the playlist is taken away again rather than left outside.
@@ -2174,6 +2177,8 @@ impl App {
             rootlist_live: false,
             folder_edits: 0,
             folder_edits_since: None,
+            undo_steps: Vec::new(),
+            redo_steps: Vec::new(),
             folder_edit_owners: std::collections::VecDeque::new(),
             rootlist_asked: 0,
             rootlist_stale_upto: None,
@@ -6730,7 +6735,7 @@ impl App {
             self.settings_dirty = true;
         }
         self.toasts
-            .retain(|toast| toast.sticky() || toast.created.elapsed() < TOAST_LIFETIME);
+            .retain(|toast| toast.sticky() || toast.created.elapsed() < toast.lifetime());
         self.reconcile_playlist_changes();
         // The chosen row stays marked only while its song is the current
         // one; a later return to that song may be another copy.
@@ -9041,15 +9046,15 @@ impl App {
 
     /// Changes Sirensong custom order's tree, on this computer. An item the
     /// tree has not placed yet is placed first, where the sidebar shows it.
-    fn edit_library_tree(&mut self, edit: crate::folders::FolderEdit) {
+    /// Gives the rows the edit was made on, once it is made.
+    fn edit_library_tree(
+        &mut self,
+        edit: crate::folders::FolderEdit,
+    ) -> Option<Vec<crate::player::RootlistEntry>> {
         use crate::folders::{FolderEdit, Place, Row};
         self.keep_library_tree(true);
-        let Some(account) = self.user_id().map(str::to_owned) else {
-            return;
-        };
-        let Some(tree) = self.settings.library_trees.get_mut(&account) else {
-            return;
-        };
+        let account = self.user_id().map(str::to_owned)?;
+        let tree = self.settings.library_trees.get_mut(&account)?;
         let anchor = |place: &Place| match place {
             Place::Before(Row::Playlist(key)) | Place::AfterPlaylist(key) => Some(key.clone()),
             _ => None,
@@ -9070,7 +9075,7 @@ impl App {
         crate::library_tree::place(&mut tree.rows, &now, &later);
         match crate::folders::apply(&tree.rows, &edit) {
             Ok(rows) => {
-                tree.rows = rows;
+                let before = std::mem::replace(&mut tree.rows, rows);
                 tree.edited = true;
                 if let FolderEdit::Remove { id } = &edit {
                     self.collapsed_folders.retain(|held| held != id);
@@ -9079,6 +9084,7 @@ impl App {
                 self.mark_settings_dirty();
                 self.forget_missing_library_folder();
                 self.send_library_tree_edit();
+                return Some(before);
             }
             Err(crate::folders::Refusal::Unchanged) => {}
             // The custom order is this computer's own: nothing changed on
@@ -9093,6 +9099,147 @@ impl App {
             ),
             Err(refusal) => self.toast_error(refusal.message(self.locale).into_owned()),
         }
+        None
+    }
+
+    /// Keeps a Library edit just made so it can be taken back, and says so
+    /// with Undo at hand. An edit with no way back ends what could be
+    /// undone before it: the steps before it would no longer fit the rows.
+    fn remember_library_step(
+        &mut self,
+        local: bool,
+        edit: crate::folders::FolderEdit,
+        back: Option<Vec<crate::folders::FolderEdit>>,
+    ) {
+        use crate::folders::FolderEdit;
+        self.redo_steps.clear();
+        let Some(back) = back else {
+            self.undo_steps.clear();
+            return;
+        };
+        // Translators: A notice after a change in the Library, with an Undo button.
+        let message = match &edit {
+            FolderEdit::MovePlaylist { .. } | FolderEdit::MoveFolder { .. } => {
+                gettext(self.locale, "Moved")
+            }
+            // Translators: A notice after a folder was renamed, with an Undo button.
+            FolderEdit::Rename { .. } => gettext(self.locale, "Folder renamed"),
+            // Translators: A notice after a folder was made, with an Undo button.
+            FolderEdit::Create { .. } => gettext(self.locale, "Folder made"),
+            // Translators: A notice after a folder was removed, with an Undo button.
+            FolderEdit::Remove { .. } => gettext(self.locale, "Folder removed"),
+        }
+        .into_owned();
+        self.undo_steps.push(LibraryStep {
+            local,
+            done: vec![edit],
+            back,
+        });
+        if self.undo_steps.len() > UNDO_KEPT {
+            self.undo_steps.remove(0);
+        }
+        self.toast_with_undo(message);
+    }
+
+    pub fn can_undo(&self) -> bool {
+        !self.undo_steps.is_empty()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        !self.redo_steps.is_empty()
+    }
+
+    /// Takes back the newest Library edit, which can then be made again.
+    fn undo_library_step(&mut self) {
+        let Some(step) = self.undo_steps.pop() else {
+            return;
+        };
+        self.toasts.retain(|toast| !toast.undo);
+        match self.replay_library_edits(step.local, &step.back) {
+            Replay::Made => {
+                self.redo_steps.push(step);
+                // Translators: A notice after a Library change was taken back.
+                self.toast(gettext(self.locale, "Undone"));
+            }
+            Replay::NotNow => self.undo_steps.push(step),
+            Replay::Gone => self.forget_library_steps(),
+        }
+    }
+
+    /// Makes again the Library edit taken back last.
+    fn redo_library_step(&mut self) {
+        let Some(step) = self.redo_steps.pop() else {
+            return;
+        };
+        self.toasts.retain(|toast| !toast.undo);
+        match self.replay_library_edits(step.local, &step.done) {
+            Replay::Made => {
+                self.undo_steps.push(step);
+                // Translators: A notice after a Library change taken back was made again.
+                self.toast(gettext(self.locale, "Redone"));
+            }
+            Replay::NotNow => self.redo_steps.push(step),
+            Replay::Gone => self.forget_library_steps(),
+        }
+    }
+
+    /// The Library has changed under the kept steps, from another device or
+    /// a read: none of them fits any more.
+    fn forget_library_steps(&mut self) {
+        self.undo_steps.clear();
+        self.redo_steps.clear();
+        self.toast_error(
+            gettext(
+                self.locale,
+                "That change can't be undone any more: the Library has changed since.",
+            )
+            .into_owned(),
+        );
+    }
+
+    /// Makes `edits` in order, all or none: they are tried on a copy of
+    /// the rows first, so a step never goes half made.
+    fn replay_library_edits(
+        &mut self,
+        local: bool,
+        edits: &[crate::folders::FolderEdit],
+    ) -> Replay {
+        if !local && !self.folders_editable() {
+            self.toast(gettext(
+                self.locale,
+                "Set up playback here to change folders. Folders are only reachable through the playback connection.",
+            ));
+            return Replay::NotNow;
+        }
+        let rows = if local {
+            let Some(tree) = self
+                .user_id()
+                .and_then(|account| self.settings.library_trees.get(account))
+            else {
+                return Replay::Gone;
+            };
+            tree.rows.clone()
+        } else {
+            self.rootlist.clone()
+        };
+        let mut check = rows;
+        for edit in edits {
+            match crate::folders::apply(&check, edit) {
+                Ok(next) => check = next,
+                Err(_) => return Replay::Gone,
+            }
+        }
+        for edit in edits {
+            let made = if local {
+                self.edit_library_tree(edit.clone()).is_some()
+            } else {
+                self.edit_folders(edit.clone())
+            };
+            if !made {
+                return Replay::Gone;
+            }
+        }
+        Replay::Made
     }
 
     /// Shows the tree Spotify holds and remembers it for the next start.
@@ -12827,6 +12974,14 @@ impl App {
                                 .entry(id.clone())
                                 .or_default()
                                 .extend(uris.iter().cloned());
+                        }
+                        if let Some(PlaylistChange {
+                            kind: ChangeKind::Remove { rows },
+                            ..
+                        }) = self.playlist_changes.get(&write)
+                        {
+                            let rows = rows.clone();
+                            self.drop_removed_rows(&id, &rows);
                         }
                         if !self.confirm_playlist_change(write) && !message.is_empty() {
                             self.toast(message);
@@ -16836,11 +16991,18 @@ impl App {
         &mut self,
         playlist_id: String,
         mut rows: Vec<crate::session_reads::RemovedRow>,
+        stamps: &[String],
     ) {
         rows.sort_by_key(|row| std::cmp::Reverse(row.position));
         rows.dedup_by_key(|row| row.position);
+        let marks = self.removal_marks(&playlist_id, stamps, |position, _| {
+            rows.iter().any(|row| row.position as usize == position)
+        });
         self.prepare_playlist_mutation(&playlist_id);
-        if let Some(page) = self.playlist_pages.get_mut(&playlist_id) {
+        // Shown changes keep the rows, dimmed, until Spotify answers.
+        if !self.settings.show_pending_sync
+            && let Some(page) = self.playlist_pages.get_mut(&playlist_id)
+        {
             for row in &rows {
                 if (row.position as usize) < page.items.items.len() {
                     page.items.items.remove(row.position as usize);
@@ -16866,12 +17028,192 @@ impl App {
             }
         }
         self.playlist_busy = true;
-        let write = self.follow_playlist_change(&playlist_id, ChangeKind::Remove);
+        let write = self.follow_playlist_change(&playlist_id, ChangeKind::Remove { rows: marks });
         self.backend.send(Command::RemovePlaylistRows {
             playlist_id,
             rows,
             write,
         });
+    }
+
+    /// The times of this app's own adds to a playlist, which their rows
+    /// carry, taken before a removal lets any add go.
+    fn add_stamps(&self, playlist_id: &str) -> Vec<String> {
+        self.playlist_changes
+            .values()
+            .filter(|change| change.playlist_id == playlist_id)
+            .filter_map(|change| match &change.kind {
+                ChangeKind::Add { added_at, .. } => Some(added_at.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Marks for the rows of a playlist's page that `pick` takes, by
+    /// position in the page and row; `stamps` are this app's adds' times.
+    fn removal_marks(
+        &self,
+        playlist_id: &str,
+        stamps: &[String],
+        pick: impl Fn(usize, &PlaylistItem) -> bool,
+    ) -> Vec<RemovalMark> {
+        let Some(page) = self.playlist_pages.get(playlist_id) else {
+            return Vec::new();
+        };
+        page.items
+            .items
+            .iter()
+            .enumerate()
+            .filter(|(position, row)| pick(*position, row))
+            .filter_map(|(_, row)| {
+                let uri = row.playable()?.uri().to_string();
+                let local = row
+                    .added_at
+                    .as_ref()
+                    .is_some_and(|added_at| stamps.contains(added_at));
+                Some(RemovalMark {
+                    uri,
+                    added_at: row.added_at.clone(),
+                    local,
+                })
+            })
+            .collect()
+    }
+
+    /// Readies a removal of `uris`. A song this app is still adding is
+    /// left, with a note, as removing it now could race its add; a refused
+    /// add's rows go here, with nothing sent; a confirmed add lets go of
+    /// the song, so nothing puts it back; and a song already on its way
+    /// out is not sent twice. Returns the songs to send to Spotify.
+    fn ready_removal(&mut self, playlist_id: &str, uris: &[String]) -> Vec<String> {
+        let mut send: Vec<String> = Vec::new();
+        let mut still_adding = false;
+        for uri in uris {
+            if send.contains(uri) {
+                continue;
+            }
+            let leaving = self.playlist_changes.values().any(|change| {
+                change.playlist_id == playlist_id
+                    && matches!(change.state, ChangeState::Checking | ChangeState::Waiting)
+                    && matches!(&change.kind, ChangeKind::Remove { rows }
+                        if rows.iter().any(|mark| &mark.uri == uri))
+            });
+            if leaving {
+                continue;
+            }
+            let adds: Vec<(u64, ChangeState)> = self
+                .playlist_changes
+                .iter()
+                .filter(|(_, change)| {
+                    change.playlist_id == playlist_id
+                        && matches!(&change.kind, ChangeKind::Add { uris, .. } if uris.contains(uri))
+                })
+                .map(|(write, change)| (*write, change.state.clone()))
+                .collect();
+            if adds
+                .iter()
+                .any(|(_, state)| matches!(state, ChangeState::Checking | ChangeState::Waiting))
+            {
+                still_adding = true;
+                continue;
+            }
+            let only_refused = !adds.is_empty()
+                && adds
+                    .iter()
+                    .all(|(_, state)| matches!(state, ChangeState::Failed(_)));
+            for (write, state) in adds {
+                if let Some(added_at) = self.release_added_song(write, uri)
+                    && matches!(state, ChangeState::Failed(_))
+                {
+                    let mark = RemovalMark {
+                        uri: uri.clone(),
+                        added_at: Some(added_at),
+                        local: false,
+                    };
+                    let dropped = self.drop_removed_rows(playlist_id, std::slice::from_ref(&mark));
+                    if let Some(playlists) = self.library.playlists.get_mut()
+                        && let Some(playlist) = playlists
+                            .iter_mut()
+                            .find(|playlist| playlist.id == playlist_id)
+                        && let Some(count) =
+                            playlist.items_count.as_mut().or(playlist.tracks.as_mut())
+                    {
+                        count.total = count.total.saturating_sub(dropped);
+                    }
+                }
+            }
+            if !only_refused {
+                send.push(uri.clone());
+            }
+        }
+        if still_adding {
+            self.toast(gettext(
+                self.locale,
+                // Translators: A song was picked for removal while it is still being added to the playlist.
+                "Still saving this song to Spotify. Try again in a moment.",
+            ));
+        }
+        send
+    }
+
+    /// Lets an add go of `song`, so its rows are no longer kept in sight;
+    /// an add left with no songs is let go of, with its notice. Returns the
+    /// add's own time, which its rows carry.
+    fn release_added_song(&mut self, write: u64, song: &str) -> Option<String> {
+        let change = self.playlist_changes.get_mut(&write)?;
+        let ChangeKind::Add {
+            items,
+            uris,
+            added_at,
+            ..
+        } = &mut change.kind
+        else {
+            return None;
+        };
+        let added_at = added_at.clone();
+        items.retain(|item| item.uri() != song);
+        uris.retain(|uri| uri != song);
+        if uris.is_empty() {
+            self.playlist_changes.remove(&write);
+            self.toasts.retain(|toast| toast.write != Some(write));
+        }
+        Some(added_at)
+    }
+
+    /// Takes away the rows `marks` name, one row for each, and counts them
+    /// out of the playlist's totals. Returns how many went.
+    fn drop_removed_rows(&mut self, playlist_id: &str, marks: &[RemovalMark]) -> u32 {
+        let Some(page) = self.playlist_pages.get_mut(playlist_id) else {
+            return 0;
+        };
+        let mut removed = 0u32;
+        for mark in marks {
+            if let Some(at) = page.items.items.iter().rposition(|row| mark.matches(row)) {
+                page.items.items.remove(at);
+                removed += 1;
+            }
+        }
+        if removed == 0 {
+            return 0;
+        }
+        page.items.revision = page.items.revision.wrapping_add(1);
+        let items = &page.items.items;
+        page.local_additions.retain(|uri| {
+            items
+                .iter()
+                .any(|row| row.playable().is_some_and(|item| item.uri() == uri))
+        });
+        page.items.total = page.items.total.map(|total| total.saturating_sub(removed));
+        page.items.next_offset = page
+            .items
+            .next_offset
+            .map(|offset| offset.saturating_sub(removed));
+        if let Loadable::Loaded(playlist) = &mut page.playlist
+            && let Some(count) = playlist.items_count.as_mut().or(playlist.tracks.as_mut())
+        {
+            count.total = count.total.saturating_sub(removed);
+        }
+        removed
     }
 
     fn prepare_playlist_mutation(&mut self, id: &str) {
@@ -17068,6 +17410,14 @@ impl App {
         }
         let write = self.next_change();
         let added_at = jiff::Timestamp::now().to_string();
+        // A song added again is no longer kept out by its removal.
+        for change in self.playlist_changes.values_mut() {
+            if change.playlist_id == playlist_id
+                && let ChangeKind::Remove { rows } = &mut change.kind
+            {
+                rows.retain(|mark| !items.iter().any(|item| item.uri() == mark.uri));
+            }
+        }
         self.prepare_playlist_mutation(playlist_id);
         self.place_added_rows(playlist_id, items, position, &added_at);
         let added = items.len().try_into().unwrap_or(u32::MAX);
@@ -17202,12 +17552,26 @@ impl App {
         song: &str,
         added_at: Option<&str>,
     ) -> Option<RowSync> {
-        if !self.settings.show_pending_sync || added_at.is_none() {
+        if !self.settings.show_pending_sync {
             return None;
         }
-        self.playlist_changes
+        let changes = self
+            .playlist_changes
             .values()
-            .filter(|change| change.playlist_id == playlist_id)
+            .filter(|change| change.playlist_id == playlist_id);
+        // A removal on its way says more than the add that put the row in.
+        if let Some(sync) = changes
+            .clone()
+            .filter(|change| change.marks_song(song, added_at))
+            .find_map(PlaylistChange::row_sync)
+        {
+            return Some(sync);
+        }
+        if added_at.is_none() {
+            return None;
+        }
+        changes
+            .clone()
             .find(|change| change.owns_song(song, added_at))
             .and_then(PlaylistChange::row_sync)
     }
@@ -17226,7 +17590,7 @@ impl App {
         {
             match change.row_sync() {
                 Some(RowSync::Failed(reason)) => return Some(RowSync::Failed(reason)),
-                Some(RowSync::Waiting) => sync = Some(RowSync::Waiting),
+                Some(RowSync::Waiting | RowSync::Removing) => sync = Some(RowSync::Waiting),
                 None => {}
             }
         }
@@ -17290,7 +17654,7 @@ impl App {
                     .replace("{count}", &uris.len().to_string())
                     .replace("{name}", &name),
             ),
-            ChangeKind::Remove => Some(
+            ChangeKind::Remove { .. } => Some(
                 // Translators: {name} is a playlist name; Spotify confirmed the removal.
                 gettext(self.locale, "Removed from {name}").replace("{name}", &name),
             ),
@@ -17300,10 +17664,12 @@ impl App {
         };
         // Changed details stay shown over reads that lag behind Spotify,
         // whether or not waiting changes are marked.
+        // A removal stays a while too, so a read that lags behind Spotify
+        // does not bring its rows back.
         let keep = match change.kind {
             ChangeKind::Add { .. } => self.settings.show_pending_sync,
-            ChangeKind::Details(_) => true,
-            ChangeKind::Remove | ChangeKind::Move | ChangeKind::Follow => false,
+            ChangeKind::Details(_) | ChangeKind::Remove { .. } => true,
+            ChangeKind::Move | ChangeKind::Follow => false,
         };
         if keep {
             change.state = ChangeState::Confirmed(Instant::now());
@@ -17331,7 +17697,7 @@ impl App {
                 gettext(self.locale, "Couldn't add to {name}: {reason}"),
                 true,
             ),
-            ChangeKind::Remove => (
+            ChangeKind::Remove { .. } => (
                 // Translators: {name} is a playlist name; {reason} says why.
                 gettext(self.locale, "Couldn't remove from {name}: {reason}"),
                 false,
@@ -17362,6 +17728,10 @@ impl App {
         let keep_rows = retry && self.settings.show_pending_sync;
         if retry {
             change.state = ChangeState::Failed(reason);
+        } else if matches!(change.kind, ChangeKind::Remove { .. }) {
+            // Its rows stop being dimmed; the playlist is read again and
+            // the notice says the removal did not go through.
+            self.playlist_changes.remove(&write);
         } else if let Some(PlaylistChange {
             playlist_id,
             kind: ChangeKind::Details(details),
@@ -17378,6 +17748,7 @@ impl App {
             created: Instant::now(),
             write: Some(write),
             retry,
+            undo: false,
         });
         Some(keep_rows)
     }
@@ -17517,10 +17888,51 @@ impl App {
         }
     }
 
+    /// Keeps confirmed removals out of sight when their playlist is read
+    /// again, for a while, and then lets them go.
+    fn reconcile_removals(&mut self) {
+        let mut settled = Vec::new();
+        let mut drops = Vec::new();
+        for (write, change) in &self.playlist_changes {
+            let ChangeKind::Remove { rows } = &change.kind else {
+                continue;
+            };
+            let ChangeState::Confirmed(at) = change.state else {
+                continue;
+            };
+            if at.elapsed() > CONFIRMED_REMOVAL_KEPT || rows.is_empty() {
+                settled.push(*write);
+                continue;
+            }
+            let shown = self
+                .playlist_pages
+                .get(&change.playlist_id)
+                .is_some_and(|page| {
+                    !page.items.loading
+                        && rows
+                            .iter()
+                            .any(|mark| page.items.items.iter().any(|row| mark.matches(row)))
+                });
+            if shown {
+                drops.push((change.playlist_id.clone(), rows.clone()));
+            }
+        }
+        for write in settled {
+            self.playlist_changes.remove(&write);
+        }
+        for (playlist_id, rows) in drops {
+            self.drop_removed_rows(&playlist_id, &rows);
+        }
+    }
+
     /// Keeps followed adds in sight when their playlist is read again:
     /// rows Spotify's read does not show yet are put back at its end, and
     /// a confirmed add is let go once a read shows it, or after a while.
     pub(crate) fn reconcile_playlist_changes(&mut self) {
+        if self.playlist_changes.is_empty() {
+            return;
+        }
+        self.reconcile_removals();
         if self.playlist_changes.is_empty() {
             return;
         }
@@ -18424,17 +18836,41 @@ impl App {
                         added.remove(uri);
                     }
                 }
-                if let Some(rows) = self.repeated_rows_to_remove(&playlist_id, &uris, &positions) {
-                    self.remove_playlist_rows(playlist_id, rows);
+                let stamps = self.add_stamps(&playlist_id);
+                let send = self.ready_removal(&playlist_id, &uris);
+                if send.is_empty() {
                     return;
                 }
+                let (uris, positions): (Vec<String>, Vec<u32>) = if positions.len() == uris.len() {
+                    uris.into_iter()
+                        .zip(positions)
+                        .filter(|(uri, _)| send.contains(uri))
+                        .unzip()
+                } else {
+                    (
+                        uris.into_iter().filter(|uri| send.contains(uri)).collect(),
+                        Vec::new(),
+                    )
+                };
+                if let Some(rows) = self.repeated_rows_to_remove(&playlist_id, &uris, &positions) {
+                    self.remove_playlist_rows(playlist_id, rows, &stamps);
+                    return;
+                }
+                // By URI, Spotify takes every copy, so every row is marked.
+                let marks = self.removal_marks(&playlist_id, &stamps, |_, row| {
+                    row.playable()
+                        .is_some_and(|item| uris.iter().any(|uri| uri == item.uri()))
+                });
                 let snapshot_id = self
                     .playlist_pages
                     .get(&playlist_id)
                     .and_then(|page| page.playlist.get())
                     .and_then(|playlist| playlist.snapshot_id.clone());
                 self.prepare_playlist_mutation(&playlist_id);
-                if let Some(page) = self.playlist_pages.get_mut(&playlist_id) {
+                // Shown changes keep the rows, dimmed, until Spotify answers.
+                if !self.settings.show_pending_sync
+                    && let Some(page) = self.playlist_pages.get_mut(&playlist_id)
+                {
                     page.local_additions
                         .retain(|uri| !uris.iter().any(|removed| removed == uri));
                     let before = page.items.items.len();
@@ -18456,7 +18892,8 @@ impl App {
                     }
                 }
                 self.playlist_busy = true;
-                let write = self.follow_playlist_change(&playlist_id, ChangeKind::Remove);
+                let write =
+                    self.follow_playlist_change(&playlist_id, ChangeKind::Remove { rows: marks });
                 self.backend.api(ApiRequest::RemoveFromPlaylist {
                     playlist_id,
                     uris,
@@ -19268,8 +19705,13 @@ impl App {
                 ) {
                     self.dialog = None;
                 }
-                self.edit_folders(edit);
+                let back = crate::folders::undo_of(&self.rootlist, &edit);
+                if self.edit_folders(edit.clone()) {
+                    self.remember_library_step(false, edit, back);
+                }
             }
+            Action::Undo => self.undo_library_step(),
+            Action::Redo => self.redo_library_step(),
             Action::ResolveLibraryConflict(keep) => {
                 if matches!(self.dialog, Some(Dialog::LibraryConflict { .. })) {
                     self.dialog = None;
@@ -19300,7 +19742,10 @@ impl App {
                 ) {
                     self.dialog = None;
                 }
-                self.edit_library_tree(edit);
+                if let Some(before) = self.edit_library_tree(edit.clone()) {
+                    let back = crate::folders::undo_of(&before, &edit);
+                    self.remember_library_step(true, edit, back);
+                }
             }
             Action::ArrangeLibrary {
                 pinned,
@@ -20153,6 +20598,21 @@ impl App {
             created: Instant::now(),
             write: None,
             retry: false,
+            undo: false,
+        });
+    }
+
+    /// A notice with Undo, which takes back the Library edit just made. It
+    /// replaces any older one, whose Undo would no longer be its own.
+    fn toast_with_undo(&mut self, message: impl Into<String>) {
+        self.toasts.retain(|toast| !toast.undo);
+        self.push_toast(Toast {
+            message: message.into(),
+            kind: ToastKind::Info,
+            created: Instant::now(),
+            write: None,
+            retry: false,
+            undo: true,
         });
     }
 
@@ -20165,6 +20625,7 @@ impl App {
             created: Instant::now(),
             write: None,
             retry: false,
+            undo: false,
         });
     }
 
@@ -22224,6 +22685,32 @@ fn same_recording_hint(left: &Track, right: &Track) -> bool {
 /// that does not show them yet. Spotify's reads can lag its writes.
 const CONFIRMED_ADD_KEPT: Duration = Duration::from_secs(10 * 60);
 
+/// How long a confirmed removal keeps its rows out of a playlist read from
+/// Spotify that still shows them.
+const CONFIRMED_REMOVAL_KEPT: Duration = Duration::from_secs(2 * 60);
+
+/// How many Library edits can be taken back, newest first.
+const UNDO_KEPT: usize = 50;
+
+/// A Library edit that can be taken back: what made it and what undoes
+/// it, in Spotify's tree or, `local`, in Sirensong custom order.
+#[derive(Clone, Debug)]
+struct LibraryStep {
+    local: bool,
+    done: Vec<crate::folders::FolderEdit>,
+    back: Vec<crate::folders::FolderEdit>,
+}
+
+/// How replaying a kept step went.
+enum Replay {
+    Made,
+    /// Not possible here yet (folders need the playback connection): the
+    /// step stays.
+    NotNow,
+    /// The rows have changed so that it no longer fits.
+    Gone,
+}
+
 /// A change to a playlist, followed from the moment it is made until
 /// Spotify answers, so its notice is honest and its rows can show that it
 /// is waiting.
@@ -22245,12 +22732,43 @@ pub(crate) enum ChangeKind {
         position: Option<u32>,
         added_at: String,
     },
-    Remove,
+    /// Rows removed; each stays on screen, dimmed, until Spotify answers.
+    Remove {
+        rows: Vec<RemovalMark>,
+    },
     Move,
     /// The playlist's name, description or public flag changed.
     Details(Box<DetailChange>),
     /// The playlist was added to the library.
     Follow,
+}
+
+/// A row picked for removal: its song, and its `added_at` as shown, which
+/// tells copies of one song apart.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RemovalMark {
+    pub(crate) uri: String,
+    pub(crate) added_at: Option<String>,
+    /// The row came from an add made here: its `added_at` is this app's own
+    /// stamp, and Spotify's read of the row has another.
+    pub(crate) local: bool,
+}
+
+impl RemovalMark {
+    /// Whether `row` is the one this mark names. A row added here comes
+    /// back from Spotify with Spotify's own time, close to this app's.
+    fn matches(&self, row: &PlaylistItem) -> bool {
+        if !row.playable().is_some_and(|item| item.uri() == self.uri) {
+            return false;
+        }
+        if row.added_at == self.added_at {
+            return true;
+        }
+        let parse = |at: &Option<String>| at.as_deref()?.parse::<jiff::Timestamp>().ok();
+        self.local
+            && matches!((parse(&row.added_at), parse(&self.added_at)),
+                (Some(row_at), Some(mark_at)) if (row_at.as_second() - mark_at.as_second()).abs() <= 120)
+    }
 }
 
 /// Details changed here; only those that changed are set.
@@ -22332,7 +22850,20 @@ impl PlaylistChange {
         row_added_at == Some(added_at.as_str()) && uris.iter().any(|uri| uri == song)
     }
 
+    /// Whether `song`, added at `row_added_at`, is a row this removal picked.
+    fn marks_song(&self, song: &str, row_added_at: Option<&str>) -> bool {
+        let ChangeKind::Remove { rows } = &self.kind else {
+            return false;
+        };
+        rows.iter()
+            .any(|mark| mark.uri == song && mark.added_at.as_deref() == row_added_at)
+    }
+
     fn row_sync(&self) -> Option<RowSync> {
+        if matches!(self.kind, ChangeKind::Remove { .. }) {
+            return matches!(self.state, ChangeState::Checking | ChangeState::Waiting)
+                .then_some(RowSync::Removing);
+        }
         match &self.state {
             ChangeState::Checking | ChangeState::Waiting => Some(RowSync::Waiting),
             ChangeState::Failed(reason) => Some(RowSync::Failed(reason.clone())),
@@ -22467,7 +22998,7 @@ fn moved_index(index: usize, from: usize, to: usize) -> usize {
     }
 }
 
-pub const FORK_VERSION: &str = "v159";
+pub const FORK_VERSION: &str = "v160";
 
 #[cfg(test)]
 #[test]
@@ -42567,6 +43098,14 @@ mod tests {
             },
             &egui::Context::default(),
         );
+        // Shown changes keep the row, dimmed, until Spotify answers.
+        assert_eq!(app.playlist_pages["edit"].items.total, Some(2));
+        assert_eq!(
+            app.row_sync("edit", "spotify:track:remove", None),
+            Some(RowSync::Removing)
+        );
+        assert_eq!(app.row_sync("edit", "spotify:track:keep", None), None);
+        confirm_removals(&mut app, "edit");
         let page = &app.playlist_pages["edit"];
         assert_eq!(page.items.total, Some(1));
         assert_eq!(page.items.items.len(), 1);
@@ -42853,13 +43392,7 @@ mod tests {
             },
             &egui::Context::default(),
         );
-        assert_eq!(
-            row_uris(&app),
-            ["spotify:track:twice", "spotify:track:keep"]
-        );
-        let page = &app.playlist_pages["edit"];
-        assert_eq!(page.items.total, Some(2));
-        assert_eq!(page.pending_writes, 1);
+        assert_eq!(app.playlist_pages["edit"].pending_writes, 1);
         assert_eq!(
             app.backend.take_playlist_row_removals(),
             [(
@@ -42871,6 +43404,65 @@ mod tests {
                 }]
             )]
         );
+        assert_eq!(row_uris(&app).len(), 3, "shown until Spotify answers");
+        confirm_removals(&mut app, "edit");
+        assert_eq!(
+            row_uris(&app),
+            ["spotify:track:twice", "spotify:track:keep"]
+        );
+        assert_eq!(app.playlist_pages["edit"].items.total, Some(2));
+    }
+
+    /// With shown changes off, removed rows leave the screen at once.
+    #[test]
+    fn removed_rows_go_at_once_when_changes_are_not_shown() {
+        let mut app = headless_app();
+        app.backend.set_offline(true);
+        app.settings.show_pending_sync = false;
+        playlist_with_rows(
+            &mut app,
+            &[
+                "spotify:track:twice",
+                "spotify:track:keep",
+                "spotify:track:twice",
+            ],
+        );
+        app.apply(
+            Action::RemoveFromPlaylist {
+                playlist_id: "edit".into(),
+                uris: vec!["spotify:track:twice".into()],
+                positions: vec![2],
+            },
+            &egui::Context::default(),
+        );
+        assert_eq!(
+            row_uris(&app),
+            ["spotify:track:twice", "spotify:track:keep"]
+        );
+        assert_eq!(app.playlist_pages["edit"].items.total, Some(2));
+    }
+
+    /// Answers every removal from `id` still waiting, as Spotify would.
+    fn confirm_removals(app: &mut App, id: &str) {
+        let writes: Vec<u64> = app
+            .playlist_changes
+            .iter()
+            .filter(|(_, change)| {
+                change.playlist_id == id
+                    && matches!(change.kind, ChangeKind::Remove { .. })
+                    && matches!(change.state, ChangeState::Checking | ChangeState::Waiting)
+            })
+            .map(|(write, _)| *write)
+            .collect();
+        assert!(!writes.is_empty(), "no removal from {id} is waiting");
+        for write in writes {
+            app.handle_api(ApiResponse::PlaylistItemsChanged {
+                write,
+                id: id.into(),
+                message: String::new(),
+                result: Ok(Some("confirmed".into())),
+            });
+        }
     }
 
     /// A song held once, or a removal whose rows are unknown or do not hold
@@ -42895,8 +43487,9 @@ mod tests {
                 },
                 &egui::Context::default(),
             );
-            assert_eq!(row_uris(&app), left);
             assert!(app.backend.take_playlist_row_removals().is_empty());
+            confirm_removals(&mut app, "edit");
+            assert_eq!(row_uris(&app), left);
         }
     }
 
@@ -48865,6 +49458,81 @@ mod tests {
         }
     }
 
+    /// A move in the Library can be taken back and made again, on screen
+    /// and on Spotify, and the notice after it offers Undo.
+    #[test]
+    fn a_library_move_can_be_undone_and_redone() {
+        use crate::folders::{FolderEdit, Place};
+        let mut app = folder_app();
+        app.receive_rootlist(folder_tree());
+        assert!(!app.can_undo() && !app.can_redo());
+        let into = FolderEdit::MovePlaylist {
+            uri: "spotify:playlist:b".into(),
+            place: Place::InFolder("f1".into()),
+        };
+        app.apply(Action::EditFolders(into.clone()), &egui::Context::default());
+        let moved = app.rootlist.clone();
+        assert_ne!(moved, folder_tree());
+        assert_eq!(app.backend.take_folder_edit_requests(), vec![into.clone()]);
+        assert!(app.can_undo());
+        assert!(app.toasts.last().unwrap().undo, "the notice offers Undo");
+
+        app.apply(Action::Undo, &egui::Context::default());
+        assert_eq!(app.rootlist, folder_tree());
+        assert_eq!(
+            app.backend.take_folder_edit_requests(),
+            vec![FolderEdit::MovePlaylist {
+                uri: "spotify:playlist:b".into(),
+                place: Place::End,
+            }]
+        );
+        assert!(!app.can_undo() && app.can_redo());
+        assert!(!app.toasts.iter().any(|toast| toast.undo));
+
+        app.apply(Action::Redo, &egui::Context::default());
+        assert_eq!(app.rootlist, moved);
+        assert_eq!(app.backend.take_folder_edit_requests(), vec![into]);
+        assert!(app.can_undo() && !app.can_redo());
+
+        // A new edit ends what could be made again.
+        app.apply(Action::Undo, &egui::Context::default());
+        app.apply(
+            Action::EditFolders(FolderEdit::Rename {
+                id: "f1".into(),
+                name: "Cardio".into(),
+            }),
+            &egui::Context::default(),
+        );
+        assert!(!app.can_redo());
+        app.apply(Action::Undo, &egui::Context::default());
+        assert_eq!(app.rootlist, folder_tree(), "the name comes back");
+    }
+
+    /// The Library changed under a kept step, as from another device: the
+    /// step is let go with a note, and nothing is sent.
+    #[test]
+    fn an_undo_that_no_longer_fits_is_let_go() {
+        use crate::folders::{FolderEdit, Place};
+        let mut app = folder_app();
+        app.receive_rootlist(folder_tree());
+        app.apply(
+            Action::EditFolders(FolderEdit::MovePlaylist {
+                uri: "spotify:playlist:b".into(),
+                place: Place::InFolder("f1".into()),
+            }),
+            &egui::Context::default(),
+        );
+        app.backend.take_folder_edit_requests();
+        // Elsewhere, b leaves the library.
+        app.rootlist.retain(|row| {
+            *row != crate::player::RootlistEntry::Playlist("spotify:playlist:b".into())
+        });
+        app.apply(Action::Undo, &egui::Context::default());
+        assert!(app.backend.take_folder_edit_requests().is_empty());
+        assert!(!app.can_undo() && !app.can_redo());
+        assert_eq!(app.toasts.last().unwrap().kind, ToastKind::Error);
+    }
+
     /// A folder edit Spotify did not take says why and shows the tree as
     /// Spotify still holds it.
     #[test]
@@ -50429,6 +51097,7 @@ mod tests {
             created: Instant::now(),
             write: Some(9),
             retry: true,
+            undo: false,
         };
         app.toasts.push(failed);
         for n in 0..5 {
@@ -50640,7 +51309,7 @@ mod tests {
         if let Loadable::Loaded(playlists) = &mut app.library.playlists {
             playlists[0].name = "The best music ever".into();
         }
-        let id = app.follow_playlist_change("best", ChangeKind::Remove);
+        let id = app.follow_playlist_change("best", ChangeKind::Remove { rows: Vec::new() });
         assert_eq!(app.playlist_sync("best"), Some(RowSync::Waiting));
         app.handle_api(ApiResponse::PlaylistItemsChanged {
             write: id,
@@ -50650,6 +51319,146 @@ mod tests {
         });
         assert_eq!(app.playlist_sync("best"), None);
         assert_eq!(toast_texts(&app), ["Removed from The best music ever"]);
+    }
+
+    /// Removes `uri` from "best" and gives the write the removal was
+    /// followed as.
+    fn remove_from_best(app: &mut App, uri: &str) -> Option<u64> {
+        app.apply(
+            Action::RemoveFromPlaylist {
+                playlist_id: "best".into(),
+                uris: vec![uri.into()],
+                positions: Vec::new(),
+            },
+            &egui::Context::default(),
+        );
+        app.playlist_changes
+            .iter()
+            .find(|(_, change)| {
+                matches!(change.kind, ChangeKind::Remove { .. })
+                    && matches!(change.state, ChangeState::Waiting)
+            })
+            .map(|(write, _)| *write)
+    }
+
+    fn rows_of_best(app: &App) -> Vec<String> {
+        app.playlist_pages["best"]
+            .items
+            .items
+            .iter()
+            .filter_map(|row| row.playable().map(|item| item.uri().to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn a_removed_song_stays_dimmed_until_spotify_answers_and_then_stays_gone() {
+        let mut app = app_with_a_read_playlist();
+        let write = remove_from_best(&mut app, "spotify:track:one").expect("followed");
+        assert_eq!(rows_of_best(&app), ["spotify:track:one"]);
+        assert_eq!(
+            app.row_sync("best", "spotify:track:one", None),
+            Some(RowSync::Removing)
+        );
+        assert_eq!(app.playlist_sync("best"), Some(RowSync::Waiting));
+
+        app.handle_api(ApiResponse::PlaylistItemsChanged {
+            write,
+            id: "best".into(),
+            message: String::new(),
+            result: Ok(Some("new".into())),
+        });
+        assert!(rows_of_best(&app).is_empty());
+        assert_eq!(app.playlist_pages["best"].items.total, Some(0));
+        assert_eq!(app.row_sync("best", "spotify:track:one", None), None);
+
+        // A read that lags behind Spotify does not bring it back.
+        let page = app.playlist_pages.get_mut("best").unwrap();
+        page.items.items = vec![cached_playlist_row("spotify:track:one")];
+        page.items.total = Some(1);
+        app.reconcile_playlist_changes();
+        assert!(rows_of_best(&app).is_empty());
+    }
+
+    #[test]
+    fn a_song_removed_after_its_add_is_not_put_back() {
+        let mut app = app_with_a_read_playlist();
+        let added = add_honey(&mut app);
+        app.handle_api(ApiResponse::PlaylistItemsChanged {
+            write: added,
+            id: "best".into(),
+            message: String::new(),
+            result: Ok(Some("new".into())),
+        });
+        let write = remove_from_best(&mut app, "spotify:track:honey").expect("followed");
+        assert!(
+            !app.playlist_changes
+                .values()
+                .any(|change| matches!(change.kind, ChangeKind::Add { .. })),
+            "the add lets go of the song"
+        );
+        app.handle_api(ApiResponse::PlaylistItemsChanged {
+            write,
+            id: "best".into(),
+            message: String::new(),
+            result: Ok(Some("newer".into())),
+        });
+        assert_eq!(rows_of_best(&app), ["spotify:track:one"]);
+
+        // A read without the song: nothing puts it back.
+        let page = app.playlist_pages.get_mut("best").unwrap();
+        page.items.items = vec![cached_playlist_row("spotify:track:one")];
+        page.items.total = Some(1);
+        app.reconcile_playlist_changes();
+        assert_eq!(rows_of_best(&app), ["spotify:track:one"]);
+
+        // A lagging read with Spotify's own row for it, stamped by Spotify.
+        let mut lagging = cached_playlist_row("spotify:track:honey");
+        lagging.added_at = Some(jiff::Timestamp::now().to_string());
+        let page = app.playlist_pages.get_mut("best").unwrap();
+        page.items.items = vec![cached_playlist_row("spotify:track:one"), lagging];
+        page.items.total = Some(2);
+        app.reconcile_playlist_changes();
+        assert_eq!(rows_of_best(&app), ["spotify:track:one"]);
+    }
+
+    #[test]
+    fn a_song_still_being_added_is_not_removed_yet() {
+        let mut app = app_with_a_read_playlist();
+        add_honey(&mut app);
+        app.toasts.clear();
+        assert_eq!(remove_from_best(&mut app, "spotify:track:honey"), None);
+        assert_eq!(
+            rows_of_best(&app),
+            ["spotify:track:one", "spotify:track:honey"]
+        );
+        assert_eq!(
+            toast_texts(&app),
+            ["Still saving this song to Spotify. Try again in a moment."]
+        );
+    }
+
+    #[test]
+    fn a_refused_removal_stops_dimming_and_says_so() {
+        let mut app = app_with_a_read_playlist();
+        if let Loadable::Loaded(playlists) = &mut app.library.playlists {
+            playlists[0].name = "The best music ever".into();
+        }
+        let write = remove_from_best(&mut app, "spotify:track:one").expect("followed");
+        app.handle_api(ApiResponse::PlaylistItemsChanged {
+            write,
+            id: "best".into(),
+            message: String::new(),
+            result: Err(crate::api::ApiError::QuotaExhausted),
+        });
+        assert_eq!(app.row_sync("best", "spotify:track:one", None), None);
+        assert_eq!(app.playlist_sync("best"), None);
+        assert!(
+            toast_texts(&app)
+                .iter()
+                .any(|text| text.starts_with("Couldn't remove from The best music ever")),
+            "{:?}",
+            toast_texts(&app)
+        );
     }
 
     #[test]

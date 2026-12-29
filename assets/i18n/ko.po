@@ -6528,3 +6528,103 @@ msgstr "전체 사본은 Wi-Fi에서만"
 #: src/ui/settings.rs
 msgid "Sirensong sees only whether the phone is on Wi-Fi or mobile data, so playlists kept as a full copy are read on Wi-Fi and never use your mobile data."
 msgstr "Sirensong은 휴대폰이 Wi-Fi인지 모바일 데이터인지만 확인합니다. 그래서 전체 사본으로 보관하는 플레이리스트는 Wi-Fi에서만 읽고 모바일 데이터는 쓰지 않습니다."
+
+#. Translators: Shown on a song being added to a playlist that Spotify has not confirmed yet.
+#: src/ui/widgets.rs:3014
+msgid "Being added"
+msgstr "추가하는 중"
+
+#. Translators: Shown on a song being removed from a playlist that Spotify has not confirmed yet.
+#: src/ui/widgets.rs:3016
+msgid "Being removed"
+msgstr "삭제하는 중"
+
+#. Translators: A song was picked for removal while it is still being added to the playlist.
+#: src/app.rs:16990
+msgid "Still saving this song to Spotify. Try again in a moment."
+msgstr "이 곡을 아직 Spotify에 저장하는 중입니다. 잠시 후 다시 시도하세요."
+
+#. Translators: A setting: playlist changes Spotify has not confirmed yet show at once, marked.
+#: src/ui/settings.rs:2117
+msgid "Show changes waiting for Spotify"
+msgstr "Spotify를 기다리는 변경 사항 표시"
+
+#. Translators: Explains the setting Show changes waiting for Spotify.
+#: src/ui/settings.rs:2124
+msgid "A song added to or removed from a playlist stays dimmed until Spotify confirms it, and a change Spotify refused stays marked until you retry or dismiss it."
+msgstr "재생목록에 추가하거나 삭제한 곡은 Spotify가 확인할 때까지 흐리게 표시되고, Spotify가 거부한 변경은 다시 시도하거나 닫을 때까지 표시된 채로 남습니다."
+
+#. Translators: A setting: a song being added to or removed from a playlist shows a + or a − before its name.
+#: src/ui/settings.rs:2130
+msgid "Show + or − on songs being added or removed"
+msgstr "추가하거나 삭제하는 곡에 + 또는 − 표시"
+
+#. Translators: Explains the setting Show + or − on songs being added or removed.
+#: src/ui/settings.rs:2134
+msgid "A dimmed song shows a + while it is being added and a − while it is being removed."
+msgstr "흐리게 표시된 곡에는 추가하는 동안 +, 삭제하는 동안 −가 붙습니다."
+
+#. Translators: A notice after a change in the Library, with an Undo button.
+#: src/app.rs:9110
+msgid "Moved"
+msgstr "이동했습니다"
+
+#. Translators: A notice after a folder was renamed, with an Undo button.
+#: src/app.rs:9114
+msgid "Folder renamed"
+msgstr "폴더 이름을 바꿨습니다"
+
+#. Translators: A notice after a folder was made, with an Undo button.
+#: src/app.rs:9116
+msgid "Folder made"
+msgstr "폴더를 만들었습니다"
+
+#. Translators: A notice after a folder was removed, with an Undo button.
+#: src/app.rs:9118
+msgid "Folder removed"
+msgstr "폴더를 삭제했습니다"
+
+#. Translators: A notice after a Library change was taken back.
+#: src/app.rs:9145
+msgid "Undone"
+msgstr "실행 취소했습니다"
+
+#. Translators: A notice after a Library change taken back was made again.
+#: src/app.rs:9162
+msgid "Redone"
+msgstr "다시 실행했습니다"
+
+#. Translators: Undo or redo was asked for, but the Library has changed since (for example on another device).
+#: src/app.rs:9177
+msgid "That change can't be undone any more: the Library has changed since."
+msgstr "이 변경은 더 이상 실행 취소할 수 없습니다. 그 사이 라이브러리가 바뀌었습니다."
+
+#. Translators: A button on a notice that takes back the Library change just made.
+#: src/ui/mod.rs:1403
+msgid "Undo"
+msgstr "실행 취소"
+
+#. Translators: A line in the list of keyboard shortcuts.
+#: src/ui/keys.rs:384
+msgid "Undo or redo a Library change"
+msgstr "라이브러리 변경 실행 취소 또는 다시 실행"
+
+#. Translators: A top bar button's hover text. Keep the key names.
+#: src/ui/topbar.rs:316
+msgid "Undo (Ctrl+Z)"
+msgstr "실행 취소 (Ctrl+Z)"
+
+#. Translators: A top bar button's hover text. Keep the key names.
+#: src/ui/topbar.rs:317
+msgid "Undo (Cmd+Z)"
+msgstr "실행 취소 (Cmd+Z)"
+
+#. Translators: A top bar button's hover text. Keep the key names.
+#: src/ui/topbar.rs:331
+msgid "Redo (Ctrl+Y)"
+msgstr "다시 실행 (Ctrl+Y)"
+
+#. Translators: A top bar button's hover text. Keep the key names.
+#: src/ui/topbar.rs:332
+msgid "Redo (Cmd+Shift+Z)"
+msgstr "다시 실행 (Cmd+Shift+Z)"

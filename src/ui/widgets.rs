@@ -2119,7 +2119,25 @@ pub fn track_row(ui: &mut Ui, app: &mut App, row: TrackRow<'_>) -> Option<RowPic
 }
 
 /// Also exposes the row body so a collection can navigate between whole songs.
+/// A song on its way into or out of a playlist is dimmed until Spotify
+/// answers.
 pub(crate) fn track_row_response(
+    ui: &mut Ui,
+    app: &mut App,
+    row: TrackRow<'_>,
+) -> (egui::Response, Option<RowPick>) {
+    use crate::model::RowSync;
+    // The opacity is put back rather than scoped, so the row keeps its id.
+    let opacity = ui.opacity();
+    if matches!(row.sync, Some(RowSync::Waiting | RowSync::Removing)) {
+        ui.multiply_opacity(0.5);
+    }
+    let answer = track_row_body(ui, app, row);
+    ui.set_opacity(opacity);
+    answer
+}
+
+fn track_row_body(
     ui: &mut Ui,
     app: &mut App,
     row: TrackRow<'_>,
@@ -2379,7 +2397,13 @@ fn track_row_contents(
         child.set_clip_rect(title_rect.intersect(ui.clip_rect()));
         child.spacing_mut().item_spacing = vec2(6.0, 0.0);
         if let Some(sync) = &row.sync {
-            sync_badge(&mut child, &palette, app.locale, sync);
+            sync_badge(
+                &mut child,
+                &palette,
+                app.locale,
+                app.settings.show_change_signs,
+                sync,
+            );
         }
         repeats_badge(&mut child, app, &palette, row.repeats);
         theme::text(
@@ -2479,7 +2503,13 @@ fn track_row_contents(
         child.horizontal(|ui| {
             ui.set_max_width(title_rect.width());
             if let Some(sync) = &row.sync {
-                sync_badge(ui, &palette, app.locale, sync);
+                sync_badge(
+                    ui,
+                    &palette,
+                    app.locale,
+                    app.settings.show_change_signs,
+                    sync,
+                );
             }
             repeats_badge(ui, app, &palette, row.repeats);
             theme::text(ui, row.item.shown_name(), theme::medium(14.5), title_color);
@@ -2967,18 +2997,43 @@ pub fn drag_ghost(ctx: &egui::Context, palette: &Palette, locale: Locale) {
         });
 }
 
-/// A clock while a change waits for Spotify, or a warning once Spotify
-/// refused it, with the reason on hover. Placed before the name, which a
+/// A warning once Spotify refused a change, with the reason on hover.
+/// A change on its way has no mark (its row is dimmed instead), unless
+/// `signs` asks for a + or − beside it. Placed before the name, which a
 /// narrow column may cut off.
-pub fn sync_badge(ui: &mut Ui, palette: &Palette, locale: Locale, sync: &crate::model::RowSync) {
+pub fn sync_badge(
+    ui: &mut Ui,
+    palette: &Palette,
+    locale: Locale,
+    signs: bool,
+    sync: &crate::model::RowSync,
+) {
     use crate::model::RowSync;
-    let (icon, color, text) = match sync {
-        RowSync::Waiting => (
-            Icon::Clock,
+    let (sign, text) = match sync {
+        // Translators: Shown on a song being added to a playlist that Spotify has not confirmed yet.
+        RowSync::Waiting => ("+", gettext(locale, "Being added").into_owned()),
+        // Translators: Shown on a song being removed from a playlist that Spotify has not confirmed yet.
+        RowSync::Removing => ("\u{2212}", gettext(locale, "Being removed").into_owned()),
+        RowSync::Failed(_) => ("", String::new()),
+    };
+    if !sign.is_empty() {
+        if !signs {
+            return;
+        }
+        let (rect, response) = ui.allocate_exact_size(vec2(10.0, 14.0), Sense::hover());
+        ui.painter().text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            sign,
+            egui::FontId::proportional(15.0),
             palette.secondary,
-            // Translators: Shown on a playlist change Spotify has not confirmed yet.
-            gettext(locale, "Waiting for Spotify").into_owned(),
-        ),
+        );
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &text));
+        response.on_hover_text(text);
+        return;
+    }
+    let (icon, color, text) = match sync {
+        RowSync::Waiting | RowSync::Removing => return,
         RowSync::Failed(reason) => (
             Icon::CircleAlert,
             palette.danger,

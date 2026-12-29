@@ -2115,14 +2115,28 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let library_more = [take(&mut playback_rows, 14), take(&mut appearance_rows, 3)];
     // Translators: A setting: playlist changes Spotify has not confirmed yet show at once, marked.
     let show_waiting = gettext(locale, "Show changes waiting for Spotify");
-    let library_sync_rows = [RowText::new(
-        show_waiting.clone(),
-        gettext(
-            locale,
-            // Translators: Explains the setting Show changes waiting for Spotify.
-            "A song added to a playlist shows there at once with a clock until Spotify confirms it, and a change Spotify refused stays marked until you retry or dismiss it.",
+    let mut library_sync_rows = [
+        RowText::new(
+            show_waiting.clone(),
+            gettext(
+                locale,
+                // Translators: Explains the setting Show changes waiting for Spotify.
+                "A song added to or removed from a playlist stays dimmed until Spotify confirms it, and a change Spotify refused stays marked until you retry or dismiss it.",
+            ),
         ),
-    )];
+        RowText::new(
+            // Translators: A setting: a song being added to or removed from a playlist shows a + or a − before its name.
+            gettext(locale, "Show + or − on songs being added or removed"),
+            gettext(
+                locale,
+                // Translators: Explains the setting Show + or − on songs being added or removed.
+                "A dimmed song shows a + while it is being added and a − while it is being removed.",
+            ),
+        ),
+    ];
+    if !app.settings.show_pending_sync {
+        library_sync_rows[1].needs = Some(needs_on(locale, &show_waiting));
+    }
     let home_rows = [
         take(&mut appearance_rows, 15),
         take(&mut appearance_rows, 17),
@@ -3124,6 +3138,18 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     &palette,
                     &show_waiting,
                     &mut app.settings.show_pending_sync,
+                )
+                .changed()
+                {
+                    changed = true;
+                }
+            });
+            filtered_row(ui, &palette, &needle, &library, &library_sync_rows[1], |ui| {
+                if widgets::switch(
+                    ui,
+                    &palette,
+                    &library_sync_rows[1].title,
+                    &mut app.settings.show_change_signs,
                 )
                 .changed()
                 {

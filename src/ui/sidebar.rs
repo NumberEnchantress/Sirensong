@@ -2729,8 +2729,14 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
             // as a tree, side by side so any is one click away. Where the
             // header has no room for all four, one button for the current
             // view opens them.
-            let others =
-                2.0 * (HEADER_ICON + theme::ICON_BUTTON_PAD) + 3.0 * ui.spacing().item_spacing.x;
+            // Undo and redo live in the top bar; where a narrow window drops
+            // them from it, they show here once there is a Library change to
+            // take back or make again.
+            let history =
+                (app.can_undo() || app.can_redo()) && !super::topbar::undo_arrows_shown(ui.ctx());
+            let buttons = if history { 4.0 } else { 2.0 };
+            let others = buttons * (HEADER_ICON + theme::ICON_BUTTON_PAD)
+                + (buttons + 1.0) * ui.spacing().item_spacing.x;
             if ui.available_width() >= VIEW_TOGGLE_WIDTH + others + heading_room {
                 view_toggle(app, ui, false);
             } else if line_width >= VIEW_TOGGLE_WIDTH + 12.0 {
@@ -2825,6 +2831,35 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                     focus_search = true;
                 } else {
                     app.library.filter.clear();
+                }
+            }
+            // Laid out right to left: Redo first, so Undo stands on its left.
+            if history {
+                let redo = super::keys::platform_shortcut(
+                    &gettext(locale, "Redo (Ctrl+Y)"),
+                    &gettext(locale, "Redo (Cmd+Shift+Z)"),
+                )
+                .to_owned();
+                let undo = super::keys::platform_shortcut(
+                    &gettext(locale, "Undo (Ctrl+Z)"),
+                    &gettext(locale, "Undo (Cmd+Z)"),
+                )
+                .to_owned();
+                for (icon, enabled, text, action) in [
+                    (Icon::Redo, app.can_redo(), redo, Action::Redo),
+                    (Icon::Undo, app.can_undo(), undo, Action::Undo),
+                ] {
+                    let color = if enabled {
+                        palette.secondary
+                    } else {
+                        palette.dim
+                    };
+                    let response = ui.add_enabled_ui(enabled, |ui| {
+                        theme::icon_button(ui, icon, HEADER_ICON, color, palette.text, &text)
+                    });
+                    if response.inner.clicked() {
+                        app.actions.push(action);
+                    }
                 }
             }
             // The buttons come first; the heading takes the space left,
@@ -3119,11 +3154,12 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                 let current = entry_is_playing_context(entry, playing_context.as_deref());
                 let playing = context_playing && current;
                 let pinned = pins.iter().any(|key| key == entry.ordering_key());
-                // A playlist with a change Spotify has not confirmed.
+                // A playlist with a change Spotify refused.
                 let sync = entry
                     .uri
                     .strip_prefix("spotify:playlist:")
-                    .and_then(|id| app.playlist_sync(id));
+                    .and_then(|id| app.playlist_sync(id))
+                    .filter(|sync| matches!(sync, crate::model::RowSync::Failed(_)));
                 let (_, rect) = ui.allocate_space(vec2(ui.available_width(), row_height));
                 if group_starts.contains(&index) {
                     group_line(ui, &palette, rect.x_range(), rect.top());
@@ -3371,18 +3407,16 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                         Icon::Volume2
                             .image(palette.accent, 16.0)
                             .paint_at(ui, icon_rect);
-                    } else if let Some(sync) = &sync {
+                    } else if let Some(crate::model::RowSync::Failed(_)) = &sync {
+                        // A change on its way has no mark here: its rows
+                        // are dimmed on the playlist's page instead.
                         let icon_rect = Rect::from_center_size(
                             pos2(rect.right() - 16.0, rect.center().y),
                             Vec2::splat(13.0),
                         );
-                        let (icon, color) = match sync {
-                            crate::model::RowSync::Waiting => (Icon::Clock, palette.secondary),
-                            crate::model::RowSync::Failed(_) => {
-                                (Icon::CircleAlert, palette.danger)
-                            }
-                        };
-                        icon.image(color, 13.0).paint_at(ui, icon_rect);
+                        Icon::CircleAlert
+                            .image(palette.danger, 13.0)
+                            .paint_at(ui, icon_rect);
                     } else if pinned {
                         let icon_rect = Rect::from_center_size(
                             pos2(rect.right() - 16.0, rect.center().y),

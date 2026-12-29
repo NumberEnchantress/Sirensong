@@ -1401,7 +1401,9 @@ fn toasts(app: &mut App, ctx: &egui::Context, bottom_offset: f32) {
     // Translators: A button that closes a notice.
     let dismiss = crate::i18n::gettext(app.locale, "Dismiss");
     // Only a notice that stays has buttons; the rest let clicks through.
-    let interactable = app.toasts.iter().any(Toast::sticky);
+    let interactable = app.toasts.iter().any(Toast::has_buttons);
+    // Translators: A button on a notice that takes back the Library change just made.
+    let undo = crate::i18n::gettext(app.locale, "Undo");
     let mut actions = Vec::new();
     egui::Area::new(egui::Id::new("toasts"))
         .anchor(Align2::RIGHT_BOTTOM, vec2(-20.0, -bottom_offset))
@@ -1411,12 +1413,13 @@ fn toasts(app: &mut App, ctx: &egui::Context, bottom_offset: f32) {
             ui.spacing_mut().item_spacing.y = 8.0;
             for toast in &app.toasts {
                 let age = toast.created.elapsed().as_secs_f32();
+                let life = toast.lifetime().as_secs_f32();
                 let alpha = if age < 0.15 {
                     age / 0.15
                 } else if toast.sticky() {
                     1.0
-                } else if age > 2.8 {
-                    ((3.2 - age) / 0.4).clamp(0.0, 1.0)
+                } else if age > life - 0.4 {
+                    ((life - age) / 0.4).clamp(0.0, 1.0)
                 } else {
                     1.0
                 };
@@ -1464,6 +1467,14 @@ fn toasts(app: &mut App, ctx: &egui::Context, bottom_offset: f32) {
                                 if theme::soft_button(ui, &palette, None, &dismiss, false).clicked()
                                 {
                                     actions.push(Action::DismissPlaylistChange(write));
+                                }
+                            });
+                        } else if toast.undo {
+                            ui.add_space(6.0);
+                            ui.horizontal(|ui| {
+                                ui.add_space(22.0);
+                                if theme::soft_button(ui, &palette, None, &undo, false).clicked() {
+                                    actions.push(Action::Undo);
                                 }
                             });
                         }

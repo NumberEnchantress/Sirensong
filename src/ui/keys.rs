@@ -126,6 +126,11 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
             Action::SetVacuum(!app.settings.vacuum.on),
         );
         if !editing_text {
+            // Undo and redo for Library edits; a text field keeps them for
+            // its own text. Shift+Z is looked for before the plain Z.
+            key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z, Action::Redo);
+            key(Modifiers::COMMAND, Key::Z, Action::Undo);
+            key(Modifiers::COMMAND, Key::Y, Action::Redo);
             // Space always controls the current song, even when a song row
             // or button has focus. Enter still activates the focused control.
             key(Modifiers::NONE, Key::Space, Action::TogglePlay);
@@ -370,6 +375,13 @@ pub fn shortcuts(locale: Locale) -> Vec<(Cow<'static, str>, Cow<'static, str>)> 
             gettext(locale, "Show or hide pane 2"),
         ),
         (keys("Alt+←  /  Alt+→"), gettext(locale, "Back or forward")),
+        (
+            keys(platform_shortcut(
+                "Ctrl+Z  /  Ctrl+Y  /  Ctrl+Shift+Z",
+                "Cmd+Z  /  Cmd+Shift+Z",
+            )),
+            gettext(locale, "Undo or redo a Library change"),
+        ),
         (keys("Alt+Shift+D"), gettext(locale, "Vacuum on or off")),
         // Temporary (round 142): goes with Action::NextVisWithWave.
         (
@@ -852,6 +864,19 @@ mod tests {
             press(&mut app, Key::B, shift),
             format!("{:?}", [Action::Open(Page::Album(album.unwrap()))]),
             "the album shortcut goes to the album"
+        );
+        // Undo and redo, Shift+Z before the plain Z.
+        assert_eq!(
+            press(&mut app, Key::Z, command),
+            format!("{:?}", [Action::Undo])
+        );
+        assert_eq!(
+            press(&mut app, Key::Y, command),
+            format!("{:?}", [Action::Redo])
+        );
+        assert_eq!(
+            press(&mut app, Key::Z, shift),
+            format!("{:?}", [Action::Redo])
         );
         assert_eq!(
             press(&mut app, Key::B, command),

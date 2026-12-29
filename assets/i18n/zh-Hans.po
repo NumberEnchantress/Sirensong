@@ -6440,3 +6440,103 @@ msgstr "完整副本仅限 Wi-Fi"
 #: src/ui/settings.rs
 msgid "Sirensong sees only whether the phone is on Wi-Fi or mobile data, so playlists kept as a full copy are read on Wi-Fi and never use your mobile data."
 msgstr "Sirensong 只会看手机是在用 Wi-Fi 还是移动数据，这样保留完整副本的播放列表只在 Wi-Fi 下读取，绝不使用你的移动数据。"
+
+#. Translators: Shown on a song being added to a playlist that Spotify has not confirmed yet.
+#: src/ui/widgets.rs:3014
+msgid "Being added"
+msgstr "正在添加"
+
+#. Translators: Shown on a song being removed from a playlist that Spotify has not confirmed yet.
+#: src/ui/widgets.rs:3016
+msgid "Being removed"
+msgstr "正在移除"
+
+#. Translators: A song was picked for removal while it is still being added to the playlist.
+#: src/app.rs:16990
+msgid "Still saving this song to Spotify. Try again in a moment."
+msgstr "这首歌仍在保存到 Spotify。请稍后再试。"
+
+#. Translators: A setting: playlist changes Spotify has not confirmed yet show at once, marked.
+#: src/ui/settings.rs:2117
+msgid "Show changes waiting for Spotify"
+msgstr "显示等待 Spotify 确认的更改"
+
+#. Translators: Explains the setting Show changes waiting for Spotify.
+#: src/ui/settings.rs:2124
+msgid "A song added to or removed from a playlist stays dimmed until Spotify confirms it, and a change Spotify refused stays marked until you retry or dismiss it."
+msgstr "添加到播放列表或从中移除的歌曲会保持变暗，直到 Spotify 确认；Spotify 拒绝的更改会一直标记，直到你重试或关闭。"
+
+#. Translators: A setting: a song being added to or removed from a playlist shows a + or a − before its name.
+#: src/ui/settings.rs:2130
+msgid "Show + or − on songs being added or removed"
+msgstr "在正在添加或移除的歌曲上显示 + 或 −"
+
+#. Translators: Explains the setting Show + or − on songs being added or removed.
+#: src/ui/settings.rs:2134
+msgid "A dimmed song shows a + while it is being added and a − while it is being removed."
+msgstr "变暗的歌曲在添加时显示 +，在移除时显示 −。"
+
+#. Translators: A notice after a change in the Library, with an Undo button.
+#: src/app.rs:9110
+msgid "Moved"
+msgstr "已移动"
+
+#. Translators: A notice after a folder was renamed, with an Undo button.
+#: src/app.rs:9114
+msgid "Folder renamed"
+msgstr "已重命名文件夹"
+
+#. Translators: A notice after a folder was made, with an Undo button.
+#: src/app.rs:9116
+msgid "Folder made"
+msgstr "已创建文件夹"
+
+#. Translators: A notice after a folder was removed, with an Undo button.
+#: src/app.rs:9118
+msgid "Folder removed"
+msgstr "已移除文件夹"
+
+#. Translators: A notice after a Library change was taken back.
+#: src/app.rs:9145
+msgid "Undone"
+msgstr "已撤销"
+
+#. Translators: A notice after a Library change taken back was made again.
+#: src/app.rs:9162
+msgid "Redone"
+msgstr "已重做"
+
+#. Translators: Undo or redo was asked for, but the Library has changed since (for example on another device).
+#: src/app.rs:9177
+msgid "That change can't be undone any more: the Library has changed since."
+msgstr "此更改已无法撤销：音乐库此后已有变化。"
+
+#. Translators: A button on a notice that takes back the Library change just made.
+#: src/ui/mod.rs:1403
+msgid "Undo"
+msgstr "撤销"
+
+#. Translators: A line in the list of keyboard shortcuts.
+#: src/ui/keys.rs:384
+msgid "Undo or redo a Library change"
+msgstr "撤销或重做音乐库更改"
+
+#. Translators: A top bar button's hover text. Keep the key names.
+#: src/ui/topbar.rs:316
+msgid "Undo (Ctrl+Z)"
+msgstr "撤销 (Ctrl+Z)"
+
+#. Translators: A top bar button's hover text. Keep the key names.
+#: src/ui/topbar.rs:317
+msgid "Undo (Cmd+Z)"
+msgstr "撤销 (Cmd+Z)"
+
+#. Translators: A top bar button's hover text. Keep the key names.
+#: src/ui/topbar.rs:331
+msgid "Redo (Ctrl+Y)"
+msgstr "重做 (Ctrl+Y)"
+
+#. Translators: A top bar button's hover text. Keep the key names.
+#: src/ui/topbar.rs:332
+msgid "Redo (Cmd+Shift+Z)"
+msgstr "重做 (Cmd+Shift+Z)"
