@@ -2,6 +2,10 @@
 //! panel beside it, for the map and the Library to draw it in (round 170).
 //! What lies inside a folder with a colour of its own follows it in shades,
 //! unless it has its own too.
+//!
+//! Paint mode (round 172): a brush over the Library gives a color to
+//! press folders and playlists with, several one after another, from a
+//! bar along the pane's foot.
 
 use egui::{Color32, CornerRadius, Rect, Sense, Stroke, vec2};
 
@@ -28,6 +32,9 @@ pub(crate) struct Open {
     automatic: Option<Color32>,
     /// The frame it opened in, whose press never closes it.
     frame: u64,
+    /// Set when it chooses the paint color of a Library pane rather than
+    /// an item's own: whether that pane is pane 1, the middle.
+    pub(crate) paint: Option<bool>,
 }
 
 /// How long Paste waits for the clipboard, in seconds.
@@ -98,8 +105,28 @@ pub(crate) fn shown(ctx: &egui::Context) -> bool {
 /// else.
 pub(crate) fn close_if_open(app: &mut App, ctx: &egui::Context) {
     if let Some(open) = open_now(ctx) {
-        let own = super::playlist_map::own_colour(&app.settings, &open.key);
-        close(app, ctx, own);
+        let own = current(app, &open);
+        close(app, ctx, &open, own);
+    }
+}
+
+/// The color the panel shows as chosen: the item's own, or the paint
+/// color it chooses.
+fn current(app: &App, open: &Open) -> Option<Color32> {
+    match open.paint {
+        Some(middle) => app
+            .paint_in(middle)
+            .and_then(|paint| paint.colour.as_deref())
+            .and_then(parse_colour),
+        None => super::playlist_map::own_colour(&app.settings, &open.key),
+    }
+}
+
+/// Closes the panel if it chooses the paint color of the pane `middle`
+/// says, as paint mode there ends.
+pub(crate) fn close_paint_panel(ctx: &egui::Context, middle: bool) {
+    if open_now(ctx).is_some_and(|open| open.paint == Some(middle)) {
+        forget(ctx);
     }
 }
 
@@ -114,7 +141,29 @@ pub(crate) fn open(app: &mut App, ctx: &egui::Context, key: String, name: String
         anchor,
         automatic,
         frame: ctx.cumulative_frame_nr(),
+        paint: None,
     };
+    show_open(ctx, open);
+}
+
+/// Opens the panel for the paint color of the Library pane `middle` says,
+/// beside `anchor`, More colors… on its bar.
+pub(crate) fn open_for_paint(app: &mut App, ctx: &egui::Context, middle: bool, anchor: Rect) {
+    close_if_open(app, ctx);
+    let open = Open {
+        key: String::new(),
+        // Translators: The title of the panel More colors… opens in paint
+        // mode, which chooses the color presses give.
+        name: gettext(app.locale, "Paint color").into_owned(),
+        anchor,
+        automatic: None,
+        frame: ctx.cumulative_frame_nr(),
+        paint: Some(middle),
+    };
+    show_open(ctx, open);
+}
+
+fn show_open(ctx: &egui::Context, open: Open) {
     ctx.data_mut(|data| {
         data.remove::<String>(panel_id().with("hex"));
         data.remove::<f64>(panel_id().with("paste"));
@@ -143,11 +192,17 @@ pub(crate) fn menu_item(
 }
 
 /// Closes the panel, keeping its colour, `chosen`, which goes first among
-/// the recent ones.
-fn close(app: &mut App, ctx: &egui::Context, chosen: Option<Color32>) {
-    if let Some(colour) = chosen {
+/// the recent ones. A paint color goes among them once it paints something.
+fn close(app: &mut App, ctx: &egui::Context, open: &Open, chosen: Option<Color32>) {
+    if let Some(colour) = chosen
+        && open.paint.is_none()
+    {
         app.actions.push(Action::RememberColour(hex(colour)));
     }
+    forget(ctx);
+}
+
+fn forget(ctx: &egui::Context) {
     ctx.data_mut(|data| {
         data.remove::<Open>(panel_id());
         data.remove::<String>(panel_id().with("hex"));
@@ -314,7 +369,7 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
     };
     let palette = app.palette;
     let locale = app.locale;
-    let own = super::playlist_map::own_colour(&app.settings, &open.key);
+    let own = current(app, &open);
     let colour = own.or(open.automatic).unwrap_or(palette.accent);
     let mut chosen: Option<Color32> = None;
     let (mut done, mut automatic) = (false, false);
@@ -349,14 +404,14 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
             super::widgets::menu_frame(&palette).show(ui, |ui| {
                 ui.set_width(WIDTH);
                 ui.add_space(4.0);
-                theme::text(
-                    ui,
+                let title = if open.paint.is_some() {
+                    open.name.clone()
+                } else {
                     // Translators: The title of the panel Color… opens.
                     // {name} is the folder or playlist.
-                    gettext(locale, "Color of {name}").replace("{name}", &open.name),
-                    theme::bold(15.0),
-                    palette.text,
-                );
+                    gettext(locale, "Color of {name}").replace("{name}", &open.name)
+                };
+                theme::text(ui, title, theme::bold(15.0), palette.text);
                 ui.add_space(6.0);
                 let mut picked = chosen.unwrap_or(colour);
                 if colour_square(ui, &palette, locale, &mut picked) {
@@ -467,14 +522,26 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
     if let Some(picked) = chosen
         && own != Some(picked)
     {
-        app.actions.push(Action::SetItemColour {
-            key: open.key.clone(),
-            colour: hex(picked),
+        app.actions.push(match open.paint {
+            Some(middle) => Action::SetPaintColour {
+                middle,
+                colour: Some(hex(picked)),
+            },
+            None => Action::SetItemColour {
+                key: open.key.clone(),
+                colour: hex(picked),
+            },
         });
     }
     if automatic {
-        app.actions.push(Action::ClearItemColour(open.key.clone()));
-        close(app, ctx, None);
+        app.actions.push(match open.paint {
+            Some(middle) => Action::SetPaintColour {
+                middle,
+                colour: None,
+            },
+            None => Action::ClearItemColour(open.key.clone()),
+        });
+        close(app, ctx, &open, None);
         return;
     }
     let rect = area.response.rect;
@@ -487,8 +554,224 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
                     .is_some_and(|pos| !rect.contains(pos))
         });
     if done || outside || ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
-        close(app, ctx, chosen.or(own));
+        close(app, ctx, &open, chosen.or(own));
     }
+}
+
+/// The colors on the paint bar after the recent ones, until it has
+/// [`PAINT_SWATCHES`].
+const PAINTS: [&str; 9] = [
+    "#E85AB4", "#FF5C8A", "#FFA94D", "#F2C14E", "#7BE495", "#1F7A8C", "#5BC0EB", "#B388FF",
+    "#F2F2F2",
+];
+
+/// How many colors the paint bar offers.
+const PAINT_SWATCHES: usize = 10;
+
+/// Paint mode in one of the Library's panes (round 172): a press on a
+/// folder or a playlist gives it the paint color, and a press on one that
+/// has it already gives it back its automatic color. Kept while the app
+/// runs only: it starts off.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Paint {
+    /// The color a press gives, as `#RRGGBB`; none gives the automatic
+    /// color back.
+    pub(crate) colour: Option<String>,
+    /// The colors on the bar, the recent ones first. They stay put while
+    /// paint mode is on, so a color going first among the recent ones as it
+    /// paints does not move them under the pointer.
+    pub(crate) swatches: Vec<String>,
+    /// The keys of what was painted since paint mode came on, for its
+    /// count.
+    pub(crate) painted: std::collections::BTreeSet<String>,
+}
+
+impl Paint {
+    /// Paint mode as it comes on: the recent colors and then the fixed
+    /// ones to choose from, the first chosen.
+    pub(crate) fn new(recent: &[String]) -> Self {
+        let mut swatches: Vec<String> = Vec::new();
+        for colour in recent.iter().map(String::as_str).chain(PAINTS) {
+            if swatches.len() == PAINT_SWATCHES {
+                break;
+            }
+            if let Some(colour) = parse_colour(colour).map(hex)
+                && !swatches.contains(&colour)
+            {
+                swatches.push(colour);
+            }
+        }
+        Self {
+            colour: swatches.first().cloned(),
+            swatches,
+            painted: std::collections::BTreeSet::new(),
+        }
+    }
+
+    /// Chooses the color presses give; one from More colors… that is not
+    /// on the bar goes first on it.
+    pub(crate) fn choose(&mut self, colour: Option<String>) {
+        if let Some(colour) = &colour
+            && !self.swatches.contains(colour)
+        {
+            self.swatches.insert(0, colour.clone());
+            self.swatches.truncate(PAINT_SWATCHES);
+        }
+        self.colour = colour;
+    }
+}
+
+/// The settings key of what a Library row stands for, where a press in
+/// paint mode can give it a color: a folder's, or a playlist's URI.
+pub(crate) fn paint_key(folder: Option<&str>, uri: &str) -> Option<String> {
+    match folder {
+        Some(id) if !id.is_empty() => Some(folder_key(id)),
+        Some(_) => None,
+        None => takes_colour(uri).then(|| uri.to_string()),
+    }
+}
+
+/// What a press on something `key` paints shows while the pointer is on
+/// it, in paint mode: a hand, and a word.
+pub(crate) fn paint_hover(app: &App, response: &egui::Response) {
+    if response.hovered() {
+        response.ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+        // Translators: Hover text on a folder or a playlist in paint mode:
+        // a press gives it the color chosen on the paint bar.
+        let hint = pgettext(app.locale, "press to paint", "Paint");
+        response.clone().on_hover_text(hint.as_ref());
+    }
+}
+
+/// The brush over the Library: paint mode in this pane, on or off. Not on
+/// a phone, whose Library has no room for its bar.
+pub(crate) fn brush_button(app: &mut App, ui: &mut egui::Ui, size: f32) {
+    let palette = app.palette;
+    let middle = app.drawing_middle_library();
+    let on = app.paint_in(middle).is_some();
+    // Translators: Button over the Library: paint mode, where a color is
+    // chosen and then folders and playlists are pressed to give it to
+    // them, several one after another.
+    let label = gettext(app.locale, "Paint colors");
+    let response = theme::icon_button(
+        ui,
+        Icon::Brush,
+        size,
+        if on {
+            palette.accent
+        } else {
+            palette.secondary
+        },
+        if on {
+            palette.accent_hover
+        } else {
+            palette.text
+        },
+        &label,
+    );
+    if response.clicked() {
+        app.actions.push(Action::SetPaint { middle, on: !on });
+    }
+}
+
+/// The paint bar along the foot of the Library pane being drawn, while it
+/// paints: the colors, the chosen one's code, More colors…, Automatic, how
+/// many were painted, and Done. What the pane draws after it stops above
+/// it.
+pub(crate) fn paint_bar(app: &mut App, ui: &mut egui::Ui) {
+    let middle = app.drawing_middle_library();
+    let Some(paint) = app.paint_in(middle).cloned() else {
+        return;
+    };
+    let palette = app.palette;
+    let locale = app.locale;
+    let id = egui::Id::new(("paint-bar", middle));
+    // Laid out at the height it took last time; its rows wrap in a narrow
+    // pane.
+    let height = ui.data(|data| data.get_temp::<f32>(id)).unwrap_or(48.0);
+    let room = ui.available_rect_before_wrap();
+    let bar = Rect::from_min_max(
+        egui::pos2(room.left(), (room.bottom() - height).max(room.top())),
+        room.max,
+    );
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .id_salt(id)
+            .max_rect(bar)
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+    );
+    let current = paint.colour.as_deref().and_then(parse_colour);
+    egui::Frame::new()
+        .fill(palette.surface)
+        .stroke(Stroke::new(1.0, palette.outline))
+        .corner_radius(CornerRadius::same(10))
+        .inner_margin(egui::Margin::symmetric(10, 6))
+        .show(&mut child, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(4.0, 6.0);
+                // Translators: The name on the bar of paint mode, before its
+                // colors.
+                let title = pgettext(locale, "paint mode", "Paint");
+                theme::text(ui, title.as_ref(), theme::bold(14.0), palette.accent);
+                ui.add_space(4.0);
+                for kept in &paint.swatches {
+                    let Some(colour) = parse_colour(kept) else {
+                        continue;
+                    };
+                    // Translators: For screen readers: a color on the bar of
+                    // paint mode. {color} is its code, such as #E85AB4.
+                    let label = gettext(locale, "Paint color {color}").replace("{color}", kept);
+                    if swatch(ui, &palette, colour, current == Some(colour), &label).clicked() {
+                        app.actions.push(Action::SetPaintColour {
+                            middle,
+                            colour: Some(kept.clone()),
+                        });
+                    }
+                }
+                ui.add_space(6.0);
+                if let Some(code) = &paint.colour {
+                    theme::text(ui, code.as_str(), theme::semibold(12.5), palette.text);
+                    ui.add_space(4.0);
+                }
+                // Translators: On the bar of paint mode: opens the color
+                // panel to choose the color presses give.
+                let more = gettext(locale, "More colors…");
+                let response = theme::soft_button(ui, &palette, None, &more, false);
+                if response.clicked() {
+                    open_for_paint(app, ui.ctx(), middle, response.rect);
+                }
+                // Translators: On the bar of paint mode: presses give
+                // folders and playlists back the color the map gives them.
+                let automatic = pgettext(locale, "color", "Automatic");
+                if theme::soft_button(ui, &palette, None, &automatic, paint.colour.is_none())
+                    .clicked()
+                {
+                    app.actions.push(Action::SetPaintColour {
+                        middle,
+                        colour: None,
+                    });
+                }
+                if !paint.painted.is_empty() {
+                    ui.add_space(4.0);
+                    // Translators: On the bar of paint mode: how many folders
+                    // and playlists were painted since it came on.
+                    let count = gettext(locale, "Painted: {count}")
+                        .replace("{count}", &paint.painted.len().to_string());
+                    theme::text(ui, count, theme::regular(12.5), palette.secondary);
+                }
+                ui.add_space(4.0);
+                if theme::pill_button(ui, &palette, &gettext(locale, "Done"), true).clicked() {
+                    app.actions.push(Action::SetPaint { middle, on: false });
+                }
+            });
+        });
+    let used = child.min_rect().height();
+    if (used - height).abs() > 0.5 {
+        ui.data_mut(|data| data.insert_temp(id, used));
+        ui.ctx().request_repaint();
+    }
+    ui.set_max_height((bar.top() - 6.0 - room.top()).max(0.0));
 }
 
 #[cfg(test)]

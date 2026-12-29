@@ -7049,3 +7049,46 @@ msgstr "Недавний цвет {color}"
 #: src/ui/item_colour.rs:450
 msgid "Back to automatic"
 msgstr "Вернуть автоматический"
+
+#. Button over the Library: paint mode, where a color is chosen and then folders and playlists are pressed to give it to them, several one after another.
+#: src/ui/item_colour.rs:655
+msgid "Paint colors"
+msgstr "Раскрашивание"
+
+#. The name on the bar of paint mode, before its colors.
+#: src/ui/item_colour.rs:707
+msgctxt "paint mode"
+msgid "Paint"
+msgstr "Раскраска"
+
+#. Hover text on a folder or a playlist in paint mode: a press gives it the color chosen on the paint bar.
+#: src/ui/item_colour.rs:641
+msgctxt "press to paint"
+msgid "Paint"
+msgstr "Раскрасить"
+
+#. For screen readers: a color on the bar of paint mode. {color} is its code, such as #E85AB4.
+#: src/ui/item_colour.rs:716
+msgid "Paint color {color}"
+msgstr "Цвет раскраски {color}"
+
+#. On the bar of paint mode: opens the color panel to choose the color presses give.
+#: src/ui/item_colour.rs:731
+msgid "More colors…"
+msgstr "Другие цвета…"
+
+#. On the bar of paint mode: presses give folders and playlists back the color the map gives them.
+#: src/ui/item_colour.rs:738
+msgctxt "color"
+msgid "Automatic"
+msgstr "Автоматический"
+
+#. On the bar of paint mode: how many folders and playlists were painted since it came on.
+#: src/ui/item_colour.rs:751
+msgid "Painted: {count}"
+msgstr "Раскрашено: {count}"
+
+#. The title of the panel More colors… opens in paint mode, which chooses the color presses give.
+#: src/ui/item_colour.rs:157
+msgid "Paint color"
+msgstr "Цвет раскраски"

@@ -2433,6 +2433,10 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
     let palette = app.palette;
     let locale = app.locale;
     let picking = pick.is_some();
+    // Paint mode in the Library this map stands in (round 172): a press on
+    // a folder, its band or a playlist paints it, and moves or opens
+    // nothing.
+    let painting = side && !picking && app.painting().is_some();
     let mut picked: Option<Kind> = None;
     // In the sidebar the map's choices sit under it, out of the way of the
     // Library's own controls above; on Home, above it with the search box.
@@ -2631,7 +2635,8 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
     }
     // A double-click switches between everything and the focus; after the
     // view was moved by hand, the first one fits it again as it was.
-    if background.double_clicked() {
+    // In paint mode a second quick press on a band paints it back.
+    if background.double_clicked() && !painting {
         if state.camera.auto {
             state.whole = !state.whole;
         }
@@ -3333,7 +3338,7 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
         };
         // A playlist or folder can be dragged somewhere else, and in
         // Sirensong custom order anything.
-        let movable = !picking && editable && row_of(node, custom).is_some();
+        let movable = !picking && !painting && editable && row_of(node, custom).is_some();
         let sense = if movable {
             Sense::click_and_drag()
         } else {
@@ -3577,6 +3582,26 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
             }
             _ => {}
         }
+        if painting {
+            let key = match &node.kind {
+                Kind::Folder(id) => super::item_colour::paint_key(Some(id.as_str()), ""),
+                Kind::Item(_) => node
+                    .entry
+                    .as_ref()
+                    .and_then(|entry| super::item_colour::paint_key(None, entry.uri())),
+                _ => None,
+            };
+            if let Some(key) = key {
+                super::item_colour::paint_hover(app, &response);
+                if response.clicked() && response.interact_pointer_pos().is_none_or(on_it) {
+                    app.actions.push(Action::PaintItem {
+                        middle: app.drawing_middle_library(),
+                        key,
+                    });
+                }
+            }
+            continue;
+        }
         if node.takes_songs
             && let Some(track) = response.dnd_release_payload::<DragTrack>()
         {
@@ -3712,9 +3737,33 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
     }
     // A click on a folder's band opens it as a click on its name does,
     // once it is clear it was not the first of a double-click.
+    if painting {
+        // At once: in paint mode a band opens nothing, so there is no
+        // double-click to wait for.
+        state.band_click = None;
+        let band = background
+            .hover_pos()
+            .or_else(|| background.interact_pointer_pos())
+            .and_then(|at| {
+                folder_bands
+                    .iter()
+                    .rev()
+                    .find(|band| band.contains(at))
+                    .filter(|band| !band.folder.is_empty())
+            });
+        if let Some(band) = band {
+            super::item_colour::paint_hover(app, &background);
+            if background.clicked() {
+                app.actions.push(Action::PaintItem {
+                    middle: app.drawing_middle_library(),
+                    key: super::item_colour::folder_key(&band.folder),
+                });
+            }
+        }
+    }
     if !picking {
         let now = ui.input(|input| input.time);
-        if background.double_clicked() {
+        if painting || background.double_clicked() {
             state.band_click = None;
         } else if background.clicked()
             && let Some(at) = background.interact_pointer_pos()

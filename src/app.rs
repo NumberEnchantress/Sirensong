@@ -1413,7 +1413,10 @@ pub struct App {
     folder_edits_since: Option<Instant>,
     /// Library edits that can be taken back, the newest last, and the ones
     /// taken back that can be made again.
-    undo_steps: Vec<LibraryStep>,
+    undo_steps: Vec<UndoStep>,
+    /// Paint mode in pane 2's Library and in pane 1's (round 172): never
+    /// saved, so the app starts with it off.
+    paint: [Option<crate::ui::item_colour::Paint>; 2],
     /// Adds whose songs the playlist did not hold before, so taking them
     /// back by song takes out exactly what the add put in.
     fresh_adds: std::collections::HashSet<u64>,
@@ -1423,7 +1426,7 @@ pub struct App {
     /// Each removal out, by write: its playlist and the songs still to go,
     /// so a refused removal can be sent again for what is left.
     removal_left: HashMap<u64, (String, Vec<String>)>,
-    redo_steps: Vec<LibraryStep>,
+    redo_steps: Vec<UndoStep>,
     /// For each folder edit out, in the order sent, the id of a playlist
     /// just made to go into a folder by it: if Spotify refuses the move,
     /// the playlist is taken away again rather than left outside.
@@ -2282,6 +2285,7 @@ impl App {
             folder_edits: 0,
             folder_edits_since: None,
             undo_steps: Vec::new(),
+            paint: [None, None],
             fresh_adds: std::collections::HashSet::new(),
             add_sent: HashMap::new(),
             removal_left: HashMap::new(),
@@ -9311,15 +9315,61 @@ impl App {
             FolderEdit::Remove { .. } => gettext(self.locale, "Folder removed"),
         }
         .into_owned();
-        self.undo_steps.push(LibraryStep {
+        self.undo_steps.push(UndoStep::Library(LibraryStep {
             local,
             done: vec![edit],
             back,
-        });
+        }));
         if self.undo_steps.len() > UNDO_KEPT {
             self.undo_steps.remove(0);
         }
         self.toast_with_undo(message);
+    }
+
+    /// Keeps a press in paint mode so Undo can take it back. It is only
+    /// the settings' own colours, so it always can; no notice, as a press
+    /// shows itself and paint mode presses many in a row.
+    fn remember_colour_step(&mut self, step: ColourStep) {
+        self.redo_steps.clear();
+        self.undo_steps.push(UndoStep::Colour(step));
+        if self.undo_steps.len() > UNDO_KEPT {
+            self.undo_steps.remove(0);
+        }
+    }
+
+    /// Gives the folder or playlist kept under `key` the colour `colour`,
+    /// or with none its automatic colour.
+    fn set_item_colour(&mut self, key: &str, colour: Option<String>) {
+        let changed = match colour {
+            Some(colour) if self.settings.item_colours.get(key) != Some(&colour) => {
+                self.settings.item_colours.insert(key.to_string(), colour);
+                true
+            }
+            Some(_) => false,
+            None => self.settings.item_colours.remove(key).is_some(),
+        };
+        if changed {
+            self.mark_settings_dirty();
+        }
+    }
+
+    /// Paint mode in pane 1's Library (`middle`) or pane 2's, if it is on.
+    pub(crate) fn paint_in(&self, middle: bool) -> Option<&crate::ui::item_colour::Paint> {
+        self.paint[usize::from(middle)].as_ref()
+    }
+
+    /// Paint mode in the Library being drawn, if it is on.
+    pub(crate) fn painting(&self) -> Option<&crate::ui::item_colour::Paint> {
+        self.paint_in(self.in_middle_library)
+    }
+
+    /// The Library pane whose paint mode Escape ends: the one in use, where
+    /// both paint.
+    pub(crate) fn paint_escape_pane(&self) -> Option<bool> {
+        match (self.paint[0].is_some(), self.paint[1].is_some()) {
+            (true, true) => Some(!self.library_pane_keys),
+            (side, middle) => (side || middle).then_some(middle),
+        }
     }
 
     pub fn can_undo(&self) -> bool {
@@ -9336,13 +9386,22 @@ impl App {
             return;
         };
         self.toasts.retain(|toast| !toast.undo);
+        let step = match step {
+            UndoStep::Colour(step) => {
+                self.set_item_colour(&step.key, step.before.clone());
+                self.redo_steps.push(UndoStep::Colour(step));
+                self.toast(gettext(self.locale, "Undone"));
+                return;
+            }
+            UndoStep::Library(step) => step,
+        };
         match self.replay_library_edits(step.local, &step.back) {
             Replay::Made => {
-                self.redo_steps.push(step);
+                self.redo_steps.push(UndoStep::Library(step));
                 // Translators: A notice after a Library change was taken back.
                 self.toast(gettext(self.locale, "Undone"));
             }
-            Replay::NotNow => self.undo_steps.push(step),
+            Replay::NotNow => self.undo_steps.push(UndoStep::Library(step)),
             Replay::Gone => self.forget_library_steps(),
         }
     }
@@ -9353,13 +9412,22 @@ impl App {
             return;
         };
         self.toasts.retain(|toast| !toast.undo);
+        let step = match step {
+            UndoStep::Colour(step) => {
+                self.set_item_colour(&step.key, step.after.clone());
+                self.undo_steps.push(UndoStep::Colour(step));
+                self.toast(gettext(self.locale, "Redone"));
+                return;
+            }
+            UndoStep::Library(step) => step,
+        };
         match self.replay_library_edits(step.local, &step.done) {
             Replay::Made => {
-                self.undo_steps.push(step);
+                self.undo_steps.push(UndoStep::Library(step));
                 // Translators: A notice after a Library change taken back was made again.
                 self.toast(gettext(self.locale, "Redone"));
             }
-            Replay::NotNow => self.redo_steps.push(step),
+            Replay::NotNow => self.redo_steps.push(UndoStep::Library(step)),
             Replay::Gone => self.forget_library_steps(),
         }
     }
@@ -20818,6 +20886,48 @@ impl App {
                     self.mark_settings_dirty();
                 }
             }
+            Action::SetPaint { middle, on } => {
+                let slot = &mut self.paint[usize::from(middle)];
+                if !on {
+                    *slot = None;
+                    crate::ui::item_colour::close_paint_panel(ctx, middle);
+                } else if slot.is_none() {
+                    *slot = Some(crate::ui::item_colour::Paint::new(
+                        &self.settings.recent_colours,
+                    ));
+                }
+            }
+            Action::SetPaintColour { middle, colour } => {
+                if let Some(paint) = &mut self.paint[usize::from(middle)] {
+                    paint.choose(colour);
+                }
+            }
+            Action::PaintItem { middle, key } => {
+                if let Some(paint) = &mut self.paint[usize::from(middle)] {
+                    let before = self.settings.item_colours.get(&key).cloned();
+                    // Pressed again with the same colour, it goes back to
+                    // automatic.
+                    let after = paint
+                        .colour
+                        .clone()
+                        .filter(|colour| before.as_ref() != Some(colour));
+                    if before != after {
+                        paint.painted.insert(key.clone());
+                        self.set_item_colour(&key, after.clone());
+                        if let Some(colour) = &after {
+                            let recent = self.settings.recent_colours.clone();
+                            crate::settings::remember_colour(
+                                &mut self.settings.recent_colours,
+                                colour,
+                            );
+                            if self.settings.recent_colours != recent {
+                                self.mark_settings_dirty();
+                            }
+                        }
+                        self.remember_colour_step(ColourStep { key, before, after });
+                    }
+                }
+            }
             Action::RememberColour(colour) => {
                 let before = self.settings.recent_colours.clone();
                 crate::settings::remember_colour(&mut self.settings.recent_colours, &colour);
@@ -23941,6 +24051,23 @@ const CONFIRMED_REMOVAL_KEPT: Duration = Duration::from_secs(2 * 60);
 /// How many Library edits can be taken back, newest first.
 const UNDO_KEPT: usize = 50;
 
+/// What Undo can take back: a Library edit, or a press in paint mode.
+#[derive(Clone, Debug)]
+enum UndoStep {
+    Library(LibraryStep),
+    Colour(ColourStep),
+}
+
+/// A press in paint mode (round 172): the colour of its own the folder or
+/// playlist kept under `key` had before and has after, none for the
+/// automatic one.
+#[derive(Clone, Debug)]
+struct ColourStep {
+    key: String,
+    before: Option<String>,
+    after: Option<String>,
+}
+
 /// A Library edit that can be taken back: what made it and what undoes
 /// it, in Spotify's tree or, `local`, in Sirensong custom order.
 #[derive(Clone, Debug)]
@@ -24298,7 +24425,7 @@ pub(crate) fn apply_press_timing(ctx: &egui::Context, phone: bool) {
     }
 }
 
-pub const FORK_VERSION: &str = "v171";
+pub const FORK_VERSION: &str = "v172";
 
 #[cfg(test)]
 #[test]

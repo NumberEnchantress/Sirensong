@@ -256,6 +256,27 @@ fn finish_entry_interaction(
     custom_order: bool,
     drop_allowed: bool,
 ) {
+    // In paint mode a press paints what it lands on, and opens, plays,
+    // drags or takes a drop of nothing; the menu stays.
+    if app.painting().is_some() {
+        let key = super::item_colour::paint_key(
+            entry.folder.as_ref().map(|(id, _, _)| id.as_str()),
+            entry.uri(),
+        );
+        if let Some(key) = key {
+            super::item_colour::paint_hover(app, response);
+            if response.clicked() {
+                app.actions.push(Action::PaintItem {
+                    middle: app.drawing_middle_library(),
+                    key,
+                });
+            }
+        }
+        theme::focus_ring(ui, response);
+        entry_menu(app, response, entry, custom_order, false);
+        crate::autoscroll::row(ui, response);
+        return;
+    }
     if response.hovered()
         && let Some(image) = &entry.image
     {
@@ -2767,7 +2788,10 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
             // take back or make again.
             let history =
                 (app.can_undo() || app.can_redo()) && !super::topbar::undo_arrows_shown(ui.ctx());
-            let buttons = if history { 4.0 } else { 2.0 };
+            // Paint mode's brush (round 172); a phone has no room for its
+            // bar.
+            let brush = !app.phone;
+            let buttons = if history { 4.0 } else { 2.0 } + if brush { 1.0 } else { 0.0 };
             let others = buttons * (HEADER_ICON + theme::ICON_BUTTON_PAD)
                 + (buttons + 1.0) * ui.spacing().item_spacing.x;
             if ui.available_width() >= VIEW_TOGGLE_WIDTH + others + heading_room {
@@ -2865,6 +2889,9 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                 } else {
                     app.library.filter.clear();
                 }
+            }
+            if brush {
+                super::item_colour::brush_button(app, ui, HEADER_ICON);
             }
             // Laid out right to left: Redo first, so Undo stands on its left.
             if history {
@@ -3013,6 +3040,8 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
         }
     }
     ui.add_space(6.0);
+    // Paint mode's bar along the foot; the rows and the map stop above it.
+    super::item_colour::paint_bar(app, ui);
 
     // Make sure every listed kind is loading.
     for &shelf in &shelves {
@@ -3129,6 +3158,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                 DEFAULT_ROW_HEIGHT
             };
             let colours = folder_colours(app, ui, &entries);
+            let painting = app.painting().is_some();
             // Calculate drop positions from fixed row height because rows shift
             // before drawing.
             let list_top = ui.cursor().top();
@@ -3277,10 +3307,15 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                         );
                         // The chevron rolls the folder up or out in place; the
                         // rest of the row opens it.
+                        // In paint mode the whole row paints.
                         let toggle = ui.interact(
                             chevron_rect.expand(6.0),
                             id.with("chevron"),
-                            Sense::click(),
+                            if painting {
+                                Sense::hover()
+                            } else {
+                                Sense::click()
+                            },
                         );
                         let locale = app.locale;
                         toggle.widget_info(|| {
@@ -3427,10 +3462,13 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                             theme::regular(12.5),
                             palette.secondary,
                         );
-                        // Hovering the art offers to play right from here.
-                        cover_took_click = cover_play_button(
-                            app, ui, entry, index, cover_rect, &response, current,
-                        );
+                        // Hovering the art offers to play right from here,
+                        // except in paint mode.
+                        if !painting {
+                            cover_took_click = cover_play_button(
+                                app, ui, entry, index, cover_rect, &response, current,
+                            );
+                        }
                     }
                     // A playlist with a colour of its own: the bar a folder
                     // has, in its colour.
@@ -3682,7 +3720,8 @@ fn folder_colours(
     ui: &egui::Ui,
     entries: &[Entry],
 ) -> std::sync::Arc<std::collections::HashMap<String, egui::Color32>> {
-    if !app.settings.home.sidebar_folder_colours
+    // In paint mode they show whatever the setting, so a press shows.
+    if !(app.settings.home.sidebar_folder_colours || app.painting().is_some())
         || entries.iter().all(|entry| {
             entry.folder.is_none() && !app.settings.item_colours.contains_key(entry.uri())
         })
@@ -3861,8 +3900,16 @@ fn library_grid(
                             );
                         }
 
-                        cover_took_click =
-                            grid_play_button(app, ui, entry, cover_rect, &response, playing_here);
+                        if app.painting().is_none() {
+                            cover_took_click = grid_play_button(
+                                app,
+                                ui,
+                                entry,
+                                cover_rect,
+                                &response,
+                                playing_here,
+                            );
+                        }
 
                         let text_left = rect.left() + LIBRARY_ITEM_PADDING;
                         let text_width = (rect.width() - LIBRARY_ITEM_PADDING * 2.0).max(0.0);

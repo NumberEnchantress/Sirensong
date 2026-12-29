@@ -1903,6 +1903,25 @@ pub enum Action {
     ClearItemColour(String),
     /// A colour chosen with Color…, first among the recent colours.
     RememberColour(String),
+    /// Paint mode on or off in a Library pane (round 172): pane 1's, in
+    /// the middle, or pane 2's.
+    SetPaint {
+        middle: bool,
+        on: bool,
+    },
+    /// The colour presses give in that pane's paint mode, as `#RRGGBB`;
+    /// none gives the automatic colour back.
+    SetPaintColour {
+        middle: bool,
+        colour: Option<String>,
+    },
+    /// A press in that pane's paint mode on the folder or playlist kept
+    /// under `key`: it takes the paint colour, or, with it already, its
+    /// automatic colour again. One step for Undo.
+    PaintItem {
+        middle: bool,
+        key: String,
+    },
     SetLibraryGrid(bool),
     /// Show the Library as the map in the sidebar, or as it was.
     SetLibraryMap(bool),

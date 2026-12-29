@@ -13165,6 +13165,254 @@ mod tests {
         app.backend.shutdown();
     }
 
+    /// Paint mode (round 172): the brush over the Library turns it on, its
+    /// newest recent color chosen. A press on a folder or a playlist, in
+    /// the list and on the map, gives it the paint color and opens, enters
+    /// or plays nothing; a second press with the same color gives it back
+    /// its automatic color; Automatic paints that. Each press is one step
+    /// for Undo. Pane 1's paint mode is its own; Done and Escape end it, an
+    /// open color panel taking the first Escape; it is never saved.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn paint_mode_colors_folders_and_playlists_press_by_press() {
+        use egui::accesskit::{Action as AccessibleAction, Role, TreeUpdate};
+        let (ctx, mut app) = accessible_app("paint-mode");
+        apply_flags(&mut app, None, Some("folders"));
+        app.settings.recent_colours = vec!["#3366FF".into()];
+        assert!(app.paint_in(false).is_none() && app.paint_in(true).is_none());
+        let has = |tree: &TreeUpdate, label: &str| {
+            tree.nodes
+                .iter()
+                .any(|(_, node)| node.label() == Some(label) || node.value() == Some(label))
+        };
+        let row = |tree: &TreeUpdate, label: &str| {
+            let bounds = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| {
+                    node.role() == Role::Button
+                        && node.label() == Some(label)
+                        && node.bounds().is_some_and(|bounds| bounds.x0 < 250.0)
+                })
+                .unwrap_or_else(|| panic!("missing sidebar row {label}"))
+                .1
+                .bounds()
+                .unwrap();
+            egui::Rect::from_min_max(
+                egui::pos2(bounds.x0 as f32, bounds.y0 as f32),
+                egui::pos2(bounds.x1 as f32, bounds.y1 as f32),
+            )
+        };
+        let escape = || egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let click = |app: &mut App, tree: &TreeUpdate, label: &str| {
+            let node = accessible_node(tree, label, Role::Button);
+            accessible_frame(
+                &ctx,
+                app,
+                vec![accessible_action(node, AccessibleAction::Click, None)],
+            );
+            accessible_frame(&ctx, app, vec![])
+        };
+        let press = |app: &mut App, at: egui::Pos2| {
+            accessible_frame(&ctx, app, pointer_click(at, egui::PointerButton::Primary));
+            accessible_frame(&ctx, app, vec![])
+        };
+        let own = |app: &App, key: &str| app.settings.item_colours.get(key).cloned();
+        let pink = Some("#E85AB4".to_string());
+
+        // The brush turns it on in this pane only.
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        let tree = click(&mut app, &tree, "Paint colors");
+        let paint = app.paint_in(false).expect("on in pane 2");
+        assert_eq!(
+            paint.colour.as_deref(),
+            Some("#3366FF"),
+            "the newest recent"
+        );
+        assert_eq!(paint.swatches.len(), 10);
+        assert!(app.paint_in(true).is_none(), "pane 1's is its own");
+        assert!(has(&tree, "Paint color #E85AB4") && has(&tree, "Done"));
+        // Its bar stands along the foot of the pane, the rows above it.
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        let bounds = |label: &str| {
+            let bounds = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| node.label() == Some(label))
+                .and_then(|(_, node)| node.bounds())
+                .unwrap_or_else(|| panic!("{label} drawn"));
+            egui::Rect::from_min_max(
+                egui::pos2(bounds.x0 as f32, bounds.y0 as f32),
+                egui::pos2(bounds.x1 as f32, bounds.y1 as f32),
+            )
+        };
+        let (done, swatch) = (bounds("Done"), bounds("Paint color #3366FF"));
+        assert!(
+            done.bottom() <= 800.0 && done.top() > 600.0 && done.right() < 330.0,
+            "{done:?} at the foot of the pane"
+        );
+        assert!(swatch.top() > 560.0, "{swatch:?} on the bar");
+        let tree = click(&mut app, &tree, "Paint color #E85AB4");
+        assert_eq!(app.paint_in(false).unwrap().colour, pink);
+
+        // A press on a folder and on a playlist paints them, and opens,
+        // enters and plays nothing, a double press neither.
+        let page = app.page().clone();
+        let playing = app.playing_context_uri();
+        let focus = row(&tree, "Focus, folder, expanded");
+        let late = row(&tree, "Late night focus");
+        press(&mut app, focus.center());
+        assert_eq!(own(&app, "folder:f1"), pink);
+        let tree = press(&mut app, late.center());
+        assert_eq!(own(&app, "spotify:playlist:pl1"), pink);
+        assert_eq!(app.library_folder, None, "the folder is not entered");
+        assert_eq!(app.page(), &page, "nothing opened");
+        assert_eq!(app.library_pane_page(), None, "nothing opened beside");
+        assert!(has(&tree, "Painted: 2"));
+        assert_eq!(
+            app.settings.recent_colours,
+            ["#E85AB4", "#3366FF"],
+            "the paint color is a recent one once it paints"
+        );
+        press(&mut app, late.center());
+        assert_eq!(own(&app, "spotify:playlist:pl1"), None, "pressed again");
+        press(&mut app, late.center());
+        assert_eq!(own(&app, "spotify:playlist:pl1"), pink, "and again");
+        assert_eq!(app.playing_context_uri(), playing, "nothing played");
+        assert_eq!(app.page(), &page, "nothing opened");
+        assert_eq!(app.library_pane_page(), None, "nothing opened beside");
+
+        // Pressed again with the same color: back to automatic.
+        press(&mut app, focus.center());
+        assert_eq!(own(&app, "folder:f1"), None);
+
+        // Each press is one step back and forth.
+        app.apply(Action::Undo, &ctx);
+        assert_eq!(own(&app, "folder:f1"), pink, "undone");
+        app.apply(Action::Redo, &ctx);
+        assert_eq!(own(&app, "folder:f1"), None, "redone");
+        app.apply(Action::Undo, &ctx);
+        assert_eq!(own(&app, "folder:f1"), pink);
+
+        // Automatic paints the automatic color back.
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        click(&mut app, &tree, "Automatic");
+        assert_eq!(app.paint_in(false).unwrap().colour, None);
+        press(&mut app, late.center());
+        assert_eq!(own(&app, "spotify:playlist:pl1"), None);
+
+        // On the map in the sidebar, a folder's node and a playlist's.
+        app.apply(
+            Action::SetPaintColour {
+                middle: false,
+                colour: Some("#5BC0EB".into()),
+            },
+            &ctx,
+        );
+        app.apply(Action::SetLibraryMap(true), &ctx);
+        let tree = settled_map(&ctx, &mut app, vec![]);
+        assert!(app.paint_in(false).is_some(), "still on with the map");
+        let side = |tree: &TreeUpdate, name: &str| {
+            tree.nodes
+                .iter()
+                .find_map(|(_, node)| {
+                    let bounds = node.bounds()?;
+                    let label = node.label()?;
+                    (node.role() == Role::Button
+                        && (label == name || label.starts_with(&format!("{name}, ")))
+                        && bounds.x1 < 520.0
+                        && bounds.y0 > 200.0
+                        && bounds.y1 < 700.0)
+                        .then(|| {
+                            egui::pos2(
+                                ((bounds.x0 + bounds.x1) / 2.0) as f32,
+                                ((bounds.y0 + bounds.y1) / 2.0) as f32,
+                            )
+                        })
+                })
+                .unwrap_or_else(|| panic!("{name} on the sidebar's map"))
+        };
+        let blue = Some("#5BC0EB".to_string());
+        let (folder, playlist) = (side(&tree, "Focus"), side(&tree, "Late night focus"));
+        press(&mut app, folder);
+        assert_eq!(own(&app, "folder:f1"), blue, "the folder's node");
+        press(&mut app, playlist);
+        assert_eq!(
+            own(&app, "spotify:playlist:pl1"),
+            blue,
+            "the playlist's node"
+        );
+        assert_eq!(app.library_folder, None, "the folder is not entered");
+        assert_eq!(app.page(), &page, "nothing opened");
+        assert_eq!(app.library_pane_page(), None, "nothing opened beside");
+        app.apply(Action::SetLibraryMap(false), &ctx);
+
+        // Pane 1's paint mode is its own: Done in pane 2 leaves it on.
+        app.apply(
+            Action::SetPaint {
+                middle: true,
+                on: true,
+            },
+            &ctx,
+        );
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        click(&mut app, &tree, "Done");
+        assert!(app.paint_in(false).is_none(), "Done ends it");
+        assert!(app.paint_in(true).is_some(), "pane 1's stays");
+        app.apply(
+            Action::SetPaint {
+                middle: true,
+                on: false,
+            },
+            &ctx,
+        );
+
+        // Escape ends it, once the color panel it opened has closed.
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        let tree = click(&mut app, &tree, "Paint colors");
+        assert!(app.paint_in(false).is_some());
+        let tree = click(&mut app, &tree, "More colors…");
+        let open = crate::ui::item_colour::open_now(&ctx).expect("the color panel");
+        assert_eq!(open.paint, Some(false), "for the paint color");
+        assert!(has(&tree, "Paint color"), "its title");
+        accessible_frame(&ctx, &mut app, vec![escape()]);
+        accessible_frame(&ctx, &mut app, vec![]);
+        assert!(
+            crate::ui::item_colour::open_now(&ctx).is_none(),
+            "the panel"
+        );
+        assert!(app.paint_in(false).is_some(), "paint mode stays");
+        accessible_frame(&ctx, &mut app, vec![escape()]);
+        accessible_frame(&ctx, &mut app, vec![]);
+        assert!(app.paint_in(false).is_none(), "Escape ends it");
+        // Back to rows that open what is pressed.
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        press(&mut app, row(&tree, "Late night focus").center());
+        let opened = Page::Playlist("pl1".into());
+        assert!(
+            app.page() == &opened || app.library_pane_page() == Some(&opened),
+            "opens again"
+        );
+
+        // Never saved: the settings know nothing of it.
+        app.apply(
+            Action::SetPaint {
+                middle: false,
+                on: true,
+            },
+            &ctx,
+        );
+        let saved = serde_json::to_string(&app.settings).unwrap();
+        assert!(!saved.contains("paint"), "{saved}");
+        app.backend.shutdown();
+    }
+
     /// The map's playlists and folders can be squares, or squares with
     /// rounded corners, rather than circles (round 167): then none of them
     /// is painted as a circle. Circles stay the default.
