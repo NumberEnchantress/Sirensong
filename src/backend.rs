@@ -730,6 +730,17 @@ pub enum ApiResponse {
         message: String,
         result: ApiResult<Option<String>>,
     },
+    /// A playlist write sent in parts went partway: the first `done` songs
+    /// went through, leaving the playlist at `snapshot`, and the next part
+    /// was refused.
+    PlaylistItemsPartly {
+        id: String,
+        write: u64,
+        message: String,
+        done: usize,
+        snapshot: Option<String>,
+        error: ApiError,
+    },
     PlaylistFollowChanged {
         id: String,
         followed: bool,
@@ -1927,6 +1938,7 @@ impl Backend {
             ApiRequest::AddToPlaylist { .. }
                 | ApiRequest::CheckPlaylistDuplicates { .. }
                 | ApiRequest::UpdatePlaylist { .. }
+                | ApiRequest::RemoveFromPlaylist { .. }
         ) {
             self.playlist_add_requests
                 .lock()
@@ -6381,6 +6393,7 @@ fn observe_playlists(api: &ApiGateway, response: &ApiResponse) {
             result: Err(error),
             ..
         }
+        | ApiResponse::PlaylistItemsPartly { id, error, .. }
         | ApiResponse::PlaylistItems {
             id,
             result: Err(error),
@@ -6860,6 +6873,22 @@ async fn handle_routed(
             result
         }};
     }
+    // A playlist write sent in parts says how far it got.
+    macro_rules! parted {
+        ($method:ident($($argument:expr),* $(,)?)) => {{
+            let parted = match &selected {
+                Ok(client) => client.$method($($argument),*).await,
+                Err(error) => crate::api::client::PartedWrite {
+                    error: Some(error.clone()),
+                    ..Default::default()
+                },
+            };
+            if let Some(ApiError::SignInExpired { api_source }) = &parted.error {
+                expired.set(Some(*api_source));
+            }
+            parted
+        }};
+    }
 
     // Spotify does not always flag a restricted device beforehand (a Sonos
     // another app is steering, say), and then refuses its player commands.
@@ -7009,27 +7038,27 @@ async fn handle_routed(
             uris,
             position,
             write,
-        } => ApiResponse::PlaylistItemsChanged {
-            result: routed!(add_playlist_items(&playlist_id, &uris, position)),
-            id: playlist_id,
+        } => parted_response(
+            parted!(add_playlist_items_in_parts(&playlist_id, &uris, position)),
+            playlist_id,
             write,
-            message: format!("Added to {playlist_name}"),
-        },
+            format!("Added to {playlist_name}"),
+        ),
         ApiRequest::RemoveFromPlaylist {
             playlist_id,
             uris,
             snapshot_id,
             write,
-        } => ApiResponse::PlaylistItemsChanged {
-            result: routed!(remove_playlist_items(
+        } => parted_response(
+            parted!(remove_playlist_items_in_parts(
                 &playlist_id,
                 &uris,
                 snapshot_id.as_deref()
             )),
-            id: playlist_id,
+            playlist_id,
             write,
-            message: "Removed from playlist".to_string(),
-        },
+            "Removed from playlist".to_string(),
+        ),
         ApiRequest::ReorderPlaylist {
             playlist_id,
             range_start,
@@ -7338,6 +7367,38 @@ async fn handle_routed(
 
 /// The device a player command names, for those [`over_connect`] can send:
 /// `Some(None)` for one meant for whichever device plays.
+/// The answer to a playlist write sent in parts: an ordinary answer when
+/// every part went through or none did, or how far it got.
+fn parted_response(
+    parted: crate::api::client::PartedWrite,
+    id: String,
+    write: u64,
+    message: String,
+) -> ApiResponse {
+    match parted.error {
+        None => ApiResponse::PlaylistItemsChanged {
+            id,
+            write,
+            message,
+            result: Ok(parted.snapshot),
+        },
+        Some(error) if parted.done == 0 => ApiResponse::PlaylistItemsChanged {
+            id,
+            write,
+            message,
+            result: Err(error),
+        },
+        Some(error) => ApiResponse::PlaylistItemsPartly {
+            id,
+            write,
+            message,
+            done: parted.done,
+            snapshot: parted.snapshot,
+            error,
+        },
+    }
+}
+
 fn command_device(request: &ApiRequest) -> Option<Option<&str>> {
     match request {
         ApiRequest::Remote { device_id, .. }

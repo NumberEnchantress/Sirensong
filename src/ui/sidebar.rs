@@ -2674,6 +2674,15 @@ fn view_toggle(app: &mut App, ui: &mut egui::Ui, in_menu: bool) {
 
 /// Draw Library navigation, shelf controls, search, and the visible rows.
 /// Playlist ownership and text filters are applied before ordering and pin placement.
+/// Whether the Library offers its own search. While a map is open beside
+/// it, the map's search box above it is the Library's. A phone shows one
+/// pane at a time, so Home's map behind the Library tab is not beside it,
+/// and the Library keeps its own search.
+fn library_keeps_its_search(app: &App) -> bool {
+    let map_beside = app.sidebar_map_shown() || (app.home_map_shown() && !app.phone);
+    !(app.settings.home.map_search && map_beside)
+}
+
 fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
     let palette = app.palette;
     let locale = app.locale;
@@ -2688,8 +2697,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
     let mut show_search = ui
         .data(|data| data.get_temp::<bool>(show_search_id))
         .unwrap_or(false);
-    // While a map is open, its own search box above it is the Library's.
-    let search_here = !(app.settings.home.map_search && app.map_shown());
+    let search_here = library_keeps_its_search(app);
     // A search typed above the map stays in sight here once it closes.
     if search_here && !app.library.filter.is_empty() {
         show_search = true;
@@ -6065,6 +6073,26 @@ mod ordering_tests {
         assert!(!LibrarySort::RecentlyAdded.supports(Filter::Playlists));
         assert!(!LibrarySort::RecentlyAdded.supports(Filter::Artists));
         assert!(LibrarySort::RecentlyAdded.supports(Filter::Podcasts));
+        app.backend.shutdown();
+    }
+
+    /// On a phone Home's map behind the Library tab leaves the Library its
+    /// Search button; on a desktop that map sits beside it and searches
+    /// for it.
+    #[test]
+    fn a_phone_keeps_the_library_search_behind_home_s_map() {
+        let mut app = app("phone-search");
+        app.settings.home.map_search = true;
+        app.settings.home.playlist_map = true;
+        app.settings.sidebar_map = false;
+        assert!(app.home_map_shown(), "Home shows its map");
+        app.phone = false;
+        assert!(!library_keeps_its_search(&app), "the map beside it searches");
+        app.phone = true;
+        assert!(library_keeps_its_search(&app), "the phone keeps its button");
+        app.settings.home.playlist_map = false;
+        app.phone = false;
+        assert!(library_keeps_its_search(&app), "no map, its own search");
         app.backend.shutdown();
     }
 

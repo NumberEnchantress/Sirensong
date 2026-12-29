@@ -3927,6 +3927,139 @@ mod tests {
         );
     }
 
+    /// The song playing from one playlist is another copy in a second one:
+    /// its play control there plays from the second playlist, as its Play
+    /// icon says, instead of pausing the first (round 165).
+    #[test]
+    fn the_playing_song_in_another_playlist_plays_from_there() {
+        let mut app = test_app();
+        let songs = make_large_tracks(2);
+        let song = songs[0].0.clone();
+        for id in ["one", "two"] {
+            app.playlist_pages.insert(
+                id.into(),
+                PlaylistPage {
+                    playlist: Loadable::Loaded(Playlist {
+                        id: id.into(),
+                        name: id.into(),
+                        uri: format!("spotify:playlist:{id}"),
+                        tracks: Some(crate::api::models::TrackCount { total: 2 }),
+                        ..Default::default()
+                    }),
+                    items: PagedList {
+                        items: songs
+                            .iter()
+                            .map(|(item, _, _)| crate::api::models::PlaylistItem {
+                                item: Some(item.clone()),
+                                ..Default::default()
+                            })
+                            .collect(),
+                        total: Some(2),
+                        loaded_once: true,
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                },
+            );
+        }
+        app.remote = Some(crate::app::RemoteSnapshot {
+            state: crate::api::models::PlaybackState {
+                context: Some(crate::api::models::Context {
+                    uri: "spotify:playlist:one".into(),
+                    ..Default::default()
+                }),
+                item: Some(song.clone()),
+                is_playing: true,
+                ..Default::default()
+            },
+            received_at: std::time::Instant::now(),
+        });
+        assert!(app.is_current_recording(song.uri()), "the song plays");
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        theme::install(&ctx);
+        let frame = |app: &mut App, id: &str, events| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(900.0, 1000.0))),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    egui::ScrollArea::vertical()
+                        .animated(false)
+                        .show(ui, |ui| playlist(app, ui, id));
+                },
+            );
+            output.textures_delta.clear();
+            output.platform_output.accesskit_update.unwrap()
+        };
+        // The row's play control sits in its number cell, at its left.
+        let control = |tree: &egui::accesskit::TreeUpdate| {
+            let bounds = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| {
+                    node.label().is_some_and(|label| {
+                        label.contains("Nested metadata song 0 with a longer title,")
+                    })
+                })
+                .and_then(|(_, node)| node.bounds())
+                .expect("the playing song's row");
+            egui::pos2(bounds.x0 as f32 + 14.0, ((bounds.y0 + bounds.y1) / 2.0) as f32)
+        };
+        let click = |pos: egui::Pos2| {
+            vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: egui::Modifiers::NONE,
+                },
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: false,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ]
+        };
+        let press = |app: &mut App, id: &str| {
+            frame(app, id, vec![]);
+            let tree = frame(app, id, vec![]);
+            let pos = control(&tree);
+            frame(app, id, vec![egui::Event::PointerMoved(pos)]);
+            app.actions.clear();
+            frame(app, id, click(pos));
+            std::mem::take(&mut app.actions)
+        };
+
+        // #when the control is pressed in the playlist it plays from
+        let here = press(&mut app, "one");
+        // #then it pauses
+        assert!(
+            matches!(here.as_slice(), [Action::TogglePlay]),
+            "the list it plays from pauses: {here:?}"
+        );
+
+        // #when the same song's control is pressed in the other playlist
+        let there = press(&mut app, "two");
+        // #then it plays from that playlist
+        assert!(
+            matches!(
+                there.as_slice(),
+                [Action::PlayFromRow {
+                    context: RowContext::Context { uri, .. }
+                        | RowContext::View { context_uri: uri, .. },
+                    index: 0,
+                    ..
+                }] if uri == "spotify:playlist:two"
+            ),
+            "the other playlist plays from itself: {there:?}"
+        );
+    }
+
     /// A playlist that grows while songs are hidden must remark the rows:
     /// the append extends the cached vec in place, so the marked copy can
     /// no longer be told apart by its Arc pointer alone (#1049).

@@ -6611,3 +6611,23 @@ msgstr "播放清單結尾留白"
 #: src/ui/settings.rs:2146
 msgid "A playlist scrolls on half a pane past its last song, so songs are easy to drop at its end."
 msgstr "播放清單可捲動到最後一首歌之後半個窗格，方便把歌曲拖放到結尾。"
+
+#. {done} of {count} songs went into the playlist {name}; {reason} says why the rest did not.
+#: src/app.rs:17939
+msgid "Added {done} of {count} songs to {name}. The rest didn't go: {reason}"
+msgstr "已將 {count} 首歌曲中的 {done} 首新增到 {name}。其餘未能新增：{reason}"
+
+#. {name} is a playlist name; {reason} says why.
+#: src/app.rs:17948
+msgid "Couldn't add to {name}: {reason}"
+msgstr "無法新增到 {name}：{reason}"
+
+#. {name} is a playlist name; {reason} says why.
+#: src/app.rs:17955
+msgid "Couldn't remove from {name}: {reason}"
+msgstr "無法從 {name} 移除：{reason}"
+
+#. {name} is a playlist name; {reason} says why.
+#: src/app.rs:17962
+msgid "Couldn't move songs in {name}: {reason}"
+msgstr "無法移動 {name} 中的歌曲：{reason}"

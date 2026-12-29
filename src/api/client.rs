@@ -20,6 +20,30 @@ use super::counts::Counts;
 use super::models::*;
 use crate::http::Http;
 
+/// The most songs Spotify takes in one playlist write; more are refused
+/// with "Too many ids requested".
+pub const PLAYLIST_WRITE_LIMIT: usize = 100;
+
+/// How far a playlist write sent in parts got.
+#[derive(Debug, Default)]
+pub struct PartedWrite {
+    /// Songs that went through, from the start of the list.
+    pub done: usize,
+    /// The playlist's snapshot after the last part that went through.
+    pub snapshot: Option<String>,
+    /// Why the next part was refused; none when every part went through.
+    pub error: Option<ApiError>,
+}
+
+impl PartedWrite {
+    fn went_through(&mut self, songs: usize, snapshot: Option<String>) {
+        self.done += songs;
+        if snapshot.is_some() {
+            self.snapshot = snapshot;
+        }
+    }
+}
+
 const BASE_URL: &str = "https://api.spotify.com/v1";
 const MAX_IN_FLIGHT: usize = 6;
 const MAX_BACKGROUND_IN_FLIGHT: usize = 4;
@@ -1670,6 +1694,50 @@ impl ApiClient {
         Ok(Self::snapshot(value))
     }
 
+    /// Adds songs in parts Spotify takes, one after another so they keep
+    /// their order, and says how far it got: a refused part stops the rest.
+    pub async fn add_playlist_items_in_parts(
+        &self,
+        id: &str,
+        uris: &[String],
+        position: Option<u32>,
+    ) -> PartedWrite {
+        let mut parted = PartedWrite::default();
+        for part in uris.chunks(PLAYLIST_WRITE_LIMIT) {
+            let at = position.map(|position| position + parted.done as u32);
+            match self.add_playlist_items(id, part, at).await {
+                Ok(snapshot) => parted.went_through(part.len(), snapshot),
+                Err(error) => {
+                    parted.error = Some(error);
+                    break;
+                }
+            }
+        }
+        parted
+    }
+
+    /// Removes songs in parts Spotify takes, each part from the playlist as
+    /// the part before left it, and says how far it got.
+    pub async fn remove_playlist_items_in_parts(
+        &self,
+        id: &str,
+        uris: &[String],
+        snapshot_id: Option<&str>,
+    ) -> PartedWrite {
+        let mut parted = PartedWrite::default();
+        for part in uris.chunks(PLAYLIST_WRITE_LIMIT) {
+            let snapshot = parted.snapshot.as_deref().or(snapshot_id);
+            match self.remove_playlist_items(id, part, snapshot).await {
+                Ok(snapshot) => parted.went_through(part.len(), snapshot),
+                Err(error) => {
+                    parted.error = Some(error);
+                    break;
+                }
+            }
+        }
+        parted
+    }
+
     pub async fn reorder_playlist(
         &self,
         id: &str,
@@ -2537,6 +2605,156 @@ mod tests {
             assert_eq!(result.is_ok(), started, "{replies:?}: {result:?}");
             assert_eq!(server.await.unwrap(), expected, "{replies:?}");
         }
+    }
+
+    /// A stand-in for Spotify's playlist items endpoint: it refuses more
+    /// than 100 songs in one request, as Spotify does, and the part named
+    /// by `refuse` whatever its size. Answers each part with a snapshot
+    /// named by its number and returns, per part, the songs, the position
+    /// and the snapshot the request carried.
+    async fn playlist_stand_in(
+        listener: tokio::net::TcpListener,
+        parts: usize,
+        refuse: Option<usize>,
+    ) -> Vec<(Vec<String>, Option<u64>, Option<String>)> {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut seen = Vec::new();
+        for part in 0..parts {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut bytes = Vec::new();
+            let mut chunk = [0u8; 8192];
+            let body = loop {
+                let read = socket.read(&mut chunk).await.unwrap();
+                assert!(read > 0, "the request ended early");
+                bytes.extend_from_slice(&chunk[..read]);
+                let text = String::from_utf8_lossy(&bytes).into_owned();
+                if let Some(end) = text.find("\r\n\r\n") {
+                    let length = text[..end]
+                        .lines()
+                        .find_map(|line| {
+                            let (name, value) = line.split_once(':')?;
+                            name.eq_ignore_ascii_case("content-length")
+                                .then(|| value.trim().parse::<usize>().unwrap())
+                        })
+                        .unwrap_or(0);
+                    if bytes.len() >= end + 4 + length {
+                        break serde_json::from_slice::<Value>(&bytes[end + 4..end + 4 + length])
+                            .unwrap();
+                    }
+                }
+            };
+            let uris: Vec<String> = match (body.get("uris"), body.get("items")) {
+                (Some(uris), _) => serde_json::from_value(uris.clone()).unwrap(),
+                (None, Some(items)) => items
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|item| item["uri"].as_str().unwrap().to_string())
+                    .collect(),
+                _ => panic!("no songs in {body}"),
+            };
+            let refused = uris.len() > PLAYLIST_WRITE_LIMIT || refuse == Some(part);
+            seen.push((
+                uris,
+                body.get("position").and_then(Value::as_u64),
+                body.get("snapshot_id")
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
+            ));
+            let response = if refused {
+                let body = r#"{"error":{"status":400,"message":"Too many ids requested"}}"#;
+                format!(
+                    "HTTP/1.1 400 Bad Request\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+            } else {
+                let body = format!(r#"{{"snapshot_id":"after-{part}"}}"#);
+                format!(
+                    "HTTP/1.1 201 Created\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+            };
+            socket.write_all(response.as_bytes()).await.unwrap();
+            if refused {
+                break;
+            }
+        }
+        seen
+    }
+
+    fn songs(count: usize) -> Vec<String> {
+        (0..count).map(|i| format!("spotify:track:s{i}")).collect()
+    }
+
+    /// 250 songs go in three parts Spotify takes, in order, each after
+    /// the one before (round 165).
+    #[tokio::test]
+    async fn a_long_add_goes_in_parts_of_a_hundred() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let client = client_with_token(
+            Some(format!("http://{}", listener.local_addr().unwrap())),
+            "test-only",
+        );
+        let server = tokio::spawn(playlist_stand_in(listener, 3, None));
+        let all = songs(250);
+        let parted = client
+            .add_playlist_items_in_parts("pl", &all, Some(10))
+            .await;
+        assert!(parted.error.is_none(), "{:?}", parted.error);
+        assert_eq!(parted.done, 250);
+        assert_eq!(parted.snapshot.as_deref(), Some("after-2"));
+        let seen = server.await.unwrap();
+        let sizes: Vec<_> = seen.iter().map(|(uris, ..)| uris.len()).collect();
+        assert_eq!(sizes, [100, 100, 50]);
+        let positions: Vec<_> = seen.iter().map(|(_, at, _)| *at).collect();
+        assert_eq!(positions, [Some(10), Some(110), Some(210)]);
+        let sent: Vec<String> = seen.into_iter().flat_map(|(uris, ..)| uris).collect();
+        assert_eq!(sent, all, "every song once, in order");
+    }
+
+    /// A refused part stops the rest and says how far the add got.
+    #[tokio::test]
+    async fn a_refused_part_says_how_far_the_add_got() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let client = client_with_token(
+            Some(format!("http://{}", listener.local_addr().unwrap())),
+            "test-only",
+        );
+        let server = tokio::spawn(playlist_stand_in(listener, 3, Some(1)));
+        let parted = client
+            .add_playlist_items_in_parts("pl", &songs(250), None)
+            .await;
+        assert_eq!(parted.done, 100);
+        assert_eq!(parted.snapshot.as_deref(), Some("after-0"));
+        assert!(matches!(parted.error, Some(ApiError::Status { status: 400, .. })));
+        assert_eq!(server.await.unwrap().len(), 2, "nothing after the refusal");
+    }
+
+    /// Removals go in parts too, each from the playlist as the part before
+    /// left it.
+    #[tokio::test]
+    async fn a_long_removal_goes_in_parts_from_each_snapshot() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let client = client_with_token(
+            Some(format!("http://{}", listener.local_addr().unwrap())),
+            "test-only",
+        );
+        let server = tokio::spawn(playlist_stand_in(listener, 2, None));
+        let parted = client
+            .remove_playlist_items_in_parts("pl", &songs(150), Some("before"))
+            .await;
+        assert!(parted.error.is_none(), "{:?}", parted.error);
+        assert_eq!(parted.done, 150);
+        let snapshots: Vec<_> = server
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|(uris, _, snapshot)| (uris.len(), snapshot))
+            .collect();
+        assert_eq!(
+            snapshots,
+            [(100, Some("before".into())), (50, Some("after-0".into()))]
+        );
     }
 
     fn client_with_token(base_url: Option<String>, access_token: &str) -> ApiClient {

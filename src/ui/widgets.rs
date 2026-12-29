@@ -2799,7 +2799,9 @@ fn track_row_contents(
                 .is_some_and(|pos| control_rect.contains(pos))
         });
         if on_control && !unavailable {
-            if is_current {
+            // The same song in another playlist is another copy: its
+            // control plays from that list, as its icon (Play) says.
+            if is_current && played_copy {
                 app.actions.push(Action::TogglePlay);
             } else {
                 app.actions.push(Action::PlayFromRow {

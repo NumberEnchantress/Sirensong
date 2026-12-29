@@ -6744,3 +6744,23 @@ msgstr "Utrymme efter slutet av en spellista"
 #: src/ui/settings.rs:2146
 msgid "A playlist scrolls on half a pane past its last song, so songs are easy to drop at its end."
 msgstr "En spellista kan rullas en halv ruta förbi sista låten, så att det är lätt att släppa låtar i slutet."
+
+#. {done} of {count} songs went into the playlist {name}; {reason} says why the rest did not.
+#: src/app.rs:17939
+msgid "Added {done} of {count} songs to {name}. The rest didn't go: {reason}"
+msgstr "{done} av {count} låtar har lagts till i {name}. Resten gick inte: {reason}"
+
+#. {name} is a playlist name; {reason} says why.
+#: src/app.rs:17948
+msgid "Couldn't add to {name}: {reason}"
+msgstr "Kunde inte lägga till i {name}: {reason}"
+
+#. {name} is a playlist name; {reason} says why.
+#: src/app.rs:17955
+msgid "Couldn't remove from {name}: {reason}"
+msgstr "Kunde inte ta bort från {name}: {reason}"
+
+#. {name} is a playlist name; {reason} says why.
+#: src/app.rs:17962
+msgid "Couldn't move songs in {name}: {reason}"
+msgstr "Kunde inte flytta låtar i {name}: {reason}"

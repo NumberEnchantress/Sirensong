@@ -6803,3 +6803,23 @@ msgstr "Platz nach dem Ende einer Playlist"
 #: src/ui/settings.rs:2146
 msgid "A playlist scrolls on half a pane past its last song, so songs are easy to drop at its end."
 msgstr "Eine Playlist lässt sich eine halbe Fensterhöhe über ihren letzten Song hinaus scrollen, damit sich Songs leicht ans Ende ziehen lassen."
+
+#. {done} of {count} songs went into the playlist {name}; {reason} says why the rest did not.
+#: src/app.rs:17939
+msgid "Added {done} of {count} songs to {name}. The rest didn't go: {reason}"
+msgstr "{done} von {count} Songs zu {name} hinzugefügt. Der Rest ging nicht: {reason}"
+
+#. {name} is a playlist name; {reason} says why.
+#: src/app.rs:17948
+msgid "Couldn't add to {name}: {reason}"
+msgstr "Konnte nicht zu {name} hinzufügen: {reason}"
+
+#. {name} is a playlist name; {reason} says why.
+#: src/app.rs:17955
+msgid "Couldn't remove from {name}: {reason}"
+msgstr "Konnte nicht aus {name} entfernen: {reason}"
+
+#. {name} is a playlist name; {reason} says why.
+#: src/app.rs:17962
+msgid "Couldn't move songs in {name}: {reason}"
+msgstr "Songs in {name} konnten nicht verschoben werden: {reason}"

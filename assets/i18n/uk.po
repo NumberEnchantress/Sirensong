@@ -6816,3 +6816,23 @@ msgstr "Місце після кінця плейлиста"
 #: src/ui/settings.rs:2146
 msgid "A playlist scrolls on half a pane past its last song, so songs are easy to drop at its end."
 msgstr "Плейлист прокручується на пів панелі далі останнього треку, щоб треки було легко кидати в кінець."
+
+#. {done} of {count} songs went into the playlist {name}; {reason} says why the rest did not.
+#: src/app.rs:17939
+msgid "Added {done} of {count} songs to {name}. The rest didn't go: {reason}"
+msgstr "Додано {done} з {count} пісень до {name}. Решта не додалася: {reason}"
+
+#. {name} is a playlist name; {reason} says why.
+#: src/app.rs:17948
+msgid "Couldn't add to {name}: {reason}"
+msgstr "Не вдалося додати до {name}: {reason}"
+
+#. {name} is a playlist name; {reason} says why.
+#: src/app.rs:17955
+msgid "Couldn't remove from {name}: {reason}"
+msgstr "Не вдалося вилучити з {name}: {reason}"
+
+#. {name} is a playlist name; {reason} says why.
+#: src/app.rs:17962
+msgid "Couldn't move songs in {name}: {reason}"
+msgstr "Не вдалося перемістити пісні в {name}: {reason}"

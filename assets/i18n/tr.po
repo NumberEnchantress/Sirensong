@@ -6767,3 +6767,23 @@ msgstr "Çalma listesinin sonundan sonra boşluk"
 #: src/ui/settings.rs:2146
 msgid "A playlist scrolls on half a pane past its last song, so songs are easy to drop at its end."
 msgstr "Çalma listesi son şarkısından yarım bölme kadar daha kaydırılır; böylece şarkıları sonuna bırakmak kolaylaşır."
+
+#. {done} of {count} songs went into the playlist {name}; {reason} says why the rest did not.
+#: src/app.rs:17939
+msgid "Added {done} of {count} songs to {name}. The rest didn't go: {reason}"
+msgstr "{count} şarkıdan {done} tanesi {name} listesine eklendi. Geri kalanı eklenemedi: {reason}"
+
+#. {name} is a playlist name; {reason} says why.
+#: src/app.rs:17948
+msgid "Couldn't add to {name}: {reason}"
+msgstr "{name} listesine eklenemedi: {reason}"
+
+#. {name} is a playlist name; {reason} says why.
+#: src/app.rs:17955
+msgid "Couldn't remove from {name}: {reason}"
+msgstr "{name} listesinden kaldırılamadı: {reason}"
+
+#. {name} is a playlist name; {reason} says why.
+#: src/app.rs:17962
+msgid "Couldn't move songs in {name}: {reason}"
+msgstr "{name} içindeki şarkılar taşınamadı: {reason}"

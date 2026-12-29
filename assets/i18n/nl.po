@@ -6777,3 +6777,23 @@ msgstr "Ruimte na het einde van een afspeellijst"
 #: src/ui/settings.rs:2146
 msgid "A playlist scrolls on half a pane past its last song, so songs are easy to drop at its end."
 msgstr "Een afspeellijst scrolt een half paneel voorbij het laatste nummer, zodat je makkelijk nummers aan het einde neerzet."
+
+#. {done} of {count} songs went into the playlist {name}; {reason} says why the rest did not.
+#: src/app.rs:17939
+msgid "Added {done} of {count} songs to {name}. The rest didn't go: {reason}"
+msgstr "{done} van {count} nummers toegevoegd aan {name}. De rest lukte niet: {reason}"
+
+#. {name} is a playlist name; {reason} says why.
+#: src/app.rs:17948
+msgid "Couldn't add to {name}: {reason}"
+msgstr "Kon niet toevoegen aan {name}: {reason}"
+
+#. {name} is a playlist name; {reason} says why.
+#: src/app.rs:17955
+msgid "Couldn't remove from {name}: {reason}"
+msgstr "Kon niet verwijderen uit {name}: {reason}"
+
+#. {name} is a playlist name; {reason} says why.
+#: src/app.rs:17962
+msgid "Couldn't move songs in {name}: {reason}"
+msgstr "Kon nummers in {name} niet verplaatsen: {reason}"

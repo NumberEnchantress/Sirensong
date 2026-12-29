@@ -1330,6 +1330,12 @@ pub struct App {
     /// Adds whose songs the playlist did not hold before, so taking them
     /// back by song takes out exactly what the add put in.
     fresh_adds: std::collections::HashSet<u64>,
+    /// For an add Spotify took only partway, how many of its songs, from
+    /// the start, went through: a retry sends only the rest.
+    add_sent: HashMap<u64, usize>,
+    /// Each removal out, by write: its playlist and the songs still to go,
+    /// so a refused removal can be sent again for what is left.
+    removal_left: HashMap<u64, (String, Vec<String>)>,
     redo_steps: Vec<LibraryStep>,
     /// For each folder edit out, in the order sent, the id of a playlist
     /// just made to go into a folder by it: if Spotify refuses the move,
@@ -2182,6 +2188,8 @@ impl App {
             folder_edits_since: None,
             undo_steps: Vec::new(),
             fresh_adds: std::collections::HashSet::new(),
+            add_sent: HashMap::new(),
+            removal_left: HashMap::new(),
             redo_steps: Vec::new(),
             folder_edit_owners: std::collections::VecDeque::new(),
             rootlist_asked: 0,
@@ -6336,7 +6344,15 @@ impl App {
         let same_uri = self.last_now_playing_uri.as_deref() == Some(now.uri.as_str());
         let new_occurrence =
             now.local && self.last_now_playing_sequence != self.local.track_sequence;
-        if same_uri && !new_occurrence {
+        // The same song started from another list on another device: no
+        // new occurrence is seen there, but the source has moved, and the
+        // resume point and the queue after it follow the new list.
+        let playing_context = self.playing_context_uri();
+        let context_moved = !now.local
+            && self.resume_context.is_some()
+            && playing_context.is_some()
+            && self.resume_context != playing_context;
+        if same_uri && !new_occurrence && !context_moved {
             return;
         }
         // A new track is a new resume point.
@@ -6368,7 +6384,8 @@ impl App {
         // A context load can start the same song as the manual queue's head
         // without consuming that queued copy. Explicit skips have already
         // consumed their rows; only an unrequested advance consumes one here.
-        if !queue_already_updated && !repeating {
+        // The same song restarted from another list consumes nothing.
+        if !queue_already_updated && !repeating && !(same_uri && context_moved) {
             self.consume_manual_queue_head(&now.uri);
         }
         let mut row_known = repeating;
@@ -13041,6 +13058,36 @@ impl App {
                     self.send_playlist_add(playlist_id, playlist_name, items, position, Some(write));
                 }
             },
+            ApiResponse::PlaylistItemsPartly {
+                id,
+                write,
+                message,
+                done,
+                snapshot,
+                error,
+            } => {
+                // What went through stays through: a retry sends the rest,
+                // to a playlist as the parts that went left it.
+                if let Some(left) = self.removal_left.get_mut(&write) {
+                    left.1.drain(..done.min(left.1.len()));
+                } else if self.playlist_changes.contains_key(&write) {
+                    *self.add_sent.entry(write).or_default() += done;
+                }
+                if snapshot.is_some()
+                    && let Some(playlist) = self
+                        .playlist_pages
+                        .get_mut(&id)
+                        .and_then(|page| page.playlist.get_mut())
+                {
+                    playlist.snapshot_id = snapshot;
+                }
+                self.handle_api(ApiResponse::PlaylistItemsChanged {
+                    id,
+                    write,
+                    message,
+                    result: Err(error),
+                });
+            }
             ApiResponse::PlaylistItemsChanged {
                 id,
                 write,
@@ -13053,6 +13100,8 @@ impl App {
                 }
                 match result {
                     Ok(snapshot) => {
+                        self.add_sent.remove(&write);
+                        self.removal_left.remove(&write);
                         if let Some(PlaylistChange {
                             kind: ChangeKind::Add { uris, .. },
                             ..
@@ -17882,15 +17931,31 @@ impl App {
         let change = self.playlist_changes.get_mut(&write)?;
         let name = change.playlist_name.clone();
         let (message, retry) = match change.kind {
-            ChangeKind::Add { .. } => (
-                // Translators: {name} is a playlist name; {reason} says why.
-                gettext(self.locale, "Couldn't add to {name}: {reason}"),
-                true,
-            ),
+            ChangeKind::Add { ref uris, .. } => match self.add_sent.get(&write) {
+                Some(&done) if done > 0 => (
+                    // Translators: {done} of {count} songs went into the playlist {name}; {reason} says why the rest did not.
+                    gettext(
+                        self.locale,
+                        "Added {done} of {count} songs to {name}. The rest didn't go: {reason}",
+                    )
+                    .replace("{done}", &done.to_string())
+                    .replace("{count}", &uris.len().to_string())
+                    .into(),
+                    true,
+                ),
+                _ => (
+                    // Translators: {name} is a playlist name; {reason} says why.
+                    gettext(self.locale, "Couldn't add to {name}: {reason}"),
+                    true,
+                ),
+            },
+            // What is left of a refused removal can be sent again.
             ChangeKind::Remove { .. } => (
                 // Translators: {name} is a playlist name; {reason} says why.
                 gettext(self.locale, "Couldn't remove from {name}: {reason}"),
-                false,
+                self.removal_left
+                    .get(&write)
+                    .is_some_and(|(_, left)| !left.is_empty()),
             ),
             ChangeKind::Move => (
                 // Translators: {name} is a playlist name; {reason} says why.
@@ -17915,10 +17980,11 @@ impl App {
         let message = message
             .replace("{name}", &name)
             .replace("{reason}", &reason);
-        let keep_rows = retry && self.settings.show_pending_sync;
-        if retry {
+        let removal = matches!(change.kind, ChangeKind::Remove { .. });
+        let keep_rows = retry && !removal && self.settings.show_pending_sync;
+        if retry && !removal {
             change.state = ChangeState::Failed(reason);
-        } else if matches!(change.kind, ChangeKind::Remove { .. }) {
+        } else if removal {
             // Its rows stop being dimmed; the playlist is read again and
             // the notice says the removal did not go through.
             self.playlist_changes.remove(&write);
@@ -17948,6 +18014,19 @@ impl App {
     /// them away.
     fn retry_playlist_change(&mut self, write: u64) {
         self.toasts.retain(|toast| toast.write != Some(write));
+        // A refused removal is made again, for what is left of it.
+        if !self.playlist_changes.contains_key(&write)
+            && let Some((playlist_id, uris)) = self.removal_left.remove(&write)
+        {
+            if !uris.is_empty() {
+                self.actions.push(Action::RemoveFromPlaylist {
+                    playlist_id,
+                    uris,
+                    positions: Vec::new(),
+                });
+            }
+            return;
+        }
         let Some(change) = self.playlist_changes.get(&write).cloned() else {
             return;
         };
@@ -17990,12 +18069,20 @@ impl App {
         if let Some(change) = self.playlist_changes.get_mut(&write) {
             change.state = ChangeState::Waiting;
         }
+        // Only the songs that did not go through are sent again, where they
+        // belong after those that did.
+        let sent = self
+            .add_sent
+            .get(&write)
+            .copied()
+            .unwrap_or(0)
+            .min(uris.len());
         self.playlist_busy = true;
         self.backend.api(ApiRequest::AddToPlaylist {
             playlist_id: id,
             playlist_name: change.playlist_name,
-            uris,
-            position,
+            uris: uris[sent..].to_vec(),
+            position: position.map(|position| position + sent as u32),
             write,
         });
     }
@@ -18003,12 +18090,26 @@ impl App {
     /// Closes a refused change's notice and takes away its rows.
     fn dismiss_playlist_change(&mut self, write: u64) {
         self.toasts.retain(|toast| toast.write != Some(write));
+        self.removal_left.remove(&write);
+        let partly = self.add_sent.remove(&write).is_some_and(|done| done > 0);
         if self
             .playlist_changes
             .get(&write)
             .is_some_and(|change| matches!(change.state, ChangeState::Failed(_)))
         {
+            let id = self.playlist_changes[&write].playlist_id.clone();
             self.take_added_rows(write);
+            // Part of the add went through: the playlist is read again to
+            // show the songs it did take.
+            if partly {
+                self.load_playlist_items_at(&id, 0);
+                if let Some(page) = self.playlist_pages.get(&id) {
+                    self.backend.api(ApiRequest::Playlist {
+                        id,
+                        generation: page.generation,
+                    });
+                }
+            }
             if let Some(PlaylistChange {
                 playlist_id,
                 kind: ChangeKind::Details(details),
@@ -19085,6 +19186,8 @@ impl App {
                 self.playlist_busy = true;
                 let write =
                     self.follow_playlist_change(&playlist_id, ChangeKind::Remove { rows: marks });
+                self.removal_left
+                    .insert(write, (playlist_id.clone(), uris.clone()));
                 self.backend.api(ApiRequest::RemoveFromPlaylist {
                     playlist_id,
                     uris,
@@ -22312,6 +22415,7 @@ impl App {
         self.pixels_per_point = ctx.pixels_per_point();
         self.refresh_frame_now();
         self.apply_theme(ctx);
+        apply_press_timing(ctx, self.phone);
         let autoscroll_on = crate::autoscroll::enabled(self.settings.middle_click_autoscroll);
         self.autoscroll.begin(ctx, autoscroll_on);
         if self.autoscroll.active() {
@@ -23225,7 +23329,26 @@ fn moved_index(index: usize, from: usize, to: usize) -> usize {
     }
 }
 
-pub const FORK_VERSION: &str = "v164";
+/// How long a press is held, in seconds, before it opens a menu on a
+/// phone: about as long as the phone's own, which is half a second, not
+/// egui's 0.8 s. A press held that long is no longer a click, and one that
+/// moves is a drag as before.
+pub(crate) const PHONE_LONG_PRESS: f64 = 0.5;
+
+/// A long press opens a menu sooner on a phone; elsewhere egui's own time
+/// stays.
+pub(crate) fn apply_press_timing(ctx: &egui::Context, phone: bool) {
+    let wanted = if phone {
+        PHONE_LONG_PRESS
+    } else {
+        egui::InputOptions::default().max_click_duration
+    };
+    if ctx.options(|options| options.input_options.max_click_duration) != wanted {
+        ctx.options_mut(|options| options.input_options.max_click_duration = wanted);
+    }
+}
+
+pub const FORK_VERSION: &str = "v165";
 
 #[cfg(test)]
 #[test]
@@ -23619,6 +23742,80 @@ mod tests {
     use crate::api::models::{
         Episode, Image, Page as ApiPage, ResumePoint, SavedEpisode, SavedTrack, SearchResults,
     };
+
+    /// On a phone a press held still for more than half a second opens a
+    /// menu, as the phone's own does; elsewhere egui's 0.8 s stays, and a
+    /// shorter press is still a press.
+    #[test]
+    fn a_long_press_opens_a_menu_after_half_a_second_on_a_phone() {
+        for (phone, held, menu) in [
+            (true, 0.6, true),
+            (true, 0.4, false),
+            (false, 0.6, false),
+            (false, 0.9, true),
+        ] {
+            let ctx = egui::Context::default();
+            let at = egui::pos2(50.0, 50.0);
+            let mut opened = false;
+            let mut clicked = false;
+            let steps = (held / 0.05_f64).round() as usize;
+            // Frame 0 only lays the band out: egui finds what a press
+            // lands on from the frame before. The finger goes down at
+            // frame 1 and lifts `held` seconds later.
+            for step in 0..=steps + 2 {
+                let mut events = Vec::new();
+                // A finger: egui calls a long press a menu on touch only.
+                let touch = |phase| egui::Event::Touch {
+                    device_id: egui::TouchDeviceId(0),
+                    id: egui::TouchId(0),
+                    phase,
+                    pos: at,
+                    force: None,
+                };
+                if step == 1 {
+                    events.push(touch(egui::TouchPhase::Start));
+                    events.push(egui::Event::PointerMoved(at));
+                    events.push(egui::Event::PointerButton {
+                        pos: at,
+                        button: egui::PointerButton::Primary,
+                        pressed: true,
+                        modifiers: egui::Modifiers::NONE,
+                    });
+                }
+                if step == steps + 1 {
+                    events.push(touch(egui::TouchPhase::End));
+                    events.push(egui::Event::PointerButton {
+                        pos: at,
+                        button: egui::PointerButton::Primary,
+                        pressed: false,
+                        modifiers: egui::Modifiers::NONE,
+                    });
+                }
+                let input = egui::RawInput {
+                    time: Some(step as f64 * 0.05),
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(200.0, 200.0),
+                    )),
+                    events,
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(input, |ui| {
+                    apply_press_timing(ui.ctx(), phone);
+                    let response = ui.interact(
+                        egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(100.0, 100.0)),
+                        egui::Id::new("band"),
+                        egui::Sense::click(),
+                    );
+                    opened |= response.secondary_clicked();
+                    clicked |= response.clicked();
+                });
+                output.textures_delta.clear();
+            }
+            assert_eq!(opened, menu, "phone {phone}, held {held} s: menu");
+            assert_eq!(clicked, !menu, "phone {phone}, held {held} s: press");
+        }
+    }
 
     #[test]
     fn popular_tracks_retry_once_when_the_session_becomes_ready_in_either_order() {
@@ -24732,6 +24929,48 @@ mod tests {
             app.playing_context_uri().as_deref(),
             Some("spotify:playlist:left")
         );
+    }
+
+    /// On another device the same song started again from another playlist
+    /// is no new song there, but the source has moved: the resume point
+    /// follows the new playlist, and a queued copy of the song stays queued
+    /// (round 165).
+    #[test]
+    fn the_same_song_from_another_playlist_moves_the_source_on_another_device() {
+        let mut app = headless_app();
+        let song = "spotify:track:both";
+        let poll = |list: &str| RemoteSnapshot {
+            state: PlaybackState {
+                context: Some(crate::api::models::Context {
+                    uri: format!("spotify:playlist:{list}"),
+                    ..Default::default()
+                }),
+                item: Some(PlayableItem::Track(Track {
+                    uri: song.into(),
+                    ..Default::default()
+                })),
+                is_playing: true,
+                ..Default::default()
+            },
+            received_at: Instant::now(),
+        };
+        app.remote = Some(poll("one"));
+        app.on_now_playing_changed();
+        assert_eq!(app.resume_context.as_deref(), Some("spotify:playlist:one"));
+        app.manual_queue.push(song.into());
+
+        // #when the same song plays on from another playlist
+        app.remote = Some(poll("two"));
+        app.on_now_playing_changed();
+
+        // #then the source moved and the queued copy is still there
+        assert_eq!(app.resume_context.as_deref(), Some("spotify:playlist:two"));
+        assert_eq!(app.manual_queue.len(), 1, "the queued copy stays queued");
+
+        // #when nothing changes, nothing moves
+        app.on_now_playing_changed();
+        assert_eq!(app.resume_context.as_deref(), Some("spotify:playlist:two"));
+        app.backend.shutdown();
     }
 
     /// A song the Web API had greyed out stays greyed out when the session
@@ -51428,6 +51667,152 @@ mod tests {
         });
         assert_eq!(honey_sync(&app), None);
         assert!(toast_texts(&app).contains(&"Added to The best music ever"));
+    }
+
+    /// Spotify takes at most 100 songs a request. A long add that got
+    /// only part of the way says how far, and Retry sends only the rest,
+    /// where it belongs after the part that went (round 165).
+    #[test]
+    fn a_partly_refused_add_retries_only_the_songs_that_did_not_go() {
+        let mut app = app_with_a_read_playlist();
+        let items: Vec<_> = (0..250)
+            .map(|n| {
+                cached_playlist_row(&format!("spotify:track:many{n}"))
+                    .playable()
+                    .unwrap()
+                    .clone()
+            })
+            .collect();
+        app.apply(
+            Action::ConfirmAddToPlaylist {
+                position: Some(1),
+                playlist_id: "best".into(),
+                playlist_name: "The best music ever".into(),
+                items,
+            },
+            &egui::Context::default(),
+        );
+        let sent = app.backend.take_playlist_add_requests();
+        let [ApiRequest::AddToPlaylist { write, uris, .. }] = sent.as_slice() else {
+            panic!("one add is sent, got {sent:?}");
+        };
+        assert_eq!(uris.len(), 250);
+        let write = *write;
+
+        app.handle_api(ApiResponse::PlaylistItemsPartly {
+            id: "best".into(),
+            write,
+            message: "Added to The best music ever".into(),
+            done: 100,
+            snapshot: Some("after-0".into()),
+            error: crate::api::ApiError::RateLimited,
+        });
+        let notice = app
+            .toasts
+            .iter()
+            .find(|toast| toast.write == Some(write))
+            .expect("a notice about the add");
+        assert!(notice.sticky() && notice.retry);
+        assert!(
+            notice
+                .message
+                .starts_with("Added 100 of 250 songs to The best music ever"),
+            "{}",
+            notice.message
+        );
+
+        app.apply(
+            Action::RetryPlaylistChange(write),
+            &egui::Context::default(),
+        );
+        let sent = app.backend.take_playlist_add_requests();
+        let [
+            ApiRequest::AddToPlaylist {
+                write: again,
+                uris,
+                position,
+                ..
+            },
+        ] = sent.as_slice()
+        else {
+            panic!("one add is sent again, got {sent:?}");
+        };
+        assert_eq!(*again, write);
+        assert_eq!(uris.len(), 150, "only the rest");
+        assert_eq!(uris[0], "spotify:track:many100");
+        assert_eq!(*position, Some(101), "after the part that went");
+
+        app.handle_api(ApiResponse::PlaylistItemsChanged {
+            write,
+            id: "best".into(),
+            message: "Added to The best music ever".into(),
+            result: Ok(Some("after-2".into())),
+        });
+        assert!(
+            toast_texts(&app).contains(&"Added 250 songs to The best music ever"),
+            "all of them, counted once: {:?}",
+            toast_texts(&app)
+        );
+        assert!(app.add_sent.is_empty());
+    }
+
+    /// A long removal that got part of the way offers Retry, which takes
+    /// out only the songs still there (round 165).
+    #[test]
+    fn a_partly_refused_removal_retries_what_is_left() {
+        let mut app = headless_app();
+        app.backend.set_offline(true);
+        let uris: Vec<String> = (0..150).map(|n| format!("spotify:track:gone{n}")).collect();
+        let refs: Vec<&str> = uris.iter().map(String::as_str).collect();
+        playlist_with_rows(&mut app, &refs);
+        app.apply(
+            Action::RemoveFromPlaylist {
+                playlist_id: "edit".into(),
+                uris: uris.clone(),
+                positions: Vec::new(),
+            },
+            &egui::Context::default(),
+        );
+        let sent = app.backend.take_playlist_add_requests();
+        let [ApiRequest::RemoveFromPlaylist { write, .. }] = sent.as_slice() else {
+            panic!("one removal is sent, got {sent:?}");
+        };
+        let write = *write;
+
+        app.handle_api(ApiResponse::PlaylistItemsPartly {
+            id: "edit".into(),
+            write,
+            message: String::new(),
+            done: 100,
+            snapshot: Some("after-0".into()),
+            error: crate::api::ApiError::RateLimited,
+        });
+        let notice = app
+            .toasts
+            .iter()
+            .find(|toast| toast.write == Some(write))
+            .expect("a notice about the removal");
+        assert!(notice.retry, "{}", notice.message);
+
+        assert!(
+            !app.playlist_changes.contains_key(&write),
+            "{:?}",
+            app.playlist_changes.get(&write).map(|change| &change.state)
+        );
+        app.apply(
+            Action::RetryPlaylistChange(write),
+            &egui::Context::default(),
+        );
+        let queued = std::mem::take(&mut app.actions);
+        assert_eq!(queued.len(), 1, "{queued:?}");
+        for action in queued {
+            app.apply(action, &egui::Context::default());
+        }
+        let sent = app.backend.take_playlist_add_requests();
+        let [ApiRequest::RemoveFromPlaylist { uris: left, .. }] = sent.as_slice() else {
+            panic!("the rest is removed, got {sent:?}");
+        };
+        assert_eq!(left.as_slice(), &uris[100..]);
     }
 
     #[test]
