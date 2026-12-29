@@ -13280,8 +13280,9 @@ mod tests {
             ["#E85AB4", "#3366FF"],
             "the paint color is a recent one once it paints"
         );
-        press(&mut app, late.center());
+        let tree = press(&mut app, late.center());
         assert_eq!(own(&app, "spotify:playlist:pl1"), None, "pressed again");
+        assert!(has(&tree, "Painted: 1"), "it counts what has the color");
         press(&mut app, late.center());
         assert_eq!(own(&app, "spotify:playlist:pl1"), pink, "and again");
         assert_eq!(app.playing_context_uri(), playing, "nothing played");
@@ -13354,6 +13355,7 @@ mod tests {
         app.apply(Action::SetLibraryMap(false), &ctx);
 
         // Pane 1's paint mode is its own: Done in pane 2 leaves it on.
+        app.open(Page::Library);
         app.apply(
             Action::SetPaint {
                 middle: true,
@@ -13362,15 +13364,29 @@ mod tests {
             &ctx,
         );
         let tree = accessible_frame(&ctx, &mut app, vec![]);
-        click(&mut app, &tree, "Done");
+        let done = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| {
+                node.role() == Role::Button
+                    && node.label() == Some("Done")
+                    && node.bounds().is_some_and(|bounds| bounds.x1 < 330.0)
+            })
+            .expect("pane 2's Done")
+            .0;
+        accessible_frame(
+            &ctx,
+            &mut app,
+            vec![accessible_action(done, AccessibleAction::Click, None)],
+        );
+        accessible_frame(&ctx, &mut app, vec![]);
         assert!(app.paint_in(false).is_none(), "Done ends it");
         assert!(app.paint_in(true).is_some(), "pane 1's stays");
-        app.apply(
-            Action::SetPaint {
-                middle: true,
-                on: false,
-            },
-            &ctx,
+        app.open(page.clone());
+        accessible_frame(&ctx, &mut app, vec![]);
+        assert!(
+            app.paint_in(true).is_none(),
+            "it ends as pane 1 leaves the Library"
         );
 
         // Escape ends it, once the color panel it opened has closed.
@@ -13410,6 +13426,180 @@ mod tests {
         );
         let saved = serde_json::to_string(&app.settings).unwrap();
         assert!(!saved.contains("paint"), "{saved}");
+        app.backend.shutdown();
+    }
+
+    /// Paint mode, after review (round 172): a drag across More colors…'s
+    /// square changes the paint color as it goes and puts only the last
+    /// on the bar; a row dragged from elsewhere lands nowhere in a pane
+    /// that paints; Escape in a text box is the box's; a pane that stops
+    /// showing the Library ends its paint mode.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn paint_mode_puts_one_color_on_its_bar_and_keeps_to_its_pane() {
+        use egui::accesskit::{Action as AccessibleAction, Role, TreeUpdate};
+        let (ctx, mut app) = accessible_app("paint-review");
+        apply_flags(&mut app, None, Some("folders"));
+        // Folders that can change, so a row let go over one goes in.
+        app.local_ready = true;
+        app.auth = AuthStatus::Connected {
+            username: "demo".into(),
+        };
+        let rows = app.rootlist.clone();
+        app.adopt_rootlist_offline(rows);
+        assert!(app.folders_editable());
+        let find = |tree: &TreeUpdate, label: &str, side: bool| {
+            let bounds = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| {
+                    node.label() == Some(label)
+                        && node
+                            .bounds()
+                            .is_some_and(|bounds| !side || bounds.x0 < 250.0)
+                })
+                .and_then(|(_, node)| node.bounds())
+                .unwrap_or_else(|| panic!("{label} drawn"));
+            egui::Rect::from_min_max(
+                egui::pos2(bounds.x0 as f32, bounds.y0 as f32),
+                egui::pos2(bounds.x1 as f32, bounds.y1 as f32),
+            )
+        };
+        let escape = || egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let button = |pos: egui::Pos2, pressed: bool| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let paint = |app: &App| app.paint_in(false).cloned().expect("paint mode on");
+        app.apply(
+            Action::SetPaint {
+                middle: false,
+                on: true,
+            },
+            &ctx,
+        );
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        let before = paint(&app).swatches;
+
+        // A drag across the square: the color follows it, the bar waits.
+        let more = accessible_node(&tree, "More colors…", Role::Button);
+        accessible_frame(
+            &ctx,
+            &mut app,
+            vec![accessible_action(more, AccessibleAction::Click, None)],
+        );
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        let square = find(&tree, "Saturation and brightness", false);
+        let mut at = square.left_top() + egui::vec2(10.0, 10.0);
+        accessible_frame(
+            &ctx,
+            &mut app,
+            vec![egui::Event::PointerMoved(at), button(at, true)],
+        );
+        let mut passed = std::collections::BTreeSet::new();
+        for _ in 0..6 {
+            at += egui::vec2(30.0, 18.0);
+            accessible_frame(&ctx, &mut app, vec![egui::Event::PointerMoved(at)]);
+            passed.insert(paint(&app).colour);
+        }
+        accessible_frame(&ctx, &mut app, vec![button(at, false)]);
+        accessible_frame(&ctx, &mut app, vec![]);
+        assert!(passed.len() > 3, "the color follows the drag: {passed:?}");
+        assert_eq!(paint(&app).swatches, before, "nothing joins the bar yet");
+        let chosen = paint(&app).colour.expect("a color");
+        accessible_frame(&ctx, &mut app, vec![escape()]);
+        accessible_frame(&ctx, &mut app, vec![]);
+        assert!(crate::ui::item_colour::open_now(&ctx).is_none());
+        assert!(app.paint_in(false).is_some(), "the panel took Escape");
+        let swatches = paint(&app).swatches;
+        assert_eq!(swatches[0], chosen, "the last color joins the bar");
+        assert_eq!(swatches[1..], before[..9], "and only it");
+
+        // A row dragged from elsewhere doesn't land in a pane that paints;
+        // with paint mode off, it lands.
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        let weekend = find(&tree, "Weekend, folder, collapsed", true).center();
+        let drop = |app: &mut App| {
+            egui::DragAndDrop::set_payload(
+                &ctx,
+                DragEntry {
+                    uri: "spotify:playlist:pl4".into(),
+                    title: "Release Radar".into(),
+                    image: None,
+                },
+            );
+            accessible_frame(&ctx, app, vec![egui::Event::PointerMoved(weekend)]);
+            accessible_frame(&ctx, app, vec![button(weekend, false)]);
+            accessible_frame(&ctx, app, vec![]);
+            egui::DragAndDrop::clear_payload(&ctx);
+        };
+        let rows = app.rootlist.clone();
+        drop(&mut app);
+        assert_eq!(app.rootlist, rows, "nothing moved while painting");
+        assert!(app.paint_in(false).is_some());
+        app.apply(
+            Action::SetPaint {
+                middle: false,
+                on: false,
+            },
+            &ctx,
+        );
+        drop(&mut app);
+        assert_ne!(app.rootlist, rows, "with paint mode off, it lands");
+        app.apply(
+            Action::SetPaint {
+                middle: false,
+                on: true,
+            },
+            &ctx,
+        );
+
+        // Escape in a text box is the box's.
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        let search = accessible_node(&tree, "Search Your Library", Role::Button);
+        accessible_frame(
+            &ctx,
+            &mut app,
+            vec![accessible_action(search, AccessibleAction::Click, None)],
+        );
+        accessible_frame(&ctx, &mut app, vec![]);
+        assert!(ctx.text_edit_focused(), "the Library's search has the keys");
+        accessible_frame(&ctx, &mut app, vec![escape()]);
+        accessible_frame(&ctx, &mut app, vec![]);
+        assert!(app.paint_in(false).is_some(), "Escape left the box");
+        assert!(!ctx.text_edit_focused());
+        accessible_frame(&ctx, &mut app, vec![escape()]);
+        accessible_frame(&ctx, &mut app, vec![]);
+        assert!(app.paint_in(false).is_none(), "then ends paint mode");
+
+        // A pane that stops showing the Library ends its paint mode; the
+        // other keeps its own.
+        app.open(Page::Library);
+        for middle in [false, true] {
+            app.apply(Action::SetPaint { middle, on: true }, &ctx);
+        }
+        accessible_frame(&ctx, &mut app, vec![]);
+        assert!(app.paint_in(false).is_some() && app.paint_in(true).is_some());
+        app.apply(Action::SwapLibraryPage, &ctx);
+        assert_ne!(app.page(), &Page::Library);
+        assert!(app.paint_in(true).is_none(), "pane 1's Library went");
+        assert!(app.paint_in(false).is_some(), "pane 2's stays");
+        app.apply(Action::SwapLibraryPage, &ctx);
+        assert_eq!(app.page(), &Page::Library);
+        assert!(app.library_pane_page().is_some());
+        assert!(app.paint_in(false).is_none(), "pane 2's Library went");
+        assert!(
+            app.paint_in(true).is_none(),
+            "and pane 1's doesn't come back"
+        );
         app.backend.shutdown();
     }
 

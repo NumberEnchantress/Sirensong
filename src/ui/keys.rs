@@ -241,10 +241,46 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
             app.show_devices = false;
         } else if app.lyrics_fullscreen.is_some() {
             app.actions.push(Action::SetLyricsFullscreen(false));
-        } else if let Some(middle) = app.paint_escape_pane() {
-            // Paint mode ends, as Done ends it.
-            app.actions.push(Action::SetPaint { middle, on: false });
         }
+    }
+}
+
+/// Escape ends paint mode in the Library pane in use, as Done does, when it
+/// is not for anything else: a dialog, the color panel, the devices, full
+/// screen lyrics, a text box being typed in, a menu, the update window or
+/// picked songs. Only the main window's own: it runs before [`handle`],
+/// which closes some of those, and only where the main window is drawn.
+pub fn escape_paint(app: &mut App, ctx: &egui::Context) {
+    // egui lets go of a text box's focus as Escape comes in, before
+    // anything is drawn: whether one had it is kept from the frame before,
+    // once a frame, however many passes it takes.
+    let id = egui::Id::new("escape-paint-typing");
+    let frame = ctx.cumulative_frame_nr();
+    let (seen, typed, typing) = ctx
+        .data(|data| data.get_temp::<(u64, bool, bool)>(id))
+        .unwrap_or((u64::MAX, false, false));
+    let (typed, typing) = if seen == frame {
+        (typed, typing)
+    } else {
+        (typing, ctx.text_edit_focused())
+    };
+    ctx.data_mut(|data| data.insert_temp(id, (frame, typed, typing)));
+    if !ctx.input(|input| input.key_pressed(Key::Escape))
+        || typing
+        || typed
+        || app.soloist_view() != crate::app::SoloistView::App
+        || app.dialog.is_some()
+        || super::item_colour::shown(ctx)
+        || app.show_devices
+        || app.lyrics_fullscreen.is_some()
+        || app.show_update
+        || egui::Popup::is_any_open(ctx)
+        || app.picked_rows(app.keys_page()).is_some()
+    {
+        return;
+    }
+    if let Some(middle) = app.paint_escape_pane() {
+        app.actions.push(Action::SetPaint { middle, on: false });
     }
 }
 

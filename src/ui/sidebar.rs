@@ -3176,8 +3176,10 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                 .map(|row| row as usize)
                 .filter(|row| entries[*row].liked || entries[*row].editable);
             // Sidebar entries, including Liked Songs, drop between rows.
-            // Rows of several kinds keep their shared order: none moves.
+            // Rows of several kinds keep their shared order: none moves; nor
+            // do they while this pane paints, whatever another pane drags.
             let reordering = (!mixed || custom_order)
+                && !painting
                 && egui::DragAndDrop::has_payload_of_type::<DragEntry>(ui.ctx());
             // Over the middle of a folder's row, the row goes inside it.
             let into_folder = reordering
@@ -3779,7 +3781,9 @@ fn library_grid(
             && !grid_art.is_some_and(|art| art.contains(*pos))
     });
     let dragging_song = egui::DragAndDrop::has_payload_of_type::<DragTrack>(ui.ctx());
+    // Nothing moves while this pane paints, whatever another pane drags.
     let reordering = (filter.is_some() || custom_order)
+        && app.painting().is_none()
         && egui::DragAndDrop::has_payload_of_type::<DragEntry>(ui.ctx());
     // Over the middle of a folder's card, the card goes inside it.
     let into_folder = reordering

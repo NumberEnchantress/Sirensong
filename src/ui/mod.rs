@@ -47,6 +47,8 @@ use crate::theme::{self, Icon};
 pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let ctx = ui.ctx().clone();
     let ctx = &ctx;
+    app.end_hidden_paint(ctx);
+    keys::escape_paint(app, ctx);
     keys::handle(app, ctx);
     phone::panes::close_overlay(app, ctx);
     for path in winamp::dropped_skins(ctx) {

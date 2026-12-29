@@ -1915,6 +1915,12 @@ pub enum Action {
         middle: bool,
         colour: Option<String>,
     },
+    /// A colour chosen with More colors…, as its panel closes: it goes
+    /// first on that pane's paint bar.
+    KeepPaintColour {
+        middle: bool,
+        colour: String,
+    },
     /// A press in that pane's paint mode on the folder or playlist kept
     /// under `key`: it takes the paint colour, or, with it already, its
     /// automatic colour again. One step for Undo.

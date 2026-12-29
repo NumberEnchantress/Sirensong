@@ -9299,7 +9299,9 @@ impl App {
         use crate::folders::FolderEdit;
         self.redo_steps.clear();
         let Some(back) = back else {
-            self.undo_steps.clear();
+            // Colour steps are the settings' own, and still fit.
+            self.undo_steps
+                .retain(|step| matches!(step, UndoStep::Colour(_)));
             return;
         };
         // Translators: A notice after a change in the Library, with an Undo button.
@@ -9331,6 +9333,9 @@ impl App {
     /// shows itself and paint mode presses many in a row.
     fn remember_colour_step(&mut self, step: ColourStep) {
         self.redo_steps.clear();
+        // An older notice's Undo would now take back this press, not its
+        // own change.
+        self.toasts.retain(|toast| !toast.undo);
         self.undo_steps.push(UndoStep::Colour(step));
         if self.undo_steps.len() > UNDO_KEPT {
             self.undo_steps.remove(0);
@@ -9353,6 +9358,13 @@ impl App {
         }
     }
 
+    /// Color… changed the colour kept under `key` by hand: a paint press
+    /// on it taken back is not made again over that.
+    fn forget_colour_redo(&mut self, key: &str) {
+        self.redo_steps
+            .retain(|step| !matches!(step, UndoStep::Colour(step) if step.key == key));
+    }
+
     /// Paint mode in pane 1's Library (`middle`) or pane 2's, if it is on.
     pub(crate) fn paint_in(&self, middle: bool) -> Option<&crate::ui::item_colour::Paint> {
         self.paint[usize::from(middle)].as_ref()
@@ -9363,10 +9375,34 @@ impl App {
         self.paint_in(self.in_middle_library)
     }
 
-    /// The Library pane whose paint mode Escape ends: the one in use, where
-    /// both paint.
+    /// Whether pane 1 (`middle`) or pane 2 shows the Library, where paint
+    /// mode can be on.
+    fn library_shown_in(&self, middle: bool) -> bool {
+        if middle {
+            self.library_in_middle()
+        } else {
+            self.library_pane_shown() && self.library_pane_page().is_none()
+        }
+    }
+
+    /// Ends paint mode in a pane that no longer shows the Library, so it
+    /// doesn't come back on with it later.
+    pub(crate) fn end_hidden_paint(&mut self, ctx: &egui::Context) {
+        for middle in [false, true] {
+            if self.paint[usize::from(middle)].is_some() && !self.library_shown_in(middle) {
+                self.paint[usize::from(middle)] = None;
+                crate::ui::item_colour::close_paint_panel(ctx, middle);
+            }
+        }
+    }
+
+    /// The Library pane whose paint mode Escape ends: of those shown, the
+    /// one in use, where both paint.
     pub(crate) fn paint_escape_pane(&self) -> Option<bool> {
-        match (self.paint[0].is_some(), self.paint[1].is_some()) {
+        let on = |middle: bool| {
+            self.paint[usize::from(middle)].is_some() && self.library_shown_in(middle)
+        };
+        match (on(false), on(true)) {
             (true, true) => Some(!self.library_pane_keys),
             (side, middle) => (side || middle).then_some(middle),
         }
@@ -9435,8 +9471,10 @@ impl App {
     /// The Library has changed under the kept steps, from another device or
     /// a read: none of them fits any more.
     fn forget_library_steps(&mut self) {
-        self.undo_steps.clear();
-        self.redo_steps.clear();
+        // Colour steps are the settings' own, and still fit.
+        let colour = |step: &UndoStep| matches!(step, UndoStep::Colour(_));
+        self.undo_steps.retain(colour);
+        self.redo_steps.retain(colour);
         self.toast_error(
             gettext(
                 self.locale,
@@ -19638,7 +19676,10 @@ impl App {
                     });
                 self.in_middle_library(|app| app.apply(*inner, ctx));
             }
-            Action::LeaveLibraryPage => self.leave_library_page(),
+            Action::LeaveLibraryPage => {
+                self.leave_library_page();
+                self.end_hidden_paint(ctx);
+            }
             Action::SwapLibraryPage => {
                 let middle = self.middle_page().clone();
                 let held = self.library_pane_page().cloned();
@@ -19655,6 +19696,7 @@ impl App {
                     self.open(held.unwrap_or(Page::Library));
                     self.open_in_library_pane(middle);
                 }
+                self.end_hidden_paint(ctx);
             }
             Action::OpenSongRadio { uri, track } => self.open_song_radio(&uri, &track),
             Action::PrepareTint(url) => {
@@ -20876,12 +20918,14 @@ impl App {
                 }
             }
             Action::SetItemColour { key, colour } => {
+                self.forget_colour_redo(&key);
                 if self.settings.item_colours.get(&key) != Some(&colour) {
                     self.settings.item_colours.insert(key, colour);
                     self.mark_settings_dirty();
                 }
             }
             Action::ClearItemColour(key) => {
+                self.forget_colour_redo(&key);
                 if self.settings.item_colours.remove(&key).is_some() {
                     self.mark_settings_dirty();
                 }
@@ -20902,6 +20946,11 @@ impl App {
                     paint.choose(colour);
                 }
             }
+            Action::KeepPaintColour { middle, colour } => {
+                if let Some(paint) = &mut self.paint[usize::from(middle)] {
+                    paint.keep(colour);
+                }
+            }
             Action::PaintItem { middle, key } => {
                 if let Some(paint) = &mut self.paint[usize::from(middle)] {
                     let before = self.settings.item_colours.get(&key).cloned();
@@ -20912,7 +20961,9 @@ impl App {
                         .clone()
                         .filter(|colour| before.as_ref() != Some(colour));
                     if before != after {
-                        paint.painted.insert(key.clone());
+                        if let Some(colour) = &after {
+                            paint.painted.insert(key.clone(), colour.clone());
+                        }
                         self.set_item_colour(&key, after.clone());
                         if let Some(colour) = &after {
                             let recent = self.settings.recent_colours.clone();
@@ -52006,6 +52057,85 @@ mod tests {
             assert_eq!(app.toasts.len(), toasts, "{failure:?}");
             assert_eq!(app.rootlist_asked, asked + 1, "{failure:?} reads again");
         }
+    }
+
+    /// A press in paint mode is a step of its own for Undo (round 172): an
+    /// older notice's Undo goes, as it would now take back the press, not
+    /// its own change; a Library that changed underneath ends its own
+    /// steps, not the colours'; and a colour chosen with Color… after a
+    /// press was taken back is not overwritten by Redo.
+    #[test]
+    fn paint_presses_are_undo_steps_of_their_own() {
+        use crate::folders::{FolderEdit, Place};
+        let ctx = egui::Context::default();
+        let mut app = folder_app();
+        app.receive_rootlist(folder_tree());
+        app.apply(
+            Action::EditFolders(FolderEdit::MovePlaylist {
+                uri: "spotify:playlist:b".into(),
+                place: Place::InFolder("f1".into()),
+            }),
+            &ctx,
+        );
+        let moved = app.rootlist.clone();
+        assert!(
+            app.toasts.iter().any(|toast| toast.undo),
+            "Moved, with Undo"
+        );
+        let colour = |app: &App| app.settings.item_colours.get("folder:f1").cloned();
+        let pink = Some("#E85AB4".to_string());
+        app.apply(
+            Action::SetPaint {
+                middle: false,
+                on: true,
+            },
+            &ctx,
+        );
+        app.apply(
+            Action::SetPaintColour {
+                middle: false,
+                colour: pink.clone(),
+            },
+            &ctx,
+        );
+        app.apply(
+            Action::PaintItem {
+                middle: false,
+                key: "folder:f1".into(),
+            },
+            &ctx,
+        );
+        assert_eq!(colour(&app), pink);
+        assert!(
+            !app.toasts.iter().any(|toast| toast.undo),
+            "the move's notice no longer offers Undo"
+        );
+        app.apply(Action::Undo, &ctx);
+        assert_eq!(colour(&app), None, "the press is taken back");
+        assert_eq!(app.rootlist, moved, "not the move");
+        app.apply(Action::Redo, &ctx);
+        assert_eq!(colour(&app), pink);
+
+        // The Library changed underneath: its steps go, the colour's stay.
+        app.forget_library_steps();
+        assert!(app.can_undo());
+        app.apply(Action::Undo, &ctx);
+        assert_eq!(colour(&app), None);
+        assert!(!app.can_undo(), "the move's step went");
+        assert_eq!(app.rootlist, moved);
+        assert!(app.can_redo());
+
+        // Color… chooses another: Redo won't put the press's back over it.
+        app.apply(
+            Action::SetItemColour {
+                key: "folder:f1".into(),
+                colour: "#123456".into(),
+            },
+            &ctx,
+        );
+        assert!(!app.can_redo());
+        app.apply(Action::Redo, &ctx);
+        assert_eq!(colour(&app).as_deref(), Some("#123456"));
     }
 
     /// A move in the Library can be taken back and made again, on screen

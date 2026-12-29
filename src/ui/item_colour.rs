@@ -192,12 +192,17 @@ pub(crate) fn menu_item(
 }
 
 /// Closes the panel, keeping its colour, `chosen`, which goes first among
-/// the recent ones. A paint color goes among them once it paints something.
+/// the recent ones. A paint color goes among them once it paints something;
+/// it goes on the paint bar as the panel closes, so the colors passed on
+/// the way to it while dragging or typing don't fill the bar.
 fn close(app: &mut App, ctx: &egui::Context, open: &Open, chosen: Option<Color32>) {
-    if let Some(colour) = chosen
-        && open.paint.is_none()
-    {
-        app.actions.push(Action::RememberColour(hex(colour)));
+    match (chosen, open.paint) {
+        (Some(colour), None) => app.actions.push(Action::RememberColour(hex(colour))),
+        (Some(colour), Some(middle)) => app.actions.push(Action::KeepPaintColour {
+            middle,
+            colour: hex(colour),
+        }),
+        (None, _) => {}
     }
     forget(ctx);
 }
@@ -581,9 +586,9 @@ pub(crate) struct Paint {
     /// paint mode is on, so a color going first among the recent ones as it
     /// paints does not move them under the pointer.
     pub(crate) swatches: Vec<String>,
-    /// The keys of what was painted since paint mode came on, for its
-    /// count.
-    pub(crate) painted: std::collections::BTreeSet<String>,
+    /// What was given a color since paint mode came on, and the color,
+    /// for its count of those that still have it.
+    pub(crate) painted: std::collections::BTreeMap<String, String>,
 }
 
 impl Paint {
@@ -604,20 +609,36 @@ impl Paint {
         Self {
             colour: swatches.first().cloned(),
             swatches,
-            painted: std::collections::BTreeSet::new(),
+            painted: std::collections::BTreeMap::new(),
         }
     }
 
-    /// Chooses the color presses give; one from More colors… that is not
-    /// on the bar goes first on it.
+    /// Chooses the color presses give. More colors… chooses each color
+    /// it passes on the way, and puts the last on the bar with
+    /// [`Paint::keep`] as it closes.
     pub(crate) fn choose(&mut self, colour: Option<String>) {
-        if let Some(colour) = &colour
-            && !self.swatches.contains(colour)
-        {
-            self.swatches.insert(0, colour.clone());
+        self.colour = colour;
+    }
+
+    /// Puts `colour`, chosen with More colors…, first on the bar, unless it
+    /// is there already.
+    pub(crate) fn keep(&mut self, colour: String) {
+        if !self.swatches.contains(&colour) {
+            self.swatches.insert(0, colour);
             self.swatches.truncate(PAINT_SWATCHES);
         }
-        self.colour = colour;
+    }
+
+    /// How many folders and playlists were given a color since paint mode
+    /// came on and have it still, by `colours`, the settings' own colors.
+    pub(crate) fn painted_count(
+        &self,
+        colours: &std::collections::BTreeMap<String, String>,
+    ) -> usize {
+        self.painted
+            .iter()
+            .filter(|(key, colour)| colours.get(*key) == Some(*colour))
+            .count()
     }
 }
 
@@ -752,12 +773,13 @@ pub(crate) fn paint_bar(app: &mut App, ui: &mut egui::Ui) {
                         colour: None,
                     });
                 }
-                if !paint.painted.is_empty() {
+                let painted = paint.painted_count(&app.settings.item_colours);
+                if painted > 0 {
                     ui.add_space(4.0);
                     // Translators: On the bar of paint mode: how many folders
                     // and playlists were painted since it came on.
                     let count = gettext(locale, "Painted: {count}")
-                        .replace("{count}", &paint.painted.len().to_string());
+                        .replace("{count}", &painted.to_string());
                     theme::text(ui, count, theme::regular(12.5), palette.secondary);
                 }
                 ui.add_space(4.0);
