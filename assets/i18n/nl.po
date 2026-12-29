@@ -7431,3 +7431,8 @@ msgstr "Verwijderde playlists niet meer voor altijd bewaren?"
 #: src/app.rs:10243
 msgid "Restored as a new playlist, but its cover couldn't be put back. Its copy stays in the recycling bin, so Restore can try again."
 msgstr "Teruggezet als nieuwe playlist, maar de cover kon niet worden teruggezet. De kopie blijft in de prullenbak, zodat Terugzetten het opnieuw kan proberen."
+
+#. Translators: Restore was chosen for a playlist whose copy has left the recycling bin meanwhile, as when it was deleted for being old.
+#: src/app.rs:10113
+msgid "That playlist is no longer in the recycling bin."
+msgstr "Die playlist staat niet meer in de prullenbak."

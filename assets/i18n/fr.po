@@ -7471,3 +7471,8 @@ msgstr "Ne plus garder les playlists supprimées pour toujours ?"
 #: src/app.rs:10243
 msgid "Restored as a new playlist, but its cover couldn't be put back. Its copy stays in the recycling bin, so Restore can try again."
 msgstr "Restaurée comme nouvelle playlist, mais sa pochette n'a pas pu être remise. Sa copie reste dans la corbeille, pour que Restaurer puisse réessayer."
+
+#. Translators: Restore was chosen for a playlist whose copy has left the recycling bin meanwhile, as when it was deleted for being old.
+#: src/app.rs:10113
+msgid "That playlist is no longer in the recycling bin."
+msgstr "Cette playlist n'est plus dans la corbeille."

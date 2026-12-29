@@ -790,8 +790,13 @@ async fn remake(route: &impl Route, dir: &Path, key: &str, mut entry: Entry) -> 
             note(dir, key, &entry).await?;
         }
         if let Some(failed) = failed {
-            if gone(&failed) {
-                return forget_remake(dir, key, entry, failed).await;
+            // A 404 for an add is not trusted alone: the new playlist is
+            // forgotten only if reading it says it is gone too.
+            if gone(&failed)
+                && let Err(read) = self::playlist(route, &playlist.id).await
+                && gone(&read)
+            {
+                return forget_remake(dir, key, entry, read).await;
             }
             error = Some(failed);
             break;
@@ -1840,9 +1845,38 @@ mod tests {
         again.remade_as = Some(made());
         std::fs::remove_file(json_file(&dir, "p-1")).unwrap();
         keep(&dir, "p-1", &again, None).unwrap();
+        // Gone while adding, and reading it says so too: forgotten the
+        // same way. An add's 404 alone, with the playlist still readable,
+        // keeps it and what went in.
         let route = Fake::new(
             json_file(&dir, "p-1"),
-            vec![follow_answer(Ok(())), added(Err(status(410)))],
+            vec![
+                follow_answer(Ok(())),
+                added(Err(status(404))),
+                read_answer(Ok(made())),
+            ],
+        );
+        let ApiResponse::BinRecreated {
+            result: Ok(recreated),
+            ..
+        } = recreate(&route, &dir, "p-1".into(), ME).await
+        else {
+            panic!("kept");
+        };
+        assert!(recreated.error.as_ref().is_some_and(gone));
+        assert!(matches!(
+            route.requests().last(),
+            Some(ApiRequest::Playlist { id, .. }) if id == "n"
+        ));
+        let kept = read(&dir, "p-1").unwrap();
+        assert_eq!(kept.remade_as.map(|made| made.id).as_deref(), Some("n"));
+        let route = Fake::new(
+            json_file(&dir, "p-1"),
+            vec![
+                follow_answer(Ok(())),
+                added(Err(status(410))),
+                read_answer(Err(status(404))),
+            ],
         );
         let ApiResponse::BinRecreated {
             result: Err(error), ..

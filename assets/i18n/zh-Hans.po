@@ -7256,3 +7256,8 @@ msgstr "不再永久保留已删除的播放列表？"
 #: src/app.rs:10243
 msgid "Restored as a new playlist, but its cover couldn't be put back. Its copy stays in the recycling bin, so Restore can try again."
 msgstr "已恢复为新播放列表，但无法放回其封面。其副本仍留在回收站中，因此可以用恢复按钮再试一次。"
+
+#. Translators: Restore was chosen for a playlist whose copy has left the recycling bin meanwhile, as when it was deleted for being old.
+#: src/app.rs:10113
+msgid "That playlist is no longer in the recycling bin."
+msgstr "该播放列表已不在回收站中。"

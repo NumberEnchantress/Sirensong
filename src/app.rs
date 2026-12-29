@@ -10087,9 +10087,38 @@ impl App {
             account: account.unwrap_or_default(),
             prune: !self.settings.recycle_bin_forever,
             everywhere,
-            keep: self.restoring.keys().cloned().collect(),
+            keep: self.bin_keep(),
             generation: self.recycle_bin_generation,
         });
+    }
+
+    /// Copies no prune may take: those being put back, and the one a
+    /// Restore as a new playlist question is open for.
+    fn bin_keep(&self) -> Vec<String> {
+        let mut keep: Vec<String> = self.restoring.keys().cloned().collect();
+        if let Some(Dialog::RestoreAsNew { key, .. }) = &self.dialog {
+            keep.push(key.clone());
+        }
+        keep
+    }
+
+    /// The account and copy to put back, when it can be now; otherwise a
+    /// notice says why: gone from the bin, or nobody signed in (as with
+    /// no network).
+    fn restorable_from_bin(&mut self, key: &str) -> Option<(String, crate::recycle_bin::Shown)> {
+        let Some(shown) = self.recycle_bin.iter().find(|shown| shown.key == key).cloned() else {
+            self.toast_error(
+                // Translators: Restore was chosen for a playlist whose copy has left
+                // the recycling bin meanwhile, as when it was deleted for being old.
+                gettext(self.locale, "That playlist is no longer in the recycling bin.").into_owned(),
+            );
+            return None;
+        };
+        let Some(account) = self.user_id().map(str::to_string) else {
+            self.toast_error(gettext(self.locale, "You're offline").into_owned());
+            return None;
+        };
+        Some((account, shown))
     }
 
     /// Turns off Keep forever: old copies go at once, from every account's
@@ -10311,14 +10340,15 @@ impl App {
             }
             // The new playlist made before is gone from Spotify: forgotten
             // with the copy, so it can be made again.
+            // Asked before the bin is read again, so the read keeps it.
             Err(error) if crate::recycle_bin::gone(&error) => {
-                self.load_recycle_bin();
                 self.dialog = Some(Dialog::RestoreAsNew {
                     name: shown.as_ref().map(|shown| shown.name.clone()).unwrap_or_default(),
                     local: shown.as_ref().map_or(0, |shown| shown.local),
                     id: shown.as_ref().map(|shown| shown.id.clone()).unwrap_or_default(),
                     key,
                 });
+                self.load_recycle_bin();
             }
             Err(error) => self.toast_error(
                 // Translators: {error} is an error message.
@@ -21232,11 +21262,9 @@ impl App {
             }
             Action::RestoreFromBin(key) => {
                 // Put back only for the account signed in, with its color
-                // and folder place as shown now.
-                let account = self.user_id().map(str::to_string);
-                let shown = self.recycle_bin.iter().find(|shown| shown.key == key).cloned();
-                if let (Some(account), Some(shown)) = (account, shown)
-                    && !self.restoring.contains_key(&key)
+                // and folder place as shown now; a notice when it can't be.
+                if !self.restoring.contains_key(&key)
+                    && let Some((account, shown)) = self.restorable_from_bin(&key)
                 {
                     let id = shown.id.clone();
                     self.restoring.insert(key.clone(), shown);
@@ -21246,9 +21274,8 @@ impl App {
             }
             Action::RecreateFromBin(key) => {
                 self.dialog = None;
-                let shown = self.recycle_bin.iter().find(|shown| shown.key == key).cloned();
-                if let (Some(account), Some(shown)) = (self.user_id().map(str::to_string), shown)
-                    && !self.restoring.contains_key(&key)
+                if !self.restoring.contains_key(&key)
+                    && let Some((account, shown)) = self.restorable_from_bin(&key)
                 {
                     self.restoring.insert(key.clone(), shown);
                     self.backend
@@ -21290,7 +21317,7 @@ impl App {
                     // asked about, and Cancel keeps it on.
                     self.asking_bin_prune = true;
                     self.backend.send(Command::CountExpiredInBin {
-                        keep: self.restoring.keys().cloned().collect(),
+                        keep: self.bin_keep(),
                     });
                 }
             }
@@ -28954,6 +28981,61 @@ mod tests {
         app.backend.take_bin_requests();
         app.apply(Action::RestoreFromBin("x-1".into()), &ctx);
         assert!(app.backend.take_bin_requests().is_empty(), "no account signed in");
+        assert!(app.restoring.is_empty());
+        assert!(app.toasts.iter().any(|toast| toast.message == "You're offline"));
+    }
+
+    /// While Restore as a new playlist is asked about, no prune takes its
+    /// copy; a copy gone from the bin anyway says so instead of nothing.
+    #[test]
+    fn a_copy_asked_about_stays_and_a_missing_one_says_so() {
+        let mut app = listener_app();
+        let ctx = egui::Context::default();
+        app.settings.recycle_bin_forever = false;
+        let mut old = binned("c", None);
+        old.deleted_at = jiff::Timestamp::now().as_second() - 91 * 24 * 60 * 60;
+        app.recycle_bin = vec![old.clone()];
+        app.restoring.insert("c-1".into(), old);
+        app.backend.take_bin_commands();
+        app.handle_api(ApiResponse::BinRecreated {
+            key: "c-1".into(),
+            result: Err(crate::api::ApiError::Status {
+                status: 404,
+                message: "Not found".into(),
+            }),
+        });
+        assert!(matches!(&app.dialog, Some(Dialog::RestoreAsNew { key, .. }) if key == "c-1"));
+        assert_eq!(
+            app.backend.take_bin_commands(),
+            [BinCommand::Load {
+                prune: true,
+                everywhere: false,
+                keep: vec!["c-1".to_string()],
+            }]
+        );
+        // From Restore too: later reads keep it while the question is open.
+        app.restoring.insert("c-1".into(), binned("c", None));
+        app.handle_api(ApiResponse::BinRestored {
+            key: "c-1".into(),
+            result: Err(crate::api::ApiError::Status {
+                status: 410,
+                message: "Gone".into(),
+            }),
+        });
+        app.load_recycle_bin();
+        assert!(matches!(
+            app.backend.take_bin_commands().as_slice(),
+            [BinCommand::Load { keep, .. }] if keep == &["c-1".to_string()]
+        ));
+        app.recycle_bin.clear();
+        app.backend.take_bin_requests();
+        for action in [Action::RecreateFromBin("c-1".into()), Action::RestoreFromBin("c-1".into())] {
+            app.toasts.clear();
+            app.apply(action, &ctx);
+            assert!(app.toasts.iter().any(|toast| toast.message
+                == "That playlist is no longer in the recycling bin."));
+        }
+        assert!(app.backend.take_bin_requests().is_empty());
         assert!(app.restoring.is_empty());
     }
 
