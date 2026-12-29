@@ -13099,7 +13099,9 @@ mod tests {
             ("#E85AB480", "#E85AB4"),
             ("12345f", "#12345F"),
         ] {
+            // The clipboard answers two frames after the press, as eframe's does.
             press_paste(&mut app, &tree);
+            accessible_frame(&ctx, &mut app, vec![]);
             accessible_frame(&ctx, &mut app, vec![egui::Event::Paste(text.into())]);
             tree = accessible_frame(&ctx, &mut app, vec![]);
             assert_eq!(own(&app, "folder:f1").as_deref(), Some(kept), "{text}");
@@ -13109,9 +13111,11 @@ mod tests {
         accessible_frame(&ctx, &mut app, vec![egui::Event::Paste("#12".into())]);
         tree = accessible_frame(&ctx, &mut app, vec![]);
         assert_eq!(own(&app, "folder:f1").as_deref(), Some("#12345F"));
-        // A paste a frame later than that is not the panel's.
+        // With no answer within a second, a later paste is not the panel's.
         press_paste(&mut app, &tree);
-        accessible_frame(&ctx, &mut app, vec![]);
+        for _ in 0..90 {
+            accessible_frame(&ctx, &mut app, vec![]);
+        }
         accessible_frame(&ctx, &mut app, vec![egui::Event::Paste("#000000".into())]);
         accessible_frame(&ctx, &mut app, vec![]);
         assert_eq!(

@@ -23399,6 +23399,8 @@ impl App {
             self.actions.push(Action::SetLyricsFullscreen(true));
         }
         if self.settings.winamp_window {
+            // The skin windows draw no colour panel: one left open closes.
+            crate::ui::item_colour::close_if_open(self, &ui.ctx().clone());
             crate::ui::winamp::show(self, ui);
         } else {
             self.pane_rects.clear();

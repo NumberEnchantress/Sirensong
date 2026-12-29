@@ -30,6 +30,9 @@ pub(crate) struct Open {
     frame: u64,
 }
 
+/// How long Paste waits for the clipboard, in seconds.
+const PASTE_WAIT: f64 = 1.0;
+
 fn panel_id() -> egui::Id {
     egui::Id::new("item-colour-panel")
 }
@@ -114,7 +117,7 @@ pub(crate) fn open(app: &mut App, ctx: &egui::Context, key: String, name: String
     };
     ctx.data_mut(|data| {
         data.remove::<String>(panel_id().with("hex"));
-        data.remove::<u64>(panel_id().with("paste"));
+        data.remove::<f64>(panel_id().with("paste"));
         data.insert_temp(panel_id(), open);
     });
 }
@@ -148,7 +151,7 @@ fn close(app: &mut App, ctx: &egui::Context, chosen: Option<Color32>) {
     ctx.data_mut(|data| {
         data.remove::<Open>(panel_id());
         data.remove::<String>(panel_id().with("hex"));
-        data.remove::<u64>(panel_id().with("paste"));
+        data.remove::<f64>(panel_id().with("paste"));
         data.remove::<(egui::ViewportId, u64)>(drawn_id());
         data.remove::<(Color32, egui::ecolor::HsvaGamma)>(panel_id().with("hsv"));
     });
@@ -315,22 +318,25 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
     let colour = own.or(open.automatic).unwrap_or(palette.accent);
     let mut chosen: Option<Color32> = None;
     let (mut done, mut automatic) = (false, false);
-    // What Paste asked the clipboard for arrives as the next frame's
-    // paste; whether it does or not, a paste after that is not the panel's.
+    // What Paste asks the clipboard for comes back a frame or two later as
+    // a paste event. The first paste within a second of asking is the
+    // panel's; with none by then, a later paste is not.
     let paste_id = panel_id().with("paste");
-    let frame = ctx.cumulative_frame_nr();
-    if ctx
-        .data(|data| data.get_temp::<u64>(paste_id))
-        .is_some_and(|asked| asked != frame)
-    {
-        ctx.data_mut(|data| data.remove::<u64>(paste_id));
-        if let Some(pasted) = ctx.input(|input| {
+    let now = ctx.input(|input| input.time);
+    if let Some(asked) = ctx.data(|data| data.get_temp::<f64>(paste_id)) {
+        let pasted = ctx.input(|input| {
             input.events.iter().find_map(|event| match event {
-                egui::Event::Paste(text) => parse_colour(text),
+                egui::Event::Paste(text) => Some(parse_colour(text)),
                 _ => None,
             })
-        }) {
-            chosen = Some(pasted);
+        });
+        if let Some(pasted) = pasted {
+            ctx.data_mut(|data| data.remove::<f64>(paste_id));
+            chosen = pasted;
+        } else if now - asked > PASTE_WAIT {
+            ctx.data_mut(|data| data.remove::<f64>(paste_id));
+        } else {
+            ctx.request_repaint();
         }
     }
     let (position, pivot) = super::widgets::beside(open.anchor, ctx.content_rect());
@@ -395,7 +401,7 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
                     if theme::soft_button(ui, &palette, None, &gettext(locale, "Paste"), false)
                         .clicked()
                     {
-                        ui.data_mut(|data| data.insert_temp(paste_id, frame));
+                        ui.data_mut(|data| data.insert_temp(paste_id, now));
                         ui.ctx()
                             .send_viewport_cmd(egui::ViewportCommand::RequestPaste);
                     }
@@ -456,7 +462,7 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
                 });
             });
         });
-    let viewport = ctx.viewport_id();
+    let (viewport, frame) = (ctx.viewport_id(), ctx.cumulative_frame_nr());
     ctx.data_mut(|data| data.insert_temp(drawn_id(), (viewport, frame)));
     if let Some(picked) = chosen
         && own != Some(picked)
