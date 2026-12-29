@@ -75,6 +75,12 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
                 Action::ToggleQueuePanel,
             );
         }
+        // Ctrl+F5 reads everything on show again; F5 the page in focus.
+        key(Modifiers::COMMAND, Key::F5, Action::RefreshAll);
+        let focused = app.keys_page().clone();
+        if App::page_can_refresh(&focused) && !app.page_refreshing(&focused) {
+            key(Modifiers::NONE, Key::F5, Action::Reload(focused));
+        }
         key(Modifiers::COMMAND, Key::F, Action::FocusSearch);
         key(Modifiers::COMMAND, Key::B, Action::ToggleSidebar);
         key(Modifiers::COMMAND, Key::Comma, Action::Open(Page::Settings));
@@ -381,6 +387,16 @@ pub fn shortcuts(locale: Locale) -> Vec<(Cow<'static, str>, Cow<'static, str>)> 
                 "Cmd+Z  /  Cmd+Shift+Z",
             )),
             gettext(locale, "Undo or redo a Library change"),
+        ),
+        (
+            keys("F5"),
+            // Translators: Shortcuts list: F5 reads the page in focus again.
+            gettext(locale, "Refresh the page in focus"),
+        ),
+        (
+            keys(platform_shortcut("Ctrl+F5", "Cmd+F5")),
+            // Translators: Shortcuts list: reads the Library, every open pane, the queue and the devices again.
+            gettext(locale, "Refresh everything"),
         ),
         (keys("Alt+Shift+D"), gettext(locale, "Vacuum on or off")),
         // Temporary (round 142): goes with Action::NextVisWithWave.

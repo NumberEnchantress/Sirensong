@@ -6712,3 +6712,28 @@ msgstr "Opnieuw doen (Ctrl+Y)"
 #: src/ui/topbar.rs:332
 msgid "Redo (Cmd+Shift+Z)"
 msgstr "Opnieuw doen (Cmd+Shift+Z)"
+
+#. Button over a page in any pane: reads what that page shows from Spotify again. F5 is its key.
+#: src/ui/mod.rs:703
+msgid "Refresh (F5)"
+msgstr "Vernieuwen (F5)"
+
+#. Top bar button: reads the Library, every open pane, the queue and the devices from Spotify again.
+#: src/ui/topbar.rs:365
+msgid "Refresh everything (Ctrl+F5)"
+msgstr "Alles vernieuwen (Ctrl+F5)"
+
+#. Top bar button: reads the Library, every open pane, the queue and the devices from Spotify again.
+#: src/ui/topbar.rs:367
+msgid "Refresh everything (Cmd+F5)"
+msgstr "Alles vernieuwen (Cmd+F5)"
+
+#. Shortcuts list: F5 reads the page in focus again.
+#: src/ui/keys.rs:394
+msgid "Refresh the page in focus"
+msgstr "De pagina met focus vernieuwen"
+
+#. Shortcuts list: reads the Library, every open pane, the queue and the devices again.
+#: src/ui/keys.rs:399
+msgid "Refresh everything"
+msgstr "Alles vernieuwen"

@@ -1737,6 +1737,9 @@ pub enum Action {
     },
     ToggleShowAllTop(String),
     Reload(Page),
+    /// Reads again what is on show: the Library, the page in every pane,
+    /// the queue and the devices. A page still being read is left to finish.
+    RefreshAll,
     SignIn,
     CancelSignIn,
     SignOut,

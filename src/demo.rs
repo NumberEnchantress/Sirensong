@@ -7759,8 +7759,9 @@ mod tests {
     }
 
     /// Either pane holds any page but the Library, with no two widgets
-    /// sharing an id, under the same row: the Library, back, forward and
-    /// the two changing places.
+    /// sharing an id, under the same row: the Library, back, forward,
+    /// Refresh and the two changing places. Pane 1 has it beside the
+    /// Library too.
     #[test]
     fn the_two_panes_are_equals() {
         use egui::accesskit::{Action as Do, Role};
@@ -7808,11 +7809,34 @@ mod tests {
         assert_eq!(app.page(), &Page::Library);
         assert_eq!(app.library_pane_page(), Some(&Page::Game));
 
-        // Beside the Library in pane 2, the top bar and the Library's own
-        // grip serve, and the page keeps its height.
+        // Beside the Library in pane 2, pane 1 keeps its own row (round
+        // 161: "Pane 1 has no top bar controls which is a painn").
         app.apply(Action::SwapLibraryPage, &ctx);
         assert_eq!(app.page(), &Page::Game);
         assert_eq!(app.library_pane_page(), None);
+        accessible_frame(&ctx, &mut app, vec![]);
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        assert_eq!(count(&tree, "Show the Library here"), 1);
+        assert_eq!(count(&tree, "Swap the panes"), 1, "pane 1's");
+        assert_eq!(count(&tree, "Refresh (F5)"), 0, "the game is not read");
+
+        // With pane 2 hidden, the row stays, and a page read from Spotify
+        // has Refresh in it, which reads that page again.
+        app.open(one.clone());
+        app.settings.sidebar_visible = false;
+        accessible_frame(&ctx, &mut app, vec![]);
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        assert_eq!(count(&tree, "Show the Library here"), 1);
+        assert_eq!(count(&tree, "Swap the panes"), 0, "no pane 2 to swap with");
+        assert_eq!(
+            count(&tree, "Refresh (F5)") + count(&tree, "Refreshing…"),
+            1,
+            "Refresh, or its wait while the playlist loads"
+        );
+
+        // The Library in the middle has its own header and no row.
+        app.settings.sidebar_visible = true;
+        app.open(Page::Library);
         accessible_frame(&ctx, &mut app, vec![]);
         let tree = accessible_frame(&ctx, &mut app, vec![]);
         assert_eq!(count(&tree, "Show the Library here"), 0);
@@ -13752,6 +13776,7 @@ mod tests {
                 "Forward",
                 "Undo",
                 "Redo",
+                "Refresh everything",
                 FIELD,
                 "Queue",
                 "Lyrics",
@@ -13835,7 +13860,7 @@ mod tests {
             );
             // Back, Forward and the arrows, the field, the tiles, the
             // version, then the buttons on the right.
-            let arrows_end = ["Undo", "Redo"]
+            let arrows_end = ["Undo", "Redo", "Refresh everything"]
                 .iter()
                 .filter_map(|name| at(&found, name).map(|(_, x1)| x1))
                 .fold(f64::NAN, f64::max);

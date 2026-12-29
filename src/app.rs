@@ -10654,8 +10654,84 @@ impl App {
         });
     }
 
+    /// Whether a pane's Refresh button can read `page` again: the pages read
+    /// from Spotify.
+    pub(crate) fn page_can_refresh(page: &Page) -> bool {
+        !matches!(
+            page,
+            Page::Search | Page::Settings | Page::Game | Page::LocalFiles
+        )
+    }
+
+    /// Whether `page` is being read now, so its Refresh button waits.
+    pub(crate) fn page_refreshing(&self, page: &Page) -> bool {
+        match page {
+            Page::Library => self.library.playlists_loading_since.is_some(),
+            Page::Playlist(id) => self
+                .playlist_pages
+                .get(id)
+                .is_some_and(|playlist| playlist.items.loading),
+            Page::LikedSongs => self.library.liked.loading,
+            Page::Albums => self.library.albums.loading,
+            Page::Artists => self.library.artists.loading,
+            Page::Podcasts => self.library.shows.loading,
+            Page::Episodes => self.library.episodes.loading,
+            Page::Show(id) => self
+                .show_pages
+                .get(id)
+                .is_some_and(|show| show.episodes.loading),
+            Page::Queue => self.queue.is_loading(),
+            _ => false,
+        }
+    }
+
+    /// The pages on show, pane 1's first, then the Library's pane and the
+    /// panes after pane 1, each once.
+    pub(crate) fn pages_on_show(&self) -> Vec<Page> {
+        let mut pages = vec![self.middle_page().clone()];
+        if self.library_pane_shown() {
+            pages.push(self.library_pane_page().cloned().unwrap_or(Page::Library));
+        }
+        pages.extend(
+            (0..self.extra_panes.len()).filter_map(|index| self.extra_pane_page(index).cloned()),
+        );
+        let mut seen = Vec::new();
+        pages.retain(|page| {
+            let new = !seen.contains(page);
+            seen.push(page.clone());
+            new
+        });
+        pages
+    }
+
+    /// The top bar's Refresh: what is on screen first, then the Library, the
+    /// queue and the devices. A page already being read is not asked again,
+    /// so a second press while one runs changes nothing, and a playlist with
+    /// changes still on their way waits for them before it is read.
+    fn refresh_all(&mut self) {
+        let mut pages = self.pages_on_show();
+        if !pages.contains(&Page::Library) {
+            pages.push(Page::Library);
+        }
+        for page in pages {
+            if page != Page::Queue && Self::page_can_refresh(&page) && !self.page_refreshing(&page)
+            {
+                self.reload(page);
+            }
+        }
+        // Each is asked once: neither is asked again while it is on its way.
+        self.refresh_queue(false);
+        self.refresh_devices();
+    }
+
     fn reload(&mut self, page: Page) {
         match &page {
+            // The list shown stays until the new one is whole, and the
+            // playlists made or removed here are held over it.
+            Page::Library => {
+                self.load_playlists();
+                return;
+            }
             Page::Home => self.load_home(true),
             Page::TopSongs => self.load_top_songs(true),
             Page::NewReleases => {
@@ -17060,22 +17136,30 @@ impl App {
         let Some(page) = self.playlist_pages.get(playlist_id) else {
             return Vec::new();
         };
-        page.items
-            .items
-            .iter()
+        let rows = &page.items.items;
+        rows.iter()
             .enumerate()
             .filter(|(position, row)| pick(*position, row))
-            .filter_map(|(_, row)| {
+            .filter_map(|(position, row)| {
                 let uri = row.playable()?.uri().to_string();
                 let local = row
                     .added_at
                     .as_ref()
                     .is_some_and(|added_at| stamps.contains(added_at));
-                Some(RemovalMark {
+                let mut mark = RemovalMark {
                     uri,
                     added_at: row.added_at.clone(),
                     local,
-                })
+                    place: None,
+                };
+                mark.place = Some(CopyPlace {
+                    nth: rows[..position]
+                        .iter()
+                        .filter(|row| mark.matches(row))
+                        .count(),
+                    copies: rows.iter().filter(|row| mark.matches(row)).count(),
+                });
+                Some(mark)
             })
             .collect()
     }
@@ -17129,6 +17213,7 @@ impl App {
                         uri: uri.clone(),
                         added_at: Some(added_at),
                         local: false,
+                        place: None,
                     };
                     let dropped = self.drop_removed_rows(playlist_id, std::slice::from_ref(&mark));
                     if let Some(playlists) = self.library.playlists.get_mut()
@@ -17186,10 +17271,69 @@ impl App {
         let Some(page) = self.playlist_pages.get_mut(playlist_id) else {
             return 0;
         };
+        let rows = &mut page.items.items;
         let mut removed = 0u32;
-        for mark in marks {
-            if let Some(at) = page.items.items.iter().rposition(|row| mark.matches(row)) {
-                page.items.items.remove(at);
+        // Copies of one song with one `added_at` are counted: as many go as
+        // were picked, and none once a read already shows them gone, so the
+        // copy that was kept stays. The picked ones go first, the last
+        // first, so the places of the others hold.
+        let mut placed: Vec<&RemovalMark> =
+            marks.iter().filter(|mark| mark.place.is_some()).collect();
+        placed.sort_by_key(|mark| std::cmp::Reverse(mark.place.map(|place| place.nth)));
+        let mut done: Vec<&RemovalMark> = Vec::new();
+        for mark in placed {
+            if done
+                .iter()
+                .any(|other| other.uri == mark.uri && other.added_at == mark.added_at)
+            {
+                continue;
+            }
+            done.push(mark);
+            let same: Vec<&RemovalMark> = marks
+                .iter()
+                .filter(|other| {
+                    other.place.is_some()
+                        && other.uri == mark.uri
+                        && other.added_at == mark.added_at
+                })
+                .collect();
+            let copies = same
+                .iter()
+                .filter_map(|other| other.place.map(|place| place.copies))
+                .max()
+                .unwrap_or(0);
+            let mut shown: Vec<usize> = (0..rows.len())
+                .filter(|&at| mark.matches(&rows[at]))
+                .collect();
+            let mut extra = shown
+                .len()
+                .saturating_sub(copies.saturating_sub(same.len()));
+            let mut nths: Vec<usize> = same
+                .iter()
+                .filter_map(|other| other.place.map(|place| place.nth))
+                .collect();
+            nths.sort_unstable_by(|a, b| b.cmp(a));
+            for nth in nths {
+                if extra == 0 {
+                    break;
+                }
+                if nth < shown.len() {
+                    rows.remove(shown.remove(nth));
+                    extra -= 1;
+                    removed += 1;
+                }
+            }
+            while extra > 0
+                && let Some(at) = shown.pop()
+            {
+                rows.remove(at);
+                extra -= 1;
+                removed += 1;
+            }
+        }
+        for mark in marks.iter().filter(|mark| mark.place.is_none()) {
+            if let Some(at) = rows.iter().rposition(|row| mark.matches(row)) {
+                rows.remove(at);
                 removed += 1;
             }
         }
@@ -17546,11 +17690,14 @@ impl App {
     }
 
     /// How a playlist row stands with Spotify, when shown changes are on.
+    /// The row's `position` in the playlist tells copies of a song alike
+    /// apart.
     pub(crate) fn row_sync(
         &self,
         playlist_id: &str,
         song: &str,
         added_at: Option<&str>,
+        position: Option<usize>,
     ) -> Option<RowSync> {
         if !self.settings.show_pending_sync {
             return None;
@@ -17562,7 +17709,13 @@ impl App {
         // A removal on its way says more than the add that put the row in.
         if let Some(sync) = changes
             .clone()
-            .filter(|change| change.marks_song(song, added_at))
+            .filter(|change| {
+                let rows = self
+                    .playlist_pages
+                    .get(playlist_id)
+                    .map(|page| page.items.items.as_slice());
+                change.marks_row(song, added_at, position, rows)
+            })
             .find_map(PlaylistChange::row_sync)
         {
             return Some(sync);
@@ -19277,6 +19430,7 @@ impl App {
                 }
             }
             Action::Reload(page) => self.reload(page),
+            Action::RefreshAll => self.refresh_all(),
             Action::SignIn => {
                 // The Client ID typed on the sign-in screen is kept for the
                 // next sign-in, as Settings keeps it.
@@ -22750,6 +22904,18 @@ pub(crate) struct RemovalMark {
     /// The row came from an add made here: its `added_at` is this app's own
     /// stamp, and Spotify's read of the row has another.
     pub(crate) local: bool,
+    /// Where the row stood among the copies of its song with the same
+    /// `added_at` (which alone can't tell them apart), when it was picked.
+    /// `None`: whichever copy, the last first.
+    pub(crate) place: Option<CopyPlace>,
+}
+
+/// Which of several rows a [`RemovalMark`] matches is the one picked: the
+/// `nth` (from 0) of `copies` there were when it was picked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct CopyPlace {
+    pub(crate) nth: usize,
+    pub(crate) copies: usize,
 }
 
 impl RemovalMark {
@@ -22848,13 +23014,33 @@ impl PlaylistChange {
         row_added_at == Some(added_at.as_str()) && uris.iter().any(|uri| uri == song)
     }
 
-    /// Whether `song`, added at `row_added_at`, is a row this removal picked.
-    fn marks_song(&self, song: &str, row_added_at: Option<&str>) -> bool {
-        let ChangeKind::Remove { rows } = &self.kind else {
+    /// Whether `song`, added at `row_added_at`, is a row this removal
+    /// picked. Of copies alike, only the one picked is, when the row's
+    /// `position` among the page's `rows` is known.
+    fn marks_row(
+        &self,
+        song: &str,
+        row_added_at: Option<&str>,
+        position: Option<usize>,
+        rows: Option<&[PlaylistItem]>,
+    ) -> bool {
+        let ChangeKind::Remove { rows: marks } = &self.kind else {
             return false;
         };
-        rows.iter()
-            .any(|mark| mark.uri == song && mark.added_at.as_deref() == row_added_at)
+        marks.iter().any(|mark| {
+            mark.uri == song
+                && mark.added_at.as_deref() == row_added_at
+                && match (mark.place, position, rows) {
+                    (Some(place), Some(position), Some(rows)) if position < rows.len() => {
+                        rows[..position]
+                            .iter()
+                            .filter(|row| mark.matches(row))
+                            .count()
+                            == place.nth
+                    }
+                    _ => true,
+                }
+        })
     }
 
     fn row_sync(&self) -> Option<RowSync> {
@@ -22996,7 +23182,7 @@ fn moved_index(index: usize, from: usize, to: usize) -> usize {
     }
 }
 
-pub const FORK_VERSION: &str = "v160";
+pub const FORK_VERSION: &str = "v161";
 
 #[cfg(test)]
 #[test]
@@ -25216,6 +25402,59 @@ mod tests {
     /// A header read over the streaming session carries no public flag,
     /// and the edit dialog fills its switch from it, so the library list's
     /// answer stands in.
+    /// The top bar's Refresh reads each page on show once, and the Library;
+    /// a second press while they are on their way asks nothing more. F5's
+    /// Refresh reads only the page it names.
+    #[test]
+    fn refresh_everything_reads_what_is_on_show_once() {
+        let mut app = headless_app();
+        app.network_reachable = true;
+        app.settings.sidebar_visible = true;
+        app.playlist_pages.insert(
+            "pl1".into(),
+            PlaylistPage {
+                generation: 1,
+                ..Default::default()
+            },
+        );
+        app.open(Page::Playlist("pl1".into()));
+        app.playlist_pages.get_mut("pl1").unwrap().items.loading = false;
+        app.library.playlists = Loadable::Loaded(Vec::new());
+        app.library.playlists_loading_since = None;
+        app.backend.take_playlist_item_requests();
+        assert_eq!(
+            app.pages_on_show(),
+            vec![Page::Playlist("pl1".into()), Page::Library]
+        );
+        let ctx = egui::Context::default();
+        app.apply(Action::RefreshAll, &ctx);
+        let first_pages = |asked: Vec<(String, u32, u64)>| {
+            asked
+                .into_iter()
+                .filter(|(id, offset, _)| id == "pl1" && *offset == 0)
+                .count()
+        };
+        assert_eq!(first_pages(app.backend.take_playlist_item_requests()), 1);
+        assert!(app.page_refreshing(&Page::Playlist("pl1".into())));
+        assert!(app.page_refreshing(&Page::Library), "the Library is read");
+        app.apply(Action::RefreshAll, &ctx);
+        assert_eq!(
+            first_pages(app.backend.take_playlist_item_requests()),
+            0,
+            "a second press asks nothing"
+        );
+
+        // A page's own Refresh: the Library is left alone.
+        app.playlist_pages.get_mut("pl1").unwrap().items.loading = false;
+        app.library.playlists_loading_since = None;
+        app.apply(Action::Reload(Page::Playlist("pl1".into())), &ctx);
+        assert_eq!(first_pages(app.backend.take_playlist_item_requests()), 1);
+        assert!(!app.page_refreshing(&Page::Library));
+        assert!(!App::page_can_refresh(&Page::Settings));
+        assert!(App::page_can_refresh(&Page::Library));
+        app.backend.shutdown();
+    }
+
     #[test]
     fn a_header_without_a_public_flag_takes_the_library_lists() {
         let mut app = headless_app();
@@ -43099,10 +43338,10 @@ mod tests {
         // Shown changes keep the row, dimmed, until Spotify answers.
         assert_eq!(app.playlist_pages["edit"].items.total, Some(2));
         assert_eq!(
-            app.row_sync("edit", "spotify:track:remove", None),
+            app.row_sync("edit", "spotify:track:remove", None, None),
             Some(RowSync::Removing)
         );
-        assert_eq!(app.row_sync("edit", "spotify:track:keep", None), None);
+        assert_eq!(app.row_sync("edit", "spotify:track:keep", None, None), None);
         confirm_removals(&mut app, "edit");
         let page = &app.playlist_pages["edit"];
         assert_eq!(page.items.total, Some(1));
@@ -43409,6 +43648,67 @@ mod tests {
             ["spotify:track:twice", "spotify:track:keep"]
         );
         assert_eq!(app.playlist_pages["edit"].items.total, Some(2));
+    }
+
+    /// Two copies of one song added at the same time: only the one picked
+    /// dims and goes, and a read that already shows it gone keeps the other
+    /// (round 161; before, both dimmed, and the last went).
+    #[test]
+    fn of_two_copies_added_together_only_the_picked_one_dims_and_goes() {
+        let mut app = headless_app();
+        app.backend.set_offline(true);
+        playlist_with_rows(
+            &mut app,
+            &[
+                "spotify:track:twice",
+                "spotify:track:keep",
+                "spotify:track:twice",
+            ],
+        );
+        let stamp = "2026-12-01T00:00:00Z";
+        let page = app.playlist_pages.get_mut("edit").unwrap();
+        for row in &mut page.items.items {
+            row.added_at = Some(stamp.into());
+        }
+        app.apply(
+            Action::RemoveFromPlaylist {
+                playlist_id: "edit".into(),
+                uris: vec!["spotify:track:twice".into()],
+                positions: vec![0],
+            },
+            &egui::Context::default(),
+        );
+        let twice = "spotify:track:twice";
+        assert_eq!(
+            app.row_sync("edit", twice, Some(stamp), Some(0)),
+            Some(RowSync::Removing)
+        );
+        assert_eq!(app.row_sync("edit", twice, Some(stamp), Some(2)), None);
+        confirm_removals(&mut app, "edit");
+        assert_eq!(row_uris(&app), ["spotify:track:keep", twice]);
+
+        // A fresh read without the picked copy keeps the other.
+        let fresh = |rows: &[&str]| {
+            rows.iter()
+                .map(|uri| {
+                    let mut row = cached_playlist_row(uri);
+                    row.added_at = Some(stamp.into());
+                    row
+                })
+                .collect::<Vec<_>>()
+        };
+        let page = app.playlist_pages.get_mut("edit").unwrap();
+        page.items.items = fresh(&["spotify:track:keep", twice]);
+        page.items.total = Some(2);
+        app.reconcile_playlist_changes();
+        assert_eq!(row_uris(&app), ["spotify:track:keep", twice]);
+
+        // A read lagging behind Spotify loses only the picked copy.
+        let page = app.playlist_pages.get_mut("edit").unwrap();
+        page.items.items = fresh(&[twice, "spotify:track:keep", twice]);
+        page.items.total = Some(3);
+        app.reconcile_playlist_changes();
+        assert_eq!(row_uris(&app), ["spotify:track:keep", twice]);
     }
 
     /// With shown changes off, removed rows leave the screen at once.
@@ -50920,7 +51220,7 @@ mod tests {
             .items
             .iter()
             .find(|row| row.playable().map(PlayableItem::uri) == Some("spotify:track:honey"))?;
-        app.row_sync("best", "spotify:track:honey", row.added_at.as_deref())
+        app.row_sync("best", "spotify:track:honey", row.added_at.as_deref(), None)
     }
 
     fn toast_texts(app: &App) -> Vec<&str> {
@@ -51354,7 +51654,7 @@ mod tests {
         let write = remove_from_best(&mut app, "spotify:track:one").expect("followed");
         assert_eq!(rows_of_best(&app), ["spotify:track:one"]);
         assert_eq!(
-            app.row_sync("best", "spotify:track:one", None),
+            app.row_sync("best", "spotify:track:one", None, None),
             Some(RowSync::Removing)
         );
         assert_eq!(app.playlist_sync("best"), Some(RowSync::Waiting));
@@ -51367,7 +51667,7 @@ mod tests {
         });
         assert!(rows_of_best(&app).is_empty());
         assert_eq!(app.playlist_pages["best"].items.total, Some(0));
-        assert_eq!(app.row_sync("best", "spotify:track:one", None), None);
+        assert_eq!(app.row_sync("best", "spotify:track:one", None, None), None);
 
         // A read that lags behind Spotify does not bring it back.
         let page = app.playlist_pages.get_mut("best").unwrap();
@@ -51448,7 +51748,7 @@ mod tests {
             message: String::new(),
             result: Err(crate::api::ApiError::QuotaExhausted),
         });
-        assert_eq!(app.row_sync("best", "spotify:track:one", None), None);
+        assert_eq!(app.row_sync("best", "spotify:track:one", None, None), None);
         assert_eq!(app.playlist_sync("best"), None);
         assert!(
             toast_texts(&app)

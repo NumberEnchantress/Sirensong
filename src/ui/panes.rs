@@ -226,7 +226,8 @@ fn extra_pane(app: &mut App, ui: &mut egui::Ui, index: usize) {
     ui.advance_cursor_after_rect(ui.available_rect_before_wrap());
 }
 
-/// The buttons over extra pane `index`: back, forward, move and close.
+/// The buttons over extra pane `index`: back, forward, Refresh, move and
+/// close.
 fn row(app: &mut App, ui: &mut egui::Ui, index: usize) {
     let palette = app.palette;
     let locale = app.locale;
@@ -262,6 +263,16 @@ fn row(app: &mut App, ui: &mut egui::Ui, index: usize) {
         if button(ui, Icon::ChevronRight, forward, &gettext(locale, "Forward")) {
             app.actions
                 .push(Action::InPane(index, Box::new(Action::Forward)));
+        }
+        let page = app
+            .in_extra_pane(index, |app| app.page().clone())
+            .filter(App::page_can_refresh);
+        if let Some(page) = page {
+            let (enabled, label) = super::refresh_button_state(app, &page);
+            if button(ui, Icon::Refresh, enabled, &label) {
+                app.actions
+                    .push(Action::InPane(index, Box::new(Action::Reload(page))));
+            }
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 2.0;

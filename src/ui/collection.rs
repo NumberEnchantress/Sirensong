@@ -1285,7 +1285,10 @@ fn table_contents(app: &mut App, ui: &mut egui::Ui, table: Table<'_>) {
                 position: playlist_position(&table, index),
                 sync: sync_playlist
                     .as_deref()
-                    .and_then(|id| app.row_sync(id, item.uri(), added_at.as_deref())),
+                    .and_then(|id| {
+                        let position = playlist_position(&table, index).map(|at| at as usize);
+                        app.row_sync(id, item.uri(), added_at.as_deref(), position)
+                    }),
                 repeats: &[],
             },
         );

@@ -1800,7 +1800,7 @@ fn held_page(app: &mut App, ui: &mut egui::Ui) {
 }
 
 /// The row over a page in either pane: the Library, back and forward among
-/// that pane's pages, and the two panes changing places; pane 2's, the one
+/// that pane's pages, Refresh, and the two panes changing places; pane 2's, the one
 /// beside the middle (`second`), can also be hidden.
 pub(super) fn pane_row(app: &mut App, ui: &mut egui::Ui, second: bool) {
     let palette = app.palette;
@@ -1865,6 +1865,22 @@ pub(super) fn pane_row(app: &mut App, ui: &mut egui::Ui, second: bool) {
                     Action::InLibraryPane(Box::new(action))
                 } else {
                     action
+                });
+            }
+        }
+        let page = if second {
+            app.library_pane_page().cloned()
+        } else {
+            Some(app.page().clone())
+        };
+        if let Some(page) = page.filter(App::page_can_refresh) {
+            let (enabled, label) = super::refresh_button_state(app, &page);
+            if button(ui, Icon::Refresh, enabled, &label) {
+                let reload = Action::Reload(page);
+                app.actions.push(if second {
+                    Action::InLibraryPane(Box::new(reload))
+                } else {
+                    reload
                 });
             }
         }

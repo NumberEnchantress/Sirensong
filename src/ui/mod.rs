@@ -671,13 +671,14 @@ fn central(app: &mut App, ui: &mut egui::Ui) {
         });
 }
 
-/// Pane 1: the page in the middle, with its own row over it when a page
-/// stands in the Library's pane too.
+/// Pane 1: the page in the middle, with its own row over it, as every other
+/// pane has over a page.
 fn middle_pane(app: &mut App, ui: &mut egui::Ui) {
-    // The row is for two pages side by side; beside the Library, the top
-    // bar has pane 1's back and forward, and the Library's own grip swaps
-    // the panes.
-    if app.library_in_middle() || !app.library_pane_shown() || app.library_pane_page().is_none() {
+    // The Library in the middle has its own header. A phone shows one pane
+    // at a time, and its bar has the buttons a row would.
+    if app.library_in_middle()
+        || (app.phone && (!app.library_pane_shown() || app.library_pane_page().is_none()))
+    {
         page_view(app, ui);
     } else {
         // Pane 1's row, as pane 2 has over a page, with the page under it.
@@ -689,6 +690,17 @@ fn middle_pane(app: &mut App, ui: &mut egui::Ui) {
         child.set_clip_rect(rest.intersect(ui.clip_rect()));
         page_view(app, &mut child);
         ui.advance_cursor_after_rect(ui.available_rect_before_wrap());
+    }
+}
+
+/// Whether a pane's Refresh button for `page` can be pressed, and its label:
+/// it waits while the page is being read.
+pub(super) fn refresh_button_state(app: &App, page: &Page) -> (bool, String) {
+    if app.page_refreshing(page) {
+        (false, crate::i18n::gettext(app.locale, "Refreshing…").into_owned())
+    } else {
+        // Translators: Button over a page in any pane: reads what that page shows from Spotify again. F5 is its key.
+        (true, crate::i18n::gettext(app.locale, "Refresh (F5)").into_owned())
     }
 }
 

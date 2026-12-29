@@ -85,8 +85,9 @@ fn lead_id() -> egui::Id {
 
 /// Between Forward and Undo: a little wider than between the buttons of a pair.
 const UNDO_ARROWS_GAP: f32 = 14.0;
-/// What the undo and redo arrows take from the bar, with the gaps before them.
-const UNDO_ARROWS_WIDTH: f32 = UNDO_ARROWS_GAP + 32.0 + ITEM_SPACING + 32.0;
+/// What the undo and redo arrows and Refresh everything beside them take
+/// from the bar, with the gaps before them.
+const UNDO_ARROWS_WIDTH: f32 = UNDO_ARROWS_GAP + 32.0 + ITEM_SPACING + 32.0 + ITEM_SPACING + 32.0;
 
 fn undo_arrows_id() -> egui::Id {
     egui::Id::new("topbar-undo-arrows")
@@ -357,6 +358,16 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 }
                 if nav_button(ui, &palette, Icon::Redo, app.can_redo(), &redo).clicked() {
                     app.actions.push(Action::Redo);
+                }
+                let everything = super::keys::platform_shortcut(
+                    // Translators: Top bar button: reads the Library, every open pane, the queue and the devices from Spotify again.
+                    &gettext(locale, "Refresh everything (Ctrl+F5)"),
+                    // Translators: Top bar button: reads the Library, every open pane, the queue and the devices from Spotify again.
+                    &gettext(locale, "Refresh everything (Cmd+F5)"),
+                )
+                .to_owned();
+                if nav_button(ui, &palette, Icon::Refresh, true, &everything).clicked() {
+                    app.actions.push(Action::RefreshAll);
                 }
             }
             // A phone's Library is a pane of its own, never hidden.
