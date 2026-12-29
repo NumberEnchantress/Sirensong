@@ -24217,7 +24217,7 @@ pub(crate) fn apply_press_timing(ctx: &egui::Context, phone: bool) {
     }
 }
 
-pub const FORK_VERSION: &str = "v168";
+pub const FORK_VERSION: &str = "v169";
 
 #[cfg(test)]
 #[test]
