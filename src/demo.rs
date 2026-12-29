@@ -4728,15 +4728,20 @@ mod tests {
             app.show_queue_panel = queue;
             accessible_frame(&ctx, &mut app, vec![]);
             let tree = accessible_frame(&ctx, &mut app, vec![]);
-            let at = |label: &str, role: Role| {
-                let id = accessible_node(&tree, label, role);
-                let node = tree.nodes.iter().find(|(node, _)| *node == id).unwrap();
-                node.1.bounds().expect("placed")
-            };
             let panel = |id: &str| {
                 egui::PanelState::load(&ctx, egui::Id::new(id)).map(|state| state.outer_rect)
             };
             let bar = panel("top-bar").expect("the bar is drawn");
+            // The bar's own control: pane 1's row over the page has a Back
+            // and a Forward too.
+            let at = |label: &str, role: Role| {
+                tree.nodes
+                    .iter()
+                    .filter(|(_, node)| node.label() == Some(label) && node.role() == role)
+                    .filter_map(|(_, node)| node.bounds())
+                    .find(|bounds| bounds.y1 <= f64::from(bar.bottom()))
+                    .unwrap_or_else(|| panic!("no {label:?} in the top bar"))
+            };
             assert_eq!((bar.left(), bar.right()), (0.0, 1280.0), "the whole window");
             assert_eq!(bar.top(), 0.0);
             for (id, open) in [("sidebar", sidebar), ("queue-panel", queue)] {
@@ -10482,7 +10487,9 @@ mod tests {
         use crate::model::SettingsCategory;
         let (ctx, mut app) = accessible_app("settings-categories");
         app.backend.shutdown();
-        let size = egui::vec2(1280.0, 800.0);
+        // Tall enough for Listening's second section, Playback, under pane
+        // 1's row and Account.
+        let size = egui::vec2(1280.0, 900.0);
         let frame = |ctx: &egui::Context, app: &mut App, events: Vec<egui::Event>| {
             view_frame_sized(ctx, app, events, App::frame_ui, size)
         };
@@ -11519,6 +11526,18 @@ mod tests {
 
     #[cfg(feature = "demo")]
     fn map_nodes(tree: &egui::accesskit::TreeUpdate) -> Vec<(String, egui::Rect)> {
+        // The map starts under its own choices (Tree, Circles, Recently
+        // played…), which sit lower when a row stands over the page.
+        let top = tree
+            .nodes
+            .iter()
+            .filter(|(_, node)| {
+                node.role() == egui::accesskit::Role::RadioButton && node.label() == Some("Tree")
+            })
+            .filter_map(|(_, node)| node.bounds())
+            .filter(|bounds| (bounds.x0 + bounds.x1) / 2.0 > 274.0)
+            .map(|bounds| bounds.y1 as f32)
+            .fold(195.0f32, f32::max);
         tree.nodes
             .iter()
             .filter_map(|(_, node)| {
@@ -11530,7 +11549,7 @@ mod tests {
                 let label = node.label()?;
                 (node.role() == egui::accesskit::Role::Button
                     && rect.center().x > 274.0
-                    && rect.center().y > 195.0
+                    && rect.center().y > top
                     && rect.center().y < 690.0)
                     .then(|| (label.to_string(), rect))
             })
@@ -18606,6 +18625,13 @@ mod tests {
 
     #[test]
     fn queue_and_player_drags_insert_at_the_chosen_playlist_position() {
+        // Tall enough that the last row stands above the player bar under
+        // pane 1's row and the playlist's header, so a drop on its lower
+        // edge lands on it.
+        const HEIGHT: f32 = 900.0;
+        let frame_events = |ctx: &egui::Context, app: &mut App, events: Vec<egui::Event>| {
+            accessible_frame_height(ctx, app, events, HEIGHT)
+        };
         for from_queue in [false, true] {
             for compact in [false, true] {
                 for position in [0, 1, 4] {
@@ -18641,8 +18667,8 @@ mod tests {
                     } else {
                         app.queue.get().unwrap().currently_playing.clone().unwrap()
                     };
-                    accessible_frame(&ctx, &mut app, vec![]);
-                    let tree = accessible_frame(&ctx, &mut app, vec![]);
+                    frame_events(&ctx, &mut app, vec![]);
+                    let tree = frame_events(&ctx, &mut app, vec![]);
                     let row_rect = |name: &str| {
                         let prefix = format!("Play {name},");
                         let bounds = tree
@@ -18665,7 +18691,7 @@ mod tests {
                         let row = row_rect(source_item.name());
                         egui::pos2(row.left() + 80.0, row.center().y)
                     } else {
-                        egui::pos2(294.0, 744.0)
+                        egui::pos2(294.0, HEIGHT - 56.0)
                     };
                     let row = row_rect(&format!("Destination {}", position.min(3)));
                     let end = egui::pos2(
@@ -20270,7 +20296,14 @@ mod tests {
                 settle!();
                 continue;
             };
-            if bounds.y0 >= 60.0 && bounds.y1 <= 200.0 {
+            // In view: under pane 1's row, where the page starts, and well
+            // above its foot.
+            let top = app
+                .pane_rects
+                .iter()
+                .find(|(pane, _)| *pane == crate::model::Pane::Middle)
+                .map_or(60.0, |(_, rect)| f64::from(rect.top()));
+            if bounds.y0 >= top && bounds.y1 <= top + 140.0 {
                 before = offset;
                 at = Some(egui::pos2(
                     ((bounds.x0 + bounds.x1) / 2.0) as f32,
@@ -20278,7 +20311,7 @@ mod tests {
                 ));
                 break;
             }
-            direction = if bounds.y0 < 60.0 { -1.0 } else { 1.0 };
+            direction = if bounds.y0 < top { -1.0 } else { 1.0 };
             draw(&mut app, wheel(direction));
             settle!();
         }
