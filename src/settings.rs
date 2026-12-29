@@ -878,6 +878,15 @@ pub struct Settings {
     /// The waveform seek bar in the rainbow, from red for bass to blue for
     /// treble, as before round 113, rather than in the visualizers' colours.
     pub waveform_rainbow: bool,
+    /// The seek bar as wide as the room between the song and the volume, as
+    /// before round 162, rather than a third of it, centred, with the times
+    /// beside it. Off by default.
+    pub waveform_full_width: bool,
+    /// A soft box of the bar's own colour behind each group of the player
+    /// bar's controls (the play buttons, the song, the seek bar and the
+    /// volume) while the visualizer draws behind them, so they read over it.
+    /// On by default.
+    pub player_bar_boxes: bool,
     /// The player bar's height in points, set by dragging its top edge.
     pub player_bar_height: f32,
     /// Which end of the player bar the play buttons stand at.
@@ -1271,6 +1280,8 @@ impl Default for Settings {
             waveform_seek: true,
             waveform_seek_offered: false,
             waveform_rainbow: false,
+            waveform_full_width: false,
+            player_bar_boxes: true,
             player_bar_height: PLAYER_BAR_HEIGHTS.0,
             transport_side: TransportSide::Left,
             volume_snap: true,
@@ -2526,6 +2537,8 @@ mod tests {
         assert_eq!(settings.player_bar_height, 112.0);
         assert_eq!(settings.transport_side, TransportSide::Left);
         assert!(!settings.waveform_rainbow);
+        assert!(!settings.waveform_full_width, "the seek bar keeps to a third");
+        assert!(settings.player_bar_boxes, "the controls stand on their boxes");
         assert!(settings.volume_snap && settings.volume_box);
         assert!(
             !settings.song_colours,
@@ -2535,6 +2548,8 @@ mod tests {
             player_bar_height: 150.0,
             transport_side: TransportSide::Right,
             waveform_rainbow: true,
+            waveform_full_width: true,
+            player_bar_boxes: false,
             volume_snap: false,
             volume_box: false,
             song_colours: true,
@@ -2548,6 +2563,8 @@ mod tests {
         assert!(restored.song_colours);
         assert_eq!(restored.transport_side, TransportSide::Right);
         assert!(restored.waveform_rainbow);
+        assert!(restored.waveform_full_width);
+        assert!(!restored.player_bar_boxes);
     }
 
     #[test]

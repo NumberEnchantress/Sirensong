@@ -9,7 +9,7 @@ use crate::player::RepeatMode;
 use crate::theme::{self, Icon};
 use crate::util;
 
-use super::widgets::{PlaylistChecks, SliderEvent, thin_slider, wave_slider};
+use super::widgets::{PlaylistChecks, SliderEvent, thin_slider, thin_slider_in, wave_slider};
 
 /// How much of the playing art's tint the bar's fill carries.
 const TINT_STRENGTH: f32 = 0.12;
@@ -248,7 +248,8 @@ fn show_bar(app: &mut App, ui: &mut egui::Ui, fill: Color32) {
             // The whole bar, margins included, behind everything else.
             let behind = rect.expand2(vec2(16.0, 0.0));
             let glowing = glow(app, ui, behind, now.as_ref(), stacked(window_width));
-            if visualizer(app, ui, behind, now.as_ref()) {
+            let vis = visualizer(app, ui, behind, now.as_ref());
+            if vis.moving {
                 let mut rate = app.visualiser_fps();
                 if app.strip_levels.is_some() {
                     let focused = ui
@@ -258,6 +259,11 @@ fn show_bar(app: &mut App, ui: &mut egui::Ui, fill: Color32) {
                 }
                 theme::visualiser_frame(ui.ctx(), rate);
             }
+            // Room just over the visualizer, under the controls, for the soft
+            // boxes behind them. They come before the veil, but either order
+            // looks the same: both are the bar's own colour, and one colour
+            // laid over itself comes out alike in either order.
+            let boxes = ui.painter().add(egui::Shape::Noop);
             // Room just over the visualizer, under everything else, for
             // the seek bar to fade it out around itself.
             let veil = (ui.painter().add(egui::Shape::Noop), fill);
@@ -292,20 +298,62 @@ fn show_bar(app: &mut App, ui: &mut egui::Ui, fill: Color32) {
                 egui::Stroke::new(1.0, palette.outline),
             );
             if stacked(window_width) {
+                set_painted_boxes(ui.ctx(), Vec::new());
                 show_stacked(app, ui, rect, now.as_ref(), veil);
                 return;
             }
             grip(app, ui, behind);
             let layout = BarLayout::of(rect, app.settings.transport_side, app.settings.volume_box);
-            now_playing_block(app, ui, layout.song, now.as_ref(), layout.compact);
-            transport_buttons(app, ui, now.as_ref(), layout.transport.center(), 1.0);
-            progress(app, ui, now.as_ref(), layout.progress, layout.compact, veil);
+            let song = now_playing_block(app, ui, layout.song, now.as_ref(), layout.compact);
+            let transport =
+                transport_buttons(app, ui, now.as_ref(), layout.transport.center(), 1.0);
+            let room = SeekRoom {
+                grab: layout.grab,
+                narrow: app.settings.waveform_seek && !app.settings.waveform_full_width,
+                bar: rect,
+            };
+            let seek = progress_in(
+                app,
+                ui,
+                now.as_ref(),
+                layout.progress,
+                layout.compact,
+                veil,
+                Some(room),
+            );
             let mut extras_ui = ui.new_child(
                 UiBuilder::new()
                     .max_rect(layout.extras)
                     .layout(Layout::right_to_left(Align::Center)),
             );
             desktop_extras(app, &mut extras_ui, now.as_ref(), layout.volume);
+            // Only while the visualizer paints behind the controls: at rest,
+            // or with it off, the boxes would be the bar's colour on itself.
+            let mut groups = Vec::new();
+            if vis.painted && app.settings.player_bar_boxes {
+                groups.push((Group::Transport, transport));
+                groups.push((Group::Song, song));
+                // The veil is already whole over the seek bar.
+                if !seek.veiled {
+                    groups.push((Group::Seek, seek.used));
+                }
+                groups.push((Group::Extras, extras_ui.min_rect()));
+            }
+            let painted = groups
+                .into_iter()
+                .filter(|(_, used)| used.is_positive())
+                .map(|(group, used)| (group, used.expand(BOX_MARGIN)))
+                .collect::<Vec<_>>();
+            if !painted.is_empty() {
+                let mut mesh = egui::Mesh::default();
+                for (_, rect) in &painted {
+                    mesh.append(soft_box(*rect, fill));
+                }
+                ui.painter()
+                    .with_clip_rect(behind)
+                    .set(boxes, egui::Shape::mesh(mesh));
+            }
+            set_painted_boxes(ui.ctx(), painted);
             if glowing {
                 idle_stage(app, ui, behind, fill);
             }
@@ -656,6 +704,84 @@ fn fade_veil(seek: Rect, fill: Color32) -> egui::Mesh {
     mesh
 }
 
+/// The groups of a computer's bar that each stand on a soft box while the
+/// visualizer paints behind them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Group {
+    /// The play buttons' tiles.
+    Transport,
+    /// The cover and the song's words.
+    Song,
+    /// The seek bar and its times.
+    Seek,
+    /// The volume and the mute tile.
+    Extras,
+}
+
+/// How far a group's box reaches past what the group draws, how round its
+/// corners are, how far past that its edge fades out, and how strongly it
+/// covers the visualizer under it.
+const BOX_MARGIN: f32 = 10.0;
+const BOX_RADIUS: f32 = 10.0;
+const BOX_FEATHER: f32 = 12.0;
+const BOX_ALPHA: f32 = 0.85;
+/// How many steps each of a box's rounded corners takes.
+const BOX_CORNER_STEPS: usize = 4;
+/// Where the boxes painted this frame are kept, for the tests to read.
+const BOXES_ID: &str = "player-bar-boxes";
+
+/// A soft box of the bar's colour over `rect`, its corners rounded: most of
+/// the way solid, then fading to nothing over [`BOX_FEATHER`] around it.
+/// egui can't read back what is already drawn, so a real blur of the
+/// visualizer behind the controls isn't possible; this see-through fill
+/// stands in for one, calming the visualizer where the controls are.
+fn soft_box(rect: Rect, fill: Color32) -> egui::Mesh {
+    let solid = fill.gamma_multiply(BOX_ALPHA);
+    let radius = BOX_RADIUS.min(rect.width() / 2.0).min(rect.height() / 2.0).max(0.0);
+    // The corners' centres and the angle each starts at, going round from
+    // the bottom right (y grows downwards).
+    let corners = [
+        (pos2(rect.right() - radius, rect.bottom() - radius), 0.0),
+        (pos2(rect.left() + radius, rect.bottom() - radius), 0.5),
+        (pos2(rect.left() + radius, rect.top() + radius), 1.0),
+        (pos2(rect.right() - radius, rect.top() + radius), 1.5),
+    ];
+    let mut mesh = egui::Mesh::default();
+    mesh.colored_vertex(rect.center(), solid);
+    for (centre, start) in corners {
+        for step in 0..=BOX_CORNER_STEPS {
+            let turn =
+                (start + 0.5 * step as f32 / BOX_CORNER_STEPS as f32) * std::f32::consts::PI;
+            let out = vec2(turn.cos(), turn.sin());
+            mesh.colored_vertex(centre + out * radius, solid);
+            mesh.colored_vertex(centre + out * (radius + BOX_FEATHER), Color32::TRANSPARENT);
+        }
+    }
+    let points = (corners.len() * (BOX_CORNER_STEPS + 1)) as u32;
+    for point in 0..points {
+        let next = (point + 1) % points;
+        let (inner, outer) = (1 + 2 * point, 2 + 2 * point);
+        let (next_inner, next_outer) = (1 + 2 * next, 2 + 2 * next);
+        mesh.add_triangle(0, inner, next_inner);
+        mesh.add_triangle(inner, outer, next_outer);
+        mesh.add_triangle(inner, next_outer, next_inner);
+    }
+    mesh
+}
+
+/// Keeps what boxes this frame painted, and around which groups.
+fn set_painted_boxes(ctx: &egui::Context, boxes: Vec<(Group, Rect)>) {
+    ctx.data_mut(|data| data.insert_temp(egui::Id::new(BOXES_ID), boxes));
+}
+
+/// The boxes the bar painted in its last frame, each with its group: none
+/// while the visualizer is off or at rest, or with the boxes turned off.
+#[cfg(all(test, feature = "demo"))]
+pub(crate) fn painted_boxes(ctx: &egui::Context) -> Vec<(Group, Rect)> {
+    ctx.data(|data| data.get_temp::<Vec<(Group, Rect)>>(egui::Id::new(BOXES_ID)))
+        .unwrap_or_default()
+}
+
 /// Steps the bands the moving seek bar shows: the spectrum of the sound
 /// playing now, evened out for loudness, falling smoothly to rest on a
 /// pause or between songs. Returns whether they still move.
@@ -696,19 +822,32 @@ pub(crate) fn strip_fps(rate: Option<u32>, focused: bool) -> Option<u32> {
     }
 }
 
+/// What the bar's visualizer did this frame.
+#[derive(Clone, Copy, Debug)]
+struct VisFrame {
+    /// It still moves, and wants frames.
+    moving: bool,
+    /// It painted behind the controls, so they stand on their boxes.
+    painted: bool,
+}
+
 /// Draws the chosen spectrum or waveform of the song playing on this
 /// computer across `rect`, in colours drawn from the cover. It reads the
 /// same post-equalizer, pre-volume sound as the mini player's visualizer,
-/// so the volume never moves it. Returns whether it is still moving.
-fn visualizer(app: &mut App, ui: &egui::Ui, rect: Rect, now: Option<&NowPlaying>) -> bool {
+/// so the volume never moves it. Says whether it is still moving, and
+/// whether it painted anything behind the controls.
+fn visualizer(app: &mut App, ui: &egui::Ui, rect: Rect, now: Option<&NowPlaying>) -> VisFrame {
     use crate::settings::VisWithWave;
     use crate::vis;
     let mode = app.settings.player_bar_vis;
     let sounding = app.visualizer_sounding(now);
     // The seek bar moves in its place, and needs the frames until its
-    // bars have settled.
+    // bars have settled. Nothing is painted behind the controls.
     if alongside_wave(app, now) == Some(VisWithWave::Strip) {
-        return strip_step(app, sounding);
+        return VisFrame {
+            moving: strip_step(app, sounding),
+            painted: false,
+        };
     }
     app.strip_levels = None;
     let rect = vis_box(rect, ui.ctx().pixels_per_point());
@@ -728,6 +867,7 @@ fn visualizer(app: &mut App, ui: &egui::Ui, rect: Rect, now: Option<&NowPlaying>
     let strength = if dark { 1.0 } else { LIGHT_STRENGTH };
     let painter = ui.painter().with_clip_rect(rect);
     let mut moving = false;
+    let mut painted = false;
     if mode.spectrum() && (sounding || !app.player_bar_analyser.settled()) {
         let samples = if sounding {
             app.winamp
@@ -742,6 +882,7 @@ fn visualizer(app: &mut App, ui: &egui::Ui, rect: Rect, now: Option<&NowPlaying>
         let peaks = app.player_bar_analyser.peaks();
         spectrum(&painter, rect, &levels, &peaks, &bars, strength);
         moving |= sounding || !app.player_bar_analyser.settled();
+        painted = true;
     }
     if mode.waveform() && sounding {
         // Winamp's scope with a column every eight points or so.
@@ -758,8 +899,9 @@ fn visualizer(app: &mut App, ui: &egui::Ui, rect: Rect, now: Option<&NowPlaying>
             strength,
         );
         moving = true;
+        painted = true;
     }
-    moving
+    VisFrame { moving, painted }
 }
 
 /// The visualizer's colours, swept across from the bass to the treble. With
@@ -1142,13 +1284,14 @@ fn eased_fill(ctx: &egui::Context, panel: Color32, tint: Option<Color32>) -> Col
 
 /// The playing song in `region`: its cover, words and heart, or, when
 /// `compact`, its cover and heart alone, the words going over the seek bar.
+/// Returns what it drew over.
 fn now_playing_block(
     app: &mut App,
     ui: &mut egui::Ui,
     region: Rect,
     now: Option<&NowPlaying>,
     compact: bool,
-) {
+) -> Rect {
     let palette = app.palette;
     let cy = region.center().y;
     let cover_rect = Rect::from_min_size(pos2(region.left() + 4.0, cy - 28.0), Vec2::splat(56.0));
@@ -1181,7 +1324,11 @@ fn now_playing_block(
             theme::regular(12.0),
             palette.dim,
         );
-        return;
+        return if compact {
+            cover_rect
+        } else {
+            cover_rect.union(text_ui.min_rect().intersect(text_rect))
+        };
     };
 
     super::widgets::playing_cover(
@@ -1358,13 +1505,20 @@ fn now_playing_block(
         }
     }
 
+    let mut used = if compact {
+        cover_rect
+    } else {
+        cover_rect.union(text_ui.min_rect().intersect(info_rect))
+    };
     if !now.is_episode {
         // Sit the heart just past the actual text, not at the region's far
         // edge, so it stays visually attached to the title.
         let heart_x = (text_left + displayed_text_width + 21.0).min(region.right() - 21.0);
         let heart_rect = Rect::from_center_size(pos2(heart_x, cy), Vec2::splat(30.0));
         heart(app, ui, now, song.as_ref(), heart_rect, 17.0);
+        used = used.union(heart_rect);
     }
+    used
 }
 
 /// The heart beside the playing song, in `heart_rect`: a song not yet
@@ -1504,16 +1658,32 @@ const EXTRA_TILES: f32 = TILE;
 const PROGRESS_LEAST: f32 = 320.0;
 /// The room each time beside the seek bar takes.
 const TIME_ROOM: f32 = 48.0;
-/// The seek bar's room above and below, in a computer's bar.
+/// The seek bar's least room above and below, in a computer's bar.
 const PROGRESS_PAD: f32 = 12.0;
+/// How far past the drawn seek bar, on either side, a press still takes.
+const GRAB_REACH: f32 = 8.0;
+/// The gap between the seek bar and each time beside it.
+const TIME_GAP: f32 = 8.0;
+/// The least the seek bar narrows to when it takes a third of its room.
+const NARROW_LEAST: f32 = 200.0;
+/// The compact seek bar's top, under the song's words and the times.
+const COMPACT_WORDS: f32 = 17.0;
+
+/// How far the seek bar stands in from the top and bottom of a computer's
+/// bar `height` tall: a sixth of it, so the bar keeps clear air above and
+/// below the seek bar as it grows, but never less than [`PROGRESS_PAD`].
+fn seek_inset(height: f32) -> f32 {
+    PROGRESS_PAD.max(height * VIS_CLEAR_SHARE)
+}
 
 pub(super) fn transport_width() -> f32 {
     TRANSPORT_WIDTHS.iter().sum::<f32>() + TRANSPORT_GAP * 4.0
 }
 
 /// Where a computer's bar puts its parts, `rect` its inside: the play
-/// buttons at one end, the song beside them, the seek bar in the middle as
-/// tall as the bar, and the device and volume at the other end.
+/// buttons at one end, the song beside them, the seek bar in the middle with
+/// a sixth of the bar clear above and below it, and the device and volume at
+/// the other end.
 struct BarLayout {
     transport: Rect,
     song: Rect,
@@ -1521,6 +1691,9 @@ struct BarLayout {
     /// seek bar.
     compact: bool,
     progress: Rect,
+    /// The seek bar's column, but for the least room above and below: a
+    /// press anywhere up and down it still seeks.
+    grab: Rect,
     extras: Rect,
     /// Whether the volume slider has room.
     volume: bool,
@@ -1570,7 +1743,8 @@ impl BarLayout {
             transport,
             song,
             compact,
-            progress: progress.shrink2(vec2(0.0, PROGRESS_PAD)),
+            progress: progress.shrink2(vec2(0.0, seek_inset(rect.height()))),
+            grab: progress.shrink2(vec2(0.0, PROGRESS_PAD)),
             extras,
             volume,
         }
@@ -1579,14 +1753,14 @@ impl BarLayout {
 
 /// Shuffle, previous, play or pause, next and repeat, as tiles in a row
 /// centred on `centre`, `scale` times their size in the bar. Shuffle and
-/// repeat are switches: pressed in while on.
+/// repeat are switches: pressed in while on. Returns the row's room.
 pub(super) fn transport_buttons(
     app: &mut App,
     ui: &mut egui::Ui,
     now: Option<&NowPlaying>,
     centre: egui::Pos2,
     scale: f32,
-) {
+) -> Rect {
     let widths = TRANSPORT_WIDTHS.map(|width| width * scale);
     let palette = app.palette;
     let enabled = now.is_some_and(|now| now.can_control) || app.is_connected();
@@ -1717,6 +1891,7 @@ pub(super) fn transport_buttons(
     if repeat_tile.clicked() {
         app.actions.push(Action::CycleRepeat);
     }
+    Rect::from_center_size(centre, vec2(transport_width() * scale, MAIN_TILE * scale))
 }
 
 /// The seek bar across `region`, with the times beside it, or, `compact`,
@@ -1730,6 +1905,89 @@ pub(super) fn progress(
     compact: bool,
     veil: (egui::layers::ShapeIdx, Color32),
 ) {
+    progress_in(app, ui, now, region, compact, veil, None);
+}
+
+/// A computer's room around its seek bar.
+#[derive(Clone, Copy, Debug)]
+struct SeekRoom {
+    /// Where a press still seeks, up and down: the seek bar's column but
+    /// for the least room above and below.
+    grab: Rect,
+    /// The seek bar takes a third of its room, centred, not all of it.
+    narrow: bool,
+    /// The bar's inside, which the time shown over the seek bar keeps in.
+    bar: Rect,
+}
+
+/// Where a seek bar in `region` is drawn, and where it takes the pointer.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct SeekFit {
+    slider: Rect,
+    /// None takes the pointer over the drawn bar alone, as a phone's does.
+    hit: Option<Rect>,
+}
+
+/// Lays the seek bar in `region`: between the times, or, `compact`, under
+/// the song's words and the times, across all of it. With `room`, a
+/// computer's bar: `narrow`, it takes a third of what the times leave, kept
+/// centred where the whole would be, but never under [`NARROW_LEAST`] or the
+/// whole if that is less; and a press [`GRAB_REACH`] past either end of it,
+/// or anywhere up and down its `grab`, still takes it.
+fn seek_fit(region: Rect, compact: bool, room: Option<SeekRoom>) -> SeekFit {
+    let whole = if compact {
+        Rect::from_min_max(pos2(region.left(), region.top() + COMPACT_WORDS), region.max)
+    } else {
+        Rect::from_min_max(
+            pos2(region.left() + TIME_ROOM, region.top()),
+            pos2(region.right() - TIME_ROOM, region.bottom()),
+        )
+    };
+    let Some(room) = room else {
+        return SeekFit {
+            slider: whole,
+            hit: None,
+        };
+    };
+    let slider = if room.narrow && !compact {
+        let across = whole.width();
+        let narrow = (across / 3.0).max(across.min(NARROW_LEAST)).min(across);
+        Rect::from_center_size(whole.center(), vec2(narrow, whole.height()))
+    } else {
+        whole
+    };
+    let top = if compact { slider.top() } else { room.grab.top() };
+    let hit = Rect::from_min_max(
+        pos2(slider.left() - GRAB_REACH, top.min(slider.top())),
+        pos2(slider.right() + GRAB_REACH, room.grab.bottom().max(slider.bottom())),
+    );
+    SeekFit {
+        slider,
+        hit: Some(hit),
+    }
+}
+
+/// What a computer's seek bar drew over, and whether the veil hides the
+/// visualizer around it already.
+#[derive(Clone, Copy, Debug)]
+struct SeekDrawn {
+    used: Rect,
+    veiled: bool,
+}
+
+/// [`progress`], with a computer's `room` around the seek bar when given:
+/// see [`seek_fit`]. While the pointer rests over it there, a small time
+/// over the seek bar says where a press would go.
+#[allow(clippy::too_many_arguments)]
+fn progress_in(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    now: Option<&NowPlaying>,
+    region: Rect,
+    compact: bool,
+    veil: (egui::layers::ShapeIdx, Color32),
+    room: Option<SeekRoom>,
+) -> SeekDrawn {
     use crate::settings::VisWithWave;
     let palette = app.palette;
     let alongside = alongside_wave(app, now);
@@ -1746,7 +2004,10 @@ pub(super) fn progress(
         palette.dim
     };
     let font = theme::regular(11.5);
-    let slider_rect = if compact {
+    let fit = seek_fit(region, compact, room);
+    let slider_rect = fit.slider;
+    let mut used = slider_rect;
+    if compact {
         let words_y = region.top() + 7.0;
         let times = format!(
             "{} / {}",
@@ -1755,50 +2016,46 @@ pub(super) fn progress(
         );
         let times = ui.painter().layout_no_wrap(times, font.clone(), time_color);
         let times_width = times.size().x;
-        ui.painter().galley(
-            pos2(region.right() - times_width, words_y - times.size().y / 2.0),
-            times,
-            time_color,
-        );
+        let times_at = pos2(region.right() - times_width, words_y - times.size().y / 2.0);
+        used = used.union(Rect::from_min_size(times_at, times.size()));
+        ui.painter().galley(times_at, times, time_color);
         if let Some(now) = now {
             let words = if now.subtitle.is_empty() {
                 now.title.clone()
             } else {
                 format!("{} · {}", now.title, now.subtitle)
             };
-            let room = Rect::from_min_max(
+            let words_room = Rect::from_min_max(
                 pos2(region.left(), region.top()),
                 pos2(region.right() - times_width - 12.0, words_y + 8.0),
             );
-            ui.painter().with_clip_rect(room).text(
+            let drawn = ui.painter().with_clip_rect(words_room).text(
                 pos2(region.left(), words_y),
                 egui::Align2::LEFT_CENTER,
                 words,
-                font,
+                font.clone(),
                 palette.text,
             );
+            used = used.union(drawn.intersect(words_room));
         }
-        Rect::from_min_max(pos2(region.left(), words_y + 10.0), region.max)
     } else {
-        ui.painter().text(
-            pos2(region.left() + TIME_ROOM - 8.0, region.center().y),
+        // The times keep beside the seek bar, however wide it is, and
+        // centred up and down in the bar.
+        used = used.union(ui.painter().text(
+            pos2(slider_rect.left() - TIME_GAP, region.center().y),
             egui::Align2::RIGHT_CENTER,
             util::format_duration_ms(shown_position),
             font.clone(),
             time_color,
-        );
-        ui.painter().text(
-            pos2(region.right() - TIME_ROOM + 8.0, region.center().y),
+        ));
+        used = used.union(ui.painter().text(
+            pos2(slider_rect.right() + TIME_GAP, region.center().y),
             egui::Align2::LEFT_CENTER,
             util::format_duration_ms(duration),
-            font,
+            font.clone(),
             time_color,
-        );
-        Rect::from_min_max(
-            pos2(region.left() + TIME_ROOM, region.top()),
-            pos2(region.right() - TIME_ROOM, region.bottom()),
-        )
-    };
+        ));
+    }
     let fraction = if duration > 0 {
         position as f32 / duration as f32
     } else {
@@ -1806,7 +2063,11 @@ pub(super) fn progress(
     };
     let label = gettext(app.locale, "Playback position (%)");
     let wave = now.and_then(|now| app.seek_wave(&now.uri));
-    let event = match wave {
+    // The thin bar stands in the middle of the seek bar's room.
+    let thin = Rect::from_center_size(slider_rect.center(), vec2(slider_rect.width(), 16.0));
+    let drawn = if wave.is_some() { slider_rect } else { thin };
+    let mut veiled = false;
+    let (event, hover) = match wave {
         Some(wave) => {
             // Over a visualizer, the seek bar keeps apart from it as chosen:
             // it fades out around the seek bar, or gives way to the seek bar
@@ -1814,6 +2075,7 @@ pub(super) fn progress(
             if alongside == Some(VisWithWave::Fade) {
                 ui.painter()
                     .set(veil.0, egui::Shape::mesh(fade_veil(slider_rect, veil.1)));
+                veiled = true;
             }
             let live = (alongside == Some(VisWithWave::Strip))
                 .then(|| app.strip_levels.clone())
@@ -1837,17 +2099,16 @@ pub(super) fn progress(
                 &wave,
                 accent,
                 live.as_deref(),
+                fit.hit,
             )
         }
         None => {
-            let thin =
-                Rect::from_center_size(slider_rect.center(), vec2(slider_rect.width(), 16.0));
             let mut slider_ui = ui.new_child(
                 UiBuilder::new()
                     .max_rect(thin)
                     .layout(Layout::left_to_right(Align::Center)),
             );
-            thin_slider(
+            thin_slider_in(
                 &mut slider_ui,
                 &palette,
                 egui::Id::new("seek-slider"),
@@ -1855,6 +2116,7 @@ pub(super) fn progress(
                 fraction,
                 thin.width(),
                 None,
+                fit.hit,
             )
         }
     };
@@ -1869,7 +2131,55 @@ pub(super) fn progress(
         }
         SliderEvent::None => {}
     }
+    // Only a computer's bar, whose seek bar takes the pointer around it,
+    // says where a press would go; a phone's finger hides the spot anyway.
+    if let Some(room) = room
+        && duration > 0
+        && let Some(along) = hover
+    {
+        hover_time(ui, &palette, drawn, room.bar, along, duration, &font);
+    }
+    SeekDrawn { used, veiled }
 }
+
+/// A small time just over the seek bar as `slider` draws it, at `along` of
+/// the way across, on a rounded box of its own, kept `inside` the bar: where
+/// a press would seek to.
+fn hover_time(
+    ui: &egui::Ui,
+    palette: &theme::Palette,
+    slider: Rect,
+    inside: Rect,
+    along: f32,
+    duration: u32,
+    font: &egui::FontId,
+) {
+    let text = util::format_duration_ms((along * duration as f32) as u32);
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text, font.clone(), palette.text);
+    let size = galley.size() + 2.0 * HOVER_PAD;
+    let x = slider.left() + slider.width() * along;
+    let mut place = Rect::from_min_size(
+        pos2(x - size.x / 2.0, slider.top() - HOVER_GAP - size.y),
+        size,
+    );
+    // Kept inside the bar, sliding along and down rather than spilling out.
+    let shift = vec2(
+        (inside.left() - place.left()).max(0.0) + (inside.right() - place.right()).min(0.0),
+        (inside.top() - place.top()).max(0.0) + (inside.bottom() - place.bottom()).min(0.0),
+    );
+    place = place.translate(shift);
+    ui.painter().rect_filled(place, HOVER_RADIUS, palette.surface);
+    ui.painter()
+        .galley(place.min + HOVER_PAD, galley, palette.text);
+}
+
+/// The hover time's room around its words, how far over the seek bar it
+/// stands, and how round its box is.
+const HOVER_PAD: Vec2 = vec2(5.0, 2.0);
+const HOVER_GAP: f32 = 4.0;
+const HOVER_RADIUS: f32 = 4.0;
 
 /// What the right of a phone's bar always holds, in points: the volume
 /// slider and its tile, the device, queue and lyrics tiles, and the gaps.
@@ -2790,7 +3100,9 @@ mod player_bar_tint_tests {
         assert!(left.progress.right() < left.extras.left());
         assert_eq!(left.extras.right(), rect.right());
         assert!(left.volume && !left.compact);
-        assert_eq!(left.progress.height(), rect.height() - 2.0 * PROGRESS_PAD);
+        // A sixth of the bar clear above and below the seek bar.
+        assert!((left.progress.height() - rect.height() * 2.0 / 3.0).abs() < 0.01);
+        assert_eq!(left.grab.height(), rect.height() - 2.0 * PROGRESS_PAD);
         let right = BarLayout::of(rect, TransportSide::Right, true);
         assert_eq!(right.song.left(), rect.left());
         assert!(right.song.right() < right.progress.left());
@@ -2840,5 +3152,105 @@ mod player_bar_tint_tests {
             height_for(200.0, vec2(400.0, 800.0)),
             theme::PLAYER_BAR_HEIGHT + STACKED_ROW
         );
+    }
+
+    /// The seek bar keeps a sixth of the bar clear above and below it, but
+    /// never less than the old room, and stays centred up and down, the
+    /// times with it; a press still takes it over the old room's height.
+    #[test]
+    fn the_seek_bar_keeps_a_sixth_of_the_bar_clear() {
+        use crate::settings::TransportSide;
+        let window = vec2(1280.0, 1200.0);
+        for (asked, gap) in [(72.0, 12.0), (150.0, 25.0), (900.0, 320.0 / 6.0)] {
+            let height = height_for(asked, window);
+            let rect = Rect::from_min_size(pos2(16.0, 0.0), vec2(1248.0, height));
+            let layout = BarLayout::of(rect, TransportSide::Left, true);
+            let above = layout.progress.top() - rect.top();
+            let below = rect.bottom() - layout.progress.bottom();
+            assert!((above - gap).abs() < 0.01, "{height}: {above} above");
+            assert!((below - gap).abs() < 0.01, "{height}: {below} below");
+            assert!((layout.progress.center().y - rect.center().y).abs() < 0.01);
+            assert_eq!(layout.grab.top(), rect.top() + PROGRESS_PAD, "{height}");
+            assert_eq!(layout.grab.bottom(), rect.bottom() - PROGRESS_PAD, "{height}");
+        }
+        assert_eq!(height_for(900.0, window), 320.0);
+    }
+
+    /// Unless asked for all of it, the seek bar takes a third of the room
+    /// the times leave, centred where the whole would be, but never under
+    /// 200 points, or all of it when that is less; a press reaches 8 points
+    /// past either end and anywhere up and down the old room.
+    #[test]
+    fn the_seek_bar_takes_a_third_of_its_room() {
+        use crate::settings::TransportSide;
+        let grab_of = |region: Rect| region.expand2(vec2(0.0, 6.0));
+        let room = |region: Rect, narrow: bool| SeekRoom {
+            grab: grab_of(region),
+            narrow,
+            bar: region.expand(40.0),
+        };
+        let whole_of = |region: Rect| region.shrink2(vec2(TIME_ROOM, 0.0));
+        let close = |a: f32, b: f32| (a - b).abs() < 0.01;
+
+        // Roomy: a third, centred.
+        let wide = Rect::from_min_size(pos2(100.0, 20.0), vec2(1296.0, 60.0));
+        let fit = seek_fit(wide, false, Some(room(wide, true)));
+        assert!(close(fit.slider.width(), 400.0), "{:?}", fit.slider);
+        assert!(close(fit.slider.center().x, whole_of(wide).center().x));
+        assert_eq!(fit.slider.height(), wide.height());
+        let hit = fit.hit.expect("a computer's seek bar takes a room around it");
+        assert!(close(hit.left(), fit.slider.left() - GRAB_REACH));
+        assert!(close(hit.right(), fit.slider.right() + GRAB_REACH));
+        assert_eq!(hit.top(), grab_of(wide).top());
+        assert_eq!(hit.bottom(), grab_of(wide).bottom());
+
+        // All of it, when asked.
+        let full = seek_fit(wide, false, Some(room(wide, false)));
+        assert_eq!(full.slider, whole_of(wide));
+
+        // The usual window's bar: a third would be under 200 points.
+        let rect = Rect::from_min_size(pos2(16.0, 700.0), vec2(1248.0, 112.0));
+        let layout = BarLayout::of(rect, TransportSide::Left, true);
+        let whole = whole_of(layout.progress);
+        assert!(whole.width() / 3.0 < 200.0 && whole.width() > 200.0, "{whole:?}");
+        let fit = seek_fit(layout.progress, false, Some(room(layout.progress, true)));
+        assert!(close(fit.slider.width(), 200.0), "{:?}", fit.slider);
+        assert!(close(fit.slider.center().x, whole.center().x));
+
+        // Little room: all of it, under 200 points.
+        let small = Rect::from_min_size(pos2(0.0, 0.0), vec2(250.0, 60.0));
+        let fit = seek_fit(small, false, Some(room(small, true)));
+        assert_eq!(fit.slider, whole_of(small));
+
+        // With the song over it, all of it, under the words.
+        let fit = seek_fit(wide, true, Some(room(wide, true)));
+        assert_eq!(fit.slider.width(), wide.width());
+        assert_eq!(fit.slider.top(), wide.top() + COMPACT_WORDS);
+        assert_eq!(fit.hit.map(|hit| hit.top()), Some(fit.slider.top()));
+
+        // A phone's takes the pointer over the drawn bar alone.
+        assert_eq!(seek_fit(wide, false, None).hit, None);
+        assert_eq!(seek_fit(wide, false, None).slider, whole_of(wide));
+    }
+
+    /// A box stands solid inside its rounded rect and fades to nothing a
+    /// little past it.
+    #[test]
+    fn a_soft_box_fades_out_past_its_edge() {
+        let rect = Rect::from_min_size(pos2(10.0, 10.0), vec2(120.0, 40.0));
+        let fill = Color32::from_rgb(20, 30, 40);
+        let mesh = soft_box(rect, fill);
+        assert!(!mesh.indices.is_empty() && mesh.indices.len() % 3 == 0);
+        assert!(mesh.indices.iter().all(|&index| (index as usize) < mesh.vertices.len()));
+        let solid = fill.gamma_multiply(BOX_ALPHA);
+        for vertex in &mesh.vertices {
+            if vertex.color == Color32::TRANSPARENT {
+                assert!(!rect.contains(vertex.pos));
+                assert!(rect.expand(BOX_FEATHER + 0.01).contains(vertex.pos));
+            } else {
+                assert_eq!(vertex.color, solid);
+                assert!(rect.expand(0.01).contains(vertex.pos));
+            }
+        }
     }
 }

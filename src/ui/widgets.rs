@@ -3845,8 +3845,26 @@ pub fn thin_slider(
     width: f32,
     wheel_step: Option<f32>,
 ) -> SliderEvent {
+    thin_slider_in(ui, palette, id, label, value, width, wheel_step, None).0
+}
+
+/// [`thin_slider`], taking the pointer over `hit` when given, a room
+/// around the drawn bar, so a press near it still lands. Gives where along
+/// the bar the pointer rests, 0..=1, while it hovers without pressing.
+#[allow(clippy::too_many_arguments)]
+pub fn thin_slider_in(
+    ui: &mut Ui,
+    palette: &Palette,
+    id: egui::Id,
+    label: &str,
+    value: f32,
+    width: f32,
+    wheel_step: Option<f32>,
+    hit: Option<Rect>,
+) -> (SliderEvent, Option<f32>) {
     let (_, rect) = ui.allocate_space(vec2(width, 16.0));
-    let (event, shown, active) = slider_input(ui, id, label, value, rect, wheel_step);
+    let (event, shown, active, hover) =
+        slider_input(ui, id, label, value, rect, hit, wheel_step);
     if ui.is_rect_visible(rect) {
         let bar = Rect::from_center_size(rect.center(), vec2(rect.width(), 4.0));
         let track_color = if palette.dark {
@@ -3866,7 +3884,7 @@ pub fn thin_slider(
                 .circle_filled(pos2(filled.right(), bar.center().y), 6.0, palette.text);
         }
     }
-    event
+    (event, hover)
 }
 
 /// The volume as a triangle rising to the right, `size` across and up,
@@ -4025,7 +4043,8 @@ pub(crate) fn strip_height(section: f32, level: f32, near: f32, active: bool) ->
 /// from red for bass to blue for treble. What has played is drawn whole,
 /// what comes faint, and what has not been heard yet as the thin bar's
 /// track. The playhead always shows. It takes the pointer, keys and screen
-/// readers as [`thin_slider`] does.
+/// readers as [`thin_slider_in`] does, over `hit` when given, and gives
+/// where along it the pointer rests as that does.
 /// With `live`, the sound playing now, the bars near the playhead follow
 /// it, for a seek bar that moves in place of the visualizer.
 #[allow(clippy::too_many_arguments)]
@@ -4040,11 +4059,12 @@ pub fn wave_slider(
     wave: &crate::waveform::Wave,
     accent: Option<Color32>,
     live: Option<&[f32]>,
-) -> SliderEvent {
+    hit: Option<Rect>,
+) -> (SliderEvent, Option<f32>) {
     let (_, rect) = ui.allocate_space(vec2(width, height));
-    let (event, shown, active) = slider_input(ui, id, label, value, rect, None);
+    let (event, shown, active, hover) = slider_input(ui, id, label, value, rect, hit, None);
     if !ui.is_rect_visible(rect) {
-        return event;
+        return (event, hover);
     }
     // Finer bars on a short bar, where wide ones would read as blocks.
     let pitch = if height >= 40.0 { 4.0 } else { 3.0 };
@@ -4117,24 +4137,34 @@ pub fn wave_slider(
         1.0,
         palette.text,
     );
-    event
+    (event, hover)
 }
 
 /// What a slider's pointer, keys and screen-reader actions did over `rect`
-/// this frame, the value to show, and whether it is being handled.
+/// this frame, the value to show, whether it is being handled, and where
+/// along it the pointer rests while it hovers without pressing. The pointer
+/// is taken over `hit` when given, a room around `rect` that a press near
+/// the slider still lands in; the value still runs along `rect`.
 fn slider_input(
     ui: &mut Ui,
     id: egui::Id,
     label: &str,
     value: f32,
     rect: Rect,
+    hit: Option<Rect>,
     wheel_step: Option<f32>,
-) -> (SliderEvent, f32, bool) {
-    let response = ui.interact(rect, id, Sense::click_and_drag());
+) -> (SliderEvent, f32, bool, Option<f32>) {
+    let response = ui.interact(hit.unwrap_or(rect), id, Sense::click_and_drag());
     let dragging_value = ui.data(|data| data.get_temp::<f32>(id));
-    let pointer_value = response
-        .interact_pointer_pos()
-        .map(|pos| ((pos.x - rect.left()) / rect.width()).clamp(0.0, 1.0));
+    let along = |pos: egui::Pos2| ((pos.x - rect.left()) / rect.width()).clamp(0.0, 1.0);
+    let hover = (response.hovered()
+        && !response.is_pointer_button_down_on()
+        && !response.dragged()
+        && dragging_value.is_none())
+    .then(|| response.hover_pos())
+    .flatten()
+    .map(along);
+    let pointer_value = response.interact_pointer_pos().map(along);
     let mut event = SliderEvent::None;
     // Preview on press, before egui's click-or-drag movement threshold.
     if (response.is_pointer_button_down_on() || response.drag_started() || response.dragged())
@@ -4153,7 +4183,7 @@ fn slider_input(
         ui.data_mut(|data| data.remove::<f32>(id));
         event = SliderEvent::Committed(v);
     }
-    slider_keys(
+    let (event, shown, active) = slider_keys(
         ui,
         &response,
         label,
@@ -4161,7 +4191,8 @@ fn slider_input(
         wheel_step,
         event,
         dragging_value,
-    )
+    );
+    (event, shown, active, hover)
 }
 
 /// What a slider takes besides the pointer, for [`slider_input`] and

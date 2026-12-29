@@ -3735,16 +3735,18 @@ mod tests {
         use crate::waveform::Mark;
         use egui::accesskit::Role;
         let (ctx, mut app) = accessible_app("waveform-seek-bar");
+        // Chosen, but nothing heard yet: the thin bar stands in.
+        app.settings.waveform_seek = true;
         let thin = accessible_frame(&ctx, &mut app, vec![]);
+        // Where the seek bar takes the pointer, across and up.
         let seek = |tree: &egui::accesskit::TreeUpdate| {
             let id = accessible_node(tree, "Playback position (%)", Role::Slider);
             let (_, node) = tree.nodes.iter().find(|(node, _)| *node == id).unwrap();
             let bounds = node.bounds().unwrap();
-            bounds.y1 - bounds.y0
+            (bounds.x1 - bounds.x0, bounds.y1 - bounds.y0)
         };
-        let thin_height = seek(&thin);
+        let (thin_width, thin_height) = seek(&thin);
 
-        app.settings.waveform_seek = true;
         let now = app.now_playing().expect("the demo plays a song");
         let recorder = &app.winamp.tap.wave;
         recorder.set_on(true);
@@ -3761,14 +3763,223 @@ mod tests {
             app.seek_wave(&now.uri)
                 .is_some_and(|wave| wave.bins.iter().any(|bin| bin.heard()))
         );
-        assert!(seek(&wave) > thin_height, "the waveform stands taller");
-        // Most of the bar's height.
-        assert!(seek(&wave) >= f64::from(crate::settings::PLAYER_BAR_HEIGHTS.0) * 0.6);
+        // Both take a press over the same room, most of the bar's height,
+        // and keep to a third of the room while the waveform is chosen.
+        assert_eq!(seek(&wave), (thin_width, thin_height));
+        assert!(thin_height >= f64::from(crate::settings::PLAYER_BAR_HEIGHTS.0) * 0.6);
 
         app.settings.waveform_seek = false;
         accessible_frame(&ctx, &mut app, vec![]);
         let off = accessible_frame(&ctx, &mut app, vec![]);
-        assert_eq!(seek(&off), thin_height);
+        let (off_width, off_height) = seek(&off);
+        assert_eq!(off_height, thin_height);
+        assert!(off_width > thin_width, "the thin bar alone takes all the room");
+        app.backend.shutdown();
+    }
+
+    /// One frame of the player bar alone in a computer's window.
+    fn bar_frame(
+        ctx: &egui::Context,
+        app: &mut App,
+        events: Vec<egui::Event>,
+    ) -> egui::FullOutput {
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 800.0),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ui| crate::ui::player_bar::show(app, ui),
+        );
+        output.textures_delta.clear();
+        output
+    }
+
+    /// Where a control of the bar's last frame stands, by its name.
+    fn bar_bounds(output: &egui::FullOutput, label: &str) -> egui::Rect {
+        let tree = output
+            .platform_output
+            .accesskit_update
+            .as_ref()
+            .expect("tree");
+        let bounds = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.label() == Some(label))
+            .and_then(|(_, node)| node.bounds())
+            .unwrap_or_else(|| panic!("missing {label:?}"));
+        egui::Rect::from_min_max(
+            egui::pos2(bounds.x0 as f32, bounds.y0 as f32),
+            egui::pos2(bounds.x1 as f32, bounds.y1 as f32),
+        )
+    }
+
+    /// The words the bar's last frame painted.
+    fn bar_texts(output: &egui::FullOutput) -> Vec<String> {
+        fn gather(shape: &egui::Shape, texts: &mut Vec<String>) {
+            match shape {
+                egui::Shape::Text(text) => texts.push(text.galley.text().to_string()),
+                egui::Shape::Vec(shapes) => {
+                    for shape in shapes {
+                        gather(shape, texts);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut texts = Vec::new();
+        for clipped in &output.shapes {
+            gather(&clipped.shape, &mut texts);
+        }
+        texts
+    }
+
+    /// A press a little above or below the seek bar as drawn, or a little
+    /// past either end, still seeks, as the thin bar and as the waveform.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn a_press_just_off_the_seek_bar_still_seeks() {
+        use crate::waveform::Mark;
+        let (ctx, mut app) = accessible_app("seek-grab");
+        let seeks = |app: &mut App, at: egui::Pos2| {
+            app.actions.clear();
+            bar_frame(&ctx, app, pointer_click(at, egui::PointerButton::Primary));
+            app.seek_preview = None;
+            app.actions
+                .iter()
+                .find_map(|action| match action {
+                    Action::Seek(to) => Some(*to),
+                    _ => None,
+                })
+        };
+        for heard in [false, true] {
+            if heard {
+                let now = app.now_playing().expect("the demo plays a song");
+                let recorder = &app.winamp.tap.wave;
+                recorder.set_on(true);
+                recorder.mark(Mark::Track {
+                    uri: now.uri.clone(),
+                    duration_ms: now.duration_ms,
+                });
+                recorder.mark(Mark::At { position_ms: 0 });
+                recorder.record(&vec![0.5; 44_100 * 2], 1.0);
+            }
+            bar_frame(&ctx, &mut app, vec![]);
+            let output = bar_frame(&ctx, &mut app, vec![]);
+            let grab = bar_bounds(&output, "Playback position (%)");
+            let bar = crate::settings::PLAYER_BAR_HEIGHTS.0;
+            let middle = grab.center().y;
+            assert!((middle - (800.0 - bar / 2.0)).abs() < 1.0, "{grab:?}");
+            // The bar keeps its old room, more than either seek bar draws.
+            assert!((grab.height() - (bar - 24.0)).abs() < 0.5, "{grab:?}");
+            for y in [grab.top() + 1.0, grab.bottom() - 1.0] {
+                // A sixth of the bar is clear above and below what is drawn.
+                assert!((y - middle).abs() > bar / 3.0, "{y} is off the drawn bar");
+                let at = egui::pos2(grab.center().x, y);
+                assert!(seeks(&mut app, at).is_some(), "heard {heard}: {at:?}");
+            }
+            // Just past the start seeks to it, and past the end to it.
+            let start = seeks(&mut app, egui::pos2(grab.left() + 2.0, middle));
+            assert_eq!(start, Some(0), "heard {heard}");
+            let duration = app.now_playing().unwrap().duration_ms;
+            let end = seeks(&mut app, egui::pos2(grab.right() - 2.0, middle));
+            assert!(end.is_some_and(|end| end + 1 >= duration), "heard {heard}: {end:?}");
+        }
+        app.backend.shutdown();
+    }
+
+    /// While the pointer rests over the seek bar, a small time over it says
+    /// where a press there would go; it goes when the pointer does.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn hovering_the_seek_bar_shows_the_time_there() {
+        let (ctx, mut app) = accessible_app("seek-hover");
+        bar_frame(&ctx, &mut app, vec![]);
+        let output = bar_frame(&ctx, &mut app, vec![]);
+        let grab = bar_bounds(&output, "Playback position (%)");
+        // What is drawn stands 8 points in from either end of the grab.
+        let drawn = grab.shrink2(egui::vec2(8.0, 0.0));
+        let at = egui::pos2(drawn.left() + drawn.width() * 0.75, grab.center().y);
+        let along = ((at.x - drawn.left()) / drawn.width()).clamp(0.0, 1.0);
+        let duration = app.now_playing().unwrap().duration_ms;
+        let expected = crate::util::format_duration_ms((along * duration as f32) as u32);
+        // The a11y bounds are snapped to whole points, so the time read
+        // there may be a second either side of the one shown.
+        let near = [-1_i64, 0, 1].map(|second| {
+            let ms = (i64::from((along * duration as f32) as u32) + second * 1000).max(0);
+            crate::util::format_duration_ms(u32::try_from(ms).unwrap_or(0))
+        });
+        let count = |texts: Vec<String>| texts.iter().filter(|text| near.contains(*text)).count();
+        let before = count(bar_texts(&output));
+
+        bar_frame(&ctx, &mut app, vec![egui::Event::PointerMoved(at)]);
+        let hovered = bar_frame(&ctx, &mut app, vec![]);
+        assert_eq!(count(bar_texts(&hovered)), before + 1, "{expected}");
+        assert!(app.actions.iter().all(|action| !matches!(action, Action::Seek(_))));
+
+        bar_frame(&ctx, &mut app, vec![egui::Event::PointerGone]);
+        let gone = bar_frame(&ctx, &mut app, vec![]);
+        assert_eq!(count(bar_texts(&gone)), before);
+        app.backend.shutdown();
+    }
+
+    /// While the visualizer moves behind the bar, every group of controls
+    /// stands on a soft box of the bar's colour; with it off, at rest, or
+    /// the boxes turned off, there are none.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn the_controls_stand_on_boxes_while_the_visualizer_moves() {
+        use crate::settings::PlayerBarVis;
+        use crate::ui::player_bar::{Group, painted_boxes};
+        let (ctx, mut app) = accessible_app("player-bar-boxes");
+        app.settings.horizon_glow = false;
+        // The thin seek bar, so no veil stands in for its box.
+        app.settings.waveform_seek = false;
+        apply_flags(&mut app, None, Some("player-bar-spectrum"));
+        bar_frame(&ctx, &mut app, vec![]);
+        let output = bar_frame(&ctx, &mut app, vec![]);
+        let boxes = painted_boxes(&ctx);
+        let groups = boxes.iter().map(|(group, _)| *group).collect::<Vec<_>>();
+        assert_eq!(
+            groups,
+            [Group::Transport, Group::Song, Group::Seek, Group::Extras]
+        );
+        let of = |group: Group| boxes.iter().find(|(g, _)| *g == group).unwrap().1;
+        for label in ["Shuffle", "Previous", "Pause", "Next", "Repeat"] {
+            let control = bar_bounds(&output, label);
+            assert!(of(Group::Transport).contains_rect(control), "{label}");
+        }
+        let title = app.now_playing().unwrap().title;
+        let words = bar_bounds(&output, &title);
+        assert!(of(Group::Song).contains(words.center()), "{words:?}");
+        let seek = bar_bounds(&output, "Playback position (%)");
+        assert!(of(Group::Seek).contains_rect(seek), "{seek:?}");
+        for label in ["Volume (%)", "Mute"] {
+            let control = bar_bounds(&output, label);
+            assert!(of(Group::Extras).contains_rect(control), "{label}");
+        }
+
+        // #when the boxes are turned off
+        app.settings.player_bar_boxes = false;
+        bar_frame(&ctx, &mut app, vec![]);
+        assert!(painted_boxes(&ctx).is_empty());
+        app.settings.player_bar_boxes = true;
+
+        // #when the visualizer is off
+        app.settings.player_bar_vis = PlayerBarVis::Off;
+        bar_frame(&ctx, &mut app, vec![]);
+        assert!(painted_boxes(&ctx).is_empty());
+
+        // #when the song is paused, and the waveform at rest
+        app.settings.player_bar_vis = PlayerBarVis::Waveform;
+        bar_frame(&ctx, &mut app, vec![]);
+        assert!(!painted_boxes(&ctx).is_empty(), "the waveform moves");
+        app.local.playback = crate::player::Playback::Paused;
+        bar_frame(&ctx, &mut app, vec![]);
+        assert!(painted_boxes(&ctx).is_empty());
         app.backend.shutdown();
     }
 
@@ -12702,6 +12913,57 @@ mod tests {
                     }
                 }
                 let name = format!("bar-{size_name}-{look}");
+                dump_frames(&ctx, &mut app, &dir, &name, ppp, pixels / ppp);
+                app.backend.shutdown();
+            }
+        }
+    }
+
+    /// Not a test: the player bar as it looks with the usual settings
+    /// (height 150, both visualizers moving, the waveform seek bar with fade
+    /// or strip), at a large window and at the narrowest, for before and
+    /// after pictures. Needs SHOT_DUMP.
+    #[test]
+    #[ignore]
+    #[cfg(feature = "demo")]
+    fn dump_the_play_bar_as_used() {
+        let Some(dir) = std::env::var_os("SHOT_DUMP") else {
+            return;
+        };
+        let dir = std::path::PathBuf::from(dir);
+        let ppp = 0.8_f32;
+        for (size_name, pixels) in [
+            ("her", egui::vec2(1920.0, 1040.0)),
+            ("narrow", egui::vec2(500.0, 640.0)),
+        ] {
+            for look in ["fade", "strip"] {
+                let (ctx, mut app) = accessible_app("bar-as-used");
+                ctx.set_pixels_per_point(ppp);
+                apply_flags(&mut app, Some("home"), Some("player-bar-both"));
+                app.show_queue_panel = false;
+                app.show_lyrics_panel = false;
+                app.show_friends_panel = false;
+                app.settings.player_bar_height = 150.0;
+                app.settings.waveform_seek = true;
+                app.settings.vis_with_wave = if look == "fade" {
+                    crate::settings::VisWithWave::Fade
+                } else {
+                    crate::settings::VisWithWave::Strip
+                };
+                if let Some(now) = app.now_playing() {
+                    let recorder = &app.winamp.tap.wave;
+                    recorder.set_on(true);
+                    recorder.mark(crate::waveform::Mark::Track {
+                        uri: now.uri.clone(),
+                        duration_ms: now.duration_ms,
+                    });
+                    recorder.mark(crate::waveform::Mark::At { position_ms: 0 });
+                    let sound = demo_sound();
+                    for _ in 0..240 {
+                        recorder.record(&sound, 1.0);
+                    }
+                }
+                let name = format!("used-{size_name}-{look}");
                 dump_frames(&ctx, &mut app, &dir, &name, ppp, pixels / ppp);
                 app.backend.shutdown();
             }

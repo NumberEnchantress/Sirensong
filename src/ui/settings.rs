@@ -1199,6 +1199,10 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let waveform_seek = gettext(locale, "Waveform seek bar");
     // Translators: A setting: the waveform seek bar is drawn in rainbow colours instead of the visualizers' colours.
     let waveform_rainbow = gettext(locale, "Waveform in rainbow colours");
+    // Translators: A setting: the waveform seek bar spans all the room between the song and the volume, instead of a third of it.
+    let waveform_full_width = gettext(locale, "Full-width waveform");
+    // Translators: A setting: soft boxes of the player bar's colour stand behind its groups of controls, so they read over the visualizer.
+    let player_bar_boxes = gettext(locale, "Boxes behind the player bar's controls");
     // Translators: A setting: how the player bar's visualizer and the waveform seek bar share the bar.
     let vis_with_wave = gettext(locale, "Visualizer with the waveform");
     // Translators: A setting: which end of the player bar the play, pause, previous and next buttons sit at.
@@ -2377,6 +2381,22 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             ),
         )
         .when(!cfg!(target_os = "android")),
+        RowText::new(
+            waveform_full_width.clone(),
+            gettext(
+                locale,
+                // Translators: Explains the setting Full-width waveform.
+                "Stretch the seek bar across all the room between the song and the volume. Off, it takes a third of that room, centred, with the times beside it.",
+            ),
+        ),
+        RowText::new(
+            player_bar_boxes.clone(),
+            gettext(
+                locale,
+                // Translators: Explains the setting Boxes behind the player bar's controls.
+                "While the visualizer moves behind the player bar, a soft box of the bar's colour stands behind the play buttons, the song, the seek bar and the volume, so they stay easy to read.",
+            ),
+        ),
     ];
     // What Sirensong keeps of what you did, with Vacuum under Privacy.
     // Translators: A settings section under Privacy: the play history and the search log Sirensong keeps on this computer.
@@ -4070,6 +4090,25 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 &palette,
                 &needle,
                 &visualizers_title,
+                &visualizer_rows[15],
+                |ui| {
+                    if widgets::switch(
+                        ui,
+                        &palette,
+                        &player_bar_boxes,
+                        &mut app.settings.player_bar_boxes,
+                    )
+                    .changed()
+                    {
+                        changed = true;
+                    }
+                },
+            );
+            filtered_row(
+                ui,
+                &palette,
+                &needle,
+                &visualizers_title,
                 &visualizer_rows[4],
                 |ui| {
                     if widgets::switch(
@@ -4097,6 +4136,25 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                             &palette,
                             &waveform_rainbow,
                             &mut app.settings.waveform_rainbow,
+                        )
+                        .changed()
+                        {
+                            changed = true;
+                        }
+                    },
+                );
+                filtered_row(
+                    ui,
+                    &palette,
+                    &needle,
+                    &visualizers_title,
+                    &visualizer_rows[14],
+                    |ui| {
+                        if widgets::switch(
+                            ui,
+                            &palette,
+                            &waveform_full_width,
+                            &mut app.settings.waveform_full_width,
                         )
                         .changed()
                         {
