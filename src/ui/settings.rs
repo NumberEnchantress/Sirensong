@@ -1289,6 +1289,10 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let volume_snap = gettext(locale, "Snap the volume to tens");
     // Translators: A setting: a small box beside the player bar's volume shows its percent and takes a typed one.
     let volume_box = gettext(locale, "Volume percent box");
+    // Translators: A setting: a button right of the player bar's volume triangle mutes the sound, and a second click puts the volume back.
+    let mute_button = gettext(locale, "Mute button");
+    // Translators: A setting: where the waveform seek bar stands in its room when it takes a third of it: at the left, in the middle or at the right.
+    let waveform_place = gettext(locale, "Small waveform's place");
     // Translators: A setting: the player bar's buttons, waveform and volume take the playing album cover's colour instead of the theme's.
     let song_colours = gettext(locale, "Player bar in the song's colors");
     // Translators: A setting: the visualizers keep their full frame rate while another window has focus.
@@ -2496,6 +2500,24 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 "While the visualizer moves behind the player bar, a soft box of the bar's color stands behind the play buttons, the song, the seek bar and the volume, so they stay easy to read.",
             ),
         ),
+        RowText::new(
+            waveform_place.clone(),
+            gettext(
+                locale,
+                // Translators: Explains the setting Small waveform's place.
+                "Where the seek bar stands when it takes a third of its room: at the left end, in the middle, or at the right end, the times beside it.",
+            ),
+        )
+        .when(!cfg!(target_os = "android")),
+        RowText::new(
+            mute_button.clone(),
+            gettext(
+                locale,
+                // Translators: Explains the setting Mute button.
+                "A button right of the volume triangle mutes the sound; a second click puts back the volume from before.",
+            ),
+        )
+        .when(!cfg!(target_os = "android")),
     ];
     // What Sirensong keeps of what you did, with Vacuum under Privacy.
     // Translators: A settings section under Privacy: the play history and the search log Sirensong keeps on this computer.
@@ -4567,6 +4589,53 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                         }
                     },
                 );
+                // Only a computer's bar has the narrow seek bar to place.
+                if !app.settings.waveform_full_width && !cfg!(target_os = "android") {
+                    use crate::settings::WaveformPlace;
+                    let places = [
+                        // Translators: Small waveform's place: at the left end of its room.
+                        (WaveformPlace::Left, pgettext(locale, "waveform place", "Left")),
+                        // Translators: Small waveform's place: in the middle of its room.
+                        (WaveformPlace::Center, pgettext(locale, "waveform place", "Center")),
+                        // Translators: Small waveform's place: at the right end of its room.
+                        (WaveformPlace::Right, pgettext(locale, "waveform place", "Right")),
+                    ];
+                    let gap = 6.0;
+                    let width = places
+                        .iter()
+                        .map(|(_, label)| theme::soft_button_width(ui, label))
+                        .sum::<f32>()
+                        + gap * (places.len() - 1) as f32;
+                    filtered_row_sized(
+                        ui,
+                        &palette,
+                        &needle,
+                        &visualizers_title,
+                        &visualizer_rows[16],
+                        width,
+                        |ui| {
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = gap;
+                                // Laid right to left, so the last choice goes first.
+                                for (place, label) in places.iter().rev() {
+                                    if theme::soft_button(
+                                        ui,
+                                        &palette,
+                                        None,
+                                        label,
+                                        app.settings.waveform_place == *place,
+                                    )
+                                    .clicked()
+                                        && app.settings.waveform_place != *place
+                                    {
+                                        app.settings.waveform_place = *place;
+                                        changed = true;
+                                    }
+                                }
+                            });
+                        },
+                    );
+                }
                 use crate::settings::VisWithWave;
                 let ways = [
                     // Translators: Visualizer with the waveform: the visualizer fades out around the seek bar.
@@ -4691,11 +4760,12 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             for (row, label, value) in [
                 (&visualizer_rows[8], &volume_snap, &mut app.settings.volume_snap),
                 (&visualizer_rows[9], &volume_box, &mut app.settings.volume_box),
+                (&visualizer_rows[17], &mute_button, &mut app.settings.mute_button),
                 (&visualizer_rows[10], &song_colours, &mut app.settings.song_colours),
             ]
             .into_iter()
             .enumerate()
-            .filter(|(index, _)| volume_rows || *index == 2)
+            .filter(|(index, _)| volume_rows || *index == 3)
             .map(|(_, row)| row)
             {
                 filtered_row(ui, &palette, &needle, &visualizers_title, row, |ui| {

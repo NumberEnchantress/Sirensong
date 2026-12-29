@@ -18,6 +18,8 @@ const TINT_FADE_SECONDS: f32 = 0.45;
 const TINT_SESSION_ID: &str = "player-bar-tint-session";
 /// The playlist checklist a liked song's heart opens.
 const LIKED_POPUP_ID: &str = "player-bar-liked-playlists";
+/// The add button's checklist, apart from the heart's.
+const ADD_POPUP_ID: &str = "player-bar-add-to-playlists";
 /// How strongly the visualizer shows through behind the controls: the
 /// spectrum's bars fade from their foot to their top, with a glow around
 /// them and a brighter cap above. Nothing flashes the whole bar: a bar's
@@ -303,13 +305,26 @@ fn show_bar(app: &mut App, ui: &mut egui::Ui, fill: Color32) {
                 return;
             }
             grip(app, ui, behind);
-            let layout = BarLayout::of(rect, app.settings.transport_side, app.settings.volume_box);
-            let song = now_playing_block(app, ui, layout.song, now.as_ref(), layout.compact);
+            let layout = BarLayout::of(
+                rect,
+                app.settings.transport_side,
+                app.settings.volume_box,
+                app.settings.mute_button,
+            );
+            let song = now_playing_block(
+                app,
+                ui,
+                layout.song,
+                now.as_ref(),
+                layout.compact,
+                SongLook::bar(rect.height(), layout.compact),
+            );
             let transport =
                 transport_buttons(app, ui, now.as_ref(), layout.transport.center(), 1.0);
             let room = SeekRoom {
                 grab: layout.grab,
                 narrow: app.settings.waveform_seek && !app.settings.waveform_full_width,
+                place: app.settings.waveform_place,
                 bar: rect,
             };
             let seek = progress_in(
@@ -387,7 +402,7 @@ fn show_stacked(
         top.min,
         pos2(right_ui.min_rect().left() - TRANSPORT_GAP, top.bottom()),
     );
-    now_playing_block(app, ui, song, now, false);
+    now_playing_block(app, ui, song, now, false, SongLook::stacked());
     let bottom = Rect::from_min_max(
         pos2(rect.left(), rect.bottom() - theme::PLAYER_BAR_HEIGHT),
         rect.max,
@@ -1295,23 +1310,226 @@ fn eased_fill(ctx: &egui::Context, panel: Color32, tint: Option<Color32>) -> Col
 /// The playing song in `region`: its cover, words and heart, or, when
 /// `compact`, its cover and heart alone, the words going over the seek bar.
 /// Returns what it drew over.
+/// The parts of the song's place in the player bar, each laid and drawn
+/// on its own, so their order is a list ([`SongLook::pieces`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SongPiece {
+    /// Save to Liked Songs; on a liked song, its checklist of playlists.
+    Heart,
+    /// The checklist of Liked Songs and the playlists, for any song.
+    Add,
+    /// The cover, with the arrow that docks it large and back.
+    Cover,
+    /// The title and the artists.
+    Words,
+}
+
+/// A computer's bar, left to right (round 177): past the play buttons'
+/// loop, the heart, larger, and the add button, then the cover and the
+/// words.
+pub(crate) const BAR_SONG: [SongPiece; 4] = [
+    SongPiece::Heart,
+    SongPiece::Add,
+    SongPiece::Cover,
+    SongPiece::Words,
+];
+/// The stacked bar's (a phone's, or a narrow window's): the cover, the
+/// words and the heart just past them, as before round 177.
+const STACKED_SONG: [SongPiece; 3] = [SongPiece::Cover, SongPiece::Words, SongPiece::Heart];
+
+/// Before the song's first piece.
+const SONG_LEAD: f32 = 4.0;
+/// The cover's side in the stacked bar, and the least in a computer's.
+const COVER_LEAST: f32 = 56.0;
+/// The add button's room in a computer's bar, and its icon.
+const ADD_SLOT: f32 = 32.0;
+const ADD_ICON: f32 = 20.0;
+/// The words' height, centred up and down.
+const WORDS_HEIGHT: f32 = 36.0;
+
+/// The cover's side in a computer's bar `height` tall: the room above and
+/// below it is half what it was before round 177, when the cover was 56
+/// points at any height; the bar keeps its height.
+pub(crate) fn bar_cover_side(height: f32) -> f32 {
+    COVER_LEAST + (height - COVER_LEAST).max(0.0) / 2.0
+}
+
+/// How the song's place is laid out: its pieces in order and their sizes.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct SongLook {
+    pub(crate) pieces: &'static [SongPiece],
+    pub(crate) cover: f32,
+    /// The heart's room and its icon.
+    heart: (f32, f32),
+}
+
+impl SongLook {
+    /// A computer's bar `height` tall. `compact`, a narrow window's, with
+    /// the words over the seek bar: the cover keeps its old 56 points, so
+    /// the seek bar keeps room for them.
+    pub(crate) fn bar(height: f32, compact: bool) -> Self {
+        Self {
+            pieces: &BAR_SONG,
+            cover: if compact {
+                COVER_LEAST
+            } else {
+                bar_cover_side(height)
+            },
+            heart: (36.0, 22.0),
+        }
+    }
+
+    /// The stacked bar.
+    fn stacked() -> Self {
+        Self {
+            pieces: &STACKED_SONG,
+            cover: COVER_LEAST,
+            heart: (30.0, 17.0),
+        }
+    }
+
+    /// A piece's room across, but for the words, which take what is left.
+    fn across(self, piece: SongPiece) -> Option<f32> {
+        match piece {
+            SongPiece::Heart => Some(self.heart.0),
+            SongPiece::Add => Some(ADD_SLOT),
+            SongPiece::Cover => Some(self.cover),
+            SongPiece::Words => None,
+        }
+    }
+
+    /// The room of the pieces from `from` on, and the gaps before each, but
+    /// for the words' own room.
+    fn room_of(self, from: usize, before: Option<SongPiece>) -> f32 {
+        let mut last = before;
+        let mut room = 0.0;
+        for &piece in &self.pieces[from..] {
+            if let Some(last) = last {
+                room += song_gap(last, piece);
+            }
+            room += self.across(piece).unwrap_or(0.0);
+            last = Some(piece);
+        }
+        room
+    }
+
+    /// The least room the song takes: every piece and the gaps between,
+    /// the words but for their own room.
+    pub(crate) fn least(self) -> f32 {
+        SONG_LEAD + self.room_of(0, None)
+    }
+}
+
+/// The gap between two pieces side by side: the words stand a little apart,
+/// the heart and the add button close together.
+fn song_gap(left: SongPiece, right: SongPiece) -> f32 {
+    match (left, right) {
+        (_, SongPiece::Words) => 12.0,
+        (SongPiece::Words, _) => 6.0,
+        (SongPiece::Cover, _) | (_, SongPiece::Cover) => 8.0,
+        _ => 2.0,
+    }
+}
+
+/// Where each of `look`'s pieces stands in `region`, left to right, centred
+/// up and down. The words are as wide as `words` (their text, measured, or
+/// infinite to take all there is), but leave the pieces after them their
+/// room and are never narrower than 40 points.
+pub(crate) fn song_slots(region: Rect, look: SongLook, words: f32) -> Vec<(SongPiece, Rect)> {
+    let cy = region.center().y;
+    let mut x = region.left() + SONG_LEAD;
+    let mut slots: Vec<(SongPiece, Rect)> = Vec::with_capacity(look.pieces.len());
+    for (index, &piece) in look.pieces.iter().enumerate() {
+        if let Some(&(last, _)) = slots.last() {
+            x += song_gap(last, piece);
+        }
+        let (across, tall) = match look.across(piece) {
+            Some(side) => (side, side),
+            None => {
+                let after = look.room_of(index + 1, Some(piece));
+                let room = (region.right() - x - after).max(40.0);
+                (words.min(room).max(0.0), WORDS_HEIGHT)
+            }
+        };
+        slots.push((
+            piece,
+            Rect::from_min_size(pos2(x, cy - tall / 2.0), vec2(across, tall)),
+        ));
+        x += across;
+    }
+    slots
+}
+
+/// The arrow over the cover that docks it large at the foot of the
+/// Library and, once it is there, the arrow in the same spot that puts it
+/// back (round 177): its icon, its name, and what a click makes
+/// `art_expanded`.
+fn cover_toggle(expanded: bool) -> (Icon, &'static str, bool) {
+    if expanded {
+        // Translators: Button over the cover in the player bar while the cover is shown large under the Library: shows it small again.
+        (Icon::ChevronDown, "Collapse the cover", false)
+    } else {
+        // Translators: Button over the cover in the player bar: shows the cover large under the Library.
+        (Icon::ChevronUp, "Expand the cover", true)
+    }
+}
+
+/// The song's place in the bar, in `region`, laid out as `look` says:
+/// `compact`, its words go over the seek bar instead. Gives back what it
+/// drew over.
 fn now_playing_block(
     app: &mut App,
     ui: &mut egui::Ui,
     region: Rect,
     now: Option<&NowPlaying>,
     compact: bool,
+    look: SongLook,
 ) -> Rect {
     let palette = app.palette;
-    let cy = region.center().y;
-    let cover_rect = Rect::from_min_size(pos2(region.left() + 4.0, cy - 28.0), Vec2::splat(56.0));
+    let measured = |ui: &egui::Ui, now: &NowPlaying| {
+        let title =
+            ui.painter()
+                .layout_no_wrap(now.title.clone(), theme::medium(14.0), palette.text);
+        let subtitle = ui.painter().layout_no_wrap(
+            now.subtitle.clone(),
+            theme::regular(12.0),
+            palette.secondary,
+        );
+        title.size().x.max(subtitle.size().x)
+    };
+    // Only the stacked bar has a piece past the words, which follows the
+    // text itself, so it stays attached to the title.
+    let words_wanted = match now {
+        Some(now) if !compact && look.pieces.last() != Some(&SongPiece::Words) => {
+            measured(ui, now).ceil()
+        }
+        _ => f32::INFINITY,
+    };
+    let slots = song_slots(region, look, words_wanted);
+    let slot = |piece: SongPiece| {
+        slots
+            .iter()
+            .find(|(each, _)| *each == piece)
+            .map(|(_, rect)| *rect)
+    };
+    let cover_rect = slot(SongPiece::Cover).unwrap_or_else(|| {
+        Rect::from_min_size(
+            pos2(region.left() + SONG_LEAD, region.center().y - COVER_LEAST / 2.0),
+            Vec2::splat(COVER_LEAST),
+        )
+    });
+    let info_rect = slot(SongPiece::Words).unwrap_or_else(|| {
+        Rect::from_min_size(
+            pos2(cover_rect.right() + 12.0, region.center().y - WORDS_HEIGHT / 2.0),
+            vec2(40.0, WORDS_HEIGHT),
+        )
+    });
 
     let Some(now) = now else {
         super::widgets::paint_cover(ui, &palette, None, cover_rect, 6.0, Icon::Music, None);
-        let text_left = cover_rect.right() + 12.0;
         let text_rect = Rect::from_min_size(
-            pos2(text_left, cy - 17.0),
-            vec2((region.right() - text_left - 8.0).max(40.0), 34.0),
+            pos2(info_rect.left(), info_rect.center().y - 17.0),
+            vec2((info_rect.width() - 8.0).max(40.0), 34.0),
         );
         let mut text_ui = ui.new_child(
             UiBuilder::new()
@@ -1341,6 +1559,7 @@ fn now_playing_block(
         };
     };
 
+    let corner = if cover_rect.width() > 80.0 { 8.0 } else { 6.0 };
     super::widgets::playing_cover(
         ui,
         &palette,
@@ -1348,7 +1567,7 @@ fn now_playing_block(
         "player-bar",
         app.small_art(now, cover_rect.width()),
         cover_rect,
-        6.0,
+        corner,
     );
     let song = app.now_playing_item();
     let drag_sense = if song.is_some() {
@@ -1364,15 +1583,16 @@ fn now_playing_block(
             egui::CursorIcon::Default
         });
     // Hovering the cover offers to dock the art large at the sidebar's
-    // bottom, the way Spotify expands it. (#92)
+    // bottom, the way Spotify expands it (#92); once docked, the same spot
+    // offers to put it back.
     let art_available = now.art_url.is_some() || now.art_small.is_some();
-    let expand_rect = Rect::from_center_size(
+    let toggle_rect = Rect::from_center_size(
         pos2(cover_rect.right() - 10.0, cover_rect.top() + 10.0),
         Vec2::splat(18.0),
     );
-    let offer_expand = art_available && !app.settings.art_expanded && app.settings.sidebar_visible;
-    let over_expand = offer_expand && ui.rect_contains_pointer(expand_rect);
-    if cover_response.clicked() && !over_expand {
+    let offer_toggle = art_available && app.settings.sidebar_visible;
+    let over_toggle = offer_toggle && ui.rect_contains_pointer(toggle_rect);
+    if cover_response.clicked() && !over_toggle {
         // On a phone the song opens the Now Playing sheet, as phone players do.
         if super::phone::panes::enabled() {
             app.now_playing_sheet = true;
@@ -1382,40 +1602,28 @@ fn now_playing_block(
             app.actions.push(Action::Open(Page::Show(id.clone())));
         }
     }
-    if offer_expand && (cover_response.hovered() || over_expand) {
-        let expand = ui.interact(
-            expand_rect,
+    if offer_toggle && (cover_response.hovered() || over_toggle) {
+        let (icon, name, expand) = cover_toggle(app.settings.art_expanded);
+        let label = gettext(app.locale, name);
+        let toggle = ui.interact(
+            toggle_rect,
             egui::Id::new("now-playing-art-expand"),
             Sense::click(),
         );
+        toggle.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label.as_ref())
+        });
         ui.painter()
-            .circle_filled(expand_rect.center(), 9.0, palette.panel.gamma_multiply(0.9));
-        Icon::ChevronUp.image(palette.text, 12.0).paint_at(
+            .circle_filled(toggle_rect.center(), 9.0, palette.panel.gamma_multiply(0.9));
+        icon.image(palette.text, 12.0).paint_at(
             ui,
-            Rect::from_center_size(expand_rect.center(), Vec2::splat(12.0)),
+            Rect::from_center_size(toggle_rect.center(), Vec2::splat(12.0)),
         );
-        if expand.clicked() {
-            app.settings.art_expanded = true;
+        if toggle.on_hover_text(label.as_ref()).clicked() {
+            app.settings.art_expanded = expand;
             app.actions.push(Action::SettingsChanged);
         }
     }
-    let heart_width = if now.is_episode { 0.0 } else { 42.0 };
-    let text_left = cover_rect.right() + 12.0;
-    let text_width = (region.right() - text_left - heart_width).max(40.0);
-    let displayed_text_width: f32 = if compact {
-        -12.0
-    } else {
-        let title =
-            ui.painter()
-                .layout_no_wrap(now.title.clone(), theme::medium(14.0), palette.text);
-        let subtitle = ui.painter().layout_no_wrap(
-            now.subtitle.clone(),
-            theme::regular(12.0),
-            palette.secondary,
-        );
-        title.size().x.max(subtitle.size().x).min(text_width)
-    };
-    let info_rect = Rect::from_min_size(pos2(text_left, cy - 18.0), vec2(text_width, 36.0));
 
     let mut text_ui = ui.new_child(
         UiBuilder::new()
@@ -1520,15 +1728,57 @@ fn now_playing_block(
     } else {
         cover_rect.union(text_ui.min_rect().intersect(info_rect))
     };
+    // A podcast's episode has no heart and goes in no checklist; its slots
+    // stay, so the cover keeps its place.
     if !now.is_episode {
-        // Sit the heart just past the actual text, not at the region's far
-        // edge, so it stays visually attached to the title.
-        let heart_x = (text_left + displayed_text_width + 21.0).min(region.right() - 21.0);
-        let heart_rect = Rect::from_center_size(pos2(heart_x, cy), Vec2::splat(30.0));
-        heart(app, ui, now, song.as_ref(), heart_rect, 17.0);
-        used = used.union(heart_rect);
+        if let Some(heart_rect) = slot(SongPiece::Heart) {
+            heart(app, ui, now, song.as_ref(), heart_rect, look.heart.1);
+            used = used.union(heart_rect);
+        }
+        if let Some(add_rect) = slot(SongPiece::Add) {
+            add_button(app, ui, now, song.as_ref(), add_rect);
+            used = used.union(add_rect);
+        }
     }
     used
+}
+
+/// The add button (round 177): the checklist of Liked Songs and the
+/// playlists for the playing song, liked or not, as the heart opens for a
+/// liked one.
+fn add_button(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    now: &NowPlaying,
+    song: Option<&crate::api::models::PlayableItem>,
+    rect: Rect,
+) {
+    let palette = app.palette;
+    // Translators: Button beside the heart in the player bar: opens the list of Liked Songs and your playlists, to add the playing song to them.
+    let tooltip = gettext(app.locale, "Add this song to a playlist");
+    let mut cell = ui.new_child(
+        UiBuilder::new()
+            .max_rect(rect)
+            .layout(Layout::centered_and_justified(egui::Direction::LeftToRight)),
+    );
+    if song.is_none() {
+        cell.disable();
+    }
+    let response = theme::icon_button(
+        &mut cell,
+        Icon::CirclePlus,
+        ADD_ICON,
+        palette.secondary,
+        palette.text,
+        &tooltip,
+    );
+    match song {
+        Some(item) => {
+            let saved = app.is_saved(&now.uri).unwrap_or(false);
+            playlist_checklist(app, ui, &response, now, item, saved, ADD_POPUP_ID);
+        }
+        None => egui::Popup::close_id(ui.ctx(), egui::Id::new(ADD_POPUP_ID)),
+    }
 }
 
 /// The heart beside the playing song, in `heart_rect`: a song not yet
@@ -1566,79 +1816,101 @@ pub(super) fn heart(
             .layout(Layout::centered_and_justified(egui::Direction::LeftToRight)),
     );
     let response = theme::icon_button(&mut heart_ui, icon, icon_size, color, hover, &tooltip);
-    let popup_id = egui::Id::new(LIKED_POPUP_ID);
-    let query_id = popup_id.with("query");
-    let checks_id = popup_id.with("checks");
-    // What the menu holds while open, dropped once it closes.
-    let forget = |ui: &mut egui::Ui| {
-        ui.data_mut(|data| {
-            data.remove::<String>(query_id);
-            data.remove::<PlaylistChecks>(checks_id);
-        });
-    };
     // A liked song's heart opens a checklist of Liked Songs and the
-    // playlists, as Spotify's phone app does: checks change nothing
-    // until Done, and a click outside drops them. The first click on a
-    // song not yet liked still likes it at once (#792).
+    // playlists, as Spotify's phone app does. The first click on a song not
+    // yet liked still likes it at once (#792).
     match song.filter(|_| saved) {
         None => {
-            egui::Popup::close_id(ui.ctx(), popup_id);
-            forget(ui);
+            close_checklist(ui, LIKED_POPUP_ID);
             if response.clicked() {
                 app.actions.push(Action::ToggleSaved(now.uri.clone()));
             }
         }
-        Some(item) => {
-            let shown = egui::Popup::menu(&response)
-                .id(popup_id)
-                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-                .frame(super::widgets::menu_frame(&palette))
-                .show(|ui| {
-                    let stored = ui.data(|data| data.get_temp::<String>(query_id));
-                    let fresh = stored.is_none();
-                    let mut query = stored.unwrap_or_default();
-                    let mut checks = ui
-                        .data(|data| data.get_temp::<PlaylistChecks>(checks_id))
-                        .filter(|checks| checks.uri == item.uri())
-                        .unwrap_or_else(|| PlaylistChecks::new(app, item));
-                    let before = app.actions.len();
-                    let field = super::widgets::playlist_picker(
-                        ui,
-                        app,
-                        std::slice::from_ref(item),
-                        &mut query,
-                        Some(&mut checks),
-                    );
-                    if fresh {
-                        field.request_focus();
-                    }
-                    super::widgets::menu_separator(ui, &palette);
-                    let done = ui
-                        .with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            theme::pill_button(ui, &palette, &gettext(app.locale, "Done"), true)
-                        })
-                        .inner
-                        .clicked();
-                    if done {
-                        if !checks.liked {
-                            app.actions.push(Action::ToggleSaved(now.uri.clone()));
-                        }
-                        let changes = checks.changes(app, item);
-                        app.actions.extend(changes);
-                    }
-                    ui.data_mut(|data| {
-                        data.insert_temp(query_id, query);
-                        data.insert_temp(checks_id, checks);
-                    });
-                    // Done or New playlist closes it.
-                    if done || app.actions.len() > before {
-                        ui.close();
-                    }
+        Some(item) => playlist_checklist(app, ui, &response, now, item, true, LIKED_POPUP_ID),
+    }
+}
+
+/// Closes the checklist `popup` names and drops what it held.
+fn close_checklist(ui: &mut egui::Ui, popup: &str) {
+    let popup_id = egui::Id::new(popup);
+    egui::Popup::close_id(ui.ctx(), popup_id);
+    ui.data_mut(|data| {
+        data.remove::<String>(popup_id.with("query"));
+        data.remove::<PlaylistChecks>(popup_id.with("checks"));
+    });
+}
+
+/// The checklist of Liked Songs and the playlists for the playing song,
+/// opened from `response`, with Liked Songs checked as `saved` says: checks
+/// change nothing until Done, and a click outside drops them.
+fn playlist_checklist(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    response: &egui::Response,
+    now: &NowPlaying,
+    item: &crate::api::models::PlayableItem,
+    saved: bool,
+    popup: &str,
+) {
+    let palette = app.palette;
+    let popup_id = egui::Id::new(popup);
+    let query_id = popup_id.with("query");
+    let checks_id = popup_id.with("checks");
+    let shown = egui::Popup::menu(response)
+        .id(popup_id)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .frame(super::widgets::menu_frame(&palette))
+        .show(|ui| {
+            let stored = ui.data(|data| data.get_temp::<String>(query_id));
+            let fresh = stored.is_none();
+            let mut query = stored.unwrap_or_default();
+            let mut checks = ui
+                .data(|data| data.get_temp::<PlaylistChecks>(checks_id))
+                .filter(|checks| checks.uri == item.uri())
+                .unwrap_or_else(|| {
+                    let mut checks = PlaylistChecks::new(app, item);
+                    checks.liked = saved;
+                    checks
                 });
-            if shown.is_none() {
-                forget(ui);
+            let before = app.actions.len();
+            let field = super::widgets::playlist_picker(
+                ui,
+                app,
+                std::slice::from_ref(item),
+                &mut query,
+                Some(&mut checks),
+            );
+            if fresh {
+                field.request_focus();
             }
-        }
+            super::widgets::menu_separator(ui, &palette);
+            let done = ui
+                .with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    theme::pill_button(ui, &palette, &gettext(app.locale, "Done"), true)
+                })
+                .inner
+                .clicked();
+            if done {
+                if checks.liked != saved {
+                    app.actions.push(Action::ToggleSaved(now.uri.clone()));
+                }
+                let changes = checks.changes(app, item);
+                app.actions.extend(changes);
+            }
+            ui.data_mut(|data| {
+                data.insert_temp(query_id, query);
+                data.insert_temp(checks_id, checks);
+            });
+            // Done or New playlist closes it.
+            if done || app.actions.len() > before {
+                ui.close();
+            }
+        });
+    if shown.is_none() {
+        ui.data_mut(|data| {
+            data.remove::<String>(query_id);
+            data.remove::<PlaylistChecks>(checks_id);
+        });
     }
 }
 
@@ -1653,16 +1925,18 @@ const MAIN_TILE: f32 = 46.0;
 const PART_GAP: f32 = 24.0;
 /// The song's room on a computer's bar, the least and the most.
 const SONG_WIDTHS: (f32, f32) = (188.0, 360.0);
-/// The song's room with its words over the seek bar: the cover and heart.
+/// The song's least room before round 177, the cover and the heart, which
+/// [`SONG_WIDTHS`] were made for: the song takes what its pieces add past it.
 const COVER_AND_HEART: f32 = 4.0 + 56.0 + 12.0 + 30.0;
 /// A computer's volume triangle, across and up.
 const VOLUME_TRIANGLE: egui::Vec2 = egui::vec2(150.0, 28.0);
-/// The volume triangle's room, and the mute tile's beside it.
+/// The volume triangle's room.
 const VOLUME_ROOM: f32 = VOLUME_TRIANGLE.x + 10.0;
 /// The volume's percent box's room, the % beside it and its gap.
 const VOLUME_BOX_ROOM: f32 = 52.0;
-/// The mute tile. The sleep timer's moon is in the top bar.
-const EXTRA_TILES: f32 = TILE;
+/// The mute tile, when chosen in Settings, and its gap. The sleep timer's
+/// moon is in the top bar.
+const MUTE_ROOM: f32 = TILE + 8.0;
 /// The least the seek bar is given with the times beside it; narrower, the
 /// volume slider gives way, then the song's words, which go over it.
 const PROGRESS_LEAST: f32 = 320.0;
@@ -1711,22 +1985,27 @@ struct BarLayout {
 
 impl BarLayout {
     /// `boxed`: the volume's percent box stands beside it, and stays when the
-    /// triangle gives way.
-    fn of(rect: Rect, side: crate::settings::TransportSide, boxed: bool) -> Self {
+    /// triangle gives way; `mute`, so does the mute tile.
+    fn of(rect: Rect, side: crate::settings::TransportSide, boxed: bool, mute: bool) -> Self {
         let width = rect.width();
         let transport = transport_width();
         let boxed = if boxed { VOLUME_BOX_ROOM } else { 0.0 };
-        let extras = |volume: bool| EXTRA_TILES + boxed + if volume { VOLUME_ROOM } else { 0.0 };
+        let mute = if mute { MUTE_ROOM } else { 0.0 };
+        let extras = |volume: bool| mute + boxed + if volume { VOLUME_ROOM } else { 0.0 };
         let middle =
             |song: f32, volume: bool| width - transport - song - extras(volume) - 3.0 * PART_GAP;
-        let mut song = (width * 0.2).clamp(SONG_WIDTHS.0, SONG_WIDTHS.1);
+        // The heart, the add button and the larger cover take their room
+        // past what the words had before.
+        let least = SongLook::bar(rect.height(), false).least();
+        let mut song =
+            (width * 0.2).clamp(SONG_WIDTHS.0, SONG_WIDTHS.1) + (least - COVER_AND_HEART).max(0.0);
         let mut volume = true;
         let mut compact = false;
         if middle(song, volume) < PROGRESS_LEAST {
             volume = false;
         }
         if middle(song, volume) < PROGRESS_LEAST {
-            song = COVER_AND_HEART;
+            song = SongLook::bar(rect.height(), true).least();
             compact = true;
         }
         let progress = middle(song, volume).max(0.0);
@@ -1961,8 +2240,10 @@ struct SeekRoom {
     /// Where a press still seeks, up and down: the seek bar's column but
     /// for the least room above and below.
     grab: Rect,
-    /// The seek bar takes a third of its room, centred, not all of it.
+    /// The seek bar takes a third of its room, not all of it.
     narrow: bool,
+    /// Where in its room the narrow seek bar stands (round 177).
+    place: crate::settings::WaveformPlace,
     /// The bar's inside, which the time shown over the seek bar keeps in.
     bar: Rect,
 }
@@ -1999,7 +2280,12 @@ fn seek_fit(region: Rect, compact: bool, room: Option<SeekRoom>) -> SeekFit {
     let slider = if room.narrow && !compact {
         let across = whole.width();
         let narrow = (across / 3.0).max(across.min(NARROW_LEAST)).min(across);
-        Rect::from_center_size(whole.center(), vec2(narrow, whole.height()))
+        let left = match room.place {
+            crate::settings::WaveformPlace::Left => whole.left(),
+            crate::settings::WaveformPlace::Center => whole.center().x - narrow / 2.0,
+            crate::settings::WaveformPlace::Right => whole.right() - narrow,
+        };
+        Rect::from_min_size(pos2(left, whole.top()), vec2(narrow, whole.height()))
     } else {
         whole
     };
@@ -2261,6 +2547,12 @@ fn volume_controls(
             volume_box(app, ui, shown);
             ui.add_space(2.0);
         }
+        // A computer's mute button is a choice in Settings, off unless
+        // chosen (round 177), and stands just right of the triangle.
+        if triangle && app.settings.mute_button {
+            mute_tile(app, ui, shown, tile);
+            ui.add_space(2.0);
+        }
         if slider {
             let label = gettext(app.locale, "Volume (%)");
             let id = egui::Id::new("volume-slider");
@@ -2301,35 +2593,9 @@ fn volume_controls(
             }
             ui.add_space(4.0);
         }
-        let volume_icon = match shown {
-            0 => Icon::VolumeX,
-            1..=33 => Icon::Volume,
-            34..=66 => Icon::Volume1,
-            _ => Icon::Volume2,
-        };
-        let tip = if shown == 0 {
-            gettext(app.locale, "Unmute")
-        } else {
-            gettext(app.locale, "Mute")
-        };
-        let mute = theme::tile_button(
-            ui,
-            &palette,
-            volume_icon,
-            tile,
-            if shown == 0 {
-                theme::Tile::On
-            } else {
-                theme::Tile::Off
-            },
-            &tip,
-        );
-        // Its name says what a click does, as before; it is a button.
-        mute.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), &tip)
-        });
-        if mute.clicked() {
-            app.actions.push(Action::ToggleMute);
+        // A phone's mute tile is always there, left of its slider.
+        if !triangle {
+            mute_tile(app, ui, shown, tile);
         }
     });
     if !adjustable {
@@ -2342,6 +2608,40 @@ fn volume_controls(
             app.locale,
             "This device's volume can't be changed from Sirensong",
         ));
+    }
+}
+
+/// The mute tile: its icon shows the volume, lit while muted, and a click
+/// mutes or puts back the volume from before.
+fn mute_tile(app: &mut App, ui: &mut egui::Ui, shown: u8, tile: f32) {
+    let palette = app.palette;
+    let volume_icon = match shown {
+        0 => Icon::VolumeX,
+        1..=33 => Icon::Volume,
+        34..=66 => Icon::Volume1,
+        _ => Icon::Volume2,
+    };
+    let tip = if shown == 0 {
+        gettext(app.locale, "Unmute")
+    } else {
+        gettext(app.locale, "Mute")
+    };
+    let mute = theme::tile_button(
+        ui,
+        &palette,
+        volume_icon,
+        tile,
+        if shown == 0 {
+            theme::Tile::On
+        } else {
+            theme::Tile::Off
+        },
+        &tip,
+    );
+    // Its name says what a click does, as before; it is a button.
+    mute.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), &tip));
+    if mute.clicked() {
+        app.actions.push(Action::ToggleMute);
     }
 }
 
@@ -3134,13 +3434,112 @@ mod player_bar_tint_tests {
         }
     }
 
+    /// A computer's bar reads, past the loop button, heart, add, cover and
+    /// words, left to right; the cover's room above and below is half what
+    /// it was at any height, and the bar's height stays.
+    #[test]
+    fn the_song_reads_heart_add_cover_words_with_half_the_gaps() {
+        for height in [72.0, 112.0, 150.0, 320.0] {
+            let region = Rect::from_min_size(pos2(300.0, 700.0), vec2(400.0, height));
+            let look = SongLook::bar(height, false);
+            let slots = song_slots(region, look, f32::INFINITY);
+            let pieces = slots.iter().map(|(piece, _)| *piece).collect::<Vec<_>>();
+            assert_eq!(pieces, BAR_SONG);
+            for pair in slots.windows(2) {
+                assert!(pair[0].1.right() < pair[1].1.left(), "{pair:?}");
+            }
+            let cover = slots[2].1;
+            let old_gap = (height - 56.0) / 2.0;
+            let above = cover.top() - region.top();
+            let below = region.bottom() - cover.bottom();
+            assert!((above - old_gap / 2.0).abs() < 0.01, "{height}: {above}");
+            assert!((below - old_gap / 2.0).abs() < 0.01, "{height}: {below}");
+            // The heart is larger than the stacked bar's, the words take the rest.
+            assert!(slots[0].1.width() > 30.0);
+            assert!((slots[3].1.right() - region.right()).abs() < 0.01);
+            assert!(look.least() < region.width());
+        }
+        // A narrow window's bar, its words over the seek bar, keeps the old
+        // cover so the seek bar keeps its room.
+        let compact = SongLook::bar(150.0, true);
+        assert_eq!(compact.cover, 56.0);
+        assert!(compact.least() < SongLook::bar(150.0, false).least());
+        // The stacked bar keeps its cover, words and heart past them.
+        let region = Rect::from_min_size(pos2(0.0, 0.0), vec2(300.0, 60.0));
+        let slots = song_slots(region, SongLook::stacked(), 100.0);
+        let pieces = slots.iter().map(|(piece, _)| *piece).collect::<Vec<_>>();
+        assert_eq!(pieces, STACKED_SONG);
+        assert_eq!(slots[0].1.width(), 56.0);
+        assert_eq!(slots[1].1.width(), 100.0);
+        assert!(slots[2].1.left() > slots[1].1.right());
+    }
+
+    /// The arrow over the cover docks it large, and in the same spot, once
+    /// docked, points down and puts it back.
+    #[test]
+    fn the_cover_arrow_toggles_in_place() {
+        assert!(matches!(
+            cover_toggle(false),
+            (Icon::ChevronUp, "Expand the cover", true)
+        ));
+        assert!(matches!(
+            cover_toggle(true),
+            (Icon::ChevronDown, "Collapse the cover", false)
+        ));
+    }
+
+    /// The small waveform stands at the left, the middle or the right of its
+    /// room, as chosen; full width, or over the song's words, it takes all.
+    #[test]
+    fn the_small_waveform_stands_where_chosen() {
+        use crate::settings::WaveformPlace;
+        let region = Rect::from_min_size(pos2(100.0, 20.0), vec2(1296.0, 60.0));
+        let whole = region.shrink2(vec2(TIME_ROOM, 0.0));
+        let at = |place: WaveformPlace, narrow: bool, compact: bool| {
+            seek_fit(
+                region,
+                compact,
+                Some(SeekRoom {
+                    grab: region,
+                    narrow,
+                    place,
+                    bar: region,
+                }),
+            )
+            .slider
+        };
+        let close = |a: f32, b: f32| (a - b).abs() < 0.01;
+        let left = at(WaveformPlace::Left, true, false);
+        assert!(close(left.left(), whole.left()) && close(left.width(), 400.0), "{left:?}");
+        let center = at(WaveformPlace::Center, true, false);
+        assert!(close(center.center().x, whole.center().x), "{center:?}");
+        let right = at(WaveformPlace::Right, true, false);
+        assert!(close(right.right(), whole.right()) && close(right.width(), 400.0));
+        assert_eq!(WaveformPlace::default(), WaveformPlace::Center);
+        for place in [WaveformPlace::Left, WaveformPlace::Right] {
+            assert_eq!(at(place, false, false), whole);
+            assert_eq!(at(place, true, true).width(), region.width());
+        }
+    }
+
+    /// The mute button takes room in a computer's bar only when chosen.
+    #[test]
+    fn the_mute_button_takes_room_only_when_chosen() {
+        use crate::settings::TransportSide;
+        let rect = Rect::from_min_size(pos2(16.0, 700.0), vec2(1248.0, 112.0));
+        let without = BarLayout::of(rect, TransportSide::Left, true, false);
+        let with = BarLayout::of(rect, TransportSide::Left, true, true);
+        assert!((with.extras.width() - without.extras.width() - MUTE_ROOM).abs() < 0.01);
+        assert!(with.volume && without.volume);
+    }
+
     /// The play buttons sit at the end she chose, beside the song, the seek
     /// bar takes the middle, and the parts never cover each other.
     #[test]
     fn the_bar_lays_its_parts_in_order_at_either_end() {
         use crate::settings::TransportSide;
         let rect = Rect::from_min_size(pos2(16.0, 700.0), vec2(1248.0, 112.0));
-        let left = BarLayout::of(rect, TransportSide::Left, true);
+        let left = BarLayout::of(rect, TransportSide::Left, true, false);
         assert_eq!(left.transport.left(), rect.left());
         assert!(left.transport.right() < left.song.left());
         assert!(left.song.right() < left.progress.left());
@@ -3150,7 +3549,7 @@ mod player_bar_tint_tests {
         // A sixth of the bar clear above and below the seek bar.
         assert!((left.progress.height() - rect.height() * 2.0 / 3.0).abs() < 0.01);
         assert_eq!(left.grab.height(), rect.height() - 2.0 * PROGRESS_PAD);
-        let right = BarLayout::of(rect, TransportSide::Right, true);
+        let right = BarLayout::of(rect, TransportSide::Right, true, false);
         assert_eq!(right.song.left(), rect.left());
         assert!(right.song.right() < right.progress.left());
         assert!(right.progress.right() < right.extras.left());
@@ -3169,6 +3568,7 @@ mod player_bar_tint_tests {
                 Rect::from_min_size(pos2(16.0, 0.0), vec2(width, 112.0)),
                 TransportSide::Left,
                 true,
+                false,
             )
         };
         let roomy = at(1248.0);
@@ -3211,7 +3611,7 @@ mod player_bar_tint_tests {
         for (asked, gap) in [(72.0, 12.0), (150.0, 25.0), (900.0, 320.0 / 6.0)] {
             let height = height_for(asked, window);
             let rect = Rect::from_min_size(pos2(16.0, 0.0), vec2(1248.0, height));
-            let layout = BarLayout::of(rect, TransportSide::Left, true);
+            let layout = BarLayout::of(rect, TransportSide::Left, true, false);
             let above = layout.progress.top() - rect.top();
             let below = rect.bottom() - layout.progress.bottom();
             assert!((above - gap).abs() < 0.01, "{height}: {above} above");
@@ -3234,6 +3634,7 @@ mod player_bar_tint_tests {
         let room = |region: Rect, narrow: bool| SeekRoom {
             grab: grab_of(region),
             narrow,
+            place: crate::settings::WaveformPlace::Center,
             bar: region.expand(40.0),
         };
         let whole_of = |region: Rect| region.shrink2(vec2(TIME_ROOM, 0.0));
@@ -3257,7 +3658,7 @@ mod player_bar_tint_tests {
 
         // The usual window's bar: a third would be under 200 points.
         let rect = Rect::from_min_size(pos2(16.0, 700.0), vec2(1248.0, 112.0));
-        let layout = BarLayout::of(rect, TransportSide::Left, true);
+        let layout = BarLayout::of(rect, TransportSide::Left, true, false);
         let whole = whole_of(layout.progress);
         assert!(whole.width() / 3.0 < 200.0 && whole.width() > 200.0, "{whole:?}");
         let fit = seek_fit(layout.progress, false, Some(room(layout.progress, true)));

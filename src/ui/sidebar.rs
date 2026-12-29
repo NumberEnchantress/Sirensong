@@ -1817,6 +1817,63 @@ pub(super) fn in_the_middle(app: &mut App, ui: &mut egui::Ui) {
         });
 }
 
+/// Back and forward among a pane's pages, `size` the icons: always there,
+/// over a page and over the Library alike, and greyed with the reason under
+/// the pointer where there is nowhere to go, so nothing moves as a pane's
+/// history comes and goes. Gives the action of the one pressed, for the
+/// caller to send to its pane.
+pub(super) fn history_buttons(
+    ui: &mut egui::Ui,
+    palette: &theme::Palette,
+    locale: crate::i18n::Locale,
+    size: f32,
+    back: bool,
+    forward: bool,
+) -> Option<Action> {
+    let mut pressed = None;
+    for (icon, enabled, label, reason, action) in [
+        (
+            Icon::ChevronLeft,
+            back,
+            gettext(locale, "Back"),
+            // Translators: Under the pointer on a greyed Back button over a pane: that pane has no earlier page.
+            gettext(locale, "Nothing to go back to"),
+            Action::Back,
+        ),
+        (
+            Icon::ChevronRight,
+            forward,
+            gettext(locale, "Forward"),
+            // Translators: Under the pointer on a greyed Forward button over a pane: that pane has no later page.
+            gettext(locale, "Nothing to go forward to"),
+            Action::Forward,
+        ),
+    ] {
+        let clicked = ui
+            .add_enabled_ui(enabled, |ui| {
+                theme::icon_button(
+                    ui,
+                    icon,
+                    size,
+                    if enabled {
+                        palette.secondary
+                    } else {
+                        palette.dim
+                    },
+                    palette.text,
+                    &label,
+                )
+                .on_disabled_hover_text(reason.as_ref())
+                .clicked()
+            })
+            .inner;
+        if clicked {
+            pressed = Some(action);
+        }
+    }
+    pressed
+}
+
 /// The page the pane holds in place of the Library, under its row.
 fn held_page(app: &mut App, ui: &mut egui::Ui) {
     ui.add_space(4.0);
@@ -1879,27 +1936,12 @@ pub(super) fn pane_row(app: &mut App, ui: &mut egui::Ui, second: bool) {
         } else {
             (app.can_go_back(), app.can_go_forward())
         };
-        for (icon, enabled, label, action) in [
-            (
-                Icon::ChevronLeft,
-                back,
-                gettext(locale, "Back"),
-                Action::Back,
-            ),
-            (
-                Icon::ChevronRight,
-                forward,
-                gettext(locale, "Forward"),
-                Action::Forward,
-            ),
-        ] {
-            if button(ui, icon, enabled, &label) {
-                app.actions.push(if second {
-                    Action::InLibraryPane(Box::new(action))
-                } else {
-                    action
-                });
-            }
+        if let Some(action) = history_buttons(ui, &palette, locale, HEADER_ICON, back, forward) {
+            app.actions.push(if second {
+                Action::InLibraryPane(Box::new(action))
+            } else {
+                action
+            });
         }
         let page = if second {
             app.library_pane_page().cloned()
@@ -2748,10 +2790,34 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
     let mut views_below = false;
     // The whole width a line of their own would have.
     let line_width = ui.available_width();
+    // Back and forward stand over the Library too, as over any page in a
+    // pane, greyed where there is nowhere to go; a phone's bar has its own.
+    let history = (!app.phone).then(|| {
+        if app.drawing_middle_library() {
+            (app.can_go_back(), app.can_go_forward())
+        } else {
+            app.in_library_pane(|app| (app.can_go_back(), app.can_go_forward()))
+                .unwrap_or_default()
+        }
+    });
     ui.horizontal(|ui| {
         ui.add_space(6.0);
+        if history.is_some() {
+            // Tight, as over a page, so the heading keeps its room.
+            ui.spacing_mut().item_spacing.x = 2.0;
+        }
         theme::icon(ui, Icon::Library, 22.0, palette.secondary);
         ui.add_space(2.0);
+        if let Some((back, forward)) = history
+            && let Some(action) =
+                history_buttons(ui, &palette, locale, HEADER_ICON, back, forward)
+        {
+            app.actions.push(if app.drawing_middle_library() {
+                action
+            } else {
+                Action::InLibraryPane(Box::new(action))
+            });
+        }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
             if app.library_in_middle() {
@@ -2792,12 +2858,12 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
             // Undo and redo live in the top bar; where a narrow window drops
             // them from it, they show here once there is a Library change to
             // take back or make again.
-            let history =
+            let undo_arrows =
                 (app.can_undo() || app.can_redo()) && !super::topbar::undo_arrows_shown(ui.ctx());
             // Paint mode's brush (round 172); a phone has no room for its
             // bar.
             let brush = !app.phone;
-            let buttons = if history { 4.0 } else { 2.0 } + if brush { 1.0 } else { 0.0 };
+            let buttons = if undo_arrows { 4.0 } else { 2.0 } + if brush { 1.0 } else { 0.0 };
             let others = buttons * (HEADER_ICON + theme::ICON_BUTTON_PAD)
                 + (buttons + 1.0) * ui.spacing().item_spacing.x;
             if ui.available_width() >= VIEW_TOGGLE_WIDTH + others + heading_room {
@@ -2900,7 +2966,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                 super::item_colour::brush_button(app, ui, HEADER_ICON);
             }
             // Laid out right to left: Redo first, so Undo stands on its left.
-            if history {
+            if undo_arrows {
                 let redo = super::keys::platform_shortcut(
                     &gettext(locale, "Redo (Ctrl+Y)"),
                     &gettext(locale, "Redo (Cmd+Shift+Z)"),
@@ -2935,7 +3001,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                 let heading = gettext(locale, "Library");
                 let room = ui.available_width() - 6.0;
-                let fits = [15.0, 14.0, 13.0].into_iter().find(|&size| {
+                let fits = [15.0, 14.0, 13.0, 12.0].into_iter().find(|&size| {
                     ui.painter()
                         .layout_no_wrap(heading.to_string(), theme::bold(size), palette.text)
                         .size()

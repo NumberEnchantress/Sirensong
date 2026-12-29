@@ -85,8 +85,8 @@ fn lead_id() -> egui::Id {
 
 /// Between Forward and Undo: a little wider than between the buttons of a pair.
 const UNDO_ARROWS_GAP: f32 = 14.0;
-/// What the undo and redo arrows and Refresh everything beside them take
-/// from the bar, with the gaps before them.
+/// What the undo and redo arrows and Refresh everything (between Back and
+/// Forward) take from the bar, with the gaps before them.
 const UNDO_ARROWS_WIDTH: f32 = UNDO_ARROWS_GAP + 32.0 + ITEM_SPACING + 32.0 + ITEM_SPACING + 32.0;
 
 fn undo_arrows_id() -> egui::Id {
@@ -216,6 +216,28 @@ fn badge(
     response
 }
 
+/// The buttons at the start of the bar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Nav {
+    Back,
+    RefreshAll,
+    Forward,
+    Undo,
+    Redo,
+}
+
+/// The order of the buttons at the start of the bar, left to right: Back,
+/// Refresh everything between it and Forward (round 177), then undo and
+/// redo. Without `arrows`, in a narrow window or on a phone, Refresh and the
+/// undo arrows give way and Back and Forward stand together.
+fn nav_order(arrows: bool) -> &'static [Nav] {
+    if arrows {
+        &[Nav::Back, Nav::RefreshAll, Nav::Forward, Nav::Undo, Nav::Redo]
+    } else {
+        &[Nav::Back, Nav::Forward]
+    }
+}
+
 fn nav_button(
     ui: &mut egui::Ui,
     palette: &Palette,
@@ -312,62 +334,78 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         |ui| {
             ui.add_space(LEFT_PADDING);
             ui.spacing_mut().item_spacing.x = ITEM_SPACING;
-            if nav_button(
-                ui,
-                &palette,
-                Icon::ChevronLeft,
-                app.can_go_back(),
-                &gettext(locale, "Back"),
-            )
-            .clicked()
-            {
-                app.actions.push(Action::Back);
-            }
-            if nav_button(
-                ui,
-                &palette,
-                Icon::ChevronRight,
-                app.can_go_forward(),
-                &gettext(locale, "Forward"),
-            )
-            .clicked()
-            {
-                app.actions.push(Action::Forward);
-            }
-            // Undo and redo stand beside Back and Forward, greyed out while
-            // there is nothing to take back, and give way first where the
-            // window is narrow (the Library's header then holds them), so the
-            // bar's narrowest width stays what it was.
+            // Back, Refresh everything, Forward; then undo and redo. Refresh
+            // and the undo arrows give way first where the window is narrow
+            // (the Library's header then holds undo and redo), so the bar's
+            // narrowest width stays what it was.
             let arrows = undo_arrows_fit(width, least_width(ui.ctx()));
             ui.ctx()
                 .data_mut(|data| data.insert_temp(undo_arrows_id(), arrows));
-            if arrows {
-                ui.add_space(UNDO_ARROWS_GAP - ITEM_SPACING);
-                let undo = super::keys::platform_shortcut(
-                    &gettext(locale, "Undo (Ctrl+Z)"),
-                    &gettext(locale, "Undo (Cmd+Z)"),
-                )
-                .to_owned();
-                let redo = super::keys::platform_shortcut(
-                    &gettext(locale, "Redo (Ctrl+Y)"),
-                    &gettext(locale, "Redo (Cmd+Shift+Z)"),
-                )
-                .to_owned();
-                if nav_button(ui, &palette, Icon::Undo, app.can_undo(), &undo).clicked() {
-                    app.actions.push(Action::Undo);
-                }
-                if nav_button(ui, &palette, Icon::Redo, app.can_redo(), &redo).clicked() {
-                    app.actions.push(Action::Redo);
-                }
-                let everything = super::keys::platform_shortcut(
-                    // Translators: Top bar button: reads the Library, every open pane, the queue and the devices from Spotify again.
-                    &gettext(locale, "Refresh everything (Ctrl+F5)"),
-                    // Translators: Top bar button: reads the Library, every open pane, the queue and the devices from Spotify again.
-                    &gettext(locale, "Refresh everything (Cmd+F5)"),
-                )
-                .to_owned();
-                if nav_button(ui, &palette, Icon::Refresh, true, &everything).clicked() {
-                    app.actions.push(Action::RefreshAll);
+            for nav in nav_order(arrows) {
+                match nav {
+                    Nav::Back => {
+                        let enabled = app.can_go_back();
+                        let response = nav_button(
+                            ui,
+                            &palette,
+                            Icon::ChevronLeft,
+                            enabled,
+                            &gettext(locale, "Back"),
+                        );
+                        if !enabled {
+                            response.on_hover_text(gettext(locale, "Nothing to go back to"));
+                        } else if response.clicked() {
+                            app.actions.push(Action::Back);
+                        }
+                    }
+                    Nav::Forward => {
+                        let enabled = app.can_go_forward();
+                        let response = nav_button(
+                            ui,
+                            &palette,
+                            Icon::ChevronRight,
+                            enabled,
+                            &gettext(locale, "Forward"),
+                        );
+                        if !enabled {
+                            response.on_hover_text(gettext(locale, "Nothing to go forward to"));
+                        } else if response.clicked() {
+                            app.actions.push(Action::Forward);
+                        }
+                    }
+                    Nav::RefreshAll => {
+                        let everything = super::keys::platform_shortcut(
+                            // Translators: Top bar button: reads the Library, every open pane, the queue and the devices from Spotify again.
+                            &gettext(locale, "Refresh everything (Ctrl+F5)"),
+                            // Translators: Top bar button: reads the Library, every open pane, the queue and the devices from Spotify again.
+                            &gettext(locale, "Refresh everything (Cmd+F5)"),
+                        )
+                        .to_owned();
+                        if nav_button(ui, &palette, Icon::Refresh, true, &everything).clicked() {
+                            app.actions.push(Action::RefreshAll);
+                        }
+                    }
+                    Nav::Undo => {
+                        ui.add_space(UNDO_ARROWS_GAP - ITEM_SPACING);
+                        let undo = super::keys::platform_shortcut(
+                            &gettext(locale, "Undo (Ctrl+Z)"),
+                            &gettext(locale, "Undo (Cmd+Z)"),
+                        )
+                        .to_owned();
+                        if nav_button(ui, &palette, Icon::Undo, app.can_undo(), &undo).clicked() {
+                            app.actions.push(Action::Undo);
+                        }
+                    }
+                    Nav::Redo => {
+                        let redo = super::keys::platform_shortcut(
+                            &gettext(locale, "Redo (Ctrl+Y)"),
+                            &gettext(locale, "Redo (Cmd+Shift+Z)"),
+                        )
+                        .to_owned();
+                        if nav_button(ui, &palette, Icon::Redo, app.can_redo(), &redo).clicked() {
+                            app.actions.push(Action::Redo);
+                        }
+                    }
                 }
             }
             // A phone's Library is a pane of its own, never hidden.
@@ -1183,6 +1221,17 @@ fn capitalize(text: &str) -> String {
 #[cfg(test)]
 mod topbar_fit_tests {
     use super::*;
+
+    /// Refresh stands between back and forward (round 177), the undo arrows
+    /// after them; a narrow bar keeps back and forward alone, as before.
+    #[test]
+    fn refresh_stands_between_back_and_forward() {
+        assert!(matches!(
+            nav_order(true),
+            [Nav::Back, Nav::RefreshAll, Nav::Forward, Nav::Undo, Nav::Redo]
+        ));
+        assert!(matches!(nav_order(false), [Nav::Back, Nav::Forward]));
+    }
 
     // What the badges measure on a bar showing "Playing on MacBook de Luis"
     // and "Update to 0.7.1", each including the spacing before it.

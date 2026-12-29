@@ -2370,6 +2370,10 @@ pub fn apply_flags(app: &mut App, page: Option<&str>, show: Option<&str>) {
 
 #[cfg(test)]
 mod tests {
+    /// Across, a point on the player bar's cover in the 1280 x 800 window:
+    /// round 177 put the heart and the add button before it.
+    const NOW_PLAYING_COVER_X: f32 = 386.0;
+
     use super::*;
     use crate::app::AppOptions;
     use crate::paths::AppDirs;
@@ -3938,6 +3942,8 @@ mod tests {
         use crate::settings::PlayerBarVis;
         use crate::ui::player_bar::{Group, painted_boxes};
         let (ctx, mut app) = accessible_app("player-bar-boxes");
+        // The mute button is a choice, off unless chosen (round 177).
+        app.settings.mute_button = true;
         app.settings.horizon_glow = false;
         // The thin seek bar, so no veil stands in for its box.
         app.settings.waveform_seek = false;
@@ -3994,6 +4000,8 @@ mod tests {
 
         for &locale in Locale::value_variants() {
             let (ctx, mut app) = accessible_app(&format!("translated-player-{locale:?}"));
+            // The mute button is a choice, off unless chosen (round 177).
+            app.settings.mute_button = true;
             accessible_frame(&ctx, &mut app, vec![]);
             let english = accessible_frame(&ctx, &mut app, vec![]);
             let controls = [
@@ -4023,9 +4031,13 @@ mod tests {
             let translated = accessible_frame(&ctx, &mut app, vec![]);
             assert_eq!(translated.focus, pause, "translation must retain focus");
             for ((source, role), id) in controls.iter().zip(ids) {
-                assert_eq!(
-                    accessible_node(&translated, &gettext(locale, source), *role),
-                    id,
+                // German names Previous and Back alike, and Back stands over
+                // the Library too since round 177: any of the same name.
+                let label = gettext(locale, source);
+                assert!(
+                    translated.nodes.iter().any(|(node_id, node)| *node_id == id
+                        && node.label() == Some(label.as_ref())
+                        && node.role() == *role),
                     "translation must retain the {source} control"
                 );
             }
@@ -4077,6 +4089,8 @@ mod tests {
 
         for &locale in Locale::value_variants() {
             let (ctx, mut app) = accessible_app(&format!("translated-player-state-{locale:?}"));
+            // The mute button is a choice, off unless chosen (round 177).
+            app.settings.mute_button = true;
             app.locale = locale;
             accessible_frame(&ctx, &mut app, vec![]);
             for (source, next) in [
@@ -4967,7 +4981,21 @@ mod tests {
             let forward = at("Forward", Role::Button);
             let settings = at("Settings", Role::Button);
             assert!(back.x0 <= 16.0 && back.y1 <= f64::from(bar.bottom()));
-            assert!(forward.x0 >= back.x1 && forward.x0 - back.x1 < 20.0);
+            // Refresh stands between them (round 177).
+            let refresh = tree
+                .nodes
+                .iter()
+                .filter(|(_, node)| {
+                    node.role() == Role::Button
+                        && node
+                            .label()
+                            .is_some_and(|label| label.starts_with("Refresh everything"))
+                })
+                .filter_map(|(_, node)| node.bounds())
+                .find(|bounds| bounds.y1 <= f64::from(bar.bottom()))
+                .expect("Refresh in the top bar");
+            assert!(refresh.x0 >= back.x1 && forward.x0 >= refresh.x1);
+            assert!(forward.x0 - back.x1 < 60.0);
             assert!(settings.x0 > f64::from(bar.center().x));
             for gone in ["Home", "Search"] {
                 assert!(
@@ -10256,6 +10284,185 @@ mod tests {
         app.backend.shutdown();
     }
 
+    /// Every labelled node of the last frame with `label`, its bounds and
+    /// whether it is greyed.
+    fn labelled_nodes(
+        tree: &egui::accesskit::TreeUpdate,
+        label: &str,
+    ) -> Vec<(egui::accesskit::NodeId, egui::Rect, bool)> {
+        tree.nodes
+            .iter()
+            .filter(|(_, node)| node.label() == Some(label))
+            .filter_map(|(id, node)| {
+                let bounds = node.bounds()?;
+                Some((
+                    *id,
+                    egui::Rect::from_min_max(
+                        egui::pos2(bounds.x0 as f32, bounds.y0 as f32),
+                        egui::pos2(bounds.x1 as f32, bounds.y1 as f32),
+                    ),
+                    node.is_disabled(),
+                ))
+            })
+            .collect()
+    }
+
+    /// Round 177: past the loop button the bar reads heart, add, cover and
+    /// words; the add button opens the playlist checklist for the song;
+    /// the arrow over the cover docks it large and, in the same spot,
+    /// puts it back.
+    #[test]
+    fn the_bar_reads_loop_heart_add_cover_and_the_cover_arrow_toggles() {
+        use egui::accesskit::Action as AccessibleAction;
+        let (ctx, mut app) = accessible_app("player-bar-song-order");
+        app.settings.art_expanded = false;
+        app.settings.sidebar_visible = true;
+        accessible_frame(&ctx, &mut app, vec![]);
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        let bar_top = 800.0 - app.settings.player_bar_height;
+        let in_bar = |label: &str| {
+            labelled_nodes(&tree, label)
+                .into_iter()
+                .find(|(_, rect, _)| rect.top() >= bar_top)
+                .map(|(id, rect, _)| (id, rect))
+        };
+        let repeat = in_bar("Repeat").expect("the loop button").1;
+        let heart = in_bar("Add to playlist")
+            .or_else(|| in_bar("Save to Liked Songs"))
+            .expect("the heart")
+            .1;
+        let (add_id, add) = in_bar("Add this song to a playlist").expect("the add button");
+        let title = app.now_playing().unwrap().title;
+        let words = in_bar(&title).expect("the title").1;
+        assert!(repeat.right() < heart.left(), "{repeat:?} {heart:?}");
+        assert!(heart.right() < add.left(), "{heart:?} {add:?}");
+        assert!(add.right() + 80.0 < words.left(), "the cover between: {add:?} {words:?}");
+        assert!(heart.width() > 30.0, "larger: {heart:?}");
+
+        // The add button opens the checklist, for a liked song or not.
+        accessible_frame(
+            &ctx,
+            &mut app,
+            vec![accessible_action(add_id, AccessibleAction::Click, None)],
+        );
+        accessible_frame(&ctx, &mut app, vec![]);
+        assert!(egui::Popup::is_any_open(&ctx), "the checklist opens");
+        accessible_frame(
+            &ctx,
+            &mut app,
+            vec![keyboard(egui::Key::Escape, egui::Modifiers::NONE)],
+        );
+
+        // Over the cover, its arrow docks it large ...
+        let cover = egui::pos2(
+            (add.right() + words.left()) / 2.0,
+            800.0 - app.settings.player_bar_height / 2.0,
+        );
+        accessible_frame(&ctx, &mut app, vec![egui::Event::PointerMoved(cover)]);
+        let tree = accessible_frame(&ctx, &mut app, vec![egui::Event::PointerMoved(cover)]);
+        let (up, up_at, _) = labelled_nodes(&tree, "Expand the cover")[0];
+        accessible_frame(
+            &ctx,
+            &mut app,
+            vec![accessible_action(up, AccessibleAction::Click, None)],
+        );
+        assert!(app.settings.art_expanded);
+        // ... and in the same spot, pointing down, puts it back.
+        let tree = accessible_frame(&ctx, &mut app, vec![egui::Event::PointerMoved(cover)]);
+        assert!(labelled_nodes(&tree, "Expand the cover").is_empty());
+        let (down, down_at, _) = labelled_nodes(&tree, "Collapse the cover")[0];
+        assert_eq!(up_at, down_at);
+        accessible_frame(
+            &ctx,
+            &mut app,
+            vec![accessible_action(down, AccessibleAction::Click, None)],
+        );
+        assert!(!app.settings.art_expanded);
+        app.backend.shutdown();
+    }
+
+    /// Round 177: the computer's mute button is off until chosen; chosen,
+    /// it stands right of the volume triangle, and a second click puts the
+    /// volume back.
+    #[test]
+    fn the_mute_button_waits_to_be_chosen_and_stands_right_of_the_triangle() {
+        use egui::accesskit::{Action as AccessibleAction, Role};
+        let (ctx, mut app) = accessible_app("player-bar-mute-button");
+        assert!(!app.settings.mute_button);
+        accessible_frame(&ctx, &mut app, vec![]);
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        assert!(labelled_nodes(&tree, "Mute").is_empty());
+        assert!(labelled_nodes(&tree, "Unmute").is_empty());
+
+        app.settings.mute_button = true;
+        accessible_frame(&ctx, &mut app, vec![]);
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        let (mute, at, _) = labelled_nodes(&tree, "Mute")[0];
+        let triangle = labelled_nodes(&tree, "Volume (%)")[0].1;
+        assert!(at.left() >= triangle.right(), "{at:?} right of {triangle:?}");
+        if let Some((_, typed, _)) = labelled_nodes(&tree, "Type a volume (%)").first() {
+            assert!(at.right() <= typed.left(), "the percent box past it");
+        }
+        let before = app.now_playing().unwrap().volume_percent;
+        assert!(before > 0);
+        accessible_frame(
+            &ctx,
+            &mut app,
+            vec![accessible_action(mute, AccessibleAction::Click, None)],
+        );
+        accessible_frame(&ctx, &mut app, vec![]);
+        assert_eq!(app.now_playing().unwrap().volume_percent, 0);
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        let unmute = accessible_node(&tree, "Unmute", Role::Button);
+        assert_eq!(unmute, mute, "the same button");
+        accessible_frame(
+            &ctx,
+            &mut app,
+            vec![accessible_action(unmute, AccessibleAction::Click, None)],
+        );
+        accessible_frame(&ctx, &mut app, vec![]);
+        assert_eq!(app.now_playing().unwrap().volume_percent, before);
+        app.backend.shutdown();
+    }
+
+    /// Round 177: back and forward stand over the Library as over any page,
+    /// greyed while there is nowhere to go; the top bar's are greyed too.
+    #[test]
+    fn back_and_forward_stand_greyed_over_the_library() {
+        let (ctx, mut app) = accessible_app("library-history");
+        app.settings.sidebar_visible = true;
+        accessible_frame(&ctx, &mut app, vec![]);
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        let sidebar = egui::PanelState::load(&ctx, egui::Id::new("sidebar"))
+            .map(|state| state.outer_rect)
+            .expect("the sidebar");
+        let in_sidebar = |tree: &egui::accesskit::TreeUpdate, label: &str| {
+            labelled_nodes(tree, label)
+                .into_iter()
+                .find(|(_, rect, _)| sidebar.contains_rect(*rect))
+        };
+        let (_, back, back_greyed) = in_sidebar(&tree, "Back").expect("Back over the Library");
+        let (_, forward, forward_greyed) =
+            in_sidebar(&tree, "Forward").expect("Forward over the Library");
+        assert!(back_greyed && forward_greyed);
+        assert!(back.right() <= forward.left());
+        // A fresh window's top bar has nowhere to go either.
+        assert!(
+            labelled_nodes(&tree, "Back")
+                .iter()
+                .all(|(_, _, greyed)| *greyed)
+        );
+
+        // A page held in pane 2 has its row, back and forward there too.
+        app.actions
+            .push(crate::model::Action::OpenInLibraryPane(crate::model::Page::LikedSongs));
+        accessible_frame(&ctx, &mut app, vec![]);
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        assert!(in_sidebar(&tree, "Back").is_some());
+        assert!(in_sidebar(&tree, "Forward").is_some());
+        app.backend.shutdown();
+    }
+
     /// The device list opens beside the button it was opened from: below
     /// the title bar's "Playing on" badge, above the player bar's tile,
     /// wherever the bar's layout puts that.
@@ -14381,14 +14588,21 @@ mod tests {
         };
         let dir = std::path::PathBuf::from(dir);
         let ppp = 0.8_f32;
-        for (size_name, pixels) in [
-            ("her", egui::vec2(1920.0, 1040.0)),
-            ("narrow", egui::vec2(500.0, 640.0)),
+        // The last, round 177's choices: the mute button, and the small
+        // waveform at the right.
+        for (size_name, pixels, choices) in [
+            ("her", egui::vec2(1920.0, 1040.0), false),
+            ("narrow", egui::vec2(500.0, 640.0), false),
+            ("her-choices", egui::vec2(1920.0, 1040.0), true),
         ] {
             for look in ["fade", "strip"] {
                 let (ctx, mut app) = accessible_app("bar-as-used");
                 ctx.set_pixels_per_point(ppp);
                 apply_flags(&mut app, Some("home"), Some("player-bar-both"));
+                app.settings.mute_button = choices;
+                if choices {
+                    app.settings.waveform_place = crate::settings::WaveformPlace::Right;
+                }
                 app.show_queue_panel = false;
                 app.show_lyrics_panel = false;
                 app.show_friends_panel = false;
@@ -16630,7 +16844,7 @@ mod tests {
         let target = map_node(&tree, "Late night focus")
             .expect("in view")
             .center();
-        let start = egui::pos2(294.0, 744.0);
+        let start = egui::pos2(NOW_PLAYING_COVER_X, 744.0);
         frame_events(
             &ctx,
             &mut app,
@@ -19699,7 +19913,7 @@ mod tests {
             frame(&ctx, &mut app);
         }
 
-        let start = egui::pos2(294.0, 744.0);
+        let start = egui::pos2(NOW_PLAYING_COVER_X, 744.0);
         frame_events(
             &ctx,
             &mut app,
@@ -19773,7 +19987,7 @@ mod tests {
 
         // Drag the now-playing song from the bottom-left player, same
         // starting point as the equivalent playlist-insert test.
-        let start = egui::pos2(294.0, 744.0);
+        let start = egui::pos2(NOW_PLAYING_COVER_X, 744.0);
         frame_events(
             &ctx,
             &mut app,
@@ -19843,7 +20057,7 @@ mod tests {
         // close/save buttons and tab chips.
         let end = egui::pos2(1100.0, 300.0);
 
-        let start = egui::pos2(294.0, 744.0);
+        let start = egui::pos2(NOW_PLAYING_COVER_X, 744.0);
         frame_events(
             &ctx,
             &mut app,
@@ -20469,7 +20683,7 @@ mod tests {
         let button = bounds_of(button);
 
         let drag_to = |app: &mut App, end: egui::Pos2| {
-            let start = egui::pos2(294.0, 744.0);
+            let start = egui::pos2(NOW_PLAYING_COVER_X, 744.0);
             frame_events(
                 &ctx,
                 app,
@@ -20627,7 +20841,7 @@ mod tests {
         let target_row = row_rect("Queued 1");
         let end = egui::pos2(target_row.left() + 130.0, target_row.top() + 1.0);
 
-        let start = egui::pos2(294.0, 744.0);
+        let start = egui::pos2(NOW_PLAYING_COVER_X, 744.0);
         frame_events(
             &ctx,
             &mut app,
@@ -20705,7 +20919,7 @@ mod tests {
         // still appends at the end, ignoring the row it landed on.
         let end = egui::pos2(bounds.x0 as f32 + 130.0, bounds.y0 as f32 + 2.0);
 
-        let start = egui::pos2(294.0, 744.0);
+        let start = egui::pos2(NOW_PLAYING_COVER_X, 744.0);
         frame_events(
             &ctx,
             &mut app,
@@ -20936,7 +21150,7 @@ mod tests {
             let tree = accessible_frame(&ctx, &mut app, vec![]);
             let target = row(&tree, "Liked Songs").center();
             app.saved.insert("spotify:track:trk0".into(), false);
-            let source = egui::pos2(294.0, 744.0);
+            let source = egui::pos2(NOW_PLAYING_COVER_X, 744.0);
             accessible_frame(
                 &ctx,
                 &mut app,
@@ -21048,7 +21262,7 @@ mod tests {
                         let row = row_rect(source_item.name());
                         egui::pos2(row.left() + 80.0, row.center().y)
                     } else {
-                        egui::pos2(294.0, HEIGHT - 56.0)
+                        egui::pos2(NOW_PLAYING_COVER_X, HEIGHT - 56.0)
                     };
                     let row = row_rect(&format!("Destination {}", position.min(3)));
                     let end = egui::pos2(

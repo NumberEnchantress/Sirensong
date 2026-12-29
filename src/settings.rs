@@ -748,6 +748,18 @@ pub enum TransportSide {
     Right,
 }
 
+/// Where the waveform seek bar stands in its room while it takes a third
+/// of it (not full width): at the left, in the middle as before round 177,
+/// or at the right, with the times beside it wherever it is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WaveformPlace {
+    Left,
+    #[default]
+    Center,
+    Right,
+}
+
 /// The player bar's height, in points: what it opens at, and the least and
 /// most it can be dragged to. The most is also kept to a third of the
 /// window.
@@ -1076,6 +1088,9 @@ pub struct Settings {
     /// before round 162, rather than a third of it, centred, with the times
     /// beside it. Off by default.
     pub waveform_full_width: bool,
+    /// Where the waveform seek bar stands while it takes a third of its
+    /// room. In the middle by default.
+    pub waveform_place: WaveformPlace,
     /// A soft box of the bar's own colour behind each group of the player
     /// bar's controls (the play buttons, the song, the seek bar and the
     /// volume) while the visualizer draws behind them, so they read over it.
@@ -1091,6 +1106,10 @@ pub struct Settings {
     /// Whether a box beside the volume shows its percent and takes a typed
     /// one.
     pub volume_box: bool,
+    /// A mute button just right of the volume triangle on a computer's
+    /// player bar: a click mutes, another brings back the volume from
+    /// before. Off by default since round 177; a phone keeps its own.
+    pub mute_button: bool,
     /// Whether the player bar's accent, on its tiles, waveform and volume,
     /// is the playing cover's colour instead of the theme's.
     pub song_colours: bool,
@@ -1501,11 +1520,13 @@ impl Default for Settings {
             waveform_seek_offered: false,
             waveform_rainbow: false,
             waveform_full_width: false,
+            waveform_place: WaveformPlace::Center,
             player_bar_boxes: true,
             player_bar_height: PLAYER_BAR_HEIGHTS.0,
             transport_side: TransportSide::Left,
             volume_snap: true,
             volume_box: true,
+            mute_button: false,
             song_colours: false,
             visualizer_fps: crate::milkdrop::DEFAULT_FPS,
             full_rate_unfocused: true,
@@ -2955,6 +2976,12 @@ mod tests {
         assert!(!settings.waveform_full_width, "the seek bar keeps to a third");
         assert!(settings.player_bar_boxes, "the controls stand on their boxes");
         assert!(settings.volume_snap && settings.volume_box);
+        assert!(!settings.mute_button, "no mute button unless asked for");
+        assert_eq!(
+            settings.waveform_place,
+            super::WaveformPlace::Center,
+            "the narrow waveform stays in the middle"
+        );
         assert!(
             !settings.song_colours,
             "the bar keeps the theme's colours by default"
@@ -2968,10 +2995,13 @@ mod tests {
             volume_snap: false,
             volume_box: false,
             song_colours: true,
+            mute_button: true,
+            waveform_place: super::WaveformPlace::Right,
             ..Settings::default()
         };
         let json = serde_json::to_string(&chosen).unwrap();
         assert!(json.contains("\"transport_side\":\"right\""), "{json}");
+        assert!(json.contains("\"waveform_place\":\"right\""), "{json}");
         let restored: Settings = serde_json::from_str(&json).unwrap();
         assert_eq!(restored.player_bar_height, 150.0);
         assert!(!restored.volume_snap && !restored.volume_box);
@@ -2980,6 +3010,16 @@ mod tests {
         assert!(restored.waveform_rainbow);
         assert!(restored.waveform_full_width);
         assert!(!restored.player_bar_boxes);
+        assert!(restored.mute_button);
+        assert_eq!(restored.waveform_place, super::WaveformPlace::Right);
+        for (word, place) in [
+            ("left", super::WaveformPlace::Left),
+            ("center", super::WaveformPlace::Center),
+        ] {
+            let read: Settings =
+                serde_json::from_str(&format!("{{\"waveform_place\":\"{word}\"}}")).unwrap();
+            assert_eq!(read.waveform_place, place);
+        }
     }
 
     #[test]

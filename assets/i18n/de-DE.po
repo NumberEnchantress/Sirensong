@@ -7462,3 +7462,66 @@ msgstr "Als neue Playlist wiederhergestellt, aber ihr Cover konnte nicht zurück
 #: src/app.rs:10113
 msgid "That playlist is no longer in the recycling bin."
 msgstr "Diese Playlist ist nicht mehr im Papierkorb."
+
+#. Translators: Under the pointer on a greyed Back button over a pane: that pane has no earlier page.
+#: src/ui/sidebar.rs:1840
+msgid "Nothing to go back to"
+msgstr "Keine vorherige Seite"
+
+#. Translators: Under the pointer on a greyed Forward button over a pane: that pane has no later page.
+#: src/ui/sidebar.rs:1848
+msgid "Nothing to go forward to"
+msgstr "Keine nächste Seite"
+
+#. Translators: Button over the cover in the player bar while the cover is shown large under the Library: shows it small again.
+#: src/ui/player_bar.rs:1464
+msgid "Collapse the cover"
+msgstr "Cover verkleinern"
+
+#. Translators: Button over the cover in the player bar: shows the cover large under the Library.
+#: src/ui/player_bar.rs:1467
+msgid "Expand the cover"
+msgstr "Cover vergrößern"
+
+#. Translators: Button beside the heart in the player bar: opens the list of Liked Songs and your playlists, to add the playing song to them.
+#: src/ui/player_bar.rs:1752
+msgid "Add this song to a playlist"
+msgstr "Diesen Song zu einer Playlist hinzufügen"
+
+#. Translators: A setting: a button right of the player bar's volume triangle mutes the sound, and a second click puts the volume back.
+#: src/ui/settings.rs:1293
+msgid "Mute button"
+msgstr "Stummschalt-Taste"
+
+#. Translators: A setting: where the waveform seek bar stands in its room when it takes a third of it: at the left, in the middle or at the right.
+#: src/ui/settings.rs:1295
+msgid "Small waveform's place"
+msgstr "Position der kleinen Wellenform"
+
+#. Translators: Explains the setting Small waveform's place.
+#: src/ui/settings.rs:2508
+msgid "Where the seek bar stands when it takes a third of its room: at the left end, in the middle, or at the right end, the times beside it."
+msgstr "Wo die Suchleiste steht, wenn sie ein Drittel ihres Platzes einnimmt: am linken Ende, in der Mitte oder am rechten Ende, die Zeiten daneben."
+
+#. Translators: Explains the setting Mute button.
+#: src/ui/settings.rs:2517
+msgid "A button right of the volume triangle mutes the sound; a second click puts back the volume from before."
+msgstr "Eine Taste rechts neben dem Lautstärkedreieck schaltet den Ton stumm; ein zweiter Klick stellt die vorherige Lautstärke wieder her."
+
+#. Translators: Small waveform's place: at the left end of its room.
+#: src/ui/settings.rs:4597
+msgctxt "waveform place"
+msgid "Left"
+msgstr "Links"
+
+#. Translators: Small waveform's place: in the middle of its room.
+#: src/ui/settings.rs:4599
+msgctxt "waveform place"
+msgid "Center"
+msgstr "Mitte"
+
+#. Translators: Small waveform's place: at the right end of its room.
+#: src/ui/settings.rs:4601
+msgctxt "waveform place"
+msgid "Right"
+msgstr "Rechts"

@@ -256,13 +256,10 @@ fn row(app: &mut App, ui: &mut egui::Ui, index: usize) {
         let (back, forward) = app
             .in_extra_pane(index, |app| (app.can_go_back(), app.can_go_forward()))
             .unwrap_or_default();
-        if button(ui, Icon::ChevronLeft, back, &gettext(locale, "Back")) {
-            app.actions
-                .push(Action::InPane(index, Box::new(Action::Back)));
-        }
-        if button(ui, Icon::ChevronRight, forward, &gettext(locale, "Forward")) {
-            app.actions
-                .push(Action::InPane(index, Box::new(Action::Forward)));
+        if let Some(action) =
+            super::sidebar::history_buttons(ui, &palette, locale, ROW_ICON, back, forward)
+        {
+            app.actions.push(Action::InPane(index, Box::new(action)));
         }
         let page = app
             .in_extra_pane(index, |app| app.page().clone())

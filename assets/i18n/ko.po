@@ -7349,3 +7349,66 @@ msgstr "새 플레이리스트로 복원했지만 커버를 되돌리지 못했�
 #: src/app.rs:10113
 msgid "That playlist is no longer in the recycling bin."
 msgstr "그 플레이리스트는 더 이상 휴지통에 없습니다."
+
+#. Translators: Under the pointer on a greyed Back button over a pane: that pane has no earlier page.
+#: src/ui/sidebar.rs:1840
+msgid "Nothing to go back to"
+msgstr "이전 페이지가 없습니다"
+
+#. Translators: Under the pointer on a greyed Forward button over a pane: that pane has no later page.
+#: src/ui/sidebar.rs:1848
+msgid "Nothing to go forward to"
+msgstr "다음 페이지가 없습니다"
+
+#. Translators: Button over the cover in the player bar while the cover is shown large under the Library: shows it small again.
+#: src/ui/player_bar.rs:1464
+msgid "Collapse the cover"
+msgstr "커버 작게 보기"
+
+#. Translators: Button over the cover in the player bar: shows the cover large under the Library.
+#: src/ui/player_bar.rs:1467
+msgid "Expand the cover"
+msgstr "커버 크게 보기"
+
+#. Translators: Button beside the heart in the player bar: opens the list of Liked Songs and your playlists, to add the playing song to them.
+#: src/ui/player_bar.rs:1752
+msgid "Add this song to a playlist"
+msgstr "이 곡을 플레이리스트에 추가"
+
+#. Translators: A setting: a button right of the player bar's volume triangle mutes the sound, and a second click puts the volume back.
+#: src/ui/settings.rs:1293
+msgid "Mute button"
+msgstr "음소거 버튼"
+
+#. Translators: A setting: where the waveform seek bar stands in its room when it takes a third of it: at the left, in the middle or at the right.
+#: src/ui/settings.rs:1295
+msgid "Small waveform's place"
+msgstr "작은 파형의 위치"
+
+#. Translators: Explains the setting Small waveform's place.
+#: src/ui/settings.rs:2508
+msgid "Where the seek bar stands when it takes a third of its room: at the left end, in the middle, or at the right end, the times beside it."
+msgstr "탐색 막대가 공간의 3분의 1을 차지할 때의 위치입니다. 왼쪽 끝, 가운데, 오른쪽 끝 중 하나이며 시간은 그 옆에 표시됩니다."
+
+#. Translators: Explains the setting Mute button.
+#: src/ui/settings.rs:2517
+msgid "A button right of the volume triangle mutes the sound; a second click puts back the volume from before."
+msgstr "볼륨 삼각형 오른쪽의 버튼으로 소리를 끕니다. 다시 클릭하면 이전 볼륨으로 돌아갑니다."
+
+#. Translators: Small waveform's place: at the left end of its room.
+#: src/ui/settings.rs:4597
+msgctxt "waveform place"
+msgid "Left"
+msgstr "왼쪽"
+
+#. Translators: Small waveform's place: in the middle of its room.
+#: src/ui/settings.rs:4599
+msgctxt "waveform place"
+msgid "Center"
+msgstr "가운데"
+
+#. Translators: Small waveform's place: at the right end of its room.
+#: src/ui/settings.rs:4601
+msgctxt "waveform place"
+msgid "Right"
+msgstr "오른쪽"
