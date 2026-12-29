@@ -121,6 +121,13 @@ mod android {
             tray: false,
             autostart: false,
         };
+        // A demo build takes `--demo-show` surfaces from a file beside the
+        // settings, since an app on a phone gets no command line.
+        #[cfg(feature = "demo")]
+        let demo_show = std::fs::read_to_string(dirs.settings_file().with_file_name("demo-show"))
+            .ok()
+            .map(|text| text.trim().to_owned())
+            .filter(|text| !text.is_empty());
         let waker = Waker::default();
         let mut app = App::new(&waker, dirs, settings, options);
         if let Some(report) = last_crash {
@@ -132,7 +139,7 @@ mod android {
         #[cfg(feature = "demo")]
         {
             spotifast::demo::populate(&mut app);
-            spotifast::demo::apply_flags(&mut app, None, None);
+            spotifast::demo::apply_flags(&mut app, None, demo_show.as_deref());
             crate::demo_engine::start(&mut app);
         }
         let core: Shared = Arc::new(Mutex::new(Core {
