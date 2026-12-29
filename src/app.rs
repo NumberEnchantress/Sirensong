@@ -277,12 +277,14 @@ enum OwnShuffle {
         context: Option<String>,
         ours: bool,
     },
-    /// The engine plays the order: `loaded` went to it, the playing song
-    /// first, and `rest` follows when it runs out.
+    /// The engine plays the order: `loaded` went to it, the songs played
+    /// before ahead of the playing song, and `rest` follows when it runs
+    /// out. `at` is where in `loaded` the engine is.
     Playing {
         context: String,
         loaded: Vec<String>,
         rest: Vec<String>,
+        at: usize,
     },
 }
 
@@ -296,6 +298,10 @@ enum Reorder {
     /// queued by hand from elsewhere is known not to be in the context.
     Context { shuffle: bool, members: Vec<String> },
 }
+
+/// How many songs played here an own-order load puts ahead of the playing
+/// song: as many as the engine keeps to go back to.
+const PLAYED_HERE: usize = 10;
 
 /// Whether Sirensong can read all of `context`'s songs for an own order:
 /// a playlist, an album or Liked Songs. Anything else shuffles as Spotify
@@ -1249,6 +1255,13 @@ pub struct App {
     /// the engine says where that song is and whether it plays, which
     /// comes after the song change itself.
     own_shuffle_due: bool,
+    /// The songs played here before the one playing, oldest first, at
+    /// most `PLAYED_HERE`: an own-order load puts them ahead of the song,
+    /// so Previous steps back to them as before.
+    played_here: Vec<String>,
+    /// Songs queued by hand that Next took off the queue before they
+    /// started, until the next song: they are still songs queued by hand.
+    hand_consumed: Vec<String>,
     /// When tracks recently came up unavailable, to spot a key-service
     /// cascade and reconnect once instead of skipping through an album.
     unavailable_at: Vec<Instant>,
@@ -2181,6 +2194,8 @@ impl App {
             own_shuffle: None,
             own_shuffle_queue_check: None,
             own_shuffle_due: false,
+            played_here: Vec::new(),
+            hand_consumed: Vec::new(),
             unavailable_at: Vec::new(),
             last_unavailable_reconnect: None,
             premium_notice_shown: false,
@@ -5776,6 +5791,8 @@ impl App {
     fn reset_data(&mut self) {
         self.own_shuffle = None;
         self.own_shuffle_due = false;
+        self.played_here.clear();
+        self.hand_consumed.clear();
         self.pending_remote_volume = None;
         self.settled_remote_volume = None;
         self.local_transfer_sequence = None;
@@ -5944,11 +5961,14 @@ impl App {
         let new_song = state.track_sequence != self.local.track_sequence;
         // Before the queue moves on: a song queued by hand belongs with
         // whatever order plays around it.
+        // Next takes the queue's head off before the song starts.
         let hand_queued = new_song
-            && state
-                .track
-                .as_ref()
-                .is_some_and(|track| self.manual_queue.contains(&track.uri));
+            && state.track.as_ref().is_some_and(|track| {
+                self.manual_queue.contains(&track.uri) || self.hand_consumed.contains(&track.uri)
+            });
+        if new_song {
+            self.note_played_here(state.track.as_ref().map(|track| track.uri.as_str()));
+        }
         let reconnected = state.connected && !self.local.connected;
         if state.shuffle != self.local.shuffle
             && self
@@ -6063,6 +6083,9 @@ impl App {
         if new_song && matches!(self.target(), Target::Local) {
             self.own_shuffle_drop_if_foreign(hand_queued);
             self.own_shuffle_due = self.own_shuffle.is_some();
+        }
+        if new_song {
+            self.hand_consumed.clear();
         }
         // The new song's place and play state arrive with its Playing or
         // Paused, after the song change: a reorder waits for them, so it
@@ -11462,6 +11485,7 @@ impl App {
     fn consume_manual_queue_head(&mut self, uri: &str) {
         if self.manual_queue.first().map(String::as_str) == Some(uri) {
             self.remove_manual_queue_row(0);
+            self.hand_consumed.push(uri.to_string());
         }
     }
 
@@ -16310,10 +16334,46 @@ impl App {
     /// Whether `uri` is one of `context`'s songs: among `members`, or in
     /// its rows as read.
     fn context_holds(&self, context: &str, members: &[String], uri: &str) -> bool {
-        members.iter().any(|member| member == uri)
+        members.iter().any(|member| self.same_song(member, uri))
             || self
                 .shuffle_songs(context)
-                .is_some_and(|songs| songs.iter().any(|song| song.uri == uri))
+                .is_some_and(|songs| songs.iter().any(|song| self.same_song(&song.uri, uri)))
+    }
+
+    /// Whether `left` and `right` are the same song: one URI, or two that
+    /// Spotify keeps for one recording, as a track relinked for the market.
+    fn same_song(&self, left: &str, right: &str) -> bool {
+        left == right || same_recording_uris(&self.track_recordings, left, right)
+    }
+
+    /// A new song, `next`, started here: the one before goes on the way
+    /// back, or comes off it when Previous went back to it.
+    fn note_played_here(&mut self, next: Option<&str>) {
+        let Some(before) = self.local.track.as_ref().map(|track| track.uri.clone()) else {
+            return;
+        };
+        if next.is_none() || next == Some(before.as_str()) {
+            return;
+        }
+        if self.played_here.last().map(String::as_str) == next {
+            self.played_here.pop();
+            return;
+        }
+        self.played_here.push(before);
+        let over = self.played_here.len().saturating_sub(PLAYED_HERE);
+        self.played_here.drain(..over);
+    }
+
+    /// The songs played here before, oldest first, that `belongs` to the
+    /// order: they go ahead of the playing song in an own-order load. A
+    /// load starts the engine's list afresh, and Previous with nothing
+    /// before the song would stop playback instead of stepping back.
+    fn played_before(&self, belongs: impl Fn(&str) -> bool) -> Vec<String> {
+        self.played_here
+            .iter()
+            .filter(|uri| belongs(uri))
+            .cloned()
+            .collect()
     }
 
     /// A new song started: an own order that the song is no part of, and
@@ -16328,7 +16388,9 @@ impl App {
         };
         let belongs = match &self.own_shuffle {
             None => return,
-            Some(OwnShuffle::Playing { loaded, .. }) => loaded.contains(&current),
+            Some(OwnShuffle::Playing { loaded, .. }) => {
+                loaded.iter().any(|uri| self.same_song(uri, &current))
+            }
             Some(OwnShuffle::Waiting {
                 reorder: Reorder::Context { members, .. },
                 context,
@@ -16342,7 +16404,7 @@ impl App {
                 ..
             }) => context.as_deref().is_some_and(|context| {
                 match self.shuffle_songs(context) {
-                    Some(songs) => songs.iter().any(|song| song.uri == current),
+                    Some(songs) => songs.iter().any(|song| self.same_song(&song.uri, &current)),
                     // Rows still being read: the context still playing.
                     None => self.playing_context_uri().as_deref() == Some(context),
                 }
@@ -16431,8 +16493,23 @@ impl App {
         let Some(songs) = self.shuffle_songs(&context) else {
             return false;
         };
-        if !songs.iter().any(|song| song.uri == current) {
+        // The playing song's row, which may name it under another URI.
+        let Some(row) = songs
+            .iter()
+            .find(|song| self.same_song(&song.uri, &current))
+            .map(|song| song.uri.clone())
+        else {
             return false;
+        };
+        let mut before = self.played_before(|uri| songs.iter().any(|song| song.uri == uri));
+        if before.is_empty() {
+            // Nothing of it played here yet: the rows ahead of the song,
+            // which the engine steps back to now.
+            let at = songs.iter().position(|song| song.uri == row).unwrap_or(0);
+            before = songs[at.saturating_sub(PLAYED_HERE)..at]
+                .iter()
+                .map(|song| song.uri.clone())
+                .collect();
         }
         let mode = self.settings.shuffle_mode;
         let rules = &self.settings.shuffle_rules;
@@ -16445,30 +16522,46 @@ impl App {
             .collect();
         let mut order = crate::shuffle::order(
             &songs,
-            Some(&current),
+            Some(&row),
             mode,
             rules,
             crate::shuffle::seed_for(mode, rules),
             &plays,
             usize::MAX,
         );
-        let rest = order.split_off(order.len().min(crate::shuffle::MAX_ORDER));
-        self.load_reorder(&context, order.clone());
+        // The engine is told the song it plays, under the URI it plays.
+        if let Some(first) = order.first_mut() {
+            *first = current;
+        }
+        let room = crate::shuffle::MAX_ORDER - before.len();
+        let rest = order.split_off(order.len().min(room));
+        let (loaded, at) = self.load_reorder(&context, before, order);
         self.own_shuffle = Some(OwnShuffle::Playing {
             context,
-            loaded: order,
+            loaded,
             rest,
+            at,
         });
         true
     }
 
-    /// Loads `uris`, the playing song first, behind the playing song
-    /// without stopping it.
-    fn load_reorder(&mut self, context: &str, uris: Vec<String>) {
+    /// Loads `order`, the playing song first, behind the playing song
+    /// without stopping it, with the songs played `before` it ahead of it
+    /// for Previous. Returns the list the engine plays and the playing
+    /// song's place in it.
+    fn load_reorder(
+        &mut self,
+        context: &str,
+        before: Vec<String>,
+        order: Vec<String>,
+    ) -> (Vec<String>, usize) {
+        let offset = before.len() as u32;
+        let mut uris = before;
+        uris.extend(order);
         self.local_list = Some(uris.clone());
         self.backend.player(PlayerCommand::Load(LoadSpec {
-            uris,
-            offset_index: Some(0),
+            uris: uris.clone(),
+            offset_index: Some(offset),
             position_ms: self.local.position_now(),
             play: self.local.playback != Playback::Paused,
             shuffle: Some(false),
@@ -16478,6 +16571,7 @@ impl App {
         }));
         self.local.shuffle = false;
         self.after_reorder(context, true);
+        (uris, offset as usize)
     }
 
     /// Loads `context` in its own order from the playing song, which plays
@@ -16563,26 +16657,47 @@ impl App {
                 context,
                 loaded,
                 mut rest,
+                mut at,
             } => {
                 let current = self.local.track.as_ref().map(|track| track.uri.clone());
-                if loaded.len() < 2 || current.as_ref() != loaded.last() {
+                let found = current.as_deref().and_then(|current| {
+                    // The next song (Next, a song ending, the song after
+                    // one queued by hand), the one before (Previous) or
+                    // this one again; else the nearest copy, on from here
+                    // first. A song queued by hand is no copy. The same
+                    // song next and before is taken as going on.
+                    let matches =
+                        |i: &usize| *i < loaded.len() && self.same_song(&loaded[*i], current);
+                    [at + 1, at.wrapping_sub(1), at]
+                        .into_iter()
+                        .find(matches)
+                        .or_else(|| (at + 1..loaded.len()).find(matches))
+                        .or_else(|| (0..at.min(loaded.len())).rev().find(matches))
+                });
+                if let Some(found) = found {
+                    at = found;
+                }
+                if loaded.len() < 2 || found.is_none() || at + 1 < loaded.len() {
                     self.own_shuffle = Some(OwnShuffle::Playing {
                         context,
                         loaded,
                         rest,
+                        at,
                     });
                     return;
                 }
                 let current = current.unwrap_or_default();
                 if !rest.is_empty() {
-                    let take = rest.len().min(crate::shuffle::MAX_ORDER - 1);
+                    let before = self.played_before(|uri| loaded.iter().any(|song| song == uri));
+                    let take = rest.len().min(crate::shuffle::MAX_ORDER - 1 - before.len());
                     let mut next = vec![current];
                     next.extend(rest.drain(..take));
-                    self.load_reorder(&context, next.clone());
+                    let (loaded, at) = self.load_reorder(&context, before, next);
                     self.own_shuffle = Some(OwnShuffle::Playing {
                         context,
-                        loaded: next,
+                        loaded,
                         rest,
+                        at,
                     });
                 } else if self.local_repeat() == RepeatMode::Context && self.put_in_own_order(true)
                 {
@@ -16592,6 +16707,7 @@ impl App {
                         context,
                         loaded,
                         rest,
+                        at,
                     });
                 }
             }
@@ -29259,13 +29375,19 @@ mod tests {
         );
         assert_eq!(loads.len(), 1, "{commands:?}");
         let load = &loads[0];
-        assert_eq!(load.uris[0], "spotify:track:s3", "the paused song first");
-        let mut sorted = load.uris.clone();
+        // Nothing played here yet: the rows ahead of the song go ahead of
+        // it, so Previous steps back as it did.
+        assert_eq!(load.offset_index, Some(3));
+        assert_eq!(
+            load.uris[..3],
+            ["spotify:track:s0", "spotify:track:s1", "spotify:track:s2"]
+        );
+        assert_eq!(load.uris[3], "spotify:track:s3", "the paused song plays");
+        let mut sorted = load.uris[3..].to_vec();
         sorted.sort();
         let mut all: Vec<String> = (0..12).map(|i| format!("spotify:track:s{i}")).collect();
         all.sort();
         assert_eq!(sorted, all, "every song once");
-        assert_eq!(load.offset_index, Some(0));
         assert_eq!(load.position_ms, 30_000, "the song stays where it is");
         assert!(!load.play, "still paused");
         assert!(load.keep_playing);
@@ -29301,8 +29423,13 @@ mod tests {
         );
         let (loads, _) = own_loads(&app);
         assert_eq!(loads.len(), 1);
-        assert_eq!(loads[0].uris[0], "spotify:track:s3");
-        assert_eq!(loads[0].uris.len(), 8);
+        assert_eq!(loads[0].offset_index, Some(1));
+        assert_eq!(
+            loads[0].uris[..2],
+            ["spotify:track:s2", "spotify:track:s3"],
+            "the song played before goes ahead of the new one"
+        );
+        assert_eq!(loads[0].uris.len(), 9);
         assert!(loads[0].position_ms < 2_000, "{}", loads[0].position_ms);
         assert!(loads[0].play && loads[0].keep_playing);
         // The engine turning its own shuffle off is the order, not a
@@ -29347,7 +29474,8 @@ mod tests {
         ));
         let (loads, _) = own_loads(&app);
         assert_eq!(loads.len(), 1);
-        assert_eq!(loads[0].uris[0], "spotify:track:s5");
+        assert_eq!(loads[0].offset_index, Some(1));
+        assert_eq!(loads[0].uris[..2], ["spotify:track:s2", "spotify:track:s5"]);
         assert!(loads[0].play, "the new song plays");
         assert!(loads[0].position_ms < 2_000, "{}", loads[0].position_ms);
     }
@@ -29458,7 +29586,8 @@ mod tests {
         assert!(app.settings_dirty);
         let (loads, _) = own_loads(&app);
         assert_eq!(loads.len(), 1);
-        assert_eq!(loads[0].uris[0], "spotify:track:s4");
+        let at = loads[0].offset_index.unwrap_or_default() as usize;
+        assert_eq!(loads[0].uris[at], "spotify:track:s4");
         assert!(loads[0].keep_playing);
         // Back to Spotify's: the playlist comes back, shuffled by the engine.
         app.apply(Action::SetShuffleMode(ShuffleMode::Spotify), &ctx);
@@ -29470,6 +29599,93 @@ mod tests {
         );
         assert_eq!(loads[0].shuffle, Some(true));
         assert!(app.now_playing().is_some_and(|now| now.shuffle));
+    }
+
+    /// Next onto a song queued by hand from elsewhere takes it off the
+    /// queue before it starts; it is still a song queued by hand, and the
+    /// order plays on after it.
+    #[test]
+    fn next_onto_a_song_queued_by_hand_keeps_the_own_order() {
+        let ctx = egui::Context::default();
+        let mut app = own_shuffle_app(8, 2, Playback::Paused);
+        app.apply(Action::ToggleShuffle, &ctx);
+        let (loads, _) = own_loads(&app);
+        assert_eq!(loads.len(), 1);
+        app.local.playback = Playback::Playing;
+        app.local.position_at = Some(Instant::now());
+        let queued = "spotify:track:elsewhere";
+        app.manual_queue = vec![queued.into()];
+        app.queue = loaded_queue("spotify:track:s2", &[queued, "spotify:track:s5"]);
+        app.apply(Action::Next, &ctx);
+        assert!(app.manual_queue.is_empty(), "Next took the row off");
+        assert!(
+            app.backend
+                .take_player_commands()
+                .contains(&PlayerCommand::Next)
+        );
+        own_song_changes(&mut app, queued, Playback::Playing, 0);
+        assert!(
+            app.own_shuffle.is_some(),
+            "the song queued by hand keeps the order"
+        );
+        assert!(own_loads(&app).0.is_empty());
+        // The next song after it is not queued by hand.
+        own_song_changes(&mut app, "spotify:track:other", Playback::Playing, 0);
+        assert!(app.own_shuffle.is_none());
+    }
+
+    /// Previous right after an own-order load steps back to the song
+    /// before: a load with nothing ahead of the song would stop playback.
+    #[test]
+    fn previous_in_an_own_order_steps_back_instead_of_stopping() {
+        let ctx = egui::Context::default();
+        let mut app = own_shuffle_app(8, 2, Playback::Playing);
+        app.apply(Action::ToggleShuffle, &ctx);
+        own_loads(&app);
+        own_song_changes(&mut app, "spotify:track:s3", Playback::Playing, 0);
+        let (loads, _) = own_loads(&app);
+        assert_eq!(loads.len(), 1);
+        let at = loads[0].offset_index.unwrap_or_default() as usize;
+        assert!(at > 0, "songs ahead of the playing one: {:?}", loads[0]);
+        assert_eq!(loads[0].uris[at - 1], "spotify:track:s2");
+        assert_eq!(loads[0].uris[at], "spotify:track:s3");
+        // The same song both after and before is taken as going on.
+        let back = if loads[0].uris[at + 1] == "spotify:track:s2" {
+            at + 1
+        } else {
+            at - 1
+        };
+
+        app.apply(Action::Previous, &ctx);
+        let (loads, commands) = own_loads(&app);
+        assert!(loads.is_empty());
+        assert!(commands.contains(&PlayerCommand::Previous), "{commands:?}");
+        own_song_changes(&mut app, "spotify:track:s2", Playback::Playing, 0);
+        assert!(
+            matches!(app.own_shuffle, Some(OwnShuffle::Playing { at, .. }) if at == back),
+            "stepping back stays in the order, at the song before: {:?}",
+            app.own_shuffle
+        );
+        assert!(own_loads(&app).0.is_empty(), "nothing reloads");
+        assert!(app.played_here.is_empty(), "back off the way back");
+    }
+
+    /// A song Spotify reports under another URI for the same recording is
+    /// still the order's song.
+    #[test]
+    fn a_relinked_song_stays_in_the_own_order() {
+        let ctx = egui::Context::default();
+        let mut app = own_shuffle_app(8, 2, Playback::Paused);
+        app.apply(Action::ToggleShuffle, &ctx);
+        let (loads, _) = own_loads(&app);
+        let at = loads[0].offset_index.unwrap_or_default() as usize;
+        let next = loads[0].uris[at + 1].clone();
+        let relinked = "spotify:track:relinked";
+        app.track_recordings.insert(next, "isrc:one".into());
+        app.track_recordings
+            .insert(relinked.into(), "isrc:one".into());
+        own_song_changes(&mut app, relinked, Playback::Playing, 0);
+        assert!(app.own_shuffle.is_some(), "the same recording keeps it");
     }
 
     fn queued_song(uri: &str) -> crate::api::models::PlayableItem {
