@@ -326,7 +326,12 @@ impl AppDirs {
     /// Copies of playlists an account deleted or took out of its library,
     /// a folder an account. They are kept through signing out.
     pub fn recycle_bin_dir(&self, account_id: &str) -> PathBuf {
-        self.state.join("recycle-bin").join(path_component(account_id))
+        self.recycle_bin_root().join(path_component(account_id))
+    }
+
+    /// The folder holding every account's recycling bin folder.
+    pub fn recycle_bin_root(&self) -> PathBuf {
+        self.state.join("recycle-bin")
     }
 
     /// The account's last playlist list, shown while it is read again.

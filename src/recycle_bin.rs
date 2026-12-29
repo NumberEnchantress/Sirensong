@@ -15,6 +15,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use crate::api::ApiError;
+use crate::api::client::PLAYLIST_WRITE_LIMIT;
 use crate::api::models::{Playlist, PlaylistItem};
 use crate::backend::{ApiRequest, ApiResponse};
 use crate::folders::{Place, Row};
@@ -216,11 +217,73 @@ fn written_at(path: &Path) -> Option<i64> {
     i64::try_from(since.as_secs()).ok()
 }
 
+/// Whether a copy goes when the bin is pruned: older than the bin keeps,
+/// and neither being made again as a new playlist nor in `keep`, the
+/// copies being put back.
+fn prunable(key: &str, entry: &Entry, keep: &[String], now: i64) -> bool {
+    expired(entry.deleted_at, now) && entry.remade_as.is_none() && !keep.iter().any(|held| held == key)
+}
+
+/// A copy read from `path`, its time the file's when it has none; `None`
+/// for a file that can't be opened now, `Some(None)` for one that holds
+/// no copy.
+fn parse(path: &Path, now: i64) -> Option<Option<Entry>> {
+    let bytes = std::fs::read(path).ok()?;
+    Some(
+        serde_json::from_slice::<Entry>(&bytes)
+            .ok()
+            .filter(|entry| !entry.id.is_empty())
+            .map(|mut entry| {
+                if entry.deleted_at <= 0 {
+                    entry.deleted_at = written_at(path).unwrap_or(now);
+                }
+                entry
+            }),
+    )
+}
+
+/// The copies a prune would take, in every account's folder under `root`;
+/// with `remove`, they go. Counted on this computer only.
+pub fn expired_everywhere(root: &Path, keep: &[String], now: i64, remove_them: bool) -> usize {
+    let Ok(folders) = std::fs::read_dir(root) else {
+        return 0;
+    };
+    let mut count = 0;
+    for folder in folders.flatten().map(|folder| folder.path()).filter(|path| path.is_dir()) {
+        let Ok(files) = std::fs::read_dir(&folder) else {
+            continue;
+        };
+        for path in files.flatten().map(|file| file.path()) {
+            if path.extension().and_then(|extension| extension.to_str()) != Some("json") {
+                continue;
+            }
+            let Some(key) = path
+                .file_stem()
+                .and_then(|stem| stem.to_str())
+                .filter(|stem| valid_key(stem))
+            else {
+                continue;
+            };
+            if let Some(Some(entry)) = parse(&path, now)
+                && prunable(key, &entry, keep, now)
+            {
+                count += 1;
+                if remove_them && let Err(error) = remove(&folder, key) {
+                    log::warn!("couldn't empty an old recycling bin entry: {error}");
+                }
+            }
+        }
+    }
+    count
+}
+
 /// `account`'s copies in the bin, newest first. A file that isn't a copy
 /// is never listed. With `prune`, copies older than the bin keeps go
-/// first, and so do a file that isn't a copy, once a day old, and a cover
-/// left without its copy, once an hour old (one being written now stays).
-pub fn list(dir: &Path, account: &str, prune: bool, now: i64) -> Vec<Shown> {
+/// first (but none being made again as a new playlist, and none in
+/// `keep`), and so do a file that isn't a copy, once a day old, and a
+/// cover left without its copy, once an hour old (one being written now
+/// stays).
+pub fn list(dir: &Path, account: &str, prune: bool, keep: &[String], now: i64) -> Vec<Shown> {
     let Ok(files) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -240,13 +303,10 @@ pub fn list(dir: &Path, account: &str, prune: bool, now: i64) -> Vec<Shown> {
             Some("json") => {
                 // A file that can't be opened now may open later; only one
                 // read whole that holds no copy is broken.
-                let Ok(bytes) = std::fs::read(&path) else {
+                let Some(parsed) = parse(&path, now) else {
                     continue;
                 };
-                let parsed = serde_json::from_slice::<Entry>(&bytes)
-                    .ok()
-                    .filter(|entry| !entry.id.is_empty());
-                let Some(mut entry) = parsed else {
+                let Some(entry) = parsed else {
                     if prune
                         && age(&path).is_some_and(|age| age > BROKEN_AGE)
                         && let Err(error) = remove(dir, &key)
@@ -258,10 +318,7 @@ pub fn list(dir: &Path, account: &str, prune: bool, now: i64) -> Vec<Shown> {
                 if entry.account != account {
                     continue;
                 }
-                if entry.deleted_at <= 0 {
-                    entry.deleted_at = written_at(&path).unwrap_or(now);
-                }
-                if prune && expired(entry.deleted_at, now) {
+                if prune && prunable(&key, &entry, keep, now) {
                     if let Err(error) = remove(dir, &key) {
                         log::warn!("couldn't empty an old recycling bin entry: {error}");
                     }
@@ -459,7 +516,8 @@ pub(crate) async fn recycle(route: &impl Route, dir: &Path, job: Recycle) -> Api
     let kept = async {
         if !listed {
             // Listed nowhere here: its name, cover and owner come from
-            // Spotify, and so does a version its page file can match.
+            // Spotify, and so does a version its page file can match. If
+            // they can't be read, no copy is kept.
             match playlist(route, &id).await {
                 Ok(read) => {
                     entry.name = read.name;
@@ -471,7 +529,9 @@ pub(crate) async fn recycle(route: &impl Route, dir: &Path, job: Recycle) -> Api
                     entry.cover_url = read.images.first().map(|image| image.url.clone());
                     snapshot_id = read.snapshot_id;
                 }
-                Err(error) => log::warn!("couldn't read a playlist going to the recycling bin: {error}"),
+                // No copy without its name and cover, so nothing is taken
+                // out.
+                Err(error) => return Err(error.to_string()),
             }
         }
         entry.songs = songs(route, cache, &id, snapshot_id.as_deref()).await?;
@@ -624,19 +684,56 @@ pub(crate) async fn recreate(route: &impl Route, dir: &Path, key: String, accoun
     ApiResponse::BinRecreated { key, result }
 }
 
-/// Writes how far a remake got on a blocking thread.
-async fn note(dir: &Path, key: &str, entry: &Entry) {
+/// Writes how far a remake got on a blocking thread. A remake that can't
+/// note its progress stops, so a second try never repeats what is done.
+async fn note(dir: &Path, key: &str, entry: &Entry) -> Result<(), ApiError> {
     let dir = dir.to_path_buf();
     let key = key.to_string();
     let entry = entry.clone();
-    if let Ok(Err(error)) = tokio::task::spawn_blocking(move || save(&dir, &key, &entry)).await {
-        log::warn!("couldn't note how far a playlist was restored: {error}");
-    }
+    tokio::task::spawn_blocking(move || save(&dir, &key, &entry))
+        .await
+        .map_err(|error| ApiError::Decode(error.to_string()))?
+        .map_err(|error| {
+            log::warn!("couldn't note how far a playlist was restored: {error}");
+            ApiError::Decode(format!("couldn't note how far the playlist was restored: {error}"))
+        })
+}
+
+/// The new playlist Spotify no longer has: forgotten, so the copy can be
+/// made again as a new one.
+async fn forget_remake(dir: &Path, key: &str, mut entry: Entry, error: ApiError) -> Result<Recreated, ApiError> {
+    entry.remade_as = None;
+    entry.songs_added = 0;
+    entry.cover_done = false;
+    note(dir, key, &entry).await?;
+    Err(error)
 }
 
 async fn remake(route: &impl Route, dir: &Path, key: &str, mut entry: Entry) -> Result<Recreated, ApiError> {
     let playlist = match entry.remade_as.clone() {
-        Some(playlist) => playlist,
+        Some(playlist) => {
+            // Going on with a playlist made before: it may have been taken
+            // out of the library elsewhere since, so it is followed again.
+            match route
+                .call(ApiRequest::FollowPlaylist {
+                    id: playlist.id.clone(),
+                    follow: true,
+                })
+                .await
+            {
+                ApiResponse::PlaylistFollowChanged { result: Ok(()), .. } => {}
+                ApiResponse::PlaylistFollowChanged {
+                    result: Err(error), ..
+                } => {
+                    if gone(&error) {
+                        return forget_remake(dir, key, entry, error).await;
+                    }
+                    return Err(error);
+                }
+                _ => return Err(ApiError::Decode("the playlist could not be followed".into())),
+            }
+            playlist
+        }
         None => {
             let playlist = match route
                 .call(ApiRequest::CreatePlaylist {
@@ -649,11 +746,12 @@ async fn remake(route: &impl Route, dir: &Path, key: &str, mut entry: Entry) -> 
                 ApiResponse::PlaylistCreated(result) => result?,
                 _ => return Err(ApiError::Decode("the playlist could not be made".into())),
             };
-            // Noted at once, so nothing makes it a second time.
+            // Noted at once, so nothing makes it a second time; unnoted,
+            // nothing more is done.
             entry.remade_as = Some(playlist.clone());
             entry.songs_added = 0;
             entry.cover_done = false;
-            note(dir, key, &entry).await;
+            note(dir, key, &entry).await?;
             playlist
         }
     };
@@ -664,30 +762,41 @@ async fn remake(route: &impl Route, dir: &Path, key: &str, mut entry: Entry) -> 
         .map(|song| song.uri.clone())
         .collect();
     let local = entry.songs.len() - uris.len();
-    let start = entry.songs_added.min(uris.len());
-    let rest = &uris[start..];
-    let (added, error) = if rest.is_empty() {
-        (0, None)
-    } else {
-        match route
+    entry.songs_added = entry.songs_added.min(uris.len());
+    // A part at a time, each noted once Spotify has it, so a second try
+    // adds only what isn't in yet.
+    let mut error = None;
+    while entry.songs_added < uris.len() {
+        let part = &uris[entry.songs_added..uris.len().min(entry.songs_added + PLAYLIST_WRITE_LIMIT)];
+        let (added, failed) = match route
             .call(ApiRequest::AddToPlaylist {
                 playlist_id: playlist.id.clone(),
                 playlist_name: entry.name.clone(),
-                uris: rest.to_vec(),
+                uris: part.to_vec(),
                 position: None,
                 write: 0,
             })
             .await
         {
-            ApiResponse::PlaylistItemsChanged { result: Ok(_), .. } => (rest.len(), None),
+            ApiResponse::PlaylistItemsChanged { result: Ok(_), .. } => (part.len(), None),
             ApiResponse::PlaylistItemsChanged {
                 result: Err(error), ..
             } => (0, Some(error)),
-            ApiResponse::PlaylistItemsPartly { done, error, .. } => (done.min(rest.len()), Some(error)),
+            ApiResponse::PlaylistItemsPartly { done, error, .. } => (done.min(part.len()), Some(error)),
             _ => (0, Some(ApiError::Decode("the songs could not be added".into()))),
+        };
+        if added > 0 {
+            entry.songs_added += added;
+            note(dir, key, &entry).await?;
         }
-    };
-    entry.songs_added = start + added;
+        if let Some(failed) = failed {
+            if gone(&failed) {
+                return forget_remake(dir, key, entry, failed).await;
+            }
+            error = Some(failed);
+            break;
+        }
+    }
     // A cover Spotify drew from the songs comes back by itself.
     let drawn = entry
         .cover_url
@@ -731,7 +840,9 @@ async fn remake(route: &impl Route, dir: &Path, key: &str, mut entry: Entry) -> 
     if entry.songs_added == uris.len() && !cover_missing {
         remove_copy(dir, key).await;
     } else {
-        note(dir, key, &entry).await;
+        // The songs in are noted already; a cover not noted is only put
+        // on again next time.
+        let _ = note(dir, key, &entry).await;
     }
     Ok(Recreated {
         playlist,
@@ -885,7 +996,7 @@ mod tests {
         let mut new = entry("new", now - DAY);
         new.cover = true;
         keep(&dir, "new-1", &new, Some(&[1, 2, 3])).unwrap();
-        let shown = list(&dir, ME, false, now);
+        let shown = list(&dir, ME, false, &[], now);
         assert_eq!(
             shown
                 .iter()
@@ -914,7 +1025,7 @@ mod tests {
         };
         keep(&dir, "theirs-1", &theirs, None).unwrap();
         let ids = |account: &str| {
-            list(&dir, account, true, 10)
+            list(&dir, account, true, &[], 10)
                 .into_iter()
                 .map(|shown| shown.id)
                 .collect::<Vec<_>>()
@@ -942,7 +1053,7 @@ mod tests {
         assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
         assert_eq!(read(&dir, "p-1").unwrap().deleted_at, 1);
         keep(&dir, "p-2", &entry("p", 2), None).unwrap();
-        assert_eq!(list(&dir, ME, false, 10).len(), 2);
+        assert_eq!(list(&dir, ME, false, &[], 10).len(), 2);
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -957,8 +1068,8 @@ mod tests {
         fastframe_file::write(&dir.join("lost.jpg"), [7]).unwrap();
         fastframe_file::write(&dir.join("new.jpg"), [8]).unwrap();
         age_file(&dir.join("lost.jpg"), std::time::Duration::from_secs(2 * 60 * 60));
-        assert_eq!(list(&dir, ME, false, now).len(), 2, "kept forever");
-        let left = list(&dir, ME, true, now);
+        assert_eq!(list(&dir, ME, false, &[], now).len(), 2, "kept forever");
+        let left = list(&dir, ME, true, &[], now);
         assert_eq!(
             left.iter().map(|item| item.id.as_str()).collect::<Vec<_>>(),
             ["recent"]
@@ -968,6 +1079,43 @@ mod tests {
         assert!(!dir.join("lost.jpg").exists());
         assert!(dir.join("new.jpg").exists(), "a cover being written stays");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A prune never takes a copy being made again as a new playlist, nor
+    /// one being put back; turned off, it counts and takes old copies in
+    /// every account's folder.
+    #[test]
+    fn a_prune_spares_remakes_and_restores_and_reaches_every_account() {
+        let root = temp_dir("prune-all");
+        let now = jiff::Timestamp::now().as_second();
+        let old = now - 91 * DAY;
+        let mine = root.join(ME);
+        let theirs = root.join("someone-else");
+        keep(&mine, "plain-1", &entry("plain", old), None).unwrap();
+        let remade = Entry {
+            remade_as: Some(Playlist::default()),
+            ..entry("remade", old)
+        };
+        keep(&mine, "remade-1", &remade, None).unwrap();
+        keep(&mine, "back-1", &entry("back", old), None).unwrap();
+        keep(&mine, "new-1", &entry("new", now), None).unwrap();
+        let other = Entry {
+            account: "someone-else".into(),
+            ..entry("other", old)
+        };
+        keep(&theirs, "other-1", &other, None).unwrap();
+        let held = ["back-1".to_string()];
+        assert_eq!(expired_everywhere(&root, &held, now, false), 2);
+        assert!(read(&theirs, "other-1").is_ok(), "only counted");
+        assert_eq!(expired_everywhere(&root, &held, now, true), 2);
+        assert!(read(&theirs, "other-1").is_err());
+        let mut left: Vec<String> = list(&mine, ME, true, &held, now)
+            .into_iter()
+            .map(|shown| shown.key)
+            .collect();
+        left.sort();
+        assert_eq!(left, ["back-1", "new-1", "remade-1"]);
+        let _ = std::fs::remove_dir_all(root);
     }
 
     /// A file that isn't a copy is never listed, and goes when pruning once
@@ -988,9 +1136,9 @@ mod tests {
         };
         keep(&dir, "untimed-1", &untimed, None).unwrap();
         age_file(&dir.join("untimed-1.json"), std::time::Duration::from_secs(3 * DAY as u64));
-        assert_eq!(list(&dir, ME, false, now).len(), 1);
+        assert_eq!(list(&dir, ME, false, &[], now).len(), 1);
         assert!(dir.join("old-1.json").exists(), "only pruning removes");
-        let shown = list(&dir, ME, true, now);
+        let shown = list(&dir, ME, true, &[], now);
         assert_eq!(shown.len(), 1);
         assert_eq!(shown[0].key, "untimed-1");
         assert!((now - 3 * DAY - shown[0].deleted_at).abs() < 60, "{}", shown[0].deleted_at);
@@ -1478,9 +1626,13 @@ mod tests {
         assert_eq!(noted.remade_as.as_ref().map(|made| made.id.as_str()), Some("n"));
         assert_eq!(noted.songs_added, 1);
 
-        // Tried again, by Restore: no follow, no new playlist, the rest
-        // of the songs; then the copy goes.
-        let route = Fake::new(json_file(&dir, "p-1"), vec![added(Ok(None))]);
+        // Tried again, by Restore: the new playlist followed again (it
+        // may have been taken out elsewhere), no new playlist, the rest of
+        // the songs; then the copy goes.
+        let route = Fake::new(
+            json_file(&dir, "p-1"),
+            vec![follow_answer(Ok(())), added(Ok(None))],
+        );
         let ApiResponse::BinRecreated {
             result: Ok(recreated),
             ..
@@ -1492,8 +1644,12 @@ mod tests {
         assert_eq!((recreated.songs, recreated.added), (3, 3));
         assert!(matches!(
             route.requests().as_slice(),
-            [ApiRequest::AddToPlaylist { playlist_id, uris, .. }]
-                if playlist_id == "n" && uris == &["spotify:track:two", "spotify:track:three"]
+            [
+                ApiRequest::FollowPlaylist { id: followed, follow: true },
+                ApiRequest::AddToPlaylist { playlist_id, uris, .. },
+            ] if followed == "n"
+                && playlist_id == "n"
+                && uris == &["spotify:track:two", "spotify:track:three"]
         ));
         assert!(read(&dir, "p-1").is_err(), "emptied once whole");
         let _ = std::fs::remove_dir_all(dir);
@@ -1521,11 +1677,15 @@ mod tests {
         };
         assert_eq!(recreated.added, 0);
         assert!(recreated.error.is_some());
-        let route = Fake::new(json_file(&dir, "p-1"), vec![added(Ok(None))]);
+        let route = Fake::new(
+            json_file(&dir, "p-1"),
+            vec![follow_answer(Ok(())), added(Ok(None))],
+        );
         recreate(&route, &dir, "p-1".into(), ME).await;
         assert!(matches!(
             route.requests().as_slice(),
-            [ApiRequest::AddToPlaylist { playlist_id, uris, .. }] if playlist_id == "n" && uris.len() == 3
+            [ApiRequest::FollowPlaylist { .. }, ApiRequest::AddToPlaylist { playlist_id, uris, .. }]
+                if playlist_id == "n" && uris.len() == 3
         ));
         assert!(read(&dir, "p-1").is_err());
         let _ = std::fs::remove_dir_all(dir);
@@ -1571,7 +1731,10 @@ mod tests {
         let noted = read(&dir, "p-1").expect("kept for its cover");
         assert!(noted.remade_as.is_some() && !noted.cover_done);
 
-        let route = Fake::new(json_file(&dir, "p-1"), vec![uploaded(Ok(()))]);
+        let route = Fake::new(
+            json_file(&dir, "p-1"),
+            vec![follow_answer(Ok(())), uploaded(Ok(()))],
+        );
         let ApiResponse::BinRecreated {
             result: Ok(recreated),
             ..
@@ -1582,8 +1745,133 @@ mod tests {
         assert!(!recreated.cover_missing);
         assert!(matches!(
             route.requests().as_slice(),
-            [ApiRequest::UploadPlaylistCover { id, .. }] if id == "n"
+            [ApiRequest::FollowPlaylist { .. }, ApiRequest::UploadPlaylistCover { id, .. }] if id == "n"
         ));
+        assert!(read(&dir, "p-1").is_err());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Songs go in a part at a time, each part noted once Spotify has it:
+    /// a part that fails leaves the parts before it counted, and the next
+    /// try starts after them.
+    #[tokio::test]
+    async fn songs_are_added_and_noted_a_part_at_a_time() {
+        let dir = temp_dir("recreate-parts");
+        let count = PLAYLIST_WRITE_LIMIT * 2 + 5;
+        let many = Entry {
+            songs: (0..count)
+                .map(|n| Song {
+                    uri: format!("spotify:track:{n}"),
+                    ..Song::default()
+                })
+                .collect(),
+            ..entry("p", 1)
+        };
+        keep(&dir, "p-1", &many, None).unwrap();
+        let route = Fake::new(
+            json_file(&dir, "p-1"),
+            vec![
+                ApiResponse::PlaylistCreated(Ok(made())),
+                added(Ok(None)),
+                added(Err(status(500))),
+            ],
+        );
+        let ApiResponse::BinRecreated {
+            result: Ok(recreated),
+            ..
+        } = recreate(&route, &dir, "p-1".into(), ME).await
+        else {
+            panic!("made");
+        };
+        assert_eq!((recreated.songs, recreated.added), (count, PLAYLIST_WRITE_LIMIT));
+        let sizes: Vec<usize> = route
+            .requests()
+            .iter()
+            .filter_map(|request| match request {
+                ApiRequest::AddToPlaylist { uris, .. } => Some(uris.len()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(sizes, [PLAYLIST_WRITE_LIMIT, PLAYLIST_WRITE_LIMIT]);
+        assert_eq!(read(&dir, "p-1").unwrap().songs_added, PLAYLIST_WRITE_LIMIT);
+
+        let route = Fake::new(
+            json_file(&dir, "p-1"),
+            vec![follow_answer(Ok(())), added(Ok(None)), added(Ok(None))],
+        );
+        recreate(&route, &dir, "p-1".into(), ME).await;
+        let asked = route.requests();
+        assert!(matches!(
+            &asked[1],
+            ApiRequest::AddToPlaylist { uris, .. }
+                if uris.len() == PLAYLIST_WRITE_LIMIT
+                    && uris[0] == format!("spotify:track:{PLAYLIST_WRITE_LIMIT}")
+        ));
+        assert!(matches!(&asked[2], ApiRequest::AddToPlaylist { uris, .. } if uris.len() == 5));
+        assert!(read(&dir, "p-1").is_err(), "emptied once whole");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// The new playlist gone from Spotify when going on with it: it is
+    /// forgotten, for good, so the copy can be made again as a new one.
+    #[tokio::test]
+    async fn a_remade_playlist_gone_since_is_forgotten() {
+        let dir = temp_dir("recreate-gone");
+        let mut half = three_songs();
+        half.remade_as = Some(made());
+        half.songs_added = 1;
+        keep(&dir, "p-1", &half, None).unwrap();
+        let route = Fake::new(json_file(&dir, "p-1"), vec![follow_answer(Err(status(404)))]);
+        let ApiResponse::BinRecreated {
+            result: Err(error), ..
+        } = restore(&route, &dir, "p-1".into(), ME).await
+        else {
+            panic!("gone");
+        };
+        assert!(gone(&error));
+        assert_eq!(route.requests().len(), 1, "nothing added");
+        let noted = read(&dir, "p-1").expect("the copy stays");
+        assert!(noted.remade_as.is_none());
+        assert_eq!(noted.songs_added, 0);
+
+        // Gone while adding: forgotten the same way.
+        half.songs_added = 0;
+        let mut again = half.clone();
+        again.remade_as = Some(made());
+        std::fs::remove_file(json_file(&dir, "p-1")).unwrap();
+        keep(&dir, "p-1", &again, None).unwrap();
+        let route = Fake::new(
+            json_file(&dir, "p-1"),
+            vec![follow_answer(Ok(())), added(Err(status(410)))],
+        );
+        let ApiResponse::BinRecreated {
+            result: Err(error), ..
+        } = recreate(&route, &dir, "p-1".into(), ME).await
+        else {
+            panic!("gone");
+        };
+        assert!(gone(&error));
+        assert!(read(&dir, "p-1").unwrap().remade_as.is_none());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A playlist listed nowhere here that can't be read keeps no copy and
+    /// stays in the library.
+    #[tokio::test]
+    async fn an_unreadable_unlisted_playlist_is_not_taken_out() {
+        let dir = temp_dir("unlisted-unread");
+        let route = Fake::new(json_file(&dir, "p-1"), vec![read_answer(Err(status(500)))]);
+        let response = recycle(
+            &route,
+            &dir,
+            Recycle {
+                listed: false,
+                ..job("p-1", entry("p", 1))
+            },
+        )
+        .await;
+        assert!(matches!(response, ApiResponse::PlaylistNotRecycled { .. }));
+        assert_eq!(route.requests().len(), 1, "no unfollow");
         assert!(read(&dir, "p-1").is_err());
         let _ = std::fs::remove_dir_all(dir);
     }

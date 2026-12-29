@@ -870,8 +870,13 @@ pub struct App {
     /// is the listener's own, and how each shows there until the bin is
     /// read.
     recycling: HashMap<String, (bool, crate::recycle_bin::Shown)>,
-    /// Copies in the recycling bin being put back, by key.
-    pub(crate) restoring: HashSet<String>,
+    /// Copies in the recycling bin being put back, by key, with how each
+    /// showed when asked: its color and folder place survive a read of
+    /// the bin before the answer.
+    pub(crate) restoring: HashMap<String, crate::recycle_bin::Shown>,
+    /// Turning off Keep forever, waiting for the count of old copies it
+    /// would take.
+    asking_bin_prune: bool,
     /// Playlist versions Spotify told this session, by id: a page file on
     /// disk gives a copy its songs only when it is of one of these.
     live_snapshots: HashMap<String, String>,
@@ -1991,7 +1996,8 @@ impl App {
             recycle_bin: Vec::new(),
             recycle_bin_generation: 0,
             recycling: HashMap::new(),
-            restoring: HashSet::new(),
+            restoring: HashMap::new(),
+            asking_bin_prune: false,
             live_snapshots: HashMap::new(),
             scroll_return: None,
             devices: Vec::new(),
@@ -4687,6 +4693,7 @@ impl App {
                         | Event::AudioCacheCleared(_)
                         | Event::Waveform { .. }
                         | Event::RecycleBin { .. }
+                        | Event::RecycleBinExpired { .. }
                 )
                 && (self.update_source.is_github()
                     || !matches!(
@@ -4707,11 +4714,21 @@ impl App {
                     shown,
                 } => {
                     // Only the last read asked for, of the account signed
-                    // in now.
+                    // in now (or last, until Spotify says).
                     if generation == self.recycle_bin_generation
-                        && self.user_id() == Some(account.as_str())
+                        && self.bin_account().as_deref() == Some(account.as_str())
                     {
                         self.recycle_bin = shown;
+                    }
+                }
+                Event::RecycleBinExpired { count } => {
+                    // Asked only while it is still kept forever.
+                    if std::mem::take(&mut self.asking_bin_prune) && self.settings.recycle_bin_forever {
+                        if count > 0 {
+                            self.dialog = Some(Dialog::ConfirmBinPrune { count });
+                        } else {
+                            self.stop_keeping_forever();
+                        }
                     }
                 }
                 Event::AudioCacheCleared(result) => {
@@ -5977,6 +5994,7 @@ impl App {
         self.recycle_bin_generation += 1;
         self.recycling.clear();
         self.restoring.clear();
+        self.asking_bin_prune = false;
         self.live_snapshots.clear();
         self.toasts.retain(|toast| {
             !matches!(
@@ -10039,18 +10057,55 @@ impl App {
         true
     }
 
-    /// Reads the signed-in account's recycling bin again; old copies go
-    /// first unless it keeps them forever.
+    /// The account whose recycling bin shows: the one signed in, or,
+    /// until Spotify says who that is, the one signed in last. Only reads
+    /// of the bin on disk go by the last; anything sent to Spotify needs
+    /// the account signed in.
+    pub(crate) fn bin_account(&self) -> Option<String> {
+        self.user_id()
+            .map(str::to_string)
+            .or_else(|| self.rootlist_cache.as_ref().map(|cached| cached.account_id.clone()))
+            .or_else(|| self.pins_cache.as_ref().map(|cached| cached.account_id.clone()))
+            .filter(|account| !account.is_empty())
+    }
+
+    /// Reads the account's recycling bin again; old copies go first unless
+    /// it keeps them forever, but never one being put back.
     pub(crate) fn load_recycle_bin(&mut self) {
-        let Some(account) = self.user_id().map(str::to_string) else {
+        self.read_recycle_bin(false);
+    }
+
+    /// As `load_recycle_bin`; with `everywhere`, old copies go from every
+    /// account's folder first.
+    fn read_recycle_bin(&mut self, everywhere: bool) {
+        let account = self.bin_account();
+        if account.is_none() && !everywhere {
             return;
-        };
+        }
         self.recycle_bin_generation += 1;
         self.backend.send(Command::LoadRecycleBin {
-            account,
+            account: account.unwrap_or_default(),
             prune: !self.settings.recycle_bin_forever,
+            everywhere,
+            keep: self.restoring.keys().cloned().collect(),
             generation: self.recycle_bin_generation,
         });
+    }
+
+    /// Turns off Keep forever: old copies go at once, from every account's
+    /// folder on this computer.
+    fn stop_keeping_forever(&mut self) {
+        self.asking_bin_prune = false;
+        if matches!(self.dialog, Some(Dialog::ConfirmBinPrune { .. })) {
+            self.dialog = None;
+        }
+        if self.settings.recycle_bin_forever {
+            self.settings.recycle_bin_forever = false;
+            self.settings_dirty = true;
+            self.read_recycle_bin(true);
+        } else {
+            self.load_recycle_bin();
+        }
     }
 
     /// Puts a playlist in the recycling bin, then out of the library: the
@@ -10170,10 +10225,12 @@ impl App {
     fn answered_restore(&mut self, key: String, result: crate::backend::ApiResult<Playlist>) {
         // An answer for a put back nobody here is waiting on, as for an
         // account since signed out, changes nothing.
-        if !self.restoring.remove(&key) {
+        let Some(shown) = self.restoring.remove(&key) else {
             return;
-        }
-        let shown = self.recycle_bin.iter().find(|shown| shown.key == key).cloned();
+        };
+        // As it showed when asked: a read of the bin since may have left
+        // it out.
+        let shown = Some(shown);
         match result {
             Ok(mut playlist) => {
                 if playlist.uri.is_empty()
@@ -10211,10 +10268,10 @@ impl App {
         key: String,
         result: crate::backend::ApiResult<crate::recycle_bin::Recreated>,
     ) {
-        if !self.restoring.remove(&key) {
+        let Some(shown) = self.restoring.remove(&key) else {
             return;
-        }
-        let shown = self.recycle_bin.iter().find(|shown| shown.key == key).cloned();
+        };
+        let shown = Some(shown);
         match result {
             Ok(recreated) => {
                 // A try going on with a playlist made before finds it
@@ -10251,6 +10308,17 @@ impl App {
                     let restored = gettext(self.locale, "Restored as a new playlist");
                     self.toast(self.restored_message(&restored, gone));
                 }
+            }
+            // The new playlist made before is gone from Spotify: forgotten
+            // with the copy, so it can be made again.
+            Err(error) if crate::recycle_bin::gone(&error) => {
+                self.load_recycle_bin();
+                self.dialog = Some(Dialog::RestoreAsNew {
+                    name: shown.as_ref().map(|shown| shown.name.clone()).unwrap_or_default(),
+                    local: shown.as_ref().map_or(0, |shown| shown.local),
+                    id: shown.as_ref().map(|shown| shown.id.clone()).unwrap_or_default(),
+                    key,
+                });
             }
             Err(error) => self.toast_error(
                 // Translators: {error} is an error message.
@@ -12894,11 +12962,16 @@ impl App {
                     if changed || due {
                         self.request_account_caches();
                     }
+                    let bin_before = self.bin_account();
                     self.user = Some(user);
                     if changed || due {
                         // The account's own recycling bin, read again after
                         // signing in; old copies go now unless it keeps
-                        // them forever.
+                        // them forever. Another account's list, shown until
+                        // Spotify said, goes at once.
+                        if bin_before != self.bin_account() {
+                            self.recycle_bin.clear();
+                        }
                         self.load_recycle_bin();
                     }
                     for page in self.open_pages() {
@@ -21158,24 +21231,26 @@ impl App {
                 });
             }
             Action::RestoreFromBin(key) => {
+                // Put back only for the account signed in, with its color
+                // and folder place as shown now.
                 let account = self.user_id().map(str::to_string);
-                let id = self
-                    .recycle_bin
-                    .iter()
-                    .find(|shown| shown.key == key)
-                    .map(|shown| shown.id.clone());
-                if let (Some(account), Some(id)) = (account, id)
-                    && self.restoring.insert(key.clone())
+                let shown = self.recycle_bin.iter().find(|shown| shown.key == key).cloned();
+                if let (Some(account), Some(shown)) = (account, shown)
+                    && !self.restoring.contains_key(&key)
                 {
+                    let id = shown.id.clone();
+                    self.restoring.insert(key.clone(), shown);
                     self.backend
                         .api(ApiRequest::RestoreFromBin { key, id, account });
                 }
             }
             Action::RecreateFromBin(key) => {
                 self.dialog = None;
-                if let Some(account) = self.user_id().map(str::to_string)
-                    && self.restoring.insert(key.clone())
+                let shown = self.recycle_bin.iter().find(|shown| shown.key == key).cloned();
+                if let (Some(account), Some(shown)) = (self.user_id().map(str::to_string), shown)
+                    && !self.restoring.contains_key(&key)
                 {
+                    self.restoring.insert(key.clone(), shown);
                     self.backend
                         .api(ApiRequest::RecreateFromBin { key, account });
                 }
@@ -21185,9 +21260,10 @@ impl App {
                 // A copy being put back stays until that is done.
                 let keys: Vec<String> = keys
                     .into_iter()
-                    .filter(|key| !self.restoring.contains(key))
+                    .filter(|key| !self.restoring.contains_key(key))
                     .collect();
-                if let Some(account) = self.user_id().map(str::to_string)
+                // On disk only, so the account signed in last will do.
+                if let Some(account) = self.bin_account()
                     && !keys.is_empty()
                 {
                     self.recycle_bin.retain(|shown| !keys.contains(&shown.key));
@@ -21200,27 +21276,22 @@ impl App {
                 }
             }
             Action::SetRecycleBinForever { forever, confirmed } => {
-                let now = jiff::Timestamp::now().as_second();
-                let expiring = self
-                    .recycle_bin
-                    .iter()
-                    .filter(|shown| crate::recycle_bin::expired(shown.deleted_at, now))
-                    .count();
-                if !forever && !confirmed && self.settings.recycle_bin_forever && expiring > 0 {
-                    // Turning it off takes these out at once: asked first,
-                    // and Cancel keeps it on.
-                    self.dialog = Some(Dialog::ConfirmBinPrune { count: expiring });
-                } else {
-                    if matches!(self.dialog, Some(Dialog::ConfirmBinPrune { .. })) {
-                        self.dialog = None;
-                    }
-                    if self.settings.recycle_bin_forever != forever {
-                        self.settings.recycle_bin_forever = forever;
+                if forever {
+                    self.asking_bin_prune = false;
+                    if !self.settings.recycle_bin_forever {
+                        self.settings.recycle_bin_forever = true;
                         self.settings_dirty = true;
                     }
-                    if !forever {
-                        self.load_recycle_bin();
-                    }
+                } else if confirmed || !self.settings.recycle_bin_forever {
+                    self.stop_keeping_forever();
+                } else {
+                    // Turning it off takes old copies out at once, from
+                    // every account's folder here: counted first, then
+                    // asked about, and Cancel keeps it on.
+                    self.asking_bin_prune = true;
+                    self.backend.send(Command::CountExpiredInBin {
+                        keep: self.restoring.keys().cloned().collect(),
+                    });
                 }
             }
             Action::Transfer(device_id) => {
@@ -25723,6 +25794,7 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
+    use crate::backend::BinCommand;
     use crate::api::models::{
         Episode, Image, Page as ApiPage, ResumePoint, SavedEpisode, SavedTrack, SearchResults,
     };
@@ -28520,7 +28592,7 @@ mod tests {
             [ApiRequest::RestoreFromBin { key: asked, id, account }]
                 if asked == &key && id == "a" && account == "alice"
         ));
-        assert!(app.restoring.contains(&key));
+        assert!(app.restoring.contains_key(&key));
     }
 
     /// The version Spotify told this session goes with the copy, so a page
@@ -28618,7 +28690,19 @@ mod tests {
         });
         app.receive_rootlist(folder_tree());
         app.recycle_bin = vec![binned("c", Some("f1"))];
-        app.restoring.insert("c-1".into());
+        let ctx = egui::Context::default();
+        app.apply(Action::RestoreFromBin("c-1".into()), &ctx);
+        // A read of the bin before the answer leaves it out: its color and
+        // place were taken when asked.
+        let generation = app.recycle_bin_generation;
+        app.load_recycle_bin();
+        assert!(app.recycle_bin_generation > generation);
+        app.handle_backend_events(vec![crate::backend::Event::RecycleBin {
+            account: "alice".into(),
+            generation: app.recycle_bin_generation,
+            shown: Vec::new(),
+        }]);
+        assert!(app.recycle_bin.is_empty());
         app.handle_api(ApiResponse::BinRestored {
             key: "c-1".into(),
             result: Ok(Playlist {
@@ -28627,7 +28711,6 @@ mod tests {
                 ..Playlist::default()
             }),
         });
-        assert!(app.recycle_bin.is_empty());
         assert!(app.restoring.is_empty());
         assert_eq!(app.saved.get("spotify:playlist:c"), Some(&true));
         assert_eq!(
@@ -28651,7 +28734,7 @@ mod tests {
         let mut app = folder_app();
         app.receive_rootlist(folder_tree());
         app.recycle_bin = vec![binned("c", Some("gone"))];
-        app.restoring.insert("c-1".into());
+        app.restoring.insert("c-1".into(), binned("c", Some("gone")));
         app.handle_api(ApiResponse::BinRestored {
             key: "c-1".into(),
             result: Ok(Playlist {
@@ -28677,7 +28760,7 @@ mod tests {
         let ctx = egui::Context::default();
         app.recycle_bin = vec![binned("c", None)];
         for status in [400, 403] {
-            app.restoring.insert("c-1".into());
+            app.restoring.insert("c-1".into(), binned("c", None));
             app.handle_api(ApiResponse::BinRestored {
                 key: "c-1".into(),
                 result: Err(crate::api::ApiError::Status {
@@ -28693,7 +28776,7 @@ mod tests {
                 .iter()
                 .any(|toast| toast.message.starts_with("Couldn't restore the playlist"))
         );
-        app.restoring.insert("c-1".into());
+        app.restoring.insert("c-1".into(), binned("c", None));
         app.handle_api(ApiResponse::BinRestored {
             key: "c-1".into(),
             result: Err(crate::api::ApiError::Status {
@@ -28737,7 +28820,7 @@ mod tests {
                 cover_missing,
             }),
         };
-        app.restoring.insert("c-1".into());
+        app.restoring.insert("c-1".into(), binned("c", None));
         app.handle_api(remade(1, false));
         assert_eq!(app.recycle_bin.len(), 1);
         assert!(app.toasts.iter().any(|toast| toast.message
@@ -28746,7 +28829,7 @@ mod tests {
             app.settings.item_colours.get("spotify:playlist:new").map(String::as_str),
             Some("#ff8800")
         );
-        app.restoring.insert("c-1".into());
+        app.restoring.insert("c-1".into(), binned("c", None));
         app.handle_api(remade(2, true));
         assert_eq!(app.recycle_bin.len(), 1);
         assert!(app.toasts.iter().any(|toast| toast.message
@@ -28754,25 +28837,41 @@ mod tests {
         // An answer nobody waits for changes nothing.
         app.handle_api(remade(2, false));
         assert_eq!(app.recycle_bin.len(), 1);
+        // The new playlist made before is gone: asked again whether to
+        // make one.
+        app.restoring.insert("c-1".into(), binned("c", None));
+        app.handle_api(ApiResponse::BinRecreated {
+            key: "c-1".into(),
+            result: Err(crate::api::ApiError::Status {
+                status: 404,
+                message: "Not found".into(),
+            }),
+        });
+        assert!(matches!(
+            &app.dialog,
+            Some(Dialog::RestoreAsNew { key, name, .. }) if key == "c-1" && name == "Road songs"
+        ));
     }
 
-    /// Off, the bin drops old copies when read; on, never. Turning it off
-    /// with old copies in it asks first, and Cancel keeps it on.
+    /// Off, the bin drops old copies when read; on, never, and never one
+    /// being put back. Turning it off counts old copies in every account's
+    /// folder and asks first; Cancel keeps it on, and OK prunes them all.
     #[test]
     fn the_bin_prunes_only_when_not_kept_forever() {
         let mut app = listener_app();
         let ctx = egui::Context::default();
         app.backend.take_bin_commands();
+        app.recycle_bin = vec![binned("x", None), binned("y", None)];
+        app.restoring.insert("y-1".into(), binned("y", None));
+        let load = |prune: bool, everywhere: bool| BinCommand::Load {
+            prune,
+            everywhere,
+            keep: vec!["y-1".to_string()],
+        };
         app.apply(
             Action::SetSettingsCategory(crate::model::SettingsCategory::RecyclingBin),
             &ctx,
         );
-        let now = jiff::Timestamp::now().as_second();
-        let mut old = binned("old", None);
-        old.deleted_at = now - 91 * 24 * 60 * 60;
-        let mut recent = binned("recent", None);
-        recent.deleted_at = now - 24 * 60 * 60;
-        app.recycle_bin = vec![recent.clone(), old];
         app.apply(
             Action::SetRecycleBinForever {
                 forever: false,
@@ -28780,10 +28879,15 @@ mod tests {
             },
             &ctx,
         );
-        assert!(matches!(app.dialog, Some(Dialog::ConfirmBinPrune { count: 1 })));
+        assert!(app.dialog.is_none(), "counted first");
+        app.handle_backend_events(vec![crate::backend::Event::RecycleBinExpired { count: 3 }]);
+        assert!(matches!(app.dialog, Some(Dialog::ConfirmBinPrune { count: 3 })));
         assert!(app.settings.recycle_bin_forever, "on until said yes");
         app.apply(Action::CloseDialog, &ctx);
         assert!(app.settings.recycle_bin_forever, "Cancel keeps it on");
+        // A count nobody waits for asks nothing.
+        app.handle_backend_events(vec![crate::backend::Event::RecycleBinExpired { count: 3 }]);
+        assert!(app.dialog.is_none());
         app.apply(
             Action::SetRecycleBinForever {
                 forever: false,
@@ -28800,8 +28904,8 @@ mod tests {
             },
             &ctx,
         );
-        // Nothing old to go: off without asking.
-        app.recycle_bin = vec![recent];
+        assert!(app.settings.recycle_bin_forever);
+        // Nothing old anywhere: off without asking.
         app.apply(
             Action::SetRecycleBinForever {
                 forever: false,
@@ -28809,20 +28913,48 @@ mod tests {
             },
             &ctx,
         );
+        app.handle_backend_events(vec![crate::backend::Event::RecycleBinExpired { count: 0 }]);
         assert!(app.dialog.is_none());
         assert!(!app.settings.recycle_bin_forever);
-        app.recycle_bin = vec![binned("x", None), binned("y", None)];
         app.apply(Action::DeleteFromBin(vec!["x-1".into()]), &ctx);
         assert_eq!(
             app.backend.take_bin_commands(),
             [
-                (Some(false), Vec::new()),
-                (Some(true), Vec::new()),
-                (Some(true), Vec::new()),
-                (None, vec!["x-1".to_string()]),
+                load(false, false),
+                BinCommand::Count(vec!["y-1".to_string()]),
+                load(true, true),
+                BinCommand::Count(vec!["y-1".to_string()]),
+                load(true, true),
+                BinCommand::Delete(vec!["x-1".to_string()]),
             ]
         );
         assert_eq!(app.recycle_bin.len(), 1, "gone from the page at once");
+    }
+
+    /// Before Spotify says who is signed in, as with no network, the bin
+    /// shows the account signed in last; nothing goes to Spotify for it.
+    #[test]
+    fn the_bin_shows_the_last_account_until_spotify_says() {
+        let mut app = listener_app();
+        let ctx = egui::Context::default();
+        app.user = None;
+        app.rootlist_cache = Some(CachedRootlist {
+            account_id: "alice".into(),
+            entries: Vec::new(),
+        });
+        app.backend.take_bin_commands();
+        app.load_recycle_bin();
+        assert_eq!(app.backend.take_bin_commands().len(), 1);
+        app.handle_backend_events(vec![crate::backend::Event::RecycleBin {
+            account: "alice".into(),
+            generation: app.recycle_bin_generation,
+            shown: vec![binned("x", None)],
+        }]);
+        assert_eq!(app.recycle_bin.len(), 1);
+        app.backend.take_bin_requests();
+        app.apply(Action::RestoreFromBin("x-1".into()), &ctx);
+        assert!(app.backend.take_bin_requests().is_empty(), "no account signed in");
+        assert!(app.restoring.is_empty());
     }
 
     /// Empty deletes the copies listed when it asked, never one being put
@@ -28832,7 +28964,7 @@ mod tests {
         let mut app = listener_app();
         let ctx = egui::Context::default();
         app.recycle_bin = vec![binned("x", None), binned("y", None)];
-        app.restoring.insert("y-1".into());
+        app.restoring.insert("y-1".into(), binned("y", None));
         app.backend.take_bin_commands();
         app.apply(
             Action::DeleteFromBin(vec!["x-1".into(), "y-1".into()]),
@@ -28840,7 +28972,7 @@ mod tests {
         );
         assert_eq!(
             app.backend.take_bin_commands(),
-            [(None, vec!["x-1".to_string()])]
+            [BinCommand::Delete(vec!["x-1".to_string()])]
         );
         assert_eq!(app.recycle_bin.len(), 1);
     }
@@ -28867,7 +28999,7 @@ mod tests {
         app.handle_backend_events(vec![list("alice", app.recycle_bin_generation)]);
         assert_eq!(app.recycle_bin.len(), 1);
 
-        app.restoring.insert("x-1".into());
+        app.restoring.insert("x-1".into(), binned("x", None));
         app.push_toast(Toast {
             message: "Moved to the recycling bin".into(),
             kind: ToastKind::Info,

@@ -5918,7 +5918,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     let keys = app
                         .recycle_bin
                         .iter()
-                        .filter(|shown| !app.restoring.contains(&shown.key))
+                        .filter(|shown| !app.restoring.contains_key(&shown.key))
                         .map(|shown| shown.key.clone())
                         .collect();
                     app.actions
@@ -5974,7 +5974,7 @@ fn bin_entry(app: &mut App, ui: &mut egui::Ui, palette: &Palette, index: usize) 
     let Some(shown) = app.recycle_bin.get(index).cloned() else {
         return;
     };
-    let restoring = app.restoring.contains(&shown.key);
+    let restoring = app.restoring.contains_key(&shown.key);
     let deleted = jiff::Timestamp::from_second(shown.deleted_at)
         .map(|at| {
             at.to_zoned(jiff::tz::TimeZone::system())

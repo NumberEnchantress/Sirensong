@@ -1079,12 +1079,20 @@ pub enum Command {
     /// Remove cached audio on the disk worker, keeping the active cache's accounting.
     ClearAudioCache,
     /// Read `account`'s recycling bin; with `prune`, copies older than it
-    /// keeps go first. Answered as `Event::RecycleBin` with `generation`.
+    /// keeps go first, but none in `keep` (being put back) and none being
+    /// made again as a new playlist. With `everywhere` too, old copies go
+    /// from every account's folder first. Answered as `Event::RecycleBin`
+    /// with `generation`; with no account, only pruned.
     LoadRecycleBin {
         account: String,
         prune: bool,
+        everywhere: bool,
+        keep: Vec<String>,
         generation: u64,
     },
+    /// Count the copies a prune would take from every account's folder,
+    /// on this computer only. Answered as `Event::RecycleBinExpired`.
+    CountExpiredInBin { keep: Vec<String> },
     /// Take these copies, by key, out of `account`'s recycling bin for
     /// good, then read it as `LoadRecycleBin` does, without pruning.
     DeleteFromBin {
@@ -1373,6 +1381,27 @@ pub struct LyricsRequest {
     pub lrclib: bool,
 }
 
+/// What a recycling bin read does first.
+struct BinRead {
+    prune: bool,
+    everywhere: bool,
+    keep: Vec<String>,
+    delete: Vec<String>,
+}
+
+/// A recycling bin command, as tests see it.
+#[cfg(test)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum BinCommand {
+    Load {
+        prune: bool,
+        everywhere: bool,
+        keep: Vec<String>,
+    },
+    Count(Vec<String>),
+    Delete(Vec<String>),
+}
+
 pub enum Event {
     Soloist(crate::soloist::Update),
     /// An account's recycling bin, newest first, for the read `generation`
@@ -1382,6 +1411,8 @@ pub enum Event {
         generation: u64,
         shown: Vec<crate::recycle_bin::Shown>,
     },
+    /// How many copies, in every account's folder, a prune would take.
+    RecycleBinExpired { count: usize },
     AudioCacheCleared(Result<crate::storage::AudioCleared, crate::storage::ClearAudioError>),
     /// The folder picked in the local files dialog; `None` when cancelled.
     LocalFilesFolderChosen(Option<std::path::PathBuf>),
@@ -1676,9 +1707,9 @@ pub struct Backend {
     playlist_add_requests: std::sync::Mutex<Vec<ApiRequest>>,
     #[cfg(test)]
     bin_requests: std::sync::Mutex<Vec<ApiRequest>>,
-    /// Recycling bin reads (with whether old copies go) and deletions.
+    /// Recycling bin reads, counts and deletions.
     #[cfg(test)]
-    bin_commands: std::sync::Mutex<Vec<(Option<bool>, Vec<String>)>>,
+    bin_commands: std::sync::Mutex<Vec<BinCommand>>,
     #[cfg(test)]
     remote_play_requests: std::sync::Mutex<Vec<ApiRequest>>,
     #[cfg(test)]
@@ -1849,16 +1880,30 @@ impl Backend {
     pub fn send(&self, command: Command) {
         #[cfg(test)]
         match &command {
-            Command::LoadRecycleBin { prune, .. } => self
+            Command::LoadRecycleBin {
+                prune,
+                everywhere,
+                keep,
+                ..
+            } => self
                 .bin_commands
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .push((Some(*prune), Vec::new())),
+                .push(BinCommand::Load {
+                    prune: *prune,
+                    everywhere: *everywhere,
+                    keep: keep.clone(),
+                }),
+            Command::CountExpiredInBin { keep } => self
+                .bin_commands
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .push(BinCommand::Count(keep.clone())),
             Command::DeleteFromBin { keys, .. } => self
                 .bin_commands
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .push((None, keys.clone())),
+                .push(BinCommand::Delete(keys.clone())),
             _ => {}
         }
         #[cfg(test)]
@@ -1912,6 +1957,7 @@ impl Backend {
                 Command::Accent { .. }
                     | Command::ClearAudioCache
                     | Command::LoadRecycleBin { .. }
+                    | Command::CountExpiredInBin { .. }
                     | Command::DeleteFromBin { .. }
                     | Command::LoadWaveform { .. }
                     | Command::StoreWaveforms(_)
@@ -2245,10 +2291,9 @@ impl Backend {
         )
     }
 
-    /// Recycling bin reads and deletions, in order: a read has whether
-    /// old copies go, a deletion its keys.
+    /// Recycling bin reads, counts and deletions, in order.
     #[cfg(test)]
-    pub fn take_bin_commands(&self) -> Vec<(Option<bool>, Vec<String>)> {
+    pub fn take_bin_commands(&self) -> Vec<BinCommand> {
         std::mem::take(
             &mut *self
                 .bin_commands
@@ -3317,13 +3362,34 @@ impl Worker {
                 Command::LoadRecycleBin {
                     account,
                     prune,
+                    everywhere,
+                    keep,
                     generation,
-                } => self.load_recycle_bin(account, prune, Vec::new(), generation),
+                } => self.load_recycle_bin(
+                    account,
+                    BinRead {
+                        prune,
+                        everywhere: prune && everywhere,
+                        keep,
+                        delete: Vec::new(),
+                    },
+                    generation,
+                ),
+                Command::CountExpiredInBin { keep } => self.count_expired_in_bin(keep),
                 Command::DeleteFromBin {
                     account,
                     keys,
                     generation,
-                } => self.load_recycle_bin(account, false, keys, generation),
+                } => self.load_recycle_bin(
+                    account,
+                    BinRead {
+                        prune: false,
+                        everywhere: false,
+                        keep: Vec::new(),
+                        delete: keys,
+                    },
+                    generation,
+                ),
                 Command::ClearSaved => {
                     let lyrics = self.dirs.lyrics_cache_dir();
                     for dir in self.dirs.account_snapshot_dirs().into_iter().chain([lyrics]) {
@@ -6470,14 +6536,29 @@ impl Worker {
         .abort_handle()
     }
 
-    /// Takes the copies `delete` names out of `account`'s recycling bin,
-    /// then reads what is left. Only that account's folder is touched, and
-    /// only its own copies there.
-    fn load_recycle_bin(&self, account: String, prune: bool, delete: Vec<String>, generation: u64) {
+    /// Takes the copies `read.delete` names out of `account`'s recycling
+    /// bin, then reads what is left. Only that account's folder is touched,
+    /// and only its own copies there, unless `read.everywhere` prunes every
+    /// account's folder first.
+    fn load_recycle_bin(&self, account: String, read: BinRead, generation: u64) {
+        let BinRead {
+            prune,
+            everywhere,
+            keep,
+            delete,
+        } = read;
+        let root = self.dirs.recycle_bin_root();
         let dir = self.dirs.recycle_bin_dir(&account);
         let events = self.events.clone();
         let waker = self.waker.clone();
         tokio::task::spawn_blocking(move || {
+            let now = jiff::Timestamp::now().as_second();
+            if everywhere {
+                crate::recycle_bin::expired_everywhere(&root, &keep, now, true);
+            }
+            if account.is_empty() {
+                return;
+            }
             for key in &delete {
                 let own = crate::recycle_bin::read(&dir, key)
                     .is_ok_and(|entry| entry.account == account);
@@ -6488,13 +6569,25 @@ impl Worker {
                     log::warn!("couldn't take a playlist out of the recycling bin: {error}");
                 }
             }
-            let now = jiff::Timestamp::now().as_second();
-            let shown = crate::recycle_bin::list(&dir, &account, prune, now);
+            let shown = crate::recycle_bin::list(&dir, &account, prune, &keep, now);
             let _ = events.send(Event::RecycleBin {
                 account,
                 generation,
                 shown,
             });
+            waker.wake();
+        });
+    }
+
+    /// Counts the copies a prune would take from every account's folder.
+    fn count_expired_in_bin(&self, keep: Vec<String>) {
+        let root = self.dirs.recycle_bin_root();
+        let events = self.events.clone();
+        let waker = self.waker.clone();
+        tokio::task::spawn_blocking(move || {
+            let now = jiff::Timestamp::now().as_second();
+            let count = crate::recycle_bin::expired_everywhere(&root, &keep, now, false);
+            let _ = events.send(Event::RecycleBinExpired { count });
             waker.wake();
         });
     }
