@@ -7045,7 +7045,7 @@ msgstr "该文件对调色板来说太大：最多 {size}。"
 msgid "That file isn't a Sirensong palette."
 msgstr "该文件不是 Sirensong 调色板。"
 
-#. Translators: A palette's file was refused. {count} is the most characters its name may have.
+#. Translators: A palette's file was refused. {count} is the most characters its name may have, which is always 60.
 #: src/ui/colours.rs:221
 msgid "That palette's name is too long: {count} characters at most."
 msgstr "该调色板的名称太长：最多 {count} 个字符。"
@@ -7064,3 +7064,8 @@ msgstr "该调色板为既不是文件夹也不是播放列表的内容上色。
 #: src/ui/colours.rs:239
 msgid "That palette has a color that isn't a code such as #E85AB4."
 msgstr "该调色板中有颜色不是 #E85AB4 这样的代码。"
+
+#. Translators: What the section Palettes on the Colors page holds, on a phone, which has no palette files.
+#: src/ui/settings.rs:5094
+msgid "A palette is a whole coloring of the Library. Press one to use it; the colors in use are kept first, so nothing is lost. Save the colors as a new palette."
+msgstr "调色板是媒体库的一整套配色。按下一个即可使用；正在使用的颜色会先被保存，因此不会丢失任何内容。可将颜色保存为新调色板。"

@@ -5085,11 +5085,21 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let palettes_title = gettext(locale, "Palettes");
     let palettes_rows = [RowText::new(
         palettes_title.clone(),
-        gettext(
-            locale,
-            // Translators: What the section Palettes on the Colors page holds.
-            "A palette is a whole coloring of the Library. Press one to use it; the colors in use are kept first, so nothing is lost. Save the colors as a new palette, or import and export palettes as files.",
-        ),
+        // A phone has no dialogs to choose files with.
+        if cfg!(target_os = "android") {
+            gettext(
+                locale,
+                // Translators: What the section Palettes on the Colors page
+                // holds, on a phone, which has no palette files.
+                "A palette is a whole coloring of the Library. Press one to use it; the colors in use are kept first, so nothing is lost. Save the colors as a new palette.",
+            )
+        } else {
+            gettext(
+                locale,
+                // Translators: What the section Palettes on the Colors page holds.
+                "A palette is a whole coloring of the Library. Press one to use it; the colors in use are kept first, so nothing is lost. Save the colors as a new palette, or import and export palettes as files.",
+            )
+        },
     )];
     let colours_shown = shows(SettingsCategory::Colors)
         && (section_matches(&needle, &colour_items, &colour_items_rows)
@@ -5097,7 +5107,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     if colours_shown {
         any_visible = true;
         heading.show(ui, &palette, locale, SettingsCategory::Colors);
-        let rows = super::colours::rows(app);
+        let rows = super::colours::page_rows(app, ui.ctx());
         if section_matches(&needle, &colour_items, &colour_items_rows) {
             section(ui, &palette, &colour_items, |ui| {
                 super::colours::items(app, ui, &rows);

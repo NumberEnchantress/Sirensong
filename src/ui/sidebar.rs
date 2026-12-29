@@ -775,6 +775,13 @@ fn shelf_loaded(app: &App, shelf: Filter) -> bool {
 /// each too, where more than one is ticked; mixed, they share the top in
 /// one order.
 pub(crate) fn map_rows(app: &App) -> Vec<MapRow> {
+    map_rows_matching(app, &app.library.filter.trim().to_lowercase())
+}
+
+/// The map's rows, as [`map_rows`] gives them, with only what matches
+/// `needle` (lowercase) when it isn't empty; empty, whatever the Library's
+/// filter, for the Colors page.
+pub(crate) fn map_rows_matching(app: &App, needle: &str) -> Vec<MapRow> {
     let locale = app.locale;
     let listed = Shown::of(&app.settings.library_kinds).shelves();
     let others: Vec<Filter> = SHELVES
@@ -783,10 +790,9 @@ pub(crate) fn map_rows(app: &App) -> Vec<MapRow> {
         .collect();
     let mixed = listed.len() > 1 && !app.settings.library_group_kinds;
     let branches = listed.len() > 1;
-    let needle = app.library.filter.trim().to_lowercase();
     let mut rows = Vec::new();
     if custom_order_shown(app) {
-        custom_map_rows(app, &listed, &needle, &mut rows);
+        custom_map_rows(app, &listed, needle, &mut rows);
         return rows;
     }
     let block = |rows: &mut Vec<MapRow>,
@@ -819,7 +825,7 @@ pub(crate) fn map_rows(app: &App) -> Vec<MapRow> {
                 matched: false,
             });
         }
-        map_block(app, shelves, sort, &needle, ticked, u8::from(branch), rows);
+        map_block(app, shelves, sort, needle, ticked, u8::from(branch), rows);
         if branch {
             rows[start].listed = rows[start + 1..].iter().any(|row| row.listed);
         }

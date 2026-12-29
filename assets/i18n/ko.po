@@ -7133,7 +7133,7 @@ msgstr "그 파일은 팔레트로 쓰기에 너무 큽니다. 최대 {size}입�
 msgid "That file isn't a Sirensong palette."
 msgstr "그 파일은 Sirensong 팔레트가 아닙니다."
 
-#. Translators: A palette's file was refused. {count} is the most characters its name may have.
+#. Translators: A palette's file was refused. {count} is the most characters its name may have, which is always 60.
 #: src/ui/colours.rs:221
 msgid "That palette's name is too long: {count} characters at most."
 msgstr "그 팔레트의 이름이 너무 깁니다. 최대 {count}자입니다."
@@ -7152,3 +7152,8 @@ msgstr "그 팔레트는 폴더나 플레이리스트가 아닌 항목에 색을
 #: src/ui/colours.rs:239
 msgid "That palette has a color that isn't a code such as #E85AB4."
 msgstr "그 팔레트에 #E85AB4 같은 코드가 아닌 색상이 있습니다."
+
+#. Translators: What the section Palettes on the Colors page holds, on a phone, which has no palette files.
+#: src/ui/settings.rs:5094
+msgid "A palette is a whole coloring of the Library. Press one to use it; the colors in use are kept first, so nothing is lost. Save the colors as a new palette."
+msgstr "팔레트는 보관함 전체의 색상 구성입니다. 하나를 누르면 사용합니다. 사용 중인 색상은 먼저 보관되므로 아무것도 잃지 않습니다. 색상을 새 팔레트로 저장할 수 있습니다."

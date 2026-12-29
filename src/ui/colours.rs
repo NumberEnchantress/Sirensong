@@ -2,7 +2,8 @@
 //! the Library with its color, several colored at once, and palettes, each
 //! a whole coloring of the Library, saved, swapped and shared as a file.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::sync::Arc;
 
 use egui::{Color32, CornerRadius, Rect, Sense, Stroke, vec2};
 
@@ -44,6 +45,7 @@ const ROW_HEIGHT: f32 = 36.0;
 const CARD_SWATCHES: usize = 6;
 
 /// A folder or a playlist on the page.
+#[derive(Clone, Debug)]
 pub(crate) struct ColourRow {
     /// Where its color is kept in the settings: `folder:` and the folder's
     /// id, or the playlist's URI.
@@ -55,11 +57,57 @@ pub(crate) struct ColourRow {
     pub(crate) colour: Option<Color32>,
 }
 
-/// Every folder and playlist of the Library, in its order, each once.
-/// Albums, artists and podcasts take no color, nor do Liked Songs and Local
-/// Files, nor a kind's own branch.
+/// The page's rows, kept a while: building them goes through the whole
+/// Library.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct PageRows {
+    pub(crate) rows: Vec<ColourRow>,
+    /// Where each key's row is in `rows`.
+    places: HashMap<String, usize>,
+}
+
+/// The page's rows, built again when a color changes, or half a second
+/// after they were, as the sidebar keeps its folders' colors. Called once a
+/// frame while the page is shown.
+pub(crate) fn page_rows(app: &App, ctx: &egui::Context) -> Arc<PageRows> {
+    // Coming back to the page, what was ticked and typed before is gone.
+    if !page_drawn(ctx) {
+        forget_page(ctx);
+    }
+    let frame = ctx.cumulative_frame_nr();
+    ctx.data_mut(|data| data.insert_temp(drawn_id(), frame));
+    let id = egui::Id::new("colours-page-rows");
+    let key = {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        app.palette.dark.hash(&mut hasher);
+        app.settings.item_colours.hash(&mut hasher);
+        hasher.finish()
+    };
+    let now = ctx.input(|input| input.time);
+    if let Some((when, held, page)) =
+        ctx.data(|data| data.get_temp::<(f64, u64, Arc<PageRows>)>(id))
+        && held == key
+        && now - when < 0.5
+    {
+        return page;
+    }
+    let rows = rows(app);
+    let places = rows
+        .iter()
+        .enumerate()
+        .map(|(at, row)| (row.key.clone(), at))
+        .collect();
+    let page = Arc::new(PageRows { rows, places });
+    ctx.data_mut(|data| data.insert_temp(id, (now, key, page.clone())));
+    page
+}
+
+/// Every folder and playlist of the Library, in its order, each once,
+/// whatever the Library's filter. Albums, artists and podcasts take no
+/// color, nor do Liked Songs and Local Files, nor a kind's own branch.
 pub(crate) fn rows(app: &App) -> Vec<ColourRow> {
-    let rows = super::sidebar::map_rows(app);
+    let rows = super::sidebar::map_rows_matching(app, "");
     let colours = super::playlist_map::row_colours(app, &rows);
     // What each row lies in: its depth, and whether it is a folder.
     let mut inside: Vec<(u8, bool)> = Vec::new();
@@ -101,7 +149,8 @@ pub(crate) fn built_in_colours(rows: &[ColourRow], set: &[&str]) -> BTreeMap<Str
 /// The name a palette's card goes by.
 pub(crate) fn choice_name(locale: crate::i18n::Locale, choice: &PaletteChoice) -> String {
     match choice {
-        PaletteChoice::Saved(name) => name.clone(),
+        // Its name is on its card; a number alone says nothing.
+        PaletteChoice::Saved(id) => format!("#{id}"),
         // Translators: A built-in palette of warm colors on the Colors page.
         PaletteChoice::Sunset => gettext(locale, "Sunset").into_owned(),
         // Translators: A built-in palette of pale blues and greens on the Colors page.
@@ -112,14 +161,20 @@ pub(crate) fn choice_name(locale: crate::i18n::Locale, choice: &PaletteChoice) -
     }
 }
 
-/// `wanted`, or with a number after it when a palette has that name.
+/// `wanted`, or with a number after it when a palette has that name,
+/// shortened first so it stays within [`NAME_MOST`].
 pub(crate) fn unique_name(palettes: &[SavedPalette], wanted: &str) -> String {
     let taken = |name: &str| palettes.iter().any(|palette| palette.name == name);
     if !taken(wanted) {
         return wanted.to_string();
     }
     (2..)
-        .map(|number| format!("{wanted} {number}"))
+        .map(|number: usize| {
+            let after = format!(" {number}");
+            let room = NAME_MOST.saturating_sub(after.chars().count());
+            let base: String = wanted.chars().take(room).collect();
+            format!("{}{after}", base.trim_end())
+        })
         .find(|name| !taken(name))
         .unwrap_or_default()
 }
@@ -156,7 +211,7 @@ pub(crate) fn held<'a>(
     settings: &'a crate::settings::Settings,
     palette: &'a SavedPalette,
 ) -> &'a BTreeMap<String, String> {
-    if settings.colour_palette_in_use.as_deref() == Some(palette.name.as_str()) {
+    if settings.colour_palette_in_use == Some(palette.id) {
         &settings.item_colours
     } else {
         &palette.colours
@@ -217,7 +272,7 @@ impl FileError {
                 gettext(locale, "That file isn't a Sirensong palette.").into_owned()
             }
             // Translators: A palette's file was refused. {count} is the most
-            // characters its name may have.
+            // characters its name may have, which is always 60.
             Self::LongName => gettext(
                 locale,
                 "That palette's name is too long: {count} characters at most.",
@@ -295,6 +350,7 @@ pub(crate) fn read_palette_file(bytes: &[u8]) -> Result<SavedPalette, FileError>
         colours.insert(key.clone(), format!("#{}", digits.to_ascii_uppercase()));
     }
     Ok(SavedPalette {
+        id: 0,
         name: clean_name(&name),
         colours,
     })
@@ -315,10 +371,67 @@ fn deleting_id() -> egui::Id {
     egui::Id::new("colours-page-deleting")
 }
 
-/// A name being typed: for a new palette, or for the one called `from`.
+/// Where the page keeps the frame it was last drawn in.
+fn drawn_id() -> egui::Id {
+    egui::Id::new("colours-page-drawn")
+}
+
+/// Whether the page was drawn in this frame or the one before.
+pub(crate) fn page_drawn(ctx: &egui::Context) -> bool {
+    ctx.data(|data| data.get_temp::<u64>(drawn_id()))
+        .is_some_and(|frame| frame + 1 >= ctx.cumulative_frame_nr())
+}
+
+/// Forgets what is ticked and a name being typed: after a palette
+/// switch, and once the page is left.
+pub(crate) fn forget_page(ctx: &egui::Context) {
+    ctx.data_mut(|data| {
+        data.remove::<HashSet<String>>(selected_id());
+        data.remove::<Naming>(naming_id());
+        data.remove::<u64>(deleting_id());
+    });
+}
+
+/// Escape on the Colors page with folders or playlists ticked unticks
+/// them, before it ends paint mode or does anything else; not while a
+/// text box, a menu, a dialog or the color panel has it.
+pub(crate) fn escape_ticks(app: &App, ctx: &egui::Context) {
+    if !page_drawn(ctx)
+        || ctx.text_edit_focused()
+        || app.dialog.is_some()
+        || item_colour::shown(ctx)
+        || egui::Popup::is_any_open(ctx)
+        || ctx
+            .data(|data| data.get_temp::<HashSet<String>>(selected_id()))
+            .is_none_or(|selected| selected.is_empty())
+    {
+        return;
+    }
+    let pressed = ctx.input_mut(|input| {
+        let before = input.events.len();
+        input.events.retain(|event| {
+            !matches!(
+                event,
+                egui::Event::Key {
+                    key: egui::Key::Escape,
+                    pressed: true,
+                    repeat: false,
+                    ..
+                }
+            )
+        });
+        input.events.len() != before
+    });
+    if pressed {
+        ctx.data_mut(|data| data.remove::<HashSet<String>>(selected_id()));
+    }
+}
+
+/// A name being typed: for a new palette, or for the saved one numbered
+/// `from`.
 #[derive(Clone, Debug, PartialEq)]
 struct Naming {
-    from: Option<String>,
+    from: Option<u64>,
     text: String,
     /// Whether the field has had the focus yet.
     focused: bool,
@@ -328,13 +441,24 @@ struct Naming {
 /// lie in folders, with a box to tick, its color, the color's code or
 /// Automatic, and a menu; and, once some are ticked, a bar to color them
 /// all at once.
-pub(crate) fn items(app: &mut App, ui: &mut egui::Ui, rows: &[ColourRow]) {
+pub(crate) fn items(app: &mut App, ui: &mut egui::Ui, page: &PageRows) {
     let palette = app.palette;
     let locale = app.locale;
-    let mut selected: BTreeSet<String> = ui
+    let ctx = ui.ctx().clone();
+    let rows = &page.rows;
+    let mut selected: HashSet<String> = ui
         .data(|data| data.get_temp(selected_id()))
         .unwrap_or_default();
-    selected.retain(|key| rows.iter().any(|row| &row.key == key));
+    selected.retain(|key| page.places.contains_key(key));
+    // The panel coloring several at once is for what was ticked as it
+    // opened: it closes once that changes, or one of them is gone.
+    if let Some(open) = item_colour::open_now(&ctx)
+        && !open.keys.is_empty()
+        && (open.keys.len() != selected.len()
+            || open.keys.iter().any(|key| !selected.contains(key)))
+    {
+        item_colour::close_if_open(app, &ctx);
+    }
     if rows.is_empty() {
         theme::text(
             ui,
@@ -345,7 +469,7 @@ pub(crate) fn items(app: &mut App, ui: &mut egui::Ui, rows: &[ColourRow]) {
             palette.secondary,
         );
         ui.add_space(10.0);
-        ui.data_mut(|data| data.remove::<BTreeSet<String>>(selected_id()));
+        ui.data_mut(|data| data.remove::<HashSet<String>>(selected_id()));
         return;
     }
     if !selected.is_empty() {
@@ -368,7 +492,7 @@ pub(crate) fn items(app: &mut App, ui: &mut egui::Ui, rows: &[ColourRow]) {
 
 /// The bar over the rows while some are ticked: how many, Color selected…,
 /// Automatic and Clear selection.
-fn selection_bar(app: &mut App, ui: &mut egui::Ui, selected: &mut BTreeSet<String>) {
+fn selection_bar(app: &mut App, ui: &mut egui::Ui, selected: &mut HashSet<String>) {
     let palette = app.palette;
     let locale = app.locale;
     egui::Frame::new()
@@ -386,7 +510,8 @@ fn selection_bar(app: &mut App, ui: &mut egui::Ui, selected: &mut BTreeSet<Strin
                     .replace("{count}", &selected.len().to_string());
                 theme::text(ui, count.as_str(), theme::semibold(13.0), palette.text);
                 ui.add_space(4.0);
-                let keys: Vec<String> = selected.iter().cloned().collect();
+                let mut keys: Vec<String> = selected.iter().cloned().collect();
+                keys.sort();
                 // Translators: On the Colors page: opens the color panel, and
                 // the color chosen there goes to every folder and playlist
                 // ticked.
@@ -416,7 +541,7 @@ fn selection_bar(app: &mut App, ui: &mut egui::Ui, selected: &mut BTreeSet<Strin
 }
 
 /// One folder's or playlist's row.
-fn item_row(app: &mut App, ui: &mut egui::Ui, row: &ColourRow, selected: &mut BTreeSet<String>) {
+fn item_row(app: &mut App, ui: &mut egui::Ui, row: &ColourRow, selected: &mut HashSet<String>) {
     let palette = app.palette;
     let locale = app.locale;
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_HEIGHT), Sense::hover());
@@ -576,14 +701,18 @@ fn colour_button(
 }
 
 /// Up to [`CARD_SWATCHES`] of the colors in `colours`, each once, in the
-/// Library's order first.
-fn swatches(rows: &[ColourRow], colours: &BTreeMap<String, String>) -> Vec<Color32> {
-    let mut found: Vec<Color32> = Vec::new();
-    let in_order = rows
+/// Library's order first, then those of what isn't in it.
+fn swatches(page: &PageRows, colours: &BTreeMap<String, String>) -> Vec<Color32> {
+    let mut in_order: Vec<(usize, &String)> = colours
         .iter()
-        .filter_map(|row| colours.get(&row.key))
-        .chain(colours.values());
-    for colour in in_order.filter_map(|colour| item_colour::parse_colour(colour)) {
+        .map(|(key, colour)| (page.places.get(key).copied().unwrap_or(usize::MAX), colour))
+        .collect();
+    in_order.sort_by_key(|(at, _)| *at);
+    let mut found: Vec<Color32> = Vec::new();
+    for colour in in_order
+        .into_iter()
+        .filter_map(|(_, colour)| item_colour::parse_colour(colour))
+    {
         if found.len() == CARD_SWATCHES {
             break;
         }
@@ -605,18 +734,18 @@ struct Card {
 /// The palettes section: a card for each saved palette, the one in use
 /// outlined, then the built-in ones; pressing one switches to it. Under
 /// them, Save as new palette and Import a file….
-pub(crate) fn palettes(app: &mut App, ui: &mut egui::Ui, rows: &[ColourRow]) {
+pub(crate) fn palettes(app: &mut App, ui: &mut egui::Ui, page: &PageRows) {
     let locale = app.locale;
-    let in_use = app.settings.colour_palette_in_use.clone();
+    let in_use = app.settings.colour_palette_in_use;
     let mut cards: Vec<Card> = app
         .settings
         .colour_palettes
         .iter()
         .map(|saved| Card {
-            choice: PaletteChoice::Saved(saved.name.clone()),
+            choice: PaletteChoice::Saved(saved.id),
             name: saved.name.clone(),
-            swatches: swatches(rows, held(&app.settings, saved)),
-            in_use: in_use.as_deref() == Some(saved.name.as_str()),
+            swatches: swatches(page, held(&app.settings, saved)),
+            in_use: in_use == Some(saved.id),
         })
         .collect();
     let set = |colours: &[&str]| -> Vec<Color32> {
@@ -638,7 +767,7 @@ pub(crate) fn palettes(app: &mut App, ui: &mut egui::Ui, rows: &[ColourRow]) {
         });
     }
     if !egui::Popup::is_any_open(ui.ctx()) {
-        ui.data_mut(|data| data.remove::<String>(deleting_id()));
+        ui.data_mut(|data| data.remove::<u64>(deleting_id()));
     }
     // One under another, as wide as the section.
     let width = ui.available_width();
@@ -712,9 +841,10 @@ fn palette_card(app: &mut App, ui: &mut egui::Ui, card: &Card, width: f32) {
     if response.clicked() {
         app.actions.push(Action::UsePalette(card.choice.clone()));
     }
-    let PaletteChoice::Saved(name) = &card.choice else {
+    let PaletteChoice::Saved(id) = card.choice else {
         return;
     };
+    let name = &card.name;
     let spot = Rect::from_min_size(rect.right_top() + vec2(-36.0, 6.0), vec2(30.0, 30.0));
     let more = ui
         .scope_builder(egui::UiBuilder::new().max_rect(spot), |ui| {
@@ -728,10 +858,7 @@ fn palette_card(app: &mut App, ui: &mut egui::Ui, card: &Card, width: f32) {
             )
         })
         .inner;
-    let deleting = ui
-        .data(|data| data.get_temp::<String>(deleting_id()))
-        .as_ref()
-        == Some(name);
+    let deleting = ui.data(|data| data.get_temp::<u64>(deleting_id())) == Some(id);
     egui::Popup::menu(&more)
         .frame(widgets::menu_frame(&palette))
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
@@ -741,7 +868,7 @@ fn palette_card(app: &mut App, ui: &mut egui::Ui, card: &Card, width: f32) {
                     data.insert_temp(
                         naming_id(),
                         Naming {
-                            from: Some(name.clone()),
+                            from: Some(id),
                             text: name.clone(),
                             focused: false,
                         },
@@ -760,7 +887,7 @@ fn palette_card(app: &mut App, ui: &mut egui::Ui, card: &Card, width: f32) {
                     &gettext(locale, "Export this palette…"),
                 )
             {
-                app.actions.push(Action::ExportPalette(name.clone()));
+                app.actions.push(Action::ExportPalette(id));
                 ui.close();
             }
             let delete = if deleting {
@@ -772,11 +899,11 @@ fn palette_card(app: &mut App, ui: &mut egui::Ui, card: &Card, width: f32) {
             };
             if widgets::menu_item(ui, &palette, Some(Icon::Trash), &delete) {
                 if deleting {
-                    app.actions.push(Action::DeletePalette(name.clone()));
-                    ui.data_mut(|data| data.remove::<String>(deleting_id()));
+                    app.actions.push(Action::DeletePalette(id));
+                    ui.data_mut(|data| data.remove::<u64>(deleting_id()));
                     ui.close();
                 } else {
-                    ui.data_mut(|data| data.insert_temp(deleting_id(), name.clone()));
+                    ui.data_mut(|data| data.insert_temp(deleting_id(), id));
                 }
             }
         });
@@ -863,8 +990,8 @@ fn naming_line(app: &mut App, ui: &mut egui::Ui) {
     });
     if save && !clean_name(&naming.text).is_empty() {
         app.actions.push(match naming.from {
-            Some(from) => Action::RenamePalette {
-                from,
+            Some(id) => Action::RenamePalette {
+                id,
                 to: naming.text,
             },
             None => Action::SavePaletteAs(naming.text),
@@ -980,12 +1107,19 @@ mod tests {
     #[test]
     fn palette_names_are_kept_apart_and_cleaned() {
         let saved = |name: &str| SavedPalette {
+            id: 0,
             name: name.into(),
             colours: BTreeMap::new(),
         };
         let palettes = [saved("Mine"), saved("Mine 2")];
         assert_eq!(unique_name(&palettes, "Mine"), "Mine 3");
         assert_eq!(unique_name(&palettes, "Night"), "Night");
+        // A name as long as a name may be stays so with its number.
+        let long = "n".repeat(NAME_MOST);
+        let palettes = [saved(&long)];
+        let other = unique_name(&palettes, &long);
+        assert_eq!(other.chars().count(), NAME_MOST);
+        assert!(other.ends_with(" 2"), "{other}");
         assert_eq!(clean_name("  Night\n "), "Night");
         assert_eq!(clean_name(&"n".repeat(70)).chars().count(), NAME_MOST);
     }

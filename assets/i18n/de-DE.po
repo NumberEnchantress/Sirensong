@@ -7243,7 +7243,7 @@ msgstr "Diese Datei ist zu groß für eine Palette: höchstens {size}."
 msgid "That file isn't a Sirensong palette."
 msgstr "Diese Datei ist keine Sirensong-Palette."
 
-#. Translators: A palette's file was refused. {count} is the most characters its name may have.
+#. Translators: A palette's file was refused. {count} is the most characters its name may have, which is always 60.
 #: src/ui/colours.rs:221
 msgid "That palette's name is too long: {count} characters at most."
 msgstr "Der Name dieser Palette ist zu lang: höchstens {count} Zeichen."
@@ -7262,3 +7262,8 @@ msgstr "Diese Palette färbt etwas ein, das weder Ordner noch Playlist ist."
 #: src/ui/colours.rs:239
 msgid "That palette has a color that isn't a code such as #E85AB4."
 msgstr "Diese Palette enthält eine Farbe, die kein Code wie #E85AB4 ist."
+
+#. Translators: What the section Palettes on the Colors page holds, on a phone, which has no palette files.
+#: src/ui/settings.rs:5094
+msgid "A palette is a whole coloring of the Library. Press one to use it; the colors in use are kept first, so nothing is lost. Save the colors as a new palette."
+msgstr "Eine Palette ist eine vollständige Einfärbung der Mediathek. Drücke auf eine, um sie zu verwenden; die aktuellen Farben werden zuerst gesichert, damit nichts verloren geht. Speichere die Farben als neue Palette."

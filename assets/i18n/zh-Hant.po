@@ -7051,7 +7051,7 @@ msgstr "該檔案對調色盤來說太大：最多 {size}。"
 msgid "That file isn't a Sirensong palette."
 msgstr "該檔案不是 Sirensong 調色盤。"
 
-#. Translators: A palette's file was refused. {count} is the most characters its name may have.
+#. Translators: A palette's file was refused. {count} is the most characters its name may have, which is always 60.
 #: src/ui/colours.rs:221
 msgid "That palette's name is too long: {count} characters at most."
 msgstr "該調色盤的名稱太長：最多 {count} 個字元。"
@@ -7070,3 +7070,8 @@ msgstr "該調色盤為既不是資料夾也不是播放清單的內容上色。
 #: src/ui/colours.rs:239
 msgid "That palette has a color that isn't a code such as #E85AB4."
 msgstr "該調色盤中有顏色不是 #E85AB4 這樣的代碼。"
+
+#. Translators: What the section Palettes on the Colors page holds, on a phone, which has no palette files.
+#: src/ui/settings.rs:5094
+msgid "A palette is a whole coloring of the Library. Press one to use it; the colors in use are kept first, so nothing is lost. Save the colors as a new palette."
+msgstr "調色盤是媒體庫的一整套配色。按下一個即可使用；正在使用的顏色會先被保存，因此不會遺失任何內容。可將顏色儲存為新調色盤。"

@@ -14938,6 +14938,17 @@ mod tests {
             rows.iter().all(|row| row.colour.is_some()),
             "each drawn in one"
         );
+        // Colored as from the top of the Library, whatever folder the
+        // Library has open, and all of it, whatever its filter.
+        let from_top: Vec<Option<egui::Color32>> = rows.iter().map(|row| row.colour).collect();
+        assert!(!app.settings.home.map_absolute_colours);
+        app.library_folder = Some("f2".into());
+        app.library.filter = "Focus".into();
+        let inside = crate::ui::colours::rows(&app);
+        let inside: Vec<Option<egui::Color32>> = inside.iter().map(|row| row.colour).collect();
+        assert_eq!(inside, from_top);
+        app.library_folder = None;
+        app.library.filter.clear();
         let late = rows[1].name.clone();
         let fourth = rows[5].name.clone();
         accessible_frame(&ctx, &mut app, vec![]);
@@ -15011,6 +15022,40 @@ mod tests {
         let tree = press(&mut app, &tree, "Clear selection", Role::Button);
         assert!(!has(&tree, "Color selected…"));
 
+        // The panel for those ticked closes once another is ticked.
+        let tree = press(&mut app, &tree, "Select Focus", Role::CheckBox);
+        let tree = press(&mut app, &tree, "Color selected…", Role::Button);
+        assert!(crate::ui::item_colour::open_now(&ctx).is_some());
+        let tree = press(&mut app, &tree, &format!("Select {fourth}"), Role::CheckBox);
+        assert!(crate::ui::item_colour::open_now(&ctx).is_none(), "closed");
+        assert!(has(&tree, "Selected: 2"));
+        // Escape unticks them all.
+        accessible_frame(
+            &ctx,
+            &mut app,
+            vec![keyboard(egui::Key::Escape, egui::Modifiers::NONE)],
+        );
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        assert!(!has(&tree, "Color selected…"), "unticked");
+        // Leaving the page forgets what was ticked, and closes the panel.
+        let tree = press(&mut app, &tree, "Select Focus", Role::CheckBox);
+        press(&mut app, &tree, "Color selected…", Role::Button);
+        assert!(crate::ui::item_colour::open_now(&ctx).is_some());
+        app.open(Page::Home);
+        accessible_frame(&ctx, &mut app, vec![]);
+        accessible_frame(&ctx, &mut app, vec![]);
+        assert!(crate::ui::item_colour::open_now(&ctx).is_none(), "closed");
+        app.open(Page::Settings);
+        accessible_frame(&ctx, &mut app, vec![]);
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        assert!(!has(&tree, "Color selected…"), "forgotten");
+        // So does a palette switch, and a name being typed.
+        let tree = press(&mut app, &tree, "Select Focus", Role::CheckBox);
+        let tree = press(&mut app, &tree, "Save as new palette", Role::Button);
+        assert!(has(&tree, "Selected: 1") && has(&tree, "Cancel"));
+        let tree = press(&mut app, &tree, "Sunset", Role::Button);
+        assert!(!has(&tree, "Color selected…") && !has(&tree, "Cancel"));
+
         // Settings' search finds the page's sections.
         app.settings_category = crate::model::SettingsCategory::Look;
         ctx.data_mut(|data| {
@@ -15069,6 +15114,11 @@ mod tests {
                 .map(|palette| palette.name.clone())
                 .collect()
         };
+        // The name of the saved palette in use.
+        let in_use = |app: &App| -> Option<String> {
+            let id = app.settings.colour_palette_in_use?;
+            app.settings.palette(id).map(|palette| palette.name.clone())
+        };
         let rows = crate::ui::colours::rows(&app);
         let sunset = crate::ui::colours::built_in_colours(&rows, &crate::ui::colours::SUNSET);
         // In turn, from the first color again after the fifth.
@@ -15097,7 +15147,7 @@ mod tests {
         // Back to Mine, exactly, now in use.
         let tree = press(&mut app, "Mine");
         assert_eq!(colours(&app), mine);
-        assert_eq!(app.settings.colour_palette_in_use.as_deref(), Some("Mine"));
+        assert_eq!(in_use(&app).as_deref(), Some("Mine"));
         assert!(has(&tree, "Mine (in use)"));
 
         // A change while Mine is in use is what it holds after a switch.
@@ -15116,7 +15166,7 @@ mod tests {
         // Undo takes the switch back in one step, Mine in use again.
         app.apply(Action::Undo, &ctx);
         assert_eq!(colours(&app), changed);
-        assert_eq!(app.settings.colour_palette_in_use.as_deref(), Some("Mine"));
+        assert_eq!(in_use(&app).as_deref(), Some("Mine"));
         app.apply(Action::Redo, &ctx);
         assert_eq!(colours(&app)["folder:f1"], "#2BBBD8");
         assert_eq!(app.settings.colour_palette_in_use, None);
@@ -15138,16 +15188,17 @@ mod tests {
         assert!(has(&tree, "Palette 2 (in use)"));
 
         // Renamed, it stays in use; deleted, nothing is.
+        let id = app.settings.colour_palettes[1].id;
         app.apply(
             Action::RenamePalette {
-                from: "Palette 2".into(),
+                id,
                 to: "  Dusk ".into(),
             },
             &ctx,
         );
         assert_eq!(names(&app), ["Mine", "Dusk"]);
-        assert_eq!(app.settings.colour_palette_in_use.as_deref(), Some("Dusk"));
-        app.apply(Action::DeletePalette("Dusk".into()), &ctx);
+        assert_eq!(in_use(&app).as_deref(), Some("Dusk"));
+        app.apply(Action::DeletePalette(id), &ctx);
         assert_eq!(names(&app), ["Mine"]);
         assert_eq!(app.settings.colour_palette_in_use, None);
         assert_eq!(colours(&app), sunset, "the colors stay");
@@ -15168,6 +15219,117 @@ mod tests {
             "{:?}",
             app.toasts
         );
+        app.backend.shutdown();
+    }
+
+    /// Undo and Redo of a palette switch (round 173's fixes) go back to
+    /// whole palettes, each keeping exactly its own colors, even after
+    /// Color… changed some by hand; a palette is known by its number, so
+    /// a rename, or one deleted, never makes another the one in use.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn undoing_a_palette_switch_keeps_each_palette_whole() {
+        use crate::model::PaletteChoice;
+        use std::collections::BTreeMap;
+        let (ctx, mut app) = accessible_app("palette-undo");
+        apply_flags(&mut app, None, Some("folders"));
+        let set = |pairs: &[(&str, &str)]| -> BTreeMap<String, String> {
+            pairs
+                .iter()
+                .map(|(key, colour)| (key.to_string(), colour.to_string()))
+                .collect()
+        };
+        let (x, y) = ("folder:f1", "spotify:playlist:pl4");
+        let a = set(&[(x, "#FF0000")]);
+        let b = set(&[(x, "#0000FF")]);
+        let saved = |id: u64, name: &str, colours: &BTreeMap<String, String>| {
+            crate::settings::SavedPalette {
+                id,
+                name: name.into(),
+                colours: colours.clone(),
+            }
+        };
+        app.settings.colour_palettes = vec![saved(1, "A", &a), saved(2, "B", &b)];
+        app.settings.item_colours = a.clone();
+        app.settings.colour_palette_in_use = Some(1);
+        let held = |app: &App, id: u64| app.settings.palette(id).unwrap().colours.clone();
+        let colour = |app: &mut App, key: &str, colour: &str| {
+            app.apply(
+                Action::SetItemColour {
+                    key: key.into(),
+                    colour: colour.into(),
+                },
+                &ctx,
+            );
+        };
+
+        // B, then Color… changes one in it and colors one more.
+        app.apply(Action::UsePalette(PaletteChoice::Saved(2)), &ctx);
+        assert_eq!(app.settings.item_colours, b);
+        colour(&mut app, x, "#00FF00");
+        colour(&mut app, y, "#FFFF00");
+        let b_now = set(&[(x, "#00FF00"), (y, "#FFFF00")]);
+        // Undo: A as it was, and B keeps what was done in it.
+        app.apply(Action::Undo, &ctx);
+        assert_eq!(app.settings.colour_palette_in_use, Some(1));
+        assert_eq!(app.settings.item_colours, a);
+        assert_eq!(held(&app, 2), b_now);
+        // Redo: B with those changes, and A as it was.
+        app.apply(Action::Redo, &ctx);
+        assert_eq!(app.settings.colour_palette_in_use, Some(2));
+        assert_eq!(app.settings.item_colours, b_now);
+        assert_eq!(held(&app, 1), a);
+        // A change in B after the Redo, then Undo again: still apart.
+        colour(&mut app, y, "#FF00FF");
+        app.apply(Action::Undo, &ctx);
+        assert_eq!(app.settings.item_colours, a);
+        assert_eq!(held(&app, 2), set(&[(x, "#00FF00"), (y, "#FF00FF")]));
+        app.apply(Action::Redo, &ctx);
+        // Switching on keeps them apart too.
+        app.apply(Action::UsePalette(PaletteChoice::Saved(1)), &ctx);
+        assert_eq!(app.settings.item_colours, a);
+        assert_eq!(held(&app, 2), set(&[(x, "#00FF00"), (y, "#FF00FF")]));
+        app.apply(Action::UsePalette(PaletteChoice::Saved(2)), &ctx);
+
+        // A renamed, and B given A's old name: Undo goes back to A by its
+        // number, and B's colors are untouched.
+        let b_held = app.settings.item_colours.clone();
+        app.apply(
+            Action::RenamePalette {
+                id: 1,
+                to: "Old".into(),
+            },
+            &ctx,
+        );
+        app.apply(
+            Action::RenamePalette {
+                id: 2,
+                to: "A".into(),
+            },
+            &ctx,
+        );
+        app.apply(Action::Undo, &ctx);
+        assert_eq!(app.settings.colour_palette_in_use, Some(1));
+        assert_eq!(app.settings.item_colours, a);
+        assert_eq!(held(&app, 2), b_held);
+        // A deleted: Undo of the switch to it leaves nothing in use.
+        app.apply(Action::Redo, &ctx);
+        app.apply(Action::DeletePalette(1), &ctx);
+        app.apply(Action::Undo, &ctx);
+        assert_eq!(app.settings.colour_palette_in_use, None);
+        assert_eq!(app.settings.item_colours, a, "the colors it had");
+        assert_eq!(held(&app, 2), b_held);
+
+        // With nothing in use, a press records none in use before it,
+        // though a saved palette holds the same colors.
+        app.settings.colour_palettes = vec![saved(3, "C", &a)];
+        app.settings.item_colours = a.clone();
+        app.settings.colour_palette_in_use = None;
+        app.apply(Action::UsePalette(PaletteChoice::Automatic), &ctx);
+        assert!(app.settings.item_colours.is_empty());
+        app.apply(Action::Undo, &ctx);
+        assert_eq!(app.settings.colour_palette_in_use, None);
+        assert_eq!(app.settings.item_colours, a);
         app.backend.shutdown();
     }
 

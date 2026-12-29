@@ -409,6 +409,12 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
     let Some(open) = open_now(ctx) else {
         return;
     };
+    // Coloring several at once is for what is ticked on the Colors page,
+    // so it closes once the page is left.
+    if !open.keys.is_empty() && !super::colours::page_drawn(ctx) {
+        forget(ctx);
+        return;
+    }
     let palette = app.palette;
     let locale = app.locale;
     let own = current(app, &open);

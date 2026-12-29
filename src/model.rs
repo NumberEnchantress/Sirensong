@@ -1300,10 +1300,10 @@ impl SettingsCategory {
 }
 
 /// A palette's card on the Colors page (round 173): a saved palette, by
-/// its name, or a built-in one.
+/// its number ([`crate::settings::SavedPalette::id`]), or a built-in one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PaletteChoice {
-    Saved(String),
+    Saved(u64),
     Sunset,
     SeaGlass,
     /// No colors of their own: the map's rainbow.
@@ -1933,15 +1933,16 @@ pub enum Action {
     UsePalette(PaletteChoice),
     /// The colours there now, kept as a new palette by this name, in use.
     SavePaletteAs(String),
+    /// The saved palette of this number, renamed.
     RenamePalette {
-        from: String,
+        id: u64,
         to: String,
     },
-    DeletePalette(String),
+    DeletePalette(u64),
     /// Asks for a palette's file to add.
     ImportPalette,
-    /// Asks where to save the saved palette of this name as a file.
-    ExportPalette(String),
+    /// Asks where to save the saved palette of this number as a file.
+    ExportPalette(u64),
     /// Paint mode on or off in a Library pane (round 172): pane 1's, in
     /// the middle, or pane 2's.
     SetPaint {

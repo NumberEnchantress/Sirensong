@@ -7011,7 +7011,7 @@ msgstr ""
 msgid "That file isn't a Sirensong palette."
 msgstr ""
 
-#. Translators: A palette's file was refused. {count} is the most characters its name may have.
+#. Translators: A palette's file was refused. {count} is the most characters its name may have, which is always 60.
 #: src/ui/colours.rs:221
 msgid "That palette's name is too long: {count} characters at most."
 msgstr ""
@@ -7029,4 +7029,9 @@ msgstr ""
 #. Translators: A palette's file was refused: a color in it is not written as a hexadecimal code. Keep #E85AB4 as it is.
 #: src/ui/colours.rs:239
 msgid "That palette has a color that isn't a code such as #E85AB4."
+msgstr ""
+
+#. Translators: What the section Palettes on the Colors page holds, on a phone, which has no palette files.
+#: src/ui/settings.rs:5094
+msgid "A palette is a whole coloring of the Library. Press one to use it; the colors in use are kept first, so nothing is lost. Save the colors as a new palette."
 msgstr ""

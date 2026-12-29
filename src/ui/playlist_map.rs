@@ -719,6 +719,18 @@ fn row_tints(app: &App, rows: &[super::sidebar::MapRow]) -> Vec<Tint> {
 /// The tints of the map's rows, as though the row with the key `but` had
 /// no colour of its own.
 fn row_tints_but(app: &App, rows: &[super::sidebar::MapRow], but: Option<&str>) -> Vec<Tint> {
+    row_tints_from(app, rows, but, colour_base(app, rows))
+}
+
+/// The tints of the map's rows, as though the row with the key `but` had
+/// no colour of its own, with the colours starting at the row `base`, or
+/// from the top.
+fn row_tints_from(
+    app: &App,
+    rows: &[super::sidebar::MapRow],
+    but: Option<&str>,
+    base: Option<usize>,
+) -> Vec<Tint> {
     let own: Vec<Option<Color32>> = rows
         .iter()
         .map(|row| {
@@ -739,7 +751,7 @@ fn row_tints_but(app: &App, rows: &[super::sidebar::MapRow], but: Option<&str>) 
             (row.depth, role)
         })
         .collect();
-    tints_with(&shape, colour_base(app, rows), &own)
+    tints_with(&shape, base, &own)
 }
 
 /// Each folder's colour on the map, by its rootlist id, for the Library to
@@ -761,11 +773,12 @@ pub(crate) fn folder_colours(app: &App) -> HashMap<String, Color32> {
         .collect()
 }
 
-/// The colour each of the map's `rows` is drawn in: its own, or the one
-/// the map gives it, its share of the rainbow or its folder's (round 173,
-/// for the Colors page). `None` where it has none.
+/// The colour each of the map's `rows` is drawn in with its colours
+/// starting from the top of the Library, whatever folder is open: its own,
+/// or the one the map gives it, its share of the rainbow or its folder's
+/// (round 173, for the Colors page). `None` where it has none.
 pub(crate) fn row_colours(app: &App, rows: &[super::sidebar::MapRow]) -> Vec<Option<Color32>> {
-    row_tints(app, rows)
+    row_tints_from(app, rows, None, None)
         .into_iter()
         .map(|tint| tint_colour(tint, &app.palette))
         .collect()

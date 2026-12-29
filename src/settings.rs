@@ -400,8 +400,28 @@ pub fn remember_colour(recent: &mut Vec<String>, colour: &str) {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SavedPalette {
+    /// Its own number, which stays when it is renamed; never 0 once
+    /// loaded ([`Settings::number_palettes`]).
+    pub id: u64,
     pub name: String,
     pub colours: std::collections::BTreeMap<String, String>,
+}
+
+/// The palette in use, by its number; anything else kept there reads as
+/// none.
+fn palette_in_use<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<u64>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Kept {
+        Id(u64),
+        Other(serde::de::IgnoredAny),
+    }
+    Ok(match Option::<Kept>::deserialize(deserializer)? {
+        Some(Kept::Id(id)) => Some(id),
+        Some(Kept::Other(_)) | None => None,
+    })
 }
 
 /// How one pane shows the Library: as rows, cards or the map, and the
@@ -1237,9 +1257,11 @@ pub struct Settings {
     /// coloring of the Library, a name and the colors of their own it gives,
     /// keyed as in [`Settings::item_colours`].
     pub colour_palettes: Vec<SavedPalette>,
-    /// The name of the saved palette in use, which keeps the colors as they
-    /// are when another is chosen; none after a built-in one.
-    pub colour_palette_in_use: Option<String>,
+    /// The number ([`SavedPalette::id`]) of the saved palette in use,
+    /// which keeps the colors as they are when another is chosen; none
+    /// after a built-in one.
+    #[serde(deserialize_with = "palette_in_use")]
+    pub colour_palette_in_use: Option<u64>,
     /// Keep Sirensong custom order in step with Spotify's: what Spotify's
     /// tree holds (playlists and folders) moves on both.
     pub library_sync: bool,
@@ -1742,6 +1764,7 @@ impl Settings {
                 settings.forget_unusable_screen_rate();
                 settings.leave_spotifasts_device_name();
                 settings.offer_the_waveform_seek_bar();
+                settings.number_palettes();
                 settings.proxy_password_legacy = !settings.proxy_password.is_empty();
                 settings
             }
@@ -1765,6 +1788,41 @@ impl Settings {
         {
             self.device_name = format!("{own}Sirensong");
         }
+    }
+
+    /// Gives each saved palette a number of its own where it has none or
+    /// shares one, and leaves none in use if the one in use is gone.
+    pub fn number_palettes(&mut self) {
+        let mut seen = std::collections::HashSet::new();
+        let mut next = self.new_palette_id();
+        for palette in &mut self.colour_palettes {
+            if palette.id == 0 || !seen.insert(palette.id) {
+                palette.id = next;
+                seen.insert(next);
+                next += 1;
+            }
+        }
+        if self
+            .colour_palette_in_use
+            .is_some_and(|id| !self.colour_palettes.iter().any(|palette| palette.id == id))
+        {
+            self.colour_palette_in_use = None;
+        }
+    }
+
+    /// A number no saved palette has.
+    pub fn new_palette_id(&self) -> u64 {
+        self.colour_palettes
+            .iter()
+            .map(|palette| palette.id)
+            .max()
+            .unwrap_or(0)
+            + 1
+    }
+
+    /// The saved palette numbered `id`.
+    pub fn palette(&self, id: u64) -> Option<&SavedPalette> {
+        self.colour_palettes.iter().find(|palette| palette.id == id)
     }
 
     /// Once, the waveform seek bar comes on for settings saved before it
@@ -2731,15 +2789,38 @@ mod tests {
         assert_eq!(old.item_colours["folder:f1"], "#E85AB4");
         let mut settings = Settings::default();
         settings.colour_palettes.push(super::SavedPalette {
+            id: 1,
             name: "Mine".into(),
             colours: [("folder:f1".to_string(), "#E85AB4".to_string())].into(),
         });
-        settings.colour_palette_in_use = Some("Mine".into());
+        settings.colour_palette_in_use = Some(1);
         let json = serde_json::to_string(&settings).unwrap();
         let restored: Settings = serde_json::from_str(&json).unwrap();
         assert_eq!(restored.colour_palettes, settings.colour_palettes);
-        assert_eq!(restored.colour_palette_in_use.as_deref(), Some("Mine"));
+        assert_eq!(restored.colour_palette_in_use, Some(1));
         assert!(restored == settings);
+
+        // Palettes kept without numbers, or sharing one, get their own, and
+        // a palette in use kept by its name reads as none.
+        let mut unnumbered: Settings = serde_json::from_str(
+            r#"{"colour_palettes":[{"name":"A"},{"id":4,"name":"B"},{"id":4,"name":"C"}],
+                "colour_palette_in_use":"A"}"#,
+        )
+        .unwrap();
+        assert_eq!(unnumbered.colour_palette_in_use, None);
+        unnumbered.colour_palette_in_use = Some(4);
+        unnumbered.number_palettes();
+        let ids: Vec<u64> = unnumbered
+            .colour_palettes
+            .iter()
+            .map(|palette| palette.id)
+            .collect();
+        assert_eq!(ids, [5, 4, 6]);
+        assert_eq!(unnumbered.colour_palette_in_use, Some(4));
+        assert_eq!(unnumbered.new_palette_id(), 7);
+        unnumbered.colour_palette_in_use = Some(9);
+        unnumbered.number_palettes();
+        assert_eq!(unnumbered.colour_palette_in_use, None, "gone");
     }
 
     /// The colours last chosen: the newest first, each once, eight at most.
