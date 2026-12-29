@@ -9358,11 +9358,12 @@ impl App {
         }
     }
 
-    /// Color… changed the colour kept under `key` by hand: a paint press
-    /// on it taken back is not made again over that.
-    fn forget_colour_redo(&mut self, key: &str) {
-        self.redo_steps
-            .retain(|step| !matches!(step, UndoStep::Colour(step) if step.key == key));
+    /// Color… changed the colour kept under `key` by hand: a paint
+    /// press on it is neither taken back nor made again over that.
+    fn forget_colour_steps(&mut self, key: &str) {
+        let other = |step: &UndoStep| !matches!(step, UndoStep::Colour(step) if step.key == key);
+        self.undo_steps.retain(other);
+        self.redo_steps.retain(other);
     }
 
     /// Paint mode in pane 1's Library (`middle`) or pane 2's, if it is on.
@@ -20918,14 +20919,14 @@ impl App {
                 }
             }
             Action::SetItemColour { key, colour } => {
-                self.forget_colour_redo(&key);
+                self.forget_colour_steps(&key);
                 if self.settings.item_colours.get(&key) != Some(&colour) {
                     self.settings.item_colours.insert(key, colour);
                     self.mark_settings_dirty();
                 }
             }
             Action::ClearItemColour(key) => {
-                self.forget_colour_redo(&key);
+                self.forget_colour_steps(&key);
                 if self.settings.item_colours.remove(&key).is_some() {
                     self.mark_settings_dirty();
                 }
@@ -52136,6 +52137,27 @@ mod tests {
         assert!(!app.can_redo());
         app.apply(Action::Redo, &ctx);
         assert_eq!(colour(&app).as_deref(), Some("#123456"));
+
+        // Nor Undo: a press before a Color… choice isn't taken back over it.
+        app.apply(
+            Action::PaintItem {
+                middle: false,
+                key: "folder:f1".into(),
+            },
+            &ctx,
+        );
+        assert_eq!(colour(&app), pink);
+        assert!(app.can_undo());
+        app.apply(
+            Action::SetItemColour {
+                key: "folder:f1".into(),
+                colour: "#654321".into(),
+            },
+            &ctx,
+        );
+        assert!(!app.can_undo());
+        app.apply(Action::Undo, &ctx);
+        assert_eq!(colour(&app).as_deref(), Some("#654321"));
     }
 
     /// A move in the Library can be taken back and made again, on screen

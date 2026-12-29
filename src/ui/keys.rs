@@ -265,7 +265,17 @@ pub fn escape_paint(app: &mut App, ctx: &egui::Context) {
         (typing, ctx.text_edit_focused())
     };
     ctx.data_mut(|data| data.insert_temp(id, (frame, typed, typing)));
-    if !ctx.input(|input| input.key_pressed(Key::Escape))
+    // A fresh press only: a held Escape's repeats, after it left a text
+    // box or closed something, should not go on to end painting too.
+    let pressed = ctx.input(|input| {
+        input.events.iter().any(|event| {
+            matches!(
+                event,
+                egui::Event::Key { key: Key::Escape, pressed: true, repeat: false, .. }
+            )
+        })
+    });
+    if !pressed
         || typing
         || typed
         || app.soloist_view() != crate::app::SoloistView::App

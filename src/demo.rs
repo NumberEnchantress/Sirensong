@@ -13210,6 +13210,15 @@ mod tests {
             repeat: false,
             modifiers: egui::Modifiers::NONE,
         };
+        // Let go of it too, as a keyboard does between presses: egui takes
+        // a second press of a key still held for a repeat.
+        let escape_up = || egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: false,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
         let click = |app: &mut App, tree: &TreeUpdate, label: &str| {
             let node = accessible_node(tree, label, Role::Button);
             accessible_frame(
@@ -13397,14 +13406,14 @@ mod tests {
         let open = crate::ui::item_colour::open_now(&ctx).expect("the color panel");
         assert_eq!(open.paint, Some(false), "for the paint color");
         assert!(has(&tree, "Paint color"), "its title");
-        accessible_frame(&ctx, &mut app, vec![escape()]);
+        accessible_frame(&ctx, &mut app, vec![escape(), escape_up()]);
         accessible_frame(&ctx, &mut app, vec![]);
         assert!(
             crate::ui::item_colour::open_now(&ctx).is_none(),
             "the panel"
         );
         assert!(app.paint_in(false).is_some(), "paint mode stays");
-        accessible_frame(&ctx, &mut app, vec![escape()]);
+        accessible_frame(&ctx, &mut app, vec![escape(), escape_up()]);
         accessible_frame(&ctx, &mut app, vec![]);
         assert!(app.paint_in(false).is_none(), "Escape ends it");
         // Back to rows that open what is pressed.
@@ -13472,6 +13481,15 @@ mod tests {
             repeat: false,
             modifiers: egui::Modifiers::NONE,
         };
+        // Let go of it too, as a keyboard does between presses: egui takes
+        // a second press of a key still held for a repeat.
+        let escape_up = || egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: false,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
         let button = |pos: egui::Pos2, pressed: bool| egui::Event::PointerButton {
             pos,
             button: egui::PointerButton::Primary,
@@ -13515,7 +13533,7 @@ mod tests {
         assert!(passed.len() > 3, "the color follows the drag: {passed:?}");
         assert_eq!(paint(&app).swatches, before, "nothing joins the bar yet");
         let chosen = paint(&app).colour.expect("a color");
-        accessible_frame(&ctx, &mut app, vec![escape()]);
+        accessible_frame(&ctx, &mut app, vec![escape(), escape_up()]);
         accessible_frame(&ctx, &mut app, vec![]);
         assert!(crate::ui::item_colour::open_now(&ctx).is_none());
         assert!(app.paint_in(false).is_some(), "the panel took Escape");
@@ -13576,7 +13594,12 @@ mod tests {
         accessible_frame(&ctx, &mut app, vec![]);
         assert!(app.paint_in(false).is_some(), "Escape left the box");
         assert!(!ctx.text_edit_focused());
+        // Held a little long: its repeats don't end painting.
         accessible_frame(&ctx, &mut app, vec![escape()]);
+        accessible_frame(&ctx, &mut app, vec![escape()]);
+        assert!(app.paint_in(false).is_some(), "a held Escape's repeats");
+        accessible_frame(&ctx, &mut app, vec![escape_up()]);
+        accessible_frame(&ctx, &mut app, vec![escape(), escape_up()]);
         accessible_frame(&ctx, &mut app, vec![]);
         assert!(app.paint_in(false).is_none(), "then ends paint mode");
 
