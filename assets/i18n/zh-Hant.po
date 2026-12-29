@@ -6631,3 +6631,13 @@ msgstr "無法從 {name} 移除：{reason}"
 #: src/app.rs:17962
 msgid "Couldn't move songs in {name}: {reason}"
 msgstr "無法移動 {name} 中的歌曲：{reason}"
+
+#. A toast after Shift+V; {kind} is Spectrum, Waveform or Both.
+#: src/app.rs:19952
+msgid "Visualizer: {kind}"
+msgstr "視覺效果：{kind}"
+
+#. Shortcuts list: the player bar's visualizer to its next kind.
+#: src/ui/keys.rs:400
+msgid "Next visualizer"
+msgstr "下一個視覺效果"

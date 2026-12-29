@@ -19937,23 +19937,19 @@ impl App {
             Action::VacuumShowAnyway(page) => {
                 self.vacuum_shown_anyway.insert(page);
             }
-            Action::NextVisWithWave => {
-                use crate::settings::VisWithWave;
-                let next = match self.settings.vis_with_wave {
-                    VisWithWave::Fade => VisWithWave::Strip,
-                    VisWithWave::Strip => VisWithWave::Fade,
-                };
-                self.settings.vis_with_wave = next;
+            Action::NextPlayerBarVis => {
+                use crate::settings::PlayerBarVis;
+                let next = self.settings.player_bar_vis.next_shown();
+                self.settings.player_bar_vis = next;
                 self.mark_settings_dirty();
-                let ctx = "visualizer with the waveform";
-                let look = match next {
-                    VisWithWave::Fade => crate::i18n::pgettext(self.locale, ctx, "Fade"),
-                    VisWithWave::Strip => crate::i18n::pgettext(self.locale, ctx, "Seek bar moves"),
+                let kind = match next {
+                    PlayerBarVis::Off => gettext(self.locale, "Off"),
+                    PlayerBarVis::Spectrum => gettext(self.locale, "Spectrum"),
+                    PlayerBarVis::Waveform => gettext(self.locale, "Waveform"),
+                    PlayerBarVis::Both => gettext(self.locale, "Both"),
                 };
-                self.toast(format!(
-                    "{}: {look}",
-                    gettext(self.locale, "Visualizer with the waveform")
-                ));
+                // Translators: A toast after Shift+V; {kind} is Spectrum, Waveform or Both.
+                self.toast(gettext(self.locale, "Visualizer: {kind}").replace("{kind}", &kind));
             }
             Action::SetVacuum(on) => {
                 self.settings.vacuum.on = on;
@@ -23348,7 +23344,7 @@ pub(crate) fn apply_press_timing(ctx: &egui::Context, phone: bool) {
     }
 }
 
-pub const FORK_VERSION: &str = "v165";
+pub const FORK_VERSION: &str = "v166";
 
 #[cfg(test)]
 #[test]
@@ -49307,24 +49303,66 @@ mod tests {
         app.backend.shutdown();
     }
 
-    /// Shift+V flips the visualizer beside the waveform between its two
-    /// looks and says which one it is on (temporary, round 142).
+    /// Shift+V moves the player bar's visualizer to its next kind and
+    /// names it; it never hides it, and leaves the look beside the
+    /// waveform as Settings has it.
     #[test]
-    fn the_visualizer_key_flips_between_the_looks_and_names_each() {
-        use crate::settings::VisWithWave;
+    fn the_visualizer_key_steps_through_the_kinds_and_never_hides_it() {
+        use crate::settings::{PlayerBarVis, VisWithWave};
         let mut app = pins_app();
         let ctx = egui::Context::default();
-        assert_eq!(app.settings.vis_with_wave, VisWithWave::Fade);
-        for (look, name) in [
-            (VisWithWave::Strip, "Seek bar moves"),
-            (VisWithWave::Fade, "Fade"),
-            (VisWithWave::Strip, "Seek bar moves"),
-        ] {
-            app.apply(Action::NextVisWithWave, &ctx);
-            assert_eq!(app.settings.vis_with_wave, look);
-            let said = format!("Visualizer with the waveform: {name}");
-            assert!(toast_texts(&app).contains(&said.as_str()), "{said}");
+        for look in [VisWithWave::Fade, VisWithWave::Strip] {
+            app.settings.vis_with_wave = look;
+            app.settings.player_bar_vis = PlayerBarVis::Off;
+            for (kind, name) in [
+                (PlayerBarVis::Spectrum, "Spectrum"),
+                (PlayerBarVis::Waveform, "Waveform"),
+                (PlayerBarVis::Both, "Both"),
+                (PlayerBarVis::Spectrum, "Spectrum"),
+                (PlayerBarVis::Waveform, "Waveform"),
+                (PlayerBarVis::Both, "Both"),
+            ] {
+                app.apply(Action::NextPlayerBarVis, &ctx);
+                assert_eq!(app.settings.player_bar_vis, kind);
+                assert_eq!(app.settings.vis_with_wave, look, "the look stays");
+                let said = format!("Visualizer: {name}");
+                assert!(toast_texts(&app).contains(&said.as_str()), "{said}");
+            }
         }
+        // A click on the bar still goes round through Off.
+        assert_eq!(PlayerBarVis::Both.next(), PlayerBarVis::Off);
+        app.backend.shutdown();
+    }
+
+    /// The waveform seek bar moves with the sound only with the look
+    /// "Seek bar moves", a visualizer on and a waveform to show; with Fade
+    /// (the default), the visualizer off or no waveform it stays still.
+    /// Paused, its bars settle and it stops.
+    #[test]
+    fn the_seek_bar_moves_only_with_its_own_look_and_stops_when_paused() {
+        use crate::settings::{PlayerBarVis, VisWithWave};
+        assert_eq!(VisWithWave::default(), VisWithWave::Fade);
+        for vis in [
+            PlayerBarVis::Off,
+            PlayerBarVis::Spectrum,
+            PlayerBarVis::Waveform,
+            PlayerBarVis::Both,
+        ] {
+            for look in [VisWithWave::Fade, VisWithWave::Strip] {
+                for wave in [false, true] {
+                    let moves = crate::ui::player_bar::seek_bar_look(vis, look, wave)
+                        == Some(VisWithWave::Strip);
+                    assert_eq!(
+                        moves,
+                        vis != PlayerBarVis::Off && wave && look == VisWithWave::Strip,
+                        "{vis:?} {look:?} wave {wave}"
+                    );
+                }
+            }
+        }
+        let mut app = pins_app();
+        assert!(!crate::ui::player_bar::strip_step(&mut app, false), "paused: still");
+        assert!(app.strip_levels.is_none(), "paused: no levels to move by");
         app.backend.shutdown();
     }
 

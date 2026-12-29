@@ -600,6 +600,15 @@ impl PlayerBarVis {
         }
     }
 
+    /// The kind Shift+V moves to: as a click does, but past Off, which
+    /// Shift+V never picks.
+    pub fn next_shown(self) -> Self {
+        match self.next() {
+            Self::Off => Self::Spectrum,
+            next => next,
+        }
+    }
+
     /// Whether the spectrum's bars are drawn.
     pub fn spectrum(self) -> bool {
         matches!(self, Self::Spectrum | Self::Both)

@@ -161,9 +161,7 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
             key(Modifiers::SHIFT, Key::ArrowLeft, Action::SeekBy(-10_000));
             key(Modifiers::SHIFT, Key::ArrowRight, Action::SeekBy(10_000));
             key(Modifiers::NONE, Key::M, Action::ToggleMute);
-            // Temporary (round 142), until a look is picked: remove with
-            // Action::NextVisWithWave and its row in `shortcuts`.
-            key(Modifiers::SHIFT, Key::V, Action::NextVisWithWave);
+            key(Modifiers::SHIFT, Key::V, Action::NextPlayerBarVis);
             key(Modifiers::NONE, Key::S, Action::ToggleShuffle);
             key(Modifiers::NONE, Key::R, Action::CycleRepeat);
             if !queue_key_is_the_lists {
@@ -399,10 +397,10 @@ pub fn shortcuts(locale: Locale) -> Vec<(Cow<'static, str>, Cow<'static, str>)> 
             gettext(locale, "Refresh everything"),
         ),
         (keys("Alt+Shift+D"), gettext(locale, "Vacuum on or off")),
-        // Temporary (round 142): goes with Action::NextVisWithWave.
         (
             keys("Shift+V"),
-            gettext(locale, "Visualizer with the waveform"),
+            // Translators: Shortcuts list: the player bar's visualizer to its next kind.
+            gettext(locale, "Next visualizer"),
         ),
         (
             keys("Page Up  /  Page Down"),
@@ -633,7 +631,7 @@ mod tests {
         );
         assert_eq!(
             frame(&mut app, &mut text, press(Key::V, Modifiers::SHIFT)),
-            format!("{:?}", [Action::NextVisWithWave])
+            format!("{:?}", [Action::NextPlayerBarVis])
         );
         // A focused non-text row still receives player/navigation shortcuts.
         ctx.memory_mut(|memory| memory.request_focus(row));

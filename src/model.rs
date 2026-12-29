@@ -1881,10 +1881,9 @@ pub enum Action {
     PickColour(crate::game::Colour),
     /// Switch Vacuum on or off.
     SetVacuum(bool),
-    /// Step the player bar's visualizer to its next look beside the
-    /// waveform seek bar. Temporary (round 142): remove with its Shift+V key
-    /// in `ui::keys` once a look is picked.
-    NextVisWithWave,
+    /// Shift+V: the player bar's visualizer to its next kind (spectrum,
+    /// waveform, both), never off, named in a toast.
+    NextPlayerBarVis,
     SetLibrarySort {
         shelf: crate::settings::LibraryShelf,
         sort: crate::settings::LibrarySort,

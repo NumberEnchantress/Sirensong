@@ -6764,3 +6764,13 @@ msgstr "Kunde inte ta bort från {name}: {reason}"
 #: src/app.rs:17962
 msgid "Couldn't move songs in {name}: {reason}"
 msgstr "Kunde inte flytta låtar i {name}: {reason}"
+
+#. A toast after Shift+V; {kind} is Spectrum, Waveform or Both.
+#: src/app.rs:19952
+msgid "Visualizer: {kind}"
+msgstr "Visualisering: {kind}"
+
+#. Shortcuts list: the player bar's visualizer to its next kind.
+#: src/ui/keys.rs:400
+msgid "Next visualizer"
+msgstr "Nästa visualisering"

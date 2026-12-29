@@ -12571,6 +12571,175 @@ mod tests {
         app.backend.shutdown();
     }
 
+    /// On a phone, laid out as its panes, a finger held still on a
+    /// folder's band opens the band's menu, as a right click does on a
+    /// computer, and the menu stays once the finger lifts; with frames
+    /// drawn all the while, or only those the app asks for. Folders change
+    /// only with playback set up, so signed out a folder has no menu, on
+    /// its node or its band.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn a_long_press_on_a_folders_band_opens_its_menu_on_a_phone() {
+        let phone_frame = |ctx: &egui::Context, app: &mut App, time: f64, events| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    time: Some(time),
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(412.0, 915.0),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ui| app.frame_ui(ui),
+            );
+            output.textures_delta.clear();
+            let wait = output
+                .viewport_output
+                .get(&egui::ViewportId::ROOT)
+                .map_or(std::time::Duration::MAX, |viewport| viewport.repaint_delay);
+            (
+                output
+                    .platform_output
+                    .accesskit_update
+                    .expect("screen-reader tree"),
+                wait,
+            )
+        };
+        let buttons = |tree: &egui::accesskit::TreeUpdate| -> Vec<(String, egui::Rect)> {
+            tree.nodes
+                .iter()
+                .filter(|(_, node)| node.role() == egui::accesskit::Role::Button)
+                .filter_map(|(_, node)| {
+                    let bounds = node.bounds()?;
+                    Some((
+                        node.label()?.to_string(),
+                        egui::Rect::from_min_max(
+                            egui::pos2(bounds.x0 as f32, bounds.y0 as f32),
+                            egui::pos2(bounds.x1 as f32, bounds.y1 as f32),
+                        ),
+                    ))
+                })
+                .collect()
+        };
+        let offered = |tree: &egui::accesskit::TreeUpdate| {
+            tree.nodes
+                .iter()
+                .any(|(_, node)| node.label() == Some("New playlist here"))
+        };
+        crate::ui::phone::panes::TEST_PANES.with(|panes| panes.set(true));
+        for frames_while_held in [true, false] {
+            let (ctx, mut app) = accessible_app("phone-band-press");
+            app.phone = true;
+            app.settings.phone_two_panes = false;
+            apply_flags(&mut app, None, Some("playlist-map,folders"));
+            app.settings.home.map_layout = crate::settings::MapLayout::Tree;
+            app.local_ready = true;
+            app.auth = AuthStatus::Connected {
+                username: "demo".into(),
+            };
+            let rows = app.rootlist.clone();
+            app.adopt_rootlist_offline(rows);
+            let mut time = 0.0;
+            let mut tree = phone_frame(&ctx, &mut app, time, vec![]).0;
+            for _ in 0..150 {
+                time += 1.0 / 60.0;
+                tree = phone_frame(&ctx, &mut app, time, vec![]).0;
+            }
+            let all = buttons(&tree);
+            let find = |name: &str| {
+                // The map's own nodes, not the Library's rows.
+                all.iter()
+                    .filter(|(_, rect)| rect.width() < 100.0)
+                    .find(|(label, _)| label == name || label.starts_with(&format!("{name}, ")))
+                    .map(|(_, rect)| *rect)
+            };
+            let (Some(folder), Some(inside)) = (find("Focus"), find("Late night focus")) else {
+                panic!(
+                    "not on the map: {:?}",
+                    all.iter().map(|(label, _)| label).collect::<Vec<_>>()
+                );
+            };
+            let along = inside.center() - folder.center();
+            let across = egui::vec2(-along.y, along.x).normalized();
+            // Out along the line of what Focus holds, past its last
+            // playlist, where its colour still reaches over the names.
+            let at = (6..24)
+                .flat_map(|step| {
+                    [0.0, 3.0, -3.0]
+                        .map(|off| folder.center() + along * (step as f32 / 4.0) + across * off)
+                })
+                .find(|at| all.iter().all(|(_, rect)| !rect.expand(6.0).contains(*at)))
+                .expect("a bare point of the band");
+            assert!(!offered(&tree));
+            let touch = |phase| egui::Event::Touch {
+                device_id: egui::TouchDeviceId(0),
+                id: egui::TouchId(0),
+                phase,
+                pos: at,
+                force: None,
+            };
+            let button = |pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            time += 1.0 / 60.0;
+            let (_, mut wait) = phone_frame(
+                &ctx,
+                &mut app,
+                time,
+                vec![
+                    touch(egui::TouchPhase::Start),
+                    egui::Event::PointerMoved(at),
+                    button(true),
+                ],
+            );
+            let lift = time + 0.8;
+            let mut seen = false;
+            for _ in 0..60 {
+                // A phone draws a frame only when one is asked for, while
+                // the finger rests: at once, or after a wait.
+                let next = if frames_while_held {
+                    time + 1.0 / 60.0
+                } else {
+                    time + wait.as_secs_f64().max(1.0 / 60.0)
+                };
+                if next >= lift {
+                    break;
+                }
+                time = next;
+                let (tree, asked) = phone_frame(&ctx, &mut app, time, vec![]);
+                seen |= offered(&tree);
+                wait = asked;
+            }
+            time = lift;
+            seen |= offered(
+                &phone_frame(
+                    &ctx,
+                    &mut app,
+                    time,
+                    vec![touch(egui::TouchPhase::End), button(false)],
+                )
+                .0,
+            );
+            let mut after = false;
+            for _ in 0..30 {
+                time += 1.0 / 60.0;
+                after = offered(&phone_frame(&ctx, &mut app, time, vec![]).0);
+            }
+            assert!(seen, "frames while held: {frames_while_held}: the band's menu");
+            assert!(
+                after,
+                "frames while held: {frames_while_held}: still open once the finger lifts"
+            );
+            assert_eq!(app.library_folder, None, "the folder stays shut");
+            app.backend.shutdown();
+        }
+        crate::ui::phone::panes::TEST_PANES.with(|panes| panes.set(false));
+    }
+
     /// The circles one frame paints, as centre and radius, read from what
     /// it hands to be drawn.
     #[cfg(feature = "demo")]

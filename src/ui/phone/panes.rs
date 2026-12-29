@@ -276,7 +276,17 @@ const WANTED: &str = "phone-pane-wanted";
 
 /// Whether this build lays the app out as panes.
 pub(crate) fn enabled() -> bool {
+    #[cfg(test)]
+    if TEST_PANES.with(std::cell::Cell::get) {
+        return true;
+    }
     cfg!(target_os = "android")
+}
+
+#[cfg(test)]
+thread_local! {
+    /// A test lays the app out as a phone's panes on this thread.
+    pub(crate) static TEST_PANES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// The side panels' flags.

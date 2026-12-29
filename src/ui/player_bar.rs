@@ -646,9 +646,19 @@ fn alongside_wave(
     app: &mut App,
     now: Option<&NowPlaying>,
 ) -> Option<crate::settings::VisWithWave> {
-    let shown = app.settings.player_bar_vis != crate::settings::PlayerBarVis::Off
-        && now.is_some_and(|now| app.seek_wave(&now.uri).is_some());
-    shown.then_some(app.settings.vis_with_wave)
+    let wave = now.is_some_and(|now| app.seek_wave(&now.uri).is_some());
+    seek_bar_look(app.settings.player_bar_vis, app.settings.vis_with_wave, wave)
+}
+
+/// The look beside the waveform seek bar for the visualizer `vis` and the
+/// look chosen in Settings: none unless both a visualizer and a waveform
+/// show. Only `Strip` moves the seek bar.
+pub(crate) fn seek_bar_look(
+    vis: crate::settings::PlayerBarVis,
+    look: crate::settings::VisWithWave,
+    wave: bool,
+) -> Option<crate::settings::VisWithWave> {
+    (vis != crate::settings::PlayerBarVis::Off && wave).then_some(look)
 }
 
 /// How much of the bar's height the visualizer's box leaves clear above

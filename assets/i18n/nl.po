@@ -6797,3 +6797,13 @@ msgstr "Kon niet verwijderen uit {name}: {reason}"
 #: src/app.rs:17962
 msgid "Couldn't move songs in {name}: {reason}"
 msgstr "Kon nummers in {name} niet verplaatsen: {reason}"
+
+#. A toast after Shift+V; {kind} is Spectrum, Waveform or Both.
+#: src/app.rs:19952
+msgid "Visualizer: {kind}"
+msgstr "Visualisatie: {kind}"
+
+#. Shortcuts list: the player bar's visualizer to its next kind.
+#: src/ui/keys.rs:400
+msgid "Next visualizer"
+msgstr "Volgende visualisatie"
