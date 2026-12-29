@@ -769,6 +769,7 @@ fastframe_icons::icons! {
         Pause => lucide "pause",
         PauseFilled => "pause-filled",
         PanelLeft => lucide "panel-left",
+        Palette => "palette",
         PanelRight => "panel-right",
         PictureInPicture => "picture-in-picture-2",
         Pin => lucide "pin",

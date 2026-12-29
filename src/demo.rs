@@ -14875,6 +14875,302 @@ mod tests {
         fills
     }
 
+    /// The Colors page (round 173): every folder and playlist in the
+    /// Library's order, indented as they lie in folders, each with its
+    /// color's code or Automatic; a swatch opens the color panel beside it,
+    /// and several ticked are colored at once, one step for Undo.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn the_colors_page_lists_folders_and_playlists_and_colors_several_at_once() {
+        use egui::accesskit::{Action as AccessibleAction, Role, TreeUpdate};
+        let (ctx, mut app) = accessible_app("colors-page");
+        apply_flags(&mut app, None, Some("folders"));
+        app.settings.item_colours = [("folder:f1".to_string(), "#E85AB4".to_string())].into();
+        app.settings.recent_colours = vec!["#3366FF".into(), "#22AA66".into()];
+        app.settings_category = crate::model::SettingsCategory::Colors;
+        app.open(Page::Settings);
+        let has = |tree: &TreeUpdate, label: &str| {
+            tree.nodes
+                .iter()
+                .any(|(_, node)| node.label() == Some(label) || node.value() == Some(label))
+        };
+        let count = |tree: &TreeUpdate, label: &str| {
+            tree.nodes
+                .iter()
+                .filter(|(_, node)| node.label() == Some(label) || node.value() == Some(label))
+                .count()
+        };
+        let press = |app: &mut App, tree: &TreeUpdate, label: &str, role: Role| {
+            let node = accessible_node(tree, label, role);
+            accessible_frame(
+                &ctx,
+                app,
+                vec![accessible_action(node, AccessibleAction::Click, None)],
+            );
+            accessible_frame(&ctx, app, vec![])
+        };
+
+        // Folders and playlists, in the Library's order, Weekend's too
+        // though it is closed; those in a folder one step in; then the
+        // playlists in no folder that the demo's Library adds.
+        let rows = crate::ui::colours::rows(&app);
+        let listed: Vec<(&str, usize)> = rows
+            .iter()
+            .map(|row| (row.key.as_str(), row.nesting))
+            .collect();
+        let rest_in_no_folder = listed[7..]
+            .iter()
+            .all(|(key, nesting)| key.starts_with("spotify:playlist:") && *nesting == 0);
+        assert!(rest_in_no_folder);
+        assert_eq!(
+            listed[..7],
+            [
+                ("folder:f1", 0),
+                ("spotify:playlist:pl1", 1),
+                ("spotify:playlist:pl2", 1),
+                ("folder:f2", 0),
+                ("spotify:playlist:pl3", 1),
+                ("spotify:playlist:pl4", 0),
+                ("spotify:playlist:pl5", 0),
+            ]
+        );
+        assert!(
+            rows.iter().all(|row| row.colour.is_some()),
+            "each drawn in one"
+        );
+        let late = rows[1].name.clone();
+        let fourth = rows[5].name.clone();
+        accessible_frame(&ctx, &mut app, vec![]);
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        assert!(has(&tree, "Folders and playlists"), "its section");
+        assert!(has(&tree, "Palettes"), "its section");
+        assert!(has(&tree, "#E85AB4"), "Focus's own color");
+        assert!(count(&tree, "Automatic") >= 6, "the rest have none");
+        for row in &rows[..7] {
+            accessible_node(&tree, &format!("Select {}", row.name), Role::CheckBox);
+            accessible_node(&tree, &format!("Color of {}", row.name), Role::Button);
+        }
+
+        // A swatch opens the color panel beside it, for that playlist.
+        let tree = press(&mut app, &tree, &format!("Color of {late}"), Role::Button);
+        assert_eq!(
+            crate::ui::item_colour::open_now(&ctx).map(|open| open.key),
+            Some("spotify:playlist:pl1".to_string())
+        );
+        let tree = press(&mut app, &tree, "Done", Role::Button);
+        assert!(crate::ui::item_colour::open_now(&ctx).is_none(), "closed");
+
+        // Two ticked: the bar counts them, and one color goes to both.
+        assert!(!has(&tree, "Color selected…"), "nothing ticked yet");
+        let tree = press(&mut app, &tree, "Select Focus", Role::CheckBox);
+        let tree = press(&mut app, &tree, &format!("Select {fourth}"), Role::CheckBox);
+        assert!(has(&tree, "Selected: 2"), "the bar");
+        let tree = press(&mut app, &tree, "Color selected…", Role::Button);
+        let open = crate::ui::item_colour::open_now(&ctx).expect("the panel");
+        assert_eq!(open.keys, ["folder:f1", "spotify:playlist:pl4"]);
+        assert!(has(&tree, "Selected: 2"), "its title");
+        let tree = press(&mut app, &tree, "Recent color #3366FF", Role::Button);
+        let tree = press(&mut app, &tree, "Recent color #22AA66", Role::Button);
+        let colours = |app: &App| app.settings.item_colours.clone();
+        let both: std::collections::BTreeMap<String, String> = [
+            ("folder:f1".to_string(), "#22AA66".to_string()),
+            ("spotify:playlist:pl4".to_string(), "#22AA66".to_string()),
+        ]
+        .into();
+        assert_eq!(colours(&app), both);
+        press(&mut app, &tree, "Done", Role::Button);
+        // One Undo takes both changes back, from the same panel.
+        app.apply(Action::Undo, &ctx);
+        assert_eq!(
+            colours(&app),
+            [("folder:f1".to_string(), "#E85AB4".to_string())].into()
+        );
+        app.apply(Action::Redo, &ctx);
+        assert_eq!(colours(&app), both);
+
+        // Automatic, for both at once, and Undo brings their colors back.
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        assert!(has(&tree, "Selected: 2"), "still ticked");
+        let automatic = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.label() == Some("Automatic") && node.role() == Role::Button)
+            .expect("the bar's Automatic")
+            .0;
+        accessible_frame(
+            &ctx,
+            &mut app,
+            vec![accessible_action(automatic, AccessibleAction::Click, None)],
+        );
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        assert!(colours(&app).is_empty());
+        app.apply(Action::Undo, &ctx);
+        assert_eq!(colours(&app), both);
+
+        // Clear selection hides the bar.
+        let tree = press(&mut app, &tree, "Clear selection", Role::Button);
+        assert!(!has(&tree, "Color selected…"));
+
+        // Settings' search finds the page's sections.
+        app.settings_category = crate::model::SettingsCategory::Look;
+        ctx.data_mut(|data| {
+            data.insert_temp(
+                crate::ui::settings::settings_filter_id(),
+                "palette".to_string(),
+            );
+        });
+        accessible_frame(&ctx, &mut app, vec![]);
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        assert!(has(&tree, "Palettes"), "found by search");
+        app.backend.shutdown();
+    }
+
+    /// Palettes (round 173): a switch keeps the colors there were first, in
+    /// the palette in use or, with none, as Mine, so nothing is lost; a
+    /// built-in one gives its colors in turn to what lies in no folder;
+    /// Undo takes a switch back as one step; a palette is saved as new and
+    /// named; a file is added, not used, or refused.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn palettes_switch_keeping_every_color_and_undo_as_one_step() {
+        use egui::accesskit::{Action as AccessibleAction, Role, TreeUpdate};
+        use std::collections::BTreeMap;
+        let (ctx, mut app) = accessible_app("colors-palettes");
+        apply_flags(&mut app, None, Some("folders"));
+        let mine: BTreeMap<String, String> = [
+            ("folder:f1".to_string(), "#E85AB4".to_string()),
+            ("spotify:playlist:pl2".to_string(), "#3366FF".to_string()),
+        ]
+        .into();
+        app.settings.item_colours = mine.clone();
+        app.settings_category = crate::model::SettingsCategory::Colors;
+        app.open(Page::Settings);
+        let has = |tree: &TreeUpdate, label: &str| {
+            tree.nodes
+                .iter()
+                .any(|(_, node)| node.label() == Some(label) || node.value() == Some(label))
+        };
+        let press = |app: &mut App, label: &str| {
+            accessible_frame(&ctx, app, vec![]);
+            let tree = accessible_frame(&ctx, app, vec![]);
+            let node = accessible_node(&tree, label, Role::Button);
+            accessible_frame(
+                &ctx,
+                app,
+                vec![accessible_action(node, AccessibleAction::Click, None)],
+            );
+            accessible_frame(&ctx, app, vec![])
+        };
+        let colours = |app: &App| app.settings.item_colours.clone();
+        let names = |app: &App| -> Vec<String> {
+            app.settings
+                .colour_palettes
+                .iter()
+                .map(|palette| palette.name.clone())
+                .collect()
+        };
+        let rows = crate::ui::colours::rows(&app);
+        let sunset = crate::ui::colours::built_in_colours(&rows, &crate::ui::colours::SUNSET);
+        // In turn, from the first color again after the fifth.
+        let top: Vec<&str> = rows
+            .iter()
+            .filter(|row| row.nesting == 0)
+            .map(|row| sunset[&row.key].as_str())
+            .collect();
+        assert_eq!(
+            top[..6],
+            [
+                "#FF5F6D", "#FFC371", "#F47B20", "#E8435A", "#8E2C80", "#FF5F6D"
+            ]
+        );
+        assert_eq!(rows[0].key, "folder:f1");
+        assert!(!sunset.contains_key("spotify:playlist:pl1"), "in a folder");
+
+        // Sunset: the colors there were are kept as Mine, nothing in use.
+        let tree = press(&mut app, "Sunset");
+        assert_eq!(colours(&app), sunset, "to what lies in no folder, in turn");
+        assert_eq!(names(&app), ["Mine"]);
+        assert_eq!(app.settings.colour_palettes[0].colours, mine);
+        assert_eq!(app.settings.colour_palette_in_use, None);
+        assert!(has(&tree, "Mine"), "its card");
+
+        // Back to Mine, exactly, now in use.
+        let tree = press(&mut app, "Mine");
+        assert_eq!(colours(&app), mine);
+        assert_eq!(app.settings.colour_palette_in_use.as_deref(), Some("Mine"));
+        assert!(has(&tree, "Mine (in use)"));
+
+        // A change while Mine is in use is what it holds after a switch.
+        app.apply(
+            Action::SetItemColour {
+                key: "spotify:playlist:pl5".into(),
+                colour: "#22AA66".into(),
+            },
+            &ctx,
+        );
+        let changed = colours(&app);
+        press(&mut app, "Sea glass");
+        assert_eq!(app.settings.colour_palettes[0].colours, changed);
+        assert_eq!(colours(&app)["folder:f1"], "#2BBBD8");
+        assert_eq!(app.settings.colour_palette_in_use, None);
+        // Undo takes the switch back in one step, Mine in use again.
+        app.apply(Action::Undo, &ctx);
+        assert_eq!(colours(&app), changed);
+        assert_eq!(app.settings.colour_palette_in_use.as_deref(), Some("Mine"));
+        app.apply(Action::Redo, &ctx);
+        assert_eq!(colours(&app)["folder:f1"], "#2BBBD8");
+        assert_eq!(app.settings.colour_palette_in_use, None);
+
+        // The rainbow takes every color away; a built-in's colors are not
+        // saved again as a palette of their own.
+        press(&mut app, "Automatic (the rainbow)");
+        assert!(colours(&app).is_empty());
+        assert_eq!(names(&app), ["Mine"]);
+        assert_eq!(app.settings.colour_palettes[0].colours, changed, "kept");
+
+        // Save as new palette: named, saved, and in use.
+        press(&mut app, "Sunset");
+        let tree = press(&mut app, "Save as new palette");
+        assert!(has(&tree, "Palette 2"), "the name offered");
+        let tree = press(&mut app, "Save");
+        assert_eq!(names(&app), ["Mine", "Palette 2"]);
+        assert_eq!(app.settings.colour_palettes[1].colours, sunset);
+        assert!(has(&tree, "Palette 2 (in use)"));
+
+        // Renamed, it stays in use; deleted, nothing is.
+        app.apply(
+            Action::RenamePalette {
+                from: "Palette 2".into(),
+                to: "  Dusk ".into(),
+            },
+            &ctx,
+        );
+        assert_eq!(names(&app), ["Mine", "Dusk"]);
+        assert_eq!(app.settings.colour_palette_in_use.as_deref(), Some("Dusk"));
+        app.apply(Action::DeletePalette("Dusk".into()), &ctx);
+        assert_eq!(names(&app), ["Mine"]);
+        assert_eq!(app.settings.colour_palette_in_use, None);
+        assert_eq!(colours(&app), sunset, "the colors stay");
+
+        // A file: added under a name of its own, not used; a bad one
+        // refused, with why.
+        let file = crate::ui::colours::palette_file("Mine", &mine);
+        app.add_palette_file(file.as_bytes());
+        assert_eq!(names(&app), ["Mine", "Mine 2"]);
+        assert_eq!(app.settings.colour_palettes[1].colours, mine);
+        assert_eq!(colours(&app), sunset, "not used yet");
+        let bad = r##"{"sirensong_palette":1,"name":"x","colours":{"spotify:album:a":"#E85AB4"}}"##;
+        app.add_palette_file(bad.as_bytes());
+        assert_eq!(names(&app), ["Mine", "Mine 2"]);
+        assert!(
+            app.toasts.iter().any(|toast| toast.message
+                == "That palette colors something that isn't a folder or a playlist."),
+            "{:?}",
+            app.toasts
+        );
+        app.backend.shutdown();
+    }
+
     /// Folders' colours can end with their folders: every node a colour
     /// lay behind still has it behind it, out to its far edge, and none
     /// runs to the edge of the map. What is in no folder has a colour

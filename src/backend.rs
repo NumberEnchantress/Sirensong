@@ -982,6 +982,17 @@ pub enum Command {
             std::pin::Pin<Box<dyn std::future::Future<Output = Option<rfd::FileHandle>> + Send>>,
         seed: String,
     },
+    /// Read the palette's file picked, no more of it than a palette may be.
+    ReadPaletteFile {
+        selected:
+            std::pin::Pin<Box<dyn std::future::Future<Output = Option<rfd::FileHandle>> + Send>>,
+    },
+    /// Save a palette's file where picked.
+    SavePaletteFile {
+        selected:
+            std::pin::Pin<Box<dyn std::future::Future<Output = Option<rfd::FileHandle>> + Send>>,
+        contents: String,
+    },
     /// Find the songs in the local files folders, off the UI thread, as
     /// the player does when it starts.
     ScanLocalFiles {
@@ -1314,6 +1325,11 @@ pub enum Event {
     VacuumPicturesChosen(Result<usize, String>),
     /// Whether a seed of your own was saved.
     VacuumSeedSaved(Result<(), String>),
+    /// What a palette's file picked held, up to one byte more than a
+    /// palette may be, for its checks to refuse.
+    PaletteFileRead(Result<Vec<u8>, String>),
+    /// Whether a palette's file was saved.
+    PaletteFileSaved(Result<(), String>),
     /// Whether the theme made in the colour editor was written.
     ThemeSaved {
         filename: String,
@@ -1864,6 +1880,32 @@ impl Backend {
         self.send(Command::ChooseVacuumPictures {
             selected: Box::pin(selected),
             into,
+        });
+    }
+
+    /// Construct the dialog that picks a palette's file to add, titled
+    /// `title`.
+    pub fn choose_palette_file(&self, title: String) {
+        let selected = rfd::AsyncFileDialog::new()
+            .set_title(title)
+            .add_filter("Sirensong palette", &["json"])
+            .pick_file();
+        self.send(Command::ReadPaletteFile {
+            selected: Box::pin(selected),
+        });
+    }
+
+    /// Construct the dialog that saves a palette's file, titled `title`,
+    /// offering `name`.
+    pub fn save_palette_file(&self, title: String, name: String, contents: String) {
+        let selected = rfd::AsyncFileDialog::new()
+            .set_title(title)
+            .set_file_name(name)
+            .add_filter("Sirensong palette", &["json"])
+            .save_file();
+        self.send(Command::SavePaletteFile {
+            selected: Box::pin(selected),
+            contents,
         });
     }
 
@@ -2922,6 +2964,49 @@ impl Worker {
                         .map_err(|error| error.to_string())
                         .and_then(|result| result);
                         let _ = events.send(Event::VacuumSeedSaved(result));
+                        waker.wake();
+                    });
+                }
+                Command::ReadPaletteFile { selected } => {
+                    let events = self.events.clone();
+                    let waker = self.waker.clone();
+                    tokio::spawn(async move {
+                        let Some(file) = selected.await else {
+                            return;
+                        };
+                        let path = file.path().to_path_buf();
+                        let result = tokio::task::spawn_blocking(move || {
+                            use std::io::Read;
+                            let most = crate::ui::colours::FILE_MOST as u64 + 1;
+                            let mut bytes = Vec::new();
+                            std::fs::File::open(&path)
+                                .and_then(|file| file.take(most).read_to_end(&mut bytes))
+                                .map_err(|error| error.kind().to_string())?;
+                            Ok(bytes)
+                        })
+                        .await
+                        .map_err(|error| error.to_string())
+                        .and_then(|result| result);
+                        let _ = events.send(Event::PaletteFileRead(result));
+                        waker.wake();
+                    });
+                }
+                Command::SavePaletteFile { selected, contents } => {
+                    let events = self.events.clone();
+                    let waker = self.waker.clone();
+                    tokio::spawn(async move {
+                        let Some(file) = selected.await else {
+                            return;
+                        };
+                        let path = file.path().to_path_buf();
+                        let result = tokio::task::spawn_blocking(move || {
+                            fastframe_file::write(&path, contents)
+                                .map_err(|error| error.kind().to_string())
+                        })
+                        .await
+                        .map_err(|error| error.to_string())
+                        .and_then(|result| result);
+                        let _ = events.send(Event::PaletteFileSaved(result));
                         waker.wake();
                     });
                 }

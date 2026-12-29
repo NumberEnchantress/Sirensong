@@ -4750,6 +4750,23 @@ impl App {
                     log::warn!("could not read the list of pictures: {error}");
                     self.toast_error(gettext(self.locale, "Could not read that list of pictures"));
                 }
+                Event::PaletteFileRead(Ok(bytes)) => self.add_palette_file(&bytes),
+                Event::PaletteFileRead(Err(error)) => {
+                    log::warn!("could not read a palette file: {error}");
+                    // Translators: A notice: the file chosen with Import a
+                    // file… on the Colors page could not be read.
+                    self.toast_error(gettext(self.locale, "Could not read that file"));
+                }
+                // Translators: A notice after Export this palette… saved it.
+                Event::PaletteFileSaved(Ok(())) => {
+                    self.toast(gettext(self.locale, "Palette saved"))
+                }
+                Event::PaletteFileSaved(Err(error)) => {
+                    log::warn!("could not save a palette file: {error}");
+                    // Translators: A notice: Export this palette… could not
+                    // save its file.
+                    self.toast_error(gettext(self.locale, "Could not save the palette"));
+                }
                 Event::VacuumSeedSaved(Ok(())) => self.toast(gettext(self.locale, "Seed saved")),
                 Event::VacuumSeedSaved(Err(error)) => {
                     log::warn!("could not save the seed: {error}");
@@ -9301,7 +9318,7 @@ impl App {
         let Some(back) = back else {
             // Colour steps are the settings' own, and still fit.
             self.undo_steps
-                .retain(|step| matches!(step, UndoStep::Colour(_)));
+                .retain(|step| !matches!(step, UndoStep::Library(_)));
             return;
         };
         // Translators: A notice after a change in the Library, with an Undo button.
@@ -9359,11 +9376,265 @@ impl App {
     }
 
     /// Color… changed the colour kept under `key` by hand: a paint
-    /// press on it is neither taken back nor made again over that.
+    /// press on it is neither taken back nor made again over that, nor is
+    /// its part of a step that coloured several at once.
     fn forget_colour_steps(&mut self, key: &str) {
-        let other = |step: &UndoStep| !matches!(step, UndoStep::Colour(step) if step.key == key);
-        self.undo_steps.retain(other);
-        self.redo_steps.retain(other);
+        for steps in [&mut self.undo_steps, &mut self.redo_steps] {
+            steps.retain_mut(|step| match step {
+                UndoStep::Colour(step) => step.key != key,
+                UndoStep::Colours(step) => {
+                    step.forget(key);
+                    !step.is_empty()
+                }
+                UndoStep::Library(_) => true,
+            });
+        }
+    }
+
+    /// Keeps a change to several colours at once so Undo can take it back
+    /// as one: a palette switched to, or folders and playlists coloured
+    /// together on the Colors page.
+    fn remember_colours_step(&mut self, step: ColoursStep) {
+        self.redo_steps.clear();
+        self.toasts.retain(|toast| !toast.undo);
+        self.undo_steps.push(UndoStep::Colours(step));
+        if self.undo_steps.len() > UNDO_KEPT {
+            self.undo_steps.remove(0);
+        }
+    }
+
+    /// Gives every folder and playlist kept under `keys` the colour
+    /// `colour`, or with none its automatic colour: one step for Undo. A
+    /// later change from the same colour panel, `token`, joins that step,
+    /// so dragging across its square makes one.
+    fn set_colours(&mut self, keys: &[String], colour: Option<String>, token: Option<u64>) {
+        let before = self.settings.item_colours.clone();
+        for key in keys {
+            self.set_item_colour(key, colour.clone());
+        }
+        let after = self.settings.item_colours.clone();
+        if before == after {
+            return;
+        }
+        if let Some(token) = token
+            && self.redo_steps.is_empty()
+            && let Some(UndoStep::Colours(step)) = self.undo_steps.last_mut()
+            && step.token == Some(token)
+            && step.after == before
+        {
+            step.after = after;
+            return;
+        }
+        let in_use = self.settings.colour_palette_in_use.clone();
+        self.remember_colours_step(ColoursStep {
+            before,
+            after,
+            in_use: (in_use.clone(), in_use),
+            token,
+        });
+    }
+
+    /// Keeps the colours there are now before another palette's take their
+    /// place, so nothing is lost: in the saved palette in use, or, with
+    /// none, as a new one called Mine, unless a palette holds them already.
+    /// The saved palette that holds them, if any.
+    fn keep_colours_in_palette(&mut self) -> Option<String> {
+        let now = self.settings.item_colours.clone();
+        if let Some(name) = self.settings.colour_palette_in_use.clone()
+            && let Some(kept) = self
+                .settings
+                .colour_palettes
+                .iter_mut()
+                .find(|palette| palette.name == name)
+        {
+            kept.colours = now;
+            return Some(name);
+        }
+        if now.is_empty() {
+            return None;
+        }
+        if let Some(kept) = self
+            .settings
+            .colour_palettes
+            .iter()
+            .find(|palette| palette.colours == now)
+        {
+            return Some(kept.name.clone());
+        }
+        let rows = crate::ui::colours::rows(self);
+        let built_in = [
+            crate::ui::colours::SUNSET.as_slice(),
+            crate::ui::colours::SEA_GLASS.as_slice(),
+        ]
+        .into_iter()
+        .any(|set| crate::ui::colours::built_in_colours(&rows, set) == now);
+        if built_in {
+            return None;
+        }
+        // Translators: The name a palette is saved under on the Colors page
+        // when another is chosen and the colors there were in none.
+        let mine = crate::i18n::pgettext(self.locale, "palette", "Mine");
+        let name = crate::ui::colours::unique_name(&self.settings.colour_palettes, &mine);
+        self.settings
+            .colour_palettes
+            .push(crate::settings::SavedPalette {
+                name: name.clone(),
+                colours: now,
+            });
+        Some(name)
+    }
+
+    /// A palette's card pressed on the Colors page (round 173): the
+    /// colours there now are kept, and the palette's take their place, one
+    /// step for Undo.
+    fn use_palette(&mut self, choice: crate::model::PaletteChoice) {
+        use crate::model::PaletteChoice;
+        let in_use_before = self.keep_colours_in_palette();
+        let rows = || crate::ui::colours::rows(self);
+        let (after, in_use_after) = match &choice {
+            PaletteChoice::Saved(name) => {
+                let Some(saved) = self
+                    .settings
+                    .colour_palettes
+                    .iter()
+                    .find(|palette| &palette.name == name)
+                else {
+                    self.mark_settings_dirty();
+                    return;
+                };
+                (saved.colours.clone(), Some(name.clone()))
+            }
+            PaletteChoice::Sunset => (
+                crate::ui::colours::built_in_colours(&rows(), &crate::ui::colours::SUNSET),
+                None,
+            ),
+            PaletteChoice::SeaGlass => (
+                crate::ui::colours::built_in_colours(&rows(), &crate::ui::colours::SEA_GLASS),
+                None,
+            ),
+            PaletteChoice::Automatic => (std::collections::BTreeMap::new(), None),
+        };
+        let before = std::mem::replace(&mut self.settings.item_colours, after.clone());
+        self.settings.colour_palette_in_use = in_use_after.clone();
+        self.mark_settings_dirty();
+        if before == after && in_use_before == in_use_after {
+            return;
+        }
+        self.remember_colours_step(ColoursStep {
+            before,
+            after,
+            in_use: (in_use_before, in_use_after),
+            token: None,
+        });
+        let name = crate::ui::colours::choice_name(self.locale, &choice);
+        // Translators: A notice, with an Undo button, after a palette was
+        // chosen on the Colors page. {name} is the palette's name.
+        self.toast_with_undo(gettext(self.locale, "Now in use: {name}").replace("{name}", &name));
+    }
+
+    /// Takes back a step of several colours, `forward` makes it again: the
+    /// colours it changed, and the palette in use, which keeps the colours
+    /// there now first, as on a switch.
+    fn apply_colours_step(&mut self, step: &ColoursStep, forward: bool) {
+        let (from, to) = if forward {
+            (&step.before, &step.after)
+        } else {
+            (&step.after, &step.before)
+        };
+        let in_use = if forward {
+            &step.in_use.1
+        } else {
+            &step.in_use.0
+        };
+        if step.in_use.0 != step.in_use.1 {
+            if let Some(name) = self.settings.colour_palette_in_use.clone()
+                && let Some(kept) = self
+                    .settings
+                    .colour_palettes
+                    .iter_mut()
+                    .find(|palette| palette.name == name)
+            {
+                kept.colours = self.settings.item_colours.clone();
+            }
+            self.settings.colour_palette_in_use = in_use.clone();
+            self.mark_settings_dirty();
+        }
+        let keys: std::collections::BTreeSet<&String> = from.keys().chain(to.keys()).collect();
+        for key in keys {
+            if from.get(key) != to.get(key) {
+                self.set_item_colour(key, to.get(key).cloned());
+            }
+        }
+    }
+
+    /// The colours there are now, kept as a new palette called `name`,
+    /// which is then in use.
+    fn save_palette_as(&mut self, name: &str) {
+        let name = crate::ui::colours::clean_name(name);
+        if name.is_empty() {
+            return;
+        }
+        let name = crate::ui::colours::unique_name(&self.settings.colour_palettes, &name);
+        self.settings
+            .colour_palettes
+            .push(crate::settings::SavedPalette {
+                name: name.clone(),
+                colours: self.settings.item_colours.clone(),
+            });
+        self.settings.colour_palette_in_use = Some(name);
+        self.mark_settings_dirty();
+    }
+
+    fn rename_palette(&mut self, from: &str, to: &str) {
+        let to = crate::ui::colours::clean_name(to);
+        if to.is_empty() || to == from {
+            return;
+        }
+        let others: Vec<crate::settings::SavedPalette> = self
+            .settings
+            .colour_palettes
+            .iter()
+            .filter(|palette| palette.name != from)
+            .cloned()
+            .collect();
+        let to = crate::ui::colours::unique_name(&others, &to);
+        let Some(palette) = self
+            .settings
+            .colour_palettes
+            .iter_mut()
+            .find(|palette| palette.name == from)
+        else {
+            return;
+        };
+        palette.name = to.clone();
+        if self.settings.colour_palette_in_use.as_deref() == Some(from) {
+            self.settings.colour_palette_in_use = Some(to);
+        }
+        self.mark_settings_dirty();
+    }
+
+    /// Adds the palette read from a file, under a name of its own, without
+    /// using it; or says why it was refused.
+    pub(crate) fn add_palette_file(&mut self, bytes: &[u8]) {
+        match crate::ui::colours::read_palette_file(bytes) {
+            Ok(mut palette) => {
+                if palette.name.is_empty() {
+                    // Translators: The name of a palette added from a file
+                    // that gave it none.
+                    palette.name = gettext(self.locale, "Imported").into_owned();
+                }
+                palette.name =
+                    crate::ui::colours::unique_name(&self.settings.colour_palettes, &palette.name);
+                // Translators: A notice after a palette was added from a
+                // file on the Colors page. {name} is its name.
+                let message =
+                    gettext(self.locale, "Palette added: {name}").replace("{name}", &palette.name);
+                self.settings.colour_palettes.push(palette);
+                self.mark_settings_dirty();
+                self.toast(message);
+            }
+            Err(error) => self.toast_error(error.message(self.locale)),
+        }
     }
 
     /// Paint mode in pane 1's Library (`middle`) or pane 2's, if it is on.
@@ -9430,6 +9701,12 @@ impl App {
                 self.toast(gettext(self.locale, "Undone"));
                 return;
             }
+            UndoStep::Colours(step) => {
+                self.apply_colours_step(&step, false);
+                self.redo_steps.push(UndoStep::Colours(step));
+                self.toast(gettext(self.locale, "Undone"));
+                return;
+            }
             UndoStep::Library(step) => step,
         };
         match self.replay_library_edits(step.local, &step.back) {
@@ -9456,6 +9733,12 @@ impl App {
                 self.toast(gettext(self.locale, "Redone"));
                 return;
             }
+            UndoStep::Colours(step) => {
+                self.apply_colours_step(&step, true);
+                self.undo_steps.push(UndoStep::Colours(step));
+                self.toast(gettext(self.locale, "Redone"));
+                return;
+            }
             UndoStep::Library(step) => step,
         };
         match self.replay_library_edits(step.local, &step.done) {
@@ -9473,7 +9756,7 @@ impl App {
     /// a read: none of them fits any more.
     fn forget_library_steps(&mut self) {
         // Colour steps are the settings' own, and still fit.
-        let colour = |step: &UndoStep| matches!(step, UndoStep::Colour(_));
+        let colour = |step: &UndoStep| !matches!(step, UndoStep::Library(_));
         self.undo_steps.retain(colour);
         self.redo_steps.retain(colour);
         self.toast_error(
@@ -20980,6 +21263,51 @@ impl App {
                     }
                 }
             }
+            Action::SetColours {
+                keys,
+                colour,
+                token,
+            } => self.set_colours(&keys, colour, token),
+            Action::UsePalette(choice) => self.use_palette(choice),
+            Action::SavePaletteAs(name) => self.save_palette_as(&name),
+            Action::RenamePalette { from, to } => self.rename_palette(&from, &to),
+            Action::DeletePalette(name) => {
+                let before = self.settings.colour_palettes.len();
+                self.settings
+                    .colour_palettes
+                    .retain(|palette| palette.name != name);
+                if self.settings.colour_palette_in_use.as_deref() == Some(name.as_str()) {
+                    self.settings.colour_palette_in_use = None;
+                }
+                if self.settings.colour_palettes.len() != before {
+                    self.mark_settings_dirty();
+                }
+            }
+            Action::ImportPalette => {
+                // Translators: The title of the dialog Import a file… opens
+                // on the Colors page.
+                let title = gettext(self.locale, "Choose a palette file");
+                self.backend.choose_palette_file(title.into_owned());
+            }
+            Action::ExportPalette(name) => {
+                if let Some(palette) = self
+                    .settings
+                    .colour_palettes
+                    .iter()
+                    .find(|palette| palette.name == name)
+                {
+                    let colours = crate::ui::colours::held(&self.settings, palette);
+                    let contents = crate::ui::colours::palette_file(&name, colours);
+                    // Translators: The title of the dialog Export this
+                    // palette… opens on the Colors page.
+                    let title = gettext(self.locale, "Save the palette");
+                    self.backend.save_palette_file(
+                        title.into_owned(),
+                        crate::ui::colours::file_name(&name),
+                        contents,
+                    );
+                }
+            }
             Action::RememberColour(colour) => {
                 let before = self.settings.recent_colours.clone();
                 crate::settings::remember_colour(&mut self.settings.recent_colours, &colour);
@@ -24103,11 +24431,45 @@ const CONFIRMED_REMOVAL_KEPT: Duration = Duration::from_secs(2 * 60);
 /// How many Library edits can be taken back, newest first.
 const UNDO_KEPT: usize = 50;
 
-/// What Undo can take back: a Library edit, or a press in paint mode.
+/// What Undo can take back: a Library edit, a press in paint mode, or
+/// several colours at once.
 #[derive(Clone, Debug)]
 enum UndoStep {
     Library(LibraryStep),
     Colour(ColourStep),
+    Colours(ColoursStep),
+}
+
+/// Several colours changed at once (round 173): a palette switched to on
+/// the Colors page, or folders and playlists coloured together there. The
+/// colours of their own before and after, of which Undo and Redo change
+/// only those that differ, and the saved palette in use before and after.
+#[derive(Clone, Debug)]
+struct ColoursStep {
+    before: std::collections::BTreeMap<String, String>,
+    after: std::collections::BTreeMap<String, String>,
+    in_use: (Option<String>, Option<String>),
+    /// The colour panel that made it, whose later changes join it.
+    token: Option<u64>,
+}
+
+impl ColoursStep {
+    /// Leaves the colour kept under `key` out of the step.
+    fn forget(&mut self, key: &str) {
+        match self.before.get(key).cloned() {
+            Some(colour) => {
+                self.after.insert(key.to_string(), colour);
+            }
+            None => {
+                self.after.remove(key);
+            }
+        }
+    }
+
+    /// Whether it changes nothing.
+    fn is_empty(&self) -> bool {
+        self.before == self.after && self.in_use.0 == self.in_use.1
+    }
 }
 
 /// A press in paint mode (round 172): the colour of its own the folder or
@@ -24477,7 +24839,7 @@ pub(crate) fn apply_press_timing(ctx: &egui::Context, phone: bool) {
     }
 }
 
-pub const FORK_VERSION: &str = "v172";
+pub const FORK_VERSION: &str = "v173";
 
 #[cfg(test)]
 #[test]

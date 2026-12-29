@@ -7055,3 +7055,175 @@ msgstr "Pintados: {count}"
 #: src/ui/item_colour.rs:157
 msgid "Paint color"
 msgstr "Cor de pintura"
+
+#. Translators: A category of Settings: the colors of folders and playlists, and palettes.
+#: src/model.rs:1293
+msgid "Colors"
+msgstr "Cores"
+
+#. Translators: A section on the Colors page in Settings: every folder and playlist of the Library, with its color.
+#: src/ui/settings.rs:5074
+msgid "Folders and playlists"
+msgstr "Pastas e playlists"
+
+#. Translators: What the section Folders and playlists on the Colors page holds.
+#: src/ui/settings.rs:5080
+msgid "Every folder and playlist in the Library, with its color: its own, or the automatic one from the map's rainbow. Press a color to change it, or tick several to color them at once."
+msgstr "Cada pasta e playlist da biblioteca, com sua cor: a própria ou a automática, do arco-íris do mapa. Toque em uma cor para mudá-la ou marque várias para colori-las de uma vez."
+
+#. Translators: A section on the Colors page in Settings: whole colorings of the Library, kept to switch between and share.
+#: src/ui/settings.rs:5085
+msgid "Palettes"
+msgstr "Paletas"
+
+#. Translators: What the section Palettes on the Colors page holds.
+#: src/ui/settings.rs:5091
+msgid "A palette is a whole coloring of the Library. Press one to use it; the colors in use are kept first, so nothing is lost. Save the colors as a new palette, or import and export palettes as files."
+msgstr "Uma paleta é uma coloração completa da biblioteca. Toque em uma para usá-la; as cores em uso são guardadas antes, então nada se perde. Salve as cores como uma nova paleta ou importe e exporte paletas como arquivos."
+
+#. Translators: On the Colors page, while the Library has no folder or playlist to color.
+#: src/ui/colours.rs:338
+msgid "No folders or playlists yet."
+msgstr "Ainda não há pastas nem playlists."
+
+#. Translators: On the Colors page: how many folders and playlists are ticked to color at once.
+#: src/ui/colours.rs:380
+msgid "Selected: {count}"
+msgstr "Selecionados: {count}"
+
+#. Translators: On the Colors page: opens the color panel, and the color chosen there goes to every folder and playlist ticked.
+#: src/ui/colours.rs:388
+msgid "Color selected…"
+msgstr "Colorir selecionados…"
+
+#. Translators: On the Colors page: unticks every folder and playlist.
+#: src/ui/colours.rs:405
+msgid "Clear selection"
+msgstr "Limpar seleção"
+
+#. Translators: For screen readers: the box that ticks a folder or a playlist on the Colors page, to color several at once. {name} is its name.
+#: src/ui/colours.rs:435
+msgid "Select {name}"
+msgstr "Selecionar {name}"
+
+#. Translators: On the Colors page: the card of the palette in use. {name} is its name.
+#: src/ui/colours.rs:655
+msgid "{name} (in use)"
+msgstr "{name} (em uso)"
+
+#. Translators: A built-in palette of warm colors on the Colors page.
+#: src/ui/colours.rs:106
+msgid "Sunset"
+msgstr "Pôr do sol"
+
+#. Translators: A built-in palette of pale blues and greens on the Colors page.
+#: src/ui/colours.rs:108
+msgid "Sea glass"
+msgstr "Vidro do mar"
+
+#. Translators: A palette on the Colors page that takes every color of its own away, so the map's rainbow colors everything.
+#: src/ui/colours.rs:111
+msgid "Automatic (the rainbow)"
+msgstr "Automática (o arco-íris)"
+
+#. Translators: The name offered for a palette saved on the Colors page. {number} counts the palettes.
+#: src/ui/colours.rs:145
+msgid "Palette {number}"
+msgstr "Paleta {number}"
+
+#. Translators: On the Colors page: keeps the colors there are now as a palette of their own, which is then in use.
+#: src/ui/colours.rs:789
+msgid "Save as new palette"
+msgstr "Salvar como nova paleta"
+
+#. Translators: On the Colors page: adds a palette from a file, without using it yet.
+#: src/ui/colours.rs:807
+msgid "Import a file…"
+msgstr "Importar um arquivo…"
+
+#. Translators: In a saved palette's menu on the Colors page: saves it as a file, to keep or share.
+#: src/ui/colours.rs:746
+msgid "Export this palette…"
+msgstr "Exportar esta paleta…"
+
+#. Translators: In a saved palette's menu on the Colors page, once Delete was pressed: pressed again, it deletes it.
+#: src/ui/colours.rs:755
+msgctxt "palette"
+msgid "Delete?"
+msgstr "Excluir?"
+
+#. Translators: The name a palette is saved under on the Colors page when another is chosen and the colors there were in none.
+#: src/ui/colours.rs:975
+msgctxt "palette"
+msgid "Mine"
+msgstr "Minha"
+
+#. Translators: A notice, with an Undo button, after a palette was chosen on the Colors page. {name} is the palette's name.
+#: src/app.rs:9530
+msgid "Now in use: {name}"
+msgstr "Agora em uso: {name}"
+
+#. Translators: The name of a palette added from a file that gave it none.
+#: src/app.rs:9622
+msgid "Imported"
+msgstr "Importada"
+
+#. Translators: A notice after a palette was added from a file on the Colors page. {name} is its name.
+#: src/app.rs:9629
+msgid "Palette added: {name}"
+msgstr "Paleta adicionada: {name}"
+
+#. Translators: A notice after Export this palette… saved it.
+#: src/app.rs:4761
+msgid "Palette saved"
+msgstr "Paleta salva"
+
+#. Translators: A notice: Export this palette… could not save its file.
+#: src/app.rs:4766
+msgid "Could not save the palette"
+msgstr "Não foi possível salvar a paleta"
+
+#. Translators: A notice: the file chosen with Import a file… on the Colors page could not be read.
+#: src/app.rs:4758
+msgid "Could not read that file"
+msgstr "Não foi possível ler esse arquivo"
+
+#. Translators: The title of the dialog Import a file… opens on the Colors page.
+#: src/app.rs:21287
+msgid "Choose a palette file"
+msgstr "Escolha um arquivo de paleta"
+
+#. Translators: The title of the dialog Export this palette… opens on the Colors page.
+#: src/app.rs:21301
+msgid "Save the palette"
+msgstr "Salvar a paleta"
+
+#. Translators: A palette's file was refused. {size} is the most it may be, such as 256 KB.
+#: src/ui/colours.rs:212
+msgid "That file is too big for a palette: {size} at most."
+msgstr "Esse arquivo é grande demais para uma paleta: no máximo {size}."
+
+#. Translators: A file chosen with Import a file… on the Colors page is not a palette saved by Sirensong.
+#: src/ui/colours.rs:216
+msgid "That file isn't a Sirensong palette."
+msgstr "Esse arquivo não é uma paleta do Sirensong."
+
+#. Translators: A palette's file was refused. {count} is the most characters its name may have.
+#: src/ui/colours.rs:221
+msgid "That palette's name is too long: {count} characters at most."
+msgstr "O nome dessa paleta é longo demais: no máximo {count} caracteres."
+
+#. Translators: A palette's file was refused. {count} is the most colors it may hold.
+#: src/ui/colours.rs:226
+msgid "That palette holds too many colors: {count} at most."
+msgstr "Essa paleta tem cores demais: no máximo {count}."
+
+#. Translators: A palette's file was refused: it gives a color to something that is neither a folder nor a playlist.
+#: src/ui/colours.rs:232
+msgid "That palette colors something that isn't a folder or a playlist."
+msgstr "Essa paleta colore algo que não é uma pasta nem uma playlist."
+
+#. Translators: A palette's file was refused: a color in it is not written as a hexadecimal code. Keep #E85AB4 as it is.
+#: src/ui/colours.rs:239
+msgid "That palette has a color that isn't a code such as #E85AB4."
+msgstr "Essa paleta tem uma cor que não é um código como #E85AB4."

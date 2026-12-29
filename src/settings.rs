@@ -394,6 +394,16 @@ pub fn remember_colour(recent: &mut Vec<String>, colour: &str) {
     recent.truncate(RECENT_COLOURS);
 }
 
+/// A palette saved on the Colors page (round 173): a name, and the colors
+/// of their own it gives folders and playlists, as `#RRGGBB` under the keys
+/// of [`Settings::item_colours`].
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedPalette {
+    pub name: String,
+    pub colours: std::collections::BTreeMap<String, String>,
+}
+
 /// How one pane shows the Library: as rows, cards or the map, and the
 /// map's layout when it has one of its own.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1223,6 +1233,13 @@ pub struct Settings {
     /// The colours last chosen with Color…, the newest first, eight at
     /// most ([`remember_colour`]).
     pub recent_colours: Vec<String>,
+    /// Palettes saved on the Colors page (round 173): each a whole
+    /// coloring of the Library, a name and the colors of their own it gives,
+    /// keyed as in [`Settings::item_colours`].
+    pub colour_palettes: Vec<SavedPalette>,
+    /// The name of the saved palette in use, which keeps the colors as they
+    /// are when another is chosen; none after a built-in one.
+    pub colour_palette_in_use: Option<String>,
     /// Keep Sirensong custom order in step with Spotify's: what Spotify's
     /// tree holds (playlists and folders) moves on both.
     pub library_sync: bool,
@@ -1521,6 +1538,8 @@ impl Default for Settings {
             library_trees: Default::default(),
             item_colours: std::collections::BTreeMap::new(),
             recent_colours: Vec::new(),
+            colour_palettes: Vec::new(),
+            colour_palette_in_use: None,
             library_sync: true,
             library_conflicts: LibraryConflicts::Ask,
             search_default: crate::model::SearchFilter::All,
@@ -2698,6 +2717,28 @@ mod tests {
         let restored: Settings = serde_json::from_str(&json).unwrap();
         assert_eq!(restored.item_colours, settings.item_colours);
         assert_eq!(restored.recent_colours, settings.recent_colours);
+        assert!(restored == settings);
+    }
+
+    /// Saved palettes and the one in use are kept (round 173); a settings
+    /// file from before has none, and keeps its own colors.
+    #[test]
+    fn colour_palettes_round_trip_and_older_settings_have_none() {
+        let old: Settings =
+            serde_json::from_str(r##"{"item_colours":{"folder:f1":"#E85AB4"}}"##).unwrap();
+        assert!(old.colour_palettes.is_empty());
+        assert_eq!(old.colour_palette_in_use, None);
+        assert_eq!(old.item_colours["folder:f1"], "#E85AB4");
+        let mut settings = Settings::default();
+        settings.colour_palettes.push(super::SavedPalette {
+            name: "Mine".into(),
+            colours: [("folder:f1".to_string(), "#E85AB4".to_string())].into(),
+        });
+        settings.colour_palette_in_use = Some("Mine".into());
+        let json = serde_json::to_string(&settings).unwrap();
+        let restored: Settings = serde_json::from_str(&json).unwrap();
+        assert_eq!(restored.colour_palettes, settings.colour_palettes);
+        assert_eq!(restored.colour_palette_in_use.as_deref(), Some("Mine"));
         assert!(restored == settings);
     }
 

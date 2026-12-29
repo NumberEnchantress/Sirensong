@@ -61,6 +61,7 @@ fn category_icon(category: SettingsCategory) -> Icon {
         SettingsCategory::LibraryHome => Icon::Library,
         SettingsCategory::Search => Icon::Search,
         SettingsCategory::Look => Icon::Brush,
+        SettingsCategory::Colors => Icon::Palette,
         SettingsCategory::Privacy => Icon::EyeOff,
         SettingsCategory::System => Icon::Monitor,
     }
@@ -2523,7 +2524,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         take(&mut playback_rows, 12),
     ];
 
-    // Six categories, one shown at a time, chosen from a list beside them
+    // Seven categories, one shown at a time, chosen from a list beside them
     // (above them in a narrow window). A search looks through every one, and
     // shows each match under its category's name.
     let category = app.settings_category;
@@ -5065,6 +5066,48 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 });
             }
         });
+    }
+
+    // The Colors page (round 173): every folder and playlist, and palettes.
+    // Translators: A section on the Colors page in Settings: every folder
+    // and playlist of the Library, with its color.
+    let colour_items = gettext(locale, "Folders and playlists");
+    let colour_items_rows = [RowText::new(
+        colour_items.clone(),
+        gettext(
+            locale,
+            // Translators: What the section Folders and playlists on the Colors page holds.
+            "Every folder and playlist in the Library, with its color: its own, or the automatic one from the map's rainbow. Press a color to change it, or tick several to color them at once.",
+        ),
+    )];
+    // Translators: A section on the Colors page in Settings: whole colorings
+    // of the Library, kept to switch between and share.
+    let palettes_title = gettext(locale, "Palettes");
+    let palettes_rows = [RowText::new(
+        palettes_title.clone(),
+        gettext(
+            locale,
+            // Translators: What the section Palettes on the Colors page holds.
+            "A palette is a whole coloring of the Library. Press one to use it; the colors in use are kept first, so nothing is lost. Save the colors as a new palette, or import and export palettes as files.",
+        ),
+    )];
+    let colours_shown = shows(SettingsCategory::Colors)
+        && (section_matches(&needle, &colour_items, &colour_items_rows)
+            || section_matches(&needle, &palettes_title, &palettes_rows));
+    if colours_shown {
+        any_visible = true;
+        heading.show(ui, &palette, locale, SettingsCategory::Colors);
+        let rows = super::colours::rows(app);
+        if section_matches(&needle, &colour_items, &colour_items_rows) {
+            section(ui, &palette, &colour_items, |ui| {
+                super::colours::items(app, ui, &rows);
+            });
+        }
+        if section_matches(&needle, &palettes_title, &palettes_rows) {
+            section(ui, &palette, &palettes_title, |ui| {
+                super::colours::palettes(app, ui, &rows);
+            });
+        }
     }
 
     if shows(SettingsCategory::Privacy) && section_matches(&needle, &history_title, &history_rows) {

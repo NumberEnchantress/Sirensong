@@ -6980,3 +6980,175 @@ msgstr "칠한 항목: {count}"
 #: src/ui/item_colour.rs:157
 msgid "Paint color"
 msgstr "칠할 색상"
+
+#. Translators: A category of Settings: the colors of folders and playlists, and palettes.
+#: src/model.rs:1293
+msgid "Colors"
+msgstr "색상"
+
+#. Translators: A section on the Colors page in Settings: every folder and playlist of the Library, with its color.
+#: src/ui/settings.rs:5074
+msgid "Folders and playlists"
+msgstr "폴더 및 플레이리스트"
+
+#. Translators: What the section Folders and playlists on the Colors page holds.
+#: src/ui/settings.rs:5080
+msgid "Every folder and playlist in the Library, with its color: its own, or the automatic one from the map's rainbow. Press a color to change it, or tick several to color them at once."
+msgstr "보관함의 모든 폴더와 플레이리스트, 그리고 그 색상(직접 지정한 색상 또는 지도의 무지개에서 자동으로 정해진 색상). 색상을 눌러 바꾸거나, 여러 개를 선택해 한 번에 색을 지정하세요."
+
+#. Translators: A section on the Colors page in Settings: whole colorings of the Library, kept to switch between and share.
+#: src/ui/settings.rs:5085
+msgid "Palettes"
+msgstr "팔레트"
+
+#. Translators: What the section Palettes on the Colors page holds.
+#: src/ui/settings.rs:5091
+msgid "A palette is a whole coloring of the Library. Press one to use it; the colors in use are kept first, so nothing is lost. Save the colors as a new palette, or import and export palettes as files."
+msgstr "팔레트는 보관함 전체의 색상 구성입니다. 하나를 누르면 사용합니다. 사용 중인 색상은 먼저 보관되므로 아무것도 잃지 않습니다. 색상을 새 팔레트로 저장하거나 팔레트를 파일로 가져오고 내보낼 수 있습니다."
+
+#. Translators: On the Colors page, while the Library has no folder or playlist to color.
+#: src/ui/colours.rs:338
+msgid "No folders or playlists yet."
+msgstr "아직 폴더나 플레이리스트가 없습니다."
+
+#. Translators: On the Colors page: how many folders and playlists are ticked to color at once.
+#: src/ui/colours.rs:380
+msgid "Selected: {count}"
+msgstr "선택됨: {count}"
+
+#. Translators: On the Colors page: opens the color panel, and the color chosen there goes to every folder and playlist ticked.
+#: src/ui/colours.rs:388
+msgid "Color selected…"
+msgstr "선택 항목 색 지정…"
+
+#. Translators: On the Colors page: unticks every folder and playlist.
+#: src/ui/colours.rs:405
+msgid "Clear selection"
+msgstr "선택 해제"
+
+#. Translators: For screen readers: the box that ticks a folder or a playlist on the Colors page, to color several at once. {name} is its name.
+#: src/ui/colours.rs:435
+msgid "Select {name}"
+msgstr "{name} 선택"
+
+#. Translators: On the Colors page: the card of the palette in use. {name} is its name.
+#: src/ui/colours.rs:655
+msgid "{name} (in use)"
+msgstr "{name} (사용 중)"
+
+#. Translators: A built-in palette of warm colors on the Colors page.
+#: src/ui/colours.rs:106
+msgid "Sunset"
+msgstr "노을"
+
+#. Translators: A built-in palette of pale blues and greens on the Colors page.
+#: src/ui/colours.rs:108
+msgid "Sea glass"
+msgstr "바다 유리"
+
+#. Translators: A palette on the Colors page that takes every color of its own away, so the map's rainbow colors everything.
+#: src/ui/colours.rs:111
+msgid "Automatic (the rainbow)"
+msgstr "자동(무지개)"
+
+#. Translators: The name offered for a palette saved on the Colors page. {number} counts the palettes.
+#: src/ui/colours.rs:145
+msgid "Palette {number}"
+msgstr "팔레트 {number}"
+
+#. Translators: On the Colors page: keeps the colors there are now as a palette of their own, which is then in use.
+#: src/ui/colours.rs:789
+msgid "Save as new palette"
+msgstr "새 팔레트로 저장"
+
+#. Translators: On the Colors page: adds a palette from a file, without using it yet.
+#: src/ui/colours.rs:807
+msgid "Import a file…"
+msgstr "파일 가져오기…"
+
+#. Translators: In a saved palette's menu on the Colors page: saves it as a file, to keep or share.
+#: src/ui/colours.rs:746
+msgid "Export this palette…"
+msgstr "이 팔레트 내보내기…"
+
+#. Translators: In a saved palette's menu on the Colors page, once Delete was pressed: pressed again, it deletes it.
+#: src/ui/colours.rs:755
+msgctxt "palette"
+msgid "Delete?"
+msgstr "삭제할까요?"
+
+#. Translators: The name a palette is saved under on the Colors page when another is chosen and the colors there were in none.
+#: src/ui/colours.rs:975
+msgctxt "palette"
+msgid "Mine"
+msgstr "내 팔레트"
+
+#. Translators: A notice, with an Undo button, after a palette was chosen on the Colors page. {name} is the palette's name.
+#: src/app.rs:9530
+msgid "Now in use: {name}"
+msgstr "현재 사용 중: {name}"
+
+#. Translators: The name of a palette added from a file that gave it none.
+#: src/app.rs:9622
+msgid "Imported"
+msgstr "가져온 팔레트"
+
+#. Translators: A notice after a palette was added from a file on the Colors page. {name} is its name.
+#: src/app.rs:9629
+msgid "Palette added: {name}"
+msgstr "팔레트 추가됨: {name}"
+
+#. Translators: A notice after Export this palette… saved it.
+#: src/app.rs:4761
+msgid "Palette saved"
+msgstr "팔레트를 저장했습니다"
+
+#. Translators: A notice: Export this palette… could not save its file.
+#: src/app.rs:4766
+msgid "Could not save the palette"
+msgstr "팔레트를 저장할 수 없습니다"
+
+#. Translators: A notice: the file chosen with Import a file… on the Colors page could not be read.
+#: src/app.rs:4758
+msgid "Could not read that file"
+msgstr "그 파일을 읽을 수 없습니다"
+
+#. Translators: The title of the dialog Import a file… opens on the Colors page.
+#: src/app.rs:21287
+msgid "Choose a palette file"
+msgstr "팔레트 파일 선택"
+
+#. Translators: The title of the dialog Export this palette… opens on the Colors page.
+#: src/app.rs:21301
+msgid "Save the palette"
+msgstr "팔레트 저장"
+
+#. Translators: A palette's file was refused. {size} is the most it may be, such as 256 KB.
+#: src/ui/colours.rs:212
+msgid "That file is too big for a palette: {size} at most."
+msgstr "그 파일은 팔레트로 쓰기에 너무 큽니다. 최대 {size}입니다."
+
+#. Translators: A file chosen with Import a file… on the Colors page is not a palette saved by Sirensong.
+#: src/ui/colours.rs:216
+msgid "That file isn't a Sirensong palette."
+msgstr "그 파일은 Sirensong 팔레트가 아닙니다."
+
+#. Translators: A palette's file was refused. {count} is the most characters its name may have.
+#: src/ui/colours.rs:221
+msgid "That palette's name is too long: {count} characters at most."
+msgstr "그 팔레트의 이름이 너무 깁니다. 최대 {count}자입니다."
+
+#. Translators: A palette's file was refused. {count} is the most colors it may hold.
+#: src/ui/colours.rs:226
+msgid "That palette holds too many colors: {count} at most."
+msgstr "그 팔레트에 색상이 너무 많습니다. 최대 {count}개입니다."
+
+#. Translators: A palette's file was refused: it gives a color to something that is neither a folder nor a playlist.
+#: src/ui/colours.rs:232
+msgid "That palette colors something that isn't a folder or a playlist."
+msgstr "그 팔레트는 폴더나 플레이리스트가 아닌 항목에 색을 지정합니다."
+
+#. Translators: A palette's file was refused: a color in it is not written as a hexadecimal code. Keep #E85AB4 as it is.
+#: src/ui/colours.rs:239
+msgid "That palette has a color that isn't a code such as #E85AB4."
+msgstr "그 팔레트에 #E85AB4 같은 코드가 아닌 색상이 있습니다."

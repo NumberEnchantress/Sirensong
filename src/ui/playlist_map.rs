@@ -761,6 +761,16 @@ pub(crate) fn folder_colours(app: &App) -> HashMap<String, Color32> {
         .collect()
 }
 
+/// The colour each of the map's `rows` is drawn in: its own, or the one
+/// the map gives it, its share of the rainbow or its folder's (round 173,
+/// for the Colors page). `None` where it has none.
+pub(crate) fn row_colours(app: &App, rows: &[super::sidebar::MapRow]) -> Vec<Option<Color32>> {
+    row_tints(app, rows)
+        .into_iter()
+        .map(|tint| tint_colour(tint, &app.palette))
+        .collect()
+}
+
 /// The colour the map would give the folder or playlist with the key `key`
 /// had it no colour of its own: its share of the rainbow, or its folder's.
 /// `None` where it has none, outside where the colours start.

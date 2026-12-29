@@ -35,6 +35,9 @@ pub(crate) struct Open {
     /// Set when it chooses the paint color of a Library pane rather than
     /// an item's own: whether that pane is pane 1, the middle.
     pub(crate) paint: Option<bool>,
+    /// Set when it colors several at once, from the Colors page (round
+    /// 173): the key of each; `key` is then empty.
+    pub(crate) keys: Vec<String>,
 }
 
 /// How long Paste waits for the clipboard, in seconds.
@@ -118,6 +121,15 @@ fn current(app: &App, open: &Open) -> Option<Color32> {
             .paint_in(middle)
             .and_then(|paint| paint.colour.as_deref())
             .and_then(parse_colour),
+        None if !open.keys.is_empty() => {
+            // Their own color while they all have the same.
+            let mut own = open
+                .keys
+                .iter()
+                .map(|key| super::playlist_map::own_colour(&app.settings, key));
+            let first = own.next().flatten();
+            own.all(|colour| colour == first).then_some(first).flatten()
+        }
         None => super::playlist_map::own_colour(&app.settings, &open.key),
     }
 }
@@ -142,6 +154,30 @@ pub(crate) fn open(app: &mut App, ctx: &egui::Context, key: String, name: String
         automatic,
         frame: ctx.cumulative_frame_nr(),
         paint: None,
+        keys: Vec::new(),
+    };
+    show_open(ctx, open);
+}
+
+/// Opens the panel for the folders and playlists kept under `keys`, titled
+/// `title`, beside `anchor`: Color selected… on the Colors page. What it
+/// chooses goes to them all, one step for Undo while it stays open.
+pub(crate) fn open_several(
+    app: &mut App,
+    ctx: &egui::Context,
+    keys: Vec<String>,
+    title: String,
+    anchor: Rect,
+) {
+    close_if_open(app, ctx);
+    let open = Open {
+        key: String::new(),
+        name: title,
+        anchor,
+        automatic: None,
+        frame: ctx.cumulative_frame_nr(),
+        paint: None,
+        keys,
     };
     show_open(ctx, open);
 }
@@ -159,6 +195,7 @@ pub(crate) fn open_for_paint(app: &mut App, ctx: &egui::Context, middle: bool, a
         automatic: None,
         frame: ctx.cumulative_frame_nr(),
         paint: Some(middle),
+        keys: Vec::new(),
     };
     show_open(ctx, open);
 }
@@ -409,7 +446,7 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
             super::widgets::menu_frame(&palette).show(ui, |ui| {
                 ui.set_width(WIDTH);
                 ui.add_space(4.0);
-                let title = if open.paint.is_some() {
+                let title = if open.paint.is_some() || !open.keys.is_empty() {
                     open.name.clone()
                 } else {
                     // Translators: The title of the panel Color… opens.
@@ -532,6 +569,11 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
                 middle,
                 colour: Some(hex(picked)),
             },
+            None if !open.keys.is_empty() => Action::SetColours {
+                keys: open.keys.clone(),
+                colour: Some(hex(picked)),
+                token: Some(open.frame),
+            },
             None => Action::SetItemColour {
                 key: open.key.clone(),
                 colour: hex(picked),
@@ -543,6 +585,11 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
             Some(middle) => Action::SetPaintColour {
                 middle,
                 colour: None,
+            },
+            None if !open.keys.is_empty() => Action::SetColours {
+                keys: open.keys.clone(),
+                colour: None,
+                token: Some(open.frame),
             },
             None => Action::ClearItemColour(open.key.clone()),
         });

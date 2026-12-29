@@ -40,3 +40,4 @@ src/window.rs
 src/ui/theme_editor.rs
 src/ui/playlist_map.rs
 src/ui/item_colour.rs
+src/ui/colours.rs

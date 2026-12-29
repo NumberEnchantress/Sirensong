@@ -1260,6 +1260,8 @@ pub enum SettingsCategory {
     Search,
     /// Appearance, Visualizers and the mini player.
     Look,
+    /// Every folder's and playlist's color, and saved palettes (round 173).
+    Colors,
     /// Vacuum, and what Sirensong keeps of what you did.
     Privacy,
     /// The window and system, the network, storage and About.
@@ -1267,11 +1269,12 @@ pub enum SettingsCategory {
 }
 
 impl SettingsCategory {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Listening,
         Self::LibraryHome,
         Self::Search,
         Self::Look,
+        Self::Colors,
         Self::Privacy,
         Self::System,
     ];
@@ -1286,12 +1289,25 @@ impl SettingsCategory {
             Self::Search => gettext(locale, "Search"),
             // Translators: A Settings category: themes, the visualizers and the mini player's skins.
             Self::Look => gettext(locale, "Look & feel"),
+            // Translators: A Settings category: the colors of folders and playlists, and saved palettes.
+            Self::Colors => gettext(locale, "Colors"),
             // Translators: A Settings category: Vacuum, and what Sirensong keeps of what you did.
             Self::Privacy => gettext(locale, "Privacy"),
             // Translators: A Settings category: the window, the network, storage and About.
             Self::System => gettext(locale, "System"),
         }
     }
+}
+
+/// A palette's card on the Colors page (round 173): a saved palette, by
+/// its name, or a built-in one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PaletteChoice {
+    Saved(String),
+    Sunset,
+    SeaGlass,
+    /// No colors of their own: the map's rainbow.
+    Automatic,
 }
 
 /// A read that takes many requests to Spotify, asked about first.
@@ -1903,6 +1919,29 @@ pub enum Action {
     ClearItemColour(String),
     /// A colour chosen with Color…, first among the recent colours.
     RememberColour(String),
+    /// Several folders and playlists at once, from the Colors page (round
+    /// 173): each kept under `keys` takes `colour`, or with none its
+    /// automatic colour. One step for Undo; a later change from the same
+    /// colour panel, `token`, joins it.
+    SetColours {
+        keys: Vec<String>,
+        colour: Option<String>,
+        token: Option<u64>,
+    },
+    /// A palette's card pressed on the Colors page: its colours become the
+    /// Library's, after the palette in use keeps the ones there now.
+    UsePalette(PaletteChoice),
+    /// The colours there now, kept as a new palette by this name, in use.
+    SavePaletteAs(String),
+    RenamePalette {
+        from: String,
+        to: String,
+    },
+    DeletePalette(String),
+    /// Asks for a palette's file to add.
+    ImportPalette,
+    /// Asks where to save the saved palette of this name as a file.
+    ExportPalette(String),
     /// Paint mode on or off in a Library pane (round 172): pane 1's, in
     /// the middle, or pane 2's.
     SetPaint {
