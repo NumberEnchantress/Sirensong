@@ -3240,7 +3240,7 @@ mod player_bar_tint_tests {
         let rect = Rect::from_min_size(pos2(10.0, 10.0), vec2(120.0, 40.0));
         let fill = Color32::from_rgb(20, 30, 40);
         let mesh = soft_box(rect, fill);
-        assert!(!mesh.indices.is_empty() && mesh.indices.len() % 3 == 0);
+        assert!(!mesh.indices.is_empty() && mesh.indices.len().is_multiple_of(3));
         assert!(mesh.indices.iter().all(|&index| (index as usize) < mesh.vertices.len()));
         let solid = fill.gamma_multiply(BOX_ALPHA);
         for vertex in &mesh.vertices {
