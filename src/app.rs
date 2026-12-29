@@ -17567,9 +17567,7 @@ impl App {
         {
             return Some(sync);
         }
-        if added_at.is_none() {
-            return None;
-        }
+        added_at?;
         changes
             .clone()
             .find(|change| change.owns_song(song, added_at))

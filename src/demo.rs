@@ -13715,9 +13715,12 @@ mod tests {
 
     /// The pane tiles follow the search field on the left of the bar, the
     /// devices tile last, then the sleep timer's moon after a gap; the
-    /// other buttons are on the right, with the version just before them, with the Library in its pane or
-    /// swapped into the middle. As the window narrows, or the interface
-    /// zoom grows, the version goes before any button does.
+    /// other buttons are on the right, with the version just before them,
+    /// with the Library in its pane or swapped into the middle. The tiles
+    /// sit between the arrows beside Back and Forward and the version, and
+    /// no two controls overlap. At the window's narrowest the field keeps
+    /// its least width, still clear of the rest. As the window narrows, or
+    /// the interface zoom grows, the version goes before any button does.
     #[test]
     fn the_pane_tiles_follow_the_field_and_the_rest_keep_right() {
         let (ctx, mut app) = accessible_app("version-place");
@@ -13725,10 +13728,10 @@ mod tests {
         app.settings.custom_titlebar = true;
         app.settings.show_version = true;
         let versions = crate::app::FORK_VERSION.to_owned();
-        // The version's left edge and the mini player button's, and the
-        // left edges of the buttons in the bar's right half, the playing
-        // device's badge among them.
-        let place = |app: &mut App, width: f32| {
+        const FIELD: &str = "What do you want to play?";
+        // Each control in the top bar, by what its label starts with, and
+        // where it stands from left to right.
+        let place = |app: &mut App, width: f32| -> Vec<(String, f64, f64)> {
             let mut output = ctx.run_ui(
                 egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(
@@ -13744,29 +13747,62 @@ mod tests {
                 .platform_output
                 .accesskit_update
                 .expect("screen-reader tree");
-            let top =
-                |node: &egui::accesskit::Node| node.bounds().filter(|bounds| bounds.y1 < 80.0);
-            // A label's text is its value on the screen-reader tree.
-            let left = |found: &dyn Fn(&str) -> bool| {
-                tree.nodes
+            let names = [
+                "Back",
+                "Forward",
+                "Undo",
+                "Redo",
+                FIELD,
+                "Queue",
+                "Lyrics",
+                "Connect to a device",
+                "Sleep timer",
+                versions.as_str(),
+                "Mini player",
+                "Settings",
+            ];
+            let mut found: Vec<(String, f64, f64)> = names
+                .iter()
+                .filter_map(|name| {
+                    // A label's text is its value on the screen-reader
+                    // tree; the bar's own is the highest of its name.
+                    tree.nodes
+                        .iter()
+                        .filter(|(_, node)| {
+                            node.label()
+                                .or(node.value())
+                                .is_some_and(|label| label.starts_with(name))
+                        })
+                        .filter_map(|(_, node)| node.bounds())
+                        .filter(|bounds| bounds.y1 < 80.0 && bounds.width() > 0.0)
+                        .min_by(|a, b| a.y0.total_cmp(&b.y0))
+                        .map(|bounds| (name.to_string(), bounds.x0, bounds.x1))
+                })
+                .collect();
+            found.sort_by(|a, b| a.1.total_cmp(&b.1));
+            found
+        };
+        let at = |found: &[(String, f64, f64)], name: &str| {
+            found
+                .iter()
+                .find(|(found, _, _)| found == name)
+                .map(|&(_, x0, x1)| (x0, x1))
+        };
+        let apart = |found: &[(String, f64, f64)], width: f32, why: &str| {
+            for pair in found.windows(2) {
+                assert!(
+                    pair[0].2 <= pair[1].1 + 0.5,
+                    "{why}, {width}: {} and {} overlap: {found:?}",
+                    pair[0].0,
+                    pair[1].0
+                );
+            }
+            assert!(
+                found
                     .iter()
-                    .filter(|(_, node)| node.label().or(node.value()).is_some_and(found))
-                    .find_map(|(_, node)| top(node))
-                    .map(|bounds| bounds.x0)
-            };
-            let version = left(&|label| label == versions);
-            let mini = left(&|label| label.starts_with("Mini player"));
-            let named = |names: &[&str]| -> Vec<f64> {
-                names
-                    .iter()
-                    .filter_map(|name| left(&|label| label == *name))
-                    .collect()
-            };
-            // The pane tiles, after the field, the moon after them, and
-            // the buttons on the right.
-            let tiles = named(&["Queue", "Lyrics", "Connect to a device", "Sleep timer"]);
-            let right = named(&["Settings"]);
-            (version, mini, (tiles, right))
+                    .all(|&(_, x0, x1)| x0 >= -0.5 && x1 <= f64::from(width) + 0.5),
+                "{why}, {width}: a control is off the bar: {found:?}"
+            );
         };
         for swapped in [false, true] {
             if swapped {
@@ -13775,36 +13811,71 @@ mod tests {
             for _ in 0..2 {
                 place(&mut app, 1280.0);
             }
-            let (version, mini, (tiles, right)) = place(&mut app, 1280.0);
-            let version = version.expect("the version is in a wide bar");
-            let mini = mini.expect("the mini player button");
-            assert_eq!(tiles.len(), 4, "swapped {swapped}: {tiles:?}");
-            assert_eq!(right.len(), 1, "swapped {swapped}: {right:?}");
+            let found = place(&mut app, 1280.0);
+            let why = format!("swapped {swapped}");
+            apart(&found, 1280.0, &why);
+            let x0 = |name: &str| at(&found, name).map(|(x0, _)| x0);
+            let version = x0(&versions).expect("the version is in a wide bar");
+            let mini = x0("Mini player").expect("the mini player button");
+            let settings = x0("Settings").expect("the Settings button");
+            let tiles: Vec<f64> = ["Queue", "Lyrics", "Connect to a device", "Sleep timer"]
+                .iter()
+                .filter_map(|name| x0(name))
+                .collect();
+            assert_eq!(tiles.len(), 4, "{why}: {found:?}");
             assert!(
                 tiles.windows(2).all(|pair| pair[0] < pair[1]),
-                "swapped {swapped}: queue, lyrics, devices, moon in order: {tiles:?}"
+                "{why}: queue, lyrics, devices, moon in order: {tiles:?}"
             );
             // The moon stands apart from the tiles that open panes: they
             // are 39 pt apart, the moon 16 pt more.
             assert!(
                 tiles[2] - tiles[1] < 45.0 && tiles[3] - tiles[2] >= 50.0,
-                "swapped {swapped}: no gap before the moon: {tiles:?}"
+                "{why}: no gap before the moon: {tiles:?}"
+            );
+            // Back, Forward and the arrows, the field, the tiles, the
+            // version, then the buttons on the right.
+            let arrows_end = ["Undo", "Redo"]
+                .iter()
+                .filter_map(|name| at(&found, name).map(|(_, x1)| x1))
+                .fold(f64::NAN, f64::max);
+            assert!(
+                !arrows_end.is_nan(),
+                "{why}: the arrows are in a wide bar: {found:?}"
+            );
+            let field = at(&found, FIELD).expect("the search field");
+            assert!(
+                arrows_end <= field.0 + 0.5 && field.1 <= tiles[0] + 0.5,
+                "{why}: the field is between the arrows and the tiles: {found:?}"
             );
             assert!(
-                tiles.iter().all(|&tile| tile < 1280.0 * 0.6),
-                "swapped {swapped}: the pane tiles at {tiles:?} keep to the left"
-            );
-            assert!(
-                right
+                tiles
                     .iter()
-                    .chain([&mini])
-                    .all(|&button| button > 1280.0 * 0.5),
-                "swapped {swapped}: {right:?} and {mini} keep to the right"
+                    .all(|&tile| arrows_end < tile && tile < version),
+                "{why}: the tiles at {tiles:?} are between the arrows and the version"
             );
             assert!(
-                tiles.iter().all(|&tile| tile < version)
-                    && right.iter().chain([&mini]).all(|&button| version < button),
-                "swapped {swapped}: the version at {version} is before the right buttons"
+                [mini, settings]
+                    .iter()
+                    .all(|&button| version < button && button > 640.0),
+                "{why}: the version at {version} is before the right buttons: {found:?}"
+            );
+            // At the window's narrowest the field keeps its least width.
+            for _ in 0..2 {
+                place(&mut app, 1280.0);
+            }
+            let narrowest = ctx
+                .data(|data| data.get_temp::<f32>(egui::Id::new("main-min-width")))
+                .unwrap_or(crate::window::MAIN_MIN_SIZE[0])
+                .max(crate::window::MAIN_MIN_SIZE[0]);
+            place(&mut app, narrowest);
+            let found = place(&mut app, narrowest);
+            apart(&found, narrowest, &why);
+            let field = at(&found, FIELD).expect("the search field at the narrowest");
+            assert!(
+                field.1 - field.0 >= 79.5,
+                "{why}: the field is {} pt wide at {narrowest}: {found:?}",
+                field.1 - field.0
             );
             // Narrower, as at a larger zoom: once the version has gone the
             // mini player button is still there.
@@ -13812,14 +13883,18 @@ mod tests {
             for width in (360..1280).rev().step_by(40) {
                 let width = width as f32;
                 place(&mut app, width);
-                let (version, mini, _) = place(&mut app, width);
-                if version.is_some() {
-                    assert!(mini.is_some(), "{width}: a button went before the version");
-                } else if mini.is_some() {
+                let found = place(&mut app, width);
+                let has = |name: &str| at(&found, name).is_some();
+                if has(&versions) {
+                    assert!(
+                        has("Mini player"),
+                        "{width}: a button went before the version"
+                    );
+                } else if has("Mini player") {
                     gone = true;
                 }
             }
-            assert!(gone, "swapped {swapped}: the version never gave way");
+            assert!(gone, "{why}: the version never gave way");
         }
         app.backend.shutdown();
     }

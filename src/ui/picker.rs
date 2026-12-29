@@ -111,13 +111,9 @@ fn action(app: &App, target: &PickTarget, choices: &Choices, chosen: Chosen) -> 
         (Chosen::Playlist(id, name), _, PickTarget::AddPlaylist(from)) => {
             Some(super::widgets::Adding::Playlist(from).action(&id, &name))
         }
-        (Chosen::Playlist(id, playlist), _, PickTarget::AddAlbum { id: album, name }) => Some(
-            super::widgets::Adding::Album {
-                id: &album,
-                name: &name,
-            }
-            .action(&id, &playlist),
-        ),
+        (Chosen::Playlist(id, playlist), _, PickTarget::AddAlbum { id: album, name }) => {
+            Some(super::widgets::Adding::Album { id: album, name }.action(&id, &playlist))
+        }
         _ => None,
     }
 }
