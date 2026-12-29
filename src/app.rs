@@ -860,13 +860,21 @@ pub struct App {
     pub(crate) page_offsets: std::collections::HashMap<String, f32>,
     /// The Settings category shown, for the session.
     pub(crate) settings_category: crate::model::SettingsCategory,
-    /// The playlists in the recycling bin, newest first (round 176).
+    /// The signed-in account's playlists in the recycling bin, newest
+    /// first (round 176).
     pub(crate) recycle_bin: Vec<crate::recycle_bin::Shown>,
-    /// Playlists on their way into the recycling bin, whether each is the
-    /// listener's own, and how each shows there until the bin is read.
+    /// The last recycling bin read asked for; a list from an earlier one,
+    /// or for another account, is dropped.
+    recycle_bin_generation: u64,
+    /// Playlists on their way into the recycling bin, by id: whether each
+    /// is the listener's own, and how each shows there until the bin is
+    /// read.
     recycling: HashMap<String, (bool, crate::recycle_bin::Shown)>,
-    /// Playlists in the recycling bin being put back.
+    /// Copies in the recycling bin being put back, by key.
     pub(crate) restoring: HashSet<String>,
+    /// Playlist versions Spotify told this session, by id: a page file on
+    /// disk gives a copy its songs only when it is of one of these.
+    live_snapshots: HashMap<String, String>,
     /// A place being returned to: the page, its offset, and the frames
     /// spent, until the page is long enough to hold it again.
     pub(crate) scroll_return: Option<(String, f32, u16)>,
@@ -1981,8 +1989,10 @@ impl App {
                 .collect(),
             settings_category: Default::default(),
             recycle_bin: Vec::new(),
+            recycle_bin_generation: 0,
             recycling: HashMap::new(),
             restoring: HashSet::new(),
+            live_snapshots: HashMap::new(),
             scroll_return: None,
             devices: Vec::new(),
             receivers: Vec::new(),
@@ -2361,9 +2371,9 @@ impl App {
         };
         app.local.volume = app.settings.volume;
         app.scan_local_files();
-        // The recycling bin is on disk; old copies go now unless it keeps
-        // them forever.
-        app.load_recycle_bin();
+        // The recycling bin is on disk, a folder an account: it is read,
+        // and old copies go unless it keeps them forever, once Spotify
+        // says who is signed in.
         // What was played here is on disk and needs nothing from the
         // network, so the tab has rows before Spotify has answered.
         app.rebuild_recents();
@@ -4676,7 +4686,7 @@ impl App {
                     Event::Accent { .. }
                         | Event::AudioCacheCleared(_)
                         | Event::Waveform { .. }
-                        | Event::RecycleBin(_)
+                        | Event::RecycleBin { .. }
                 )
                 && (self.update_source.is_github()
                     || !matches!(
@@ -4691,7 +4701,19 @@ impl App {
                 continue;
             }
             match event {
-                Event::RecycleBin(shown) => self.recycle_bin = shown,
+                Event::RecycleBin {
+                    account,
+                    generation,
+                    shown,
+                } => {
+                    // Only the last read asked for, of the account signed
+                    // in now.
+                    if generation == self.recycle_bin_generation
+                        && self.user_id() == Some(account.as_str())
+                    {
+                        self.recycle_bin = shown;
+                    }
+                }
                 Event::AudioCacheCleared(result) => {
                     self.clearing_audio_cache = false;
                     self.storage_usage.invalidate();
@@ -5948,6 +5970,31 @@ impl App {
         self.track_used.clear();
         self.copied_songs.clear();
         self.pending_pastes.clear();
+        // The recycling bin is the signed-out account's: its list, Undo on
+        // its notices, and puts back still on their way go with it, and a
+        // list or answer still to come is dropped.
+        self.recycle_bin.clear();
+        self.recycle_bin_generation += 1;
+        self.recycling.clear();
+        self.restoring.clear();
+        self.live_snapshots.clear();
+        self.toasts.retain(|toast| {
+            !matches!(
+                toast.take_back.as_deref(),
+                Some(Action::RestoreFromBin(_) | Action::RecreateFromBin(_))
+            )
+        });
+        if matches!(
+            self.dialog,
+            Some(
+                Dialog::ConfirmDeleteFromBin { .. }
+                    | Dialog::ConfirmEmptyBin { .. }
+                    | Dialog::ConfirmBinPrune { .. }
+                    | Dialog::RestoreAsNew { .. }
+            )
+        ) {
+            self.dialog = None;
+        }
     }
 
     /// Drop table-row caches whose pages are gone, and cap what remains.
@@ -9992,29 +10039,47 @@ impl App {
         true
     }
 
-    /// Reads the recycling bin again; old copies go first unless it keeps
-    /// them forever.
-    pub(crate) fn load_recycle_bin(&self) {
+    /// Reads the signed-in account's recycling bin again; old copies go
+    /// first unless it keeps them forever.
+    pub(crate) fn load_recycle_bin(&mut self) {
+        let Some(account) = self.user_id().map(str::to_string) else {
+            return;
+        };
+        self.recycle_bin_generation += 1;
         self.backend.send(Command::LoadRecycleBin {
+            account,
             prune: !self.settings.recycle_bin_forever,
+            generation: self.recycle_bin_generation,
         });
     }
 
     /// Puts a playlist in the recycling bin, then out of the library: the
     /// backend keeps a copy first and takes nothing out without one.
-    fn recycle_playlist(&mut self, id: String) {
+    /// `owned_hint` is what the question before it said, for a playlist
+    /// listed nowhere here.
+    fn recycle_playlist(&mut self, id: String, owned_hint: bool) {
         let uri = format!("spotify:playlist:{id}");
-        let known = self
+        // With nobody signed in the backend keeps nothing and takes
+        // nothing out, and says so.
+        let account = self.user_id().unwrap_or_default().to_string();
+        let listed = self
             .playlist_pages
             .get(&id)
             .and_then(|page| page.playlist.get())
             .or_else(|| self.known_playlist(&id))
-            .cloned()
-            .unwrap_or_default();
+            .cloned();
+        let known = listed.clone().unwrap_or_default();
         let owner_id = known.owner.id.clone();
-        let owned = owner_id.is_some() && owner_id.as_deref() == self.user_id();
+        let owned = if listed.is_some() {
+            owner_id.is_some() && owner_id.as_deref() == Some(account.as_str())
+        } else {
+            owned_hint
+        };
+        let now = jiff::Timestamp::now();
+        let key = crate::recycle_bin::key_for(&id, now.as_millisecond());
         let entry = crate::recycle_bin::Entry {
             id: id.clone(),
+            account,
             name: known.shown_name().into_owned(),
             description: known.description.clone().unwrap_or_default(),
             owner_id,
@@ -10023,16 +10088,21 @@ impl App {
             collaborative: known.collaborative,
             place: crate::recycle_bin::spot_in(self.shown_tree(), &uri),
             colour: self.settings.item_colours.get(&uri).cloned(),
-            deleted_at: jiff::Timestamp::now().as_second(),
+            deleted_at: now.as_second(),
             cover_url: known.images.first().map(|image| image.url.clone()),
             uri,
             ..Default::default()
         };
+        // Only a version Spotify told this session lets a page file on disk
+        // stand in for reading the songs.
+        let snapshot_id = self.live_snapshots.get(&id).cloned();
         self.recycling
-            .insert(id, (owned, crate::recycle_bin::Shown::of(&entry)));
+            .insert(id, (owned, crate::recycle_bin::Shown::of(&key, &entry)));
         self.backend.api(ApiRequest::RecyclePlaylist {
+            key,
             entry: Box::new(entry),
-            snapshot_id: known.snapshot_id,
+            snapshot_id,
+            listed: listed.is_some(),
         });
     }
 
@@ -10097,31 +10167,35 @@ impl App {
         self.place_restored(&playlist.uri, &shown.place)
     }
 
-    fn answered_restore(&mut self, id: String, result: crate::backend::ApiResult<Playlist>) {
-        self.restoring.remove(&id);
-        let shown = self.recycle_bin.iter().find(|shown| shown.id == id).cloned();
+    fn answered_restore(&mut self, key: String, result: crate::backend::ApiResult<Playlist>) {
+        // An answer for a put back nobody here is waiting on, as for an
+        // account since signed out, changes nothing.
+        if !self.restoring.remove(&key) {
+            return;
+        }
+        let shown = self.recycle_bin.iter().find(|shown| shown.key == key).cloned();
         match result {
             Ok(mut playlist) => {
-                if playlist.uri.is_empty() {
-                    playlist.uri = format!("spotify:playlist:{id}");
+                if playlist.uri.is_empty()
+                    && let Some(shown) = &shown
+                {
+                    playlist.uri = format!("spotify:playlist:{}", shown.id);
                 }
                 let gone = self.list_restored(&playlist, shown.as_ref());
-                self.recycle_bin.retain(|shown| shown.id != id);
+                self.recycle_bin.retain(|shown| shown.key != key);
                 self.load_recycle_bin();
                 // Translators: A playlist was put back from the recycling bin.
                 let restored = gettext(self.locale, "Restored");
                 self.toast(self.restored_message(&restored, gone));
             }
-            // Spotify has no playlist to follow again: it can come back only
-            // as a new one.
-            Err(crate::api::ApiError::Status {
-                status: 400 | 403 | 404 | 410,
-                ..
-            }) => {
+            // Spotify says there is no such playlist any more: it can come
+            // back only as a new one. A refusal, 400 or 403, is only that.
+            Err(error) if crate::recycle_bin::gone(&error) => {
                 self.dialog = Some(Dialog::RestoreAsNew {
                     name: shown.as_ref().map(|shown| shown.name.clone()).unwrap_or_default(),
                     local: shown.as_ref().map_or(0, |shown| shown.local),
-                    id,
+                    id: shown.as_ref().map(|shown| shown.id.clone()).unwrap_or_default(),
+                    key,
                 });
             }
             Err(error) => self.toast_error(
@@ -10134,14 +10208,19 @@ impl App {
 
     fn answered_recreate(
         &mut self,
-        id: String,
+        key: String,
         result: crate::backend::ApiResult<crate::recycle_bin::Recreated>,
     ) {
-        self.restoring.remove(&id);
-        let shown = self.recycle_bin.iter().find(|shown| shown.id == id).cloned();
+        if !self.restoring.remove(&key) {
+            return;
+        }
+        let shown = self.recycle_bin.iter().find(|shown| shown.key == key).cloned();
         match result {
             Ok(recreated) => {
-                let gone = self.list_restored(&recreated.playlist, shown.as_ref());
+                // A try going on with a playlist made before finds it
+                // listed already, where it was put.
+                let listed_before = self.saved.get(&recreated.playlist.uri) == Some(&true);
+                let gone = !listed_before && self.list_restored(&recreated.playlist, shown.as_ref());
                 self.load_recycle_bin();
                 if recreated.added < recreated.songs {
                     self.toast_error(
@@ -10155,8 +10234,18 @@ impl App {
                         .replace("{added}", &recreated.added.to_string())
                         .replace("{count}", &recreated.songs.to_string()),
                     );
+                } else if recreated.cover_missing {
+                    self.toast_error(
+                        // Translators: A playlist from the recycling bin was made again
+                        // with all its songs, but Spotify wouldn't take its cover.
+                        gettext(
+                            self.locale,
+                            "Restored as a new playlist, but its cover couldn't be put back. Its copy stays in the recycling bin, so Restore can try again.",
+                        )
+                        .into_owned(),
+                    );
                 } else {
-                    self.recycle_bin.retain(|shown| shown.id != id);
+                    self.recycle_bin.retain(|shown| shown.key != key);
                     // Translators: A playlist from the recycling bin was made again
                     // as a new playlist, since Spotify no longer had it.
                     let restored = gettext(self.locale, "Restored as a new playlist");
@@ -12728,6 +12817,9 @@ impl App {
                 result: Ok(playlist),
                 generation,
             } => {
+                if let Some(snapshot) = &playlist.snapshot_id {
+                    self.live_snapshots.insert(id.clone(), snapshot.clone());
+                }
                 if self
                     .playlist_pages
                     .get(id)
@@ -12736,10 +12828,27 @@ impl App {
                     self.reconcile_playlist_cover(id, &mut playlist.images);
                 }
             }
+            // A change here makes a new version; one partly made leaves no
+            // version known.
+            ApiResponse::PlaylistItemsChanged { id, result, .. } => match result {
+                Ok(Some(snapshot)) => {
+                    self.live_snapshots.insert(id.clone(), snapshot.clone());
+                }
+                Ok(None) | Err(_) => {
+                    self.live_snapshots.remove(id.as_str());
+                }
+            },
+            ApiResponse::PlaylistItemsPartly { id, .. } => {
+                self.live_snapshots.remove(id.as_str());
+            }
             ApiResponse::MyPlaylists {
                 result: Ok(page), ..
             } => {
                 for playlist in &mut page.items {
+                    if let Some(snapshot) = &playlist.snapshot_id {
+                        self.live_snapshots
+                            .insert(playlist.id.clone(), snapshot.clone());
+                    }
                     self.reconcile_playlist_cover(&playlist.id, &mut playlist.images);
                     // A list read over the playback session names no
                     // owners it could not look up and has no mosaic covers;
@@ -12786,6 +12895,12 @@ impl App {
                         self.request_account_caches();
                     }
                     self.user = Some(user);
+                    if changed || due {
+                        // The account's own recycling bin, read again after
+                        // signing in; old copies go now unless it keeps
+                        // them forever.
+                        self.load_recycle_bin();
+                    }
                     for page in self.open_pages() {
                         self.ensure_loaded(page);
                     }
@@ -14010,7 +14125,8 @@ impl App {
                     if !followed && let Some((_, shown)) = self.recycling.remove(&id) {
                         // In the bin at once, so Undo knows its place and
                         // color; the read after has its cover.
-                        self.recycle_bin.retain(|held| held.id != id);
+                        let key = shown.key.clone();
+                        self.recycle_bin.retain(|held| held.key != key);
                         self.recycle_bin.insert(0, shown);
                         self.load_recycle_bin();
                         self.push_toast(Toast {
@@ -14024,7 +14140,7 @@ impl App {
                             write: None,
                             retry: false,
                             undo: false,
-                            take_back: Some(Box::new(Action::RestoreFromBin(id.clone()))),
+                            take_back: Some(Box::new(Action::RestoreFromBin(key))),
                         });
                     } else {
                         self.toast(if followed {
@@ -14048,7 +14164,11 @@ impl App {
                     }
                 }
                 Err(error) => {
-                    self.recycling.remove(&id);
+                    // A copy kept for a removal that may yet have gone
+                    // through stays in the bin.
+                    if self.recycling.remove(&id).is_some() {
+                        self.load_recycle_bin();
+                    }
                     self.settle_playlist_edit(&format!("spotify:playlist:{id}"), false);
                     self.saved
                         .insert(format!("spotify:playlist:{id}"), !followed);
@@ -14085,8 +14205,8 @@ impl App {
                 };
                 self.toast_error(message.replace("{error}", &error));
             }
-            ApiResponse::BinRestored { id, result } => self.answered_restore(id, result),
-            ApiResponse::BinRecreated { id, result } => self.answered_recreate(id, result),
+            ApiResponse::BinRestored { key, result } => self.answered_restore(key, result),
+            ApiResponse::BinRecreated { key, result } => self.answered_recreate(key, result),
             ApiResponse::SavedTracks {
                 offset,
                 generation,
@@ -20044,7 +20164,7 @@ impl App {
             let id = util::uri_id(&uri).unwrap_or_default().to_string();
             if !saved {
                 // The copy is made from the listing, so before it goes.
-                self.recycle_playlist(id.clone());
+                self.recycle_playlist(id.clone(), false);
             }
             self.saved.insert(uri.clone(), saved);
             // The library list, and every list and menu reading it, shows
@@ -21020,10 +21140,16 @@ impl App {
                 }
             }
             Action::DeletePlaylist(id) => {
+                // The question asked was whether to delete the listener's
+                // own playlist, or to remove someone else's.
+                let owned = matches!(
+                    &self.dialog,
+                    Some(Dialog::ConfirmDeletePlaylist { owned: true, .. })
+                );
                 self.dialog = None;
                 let uri = format!("spotify:playlist:{id}");
                 // The copy is made from the listing, so before it goes.
-                self.recycle_playlist(id);
+                self.recycle_playlist(id, owned);
                 self.saved.insert(uri.clone(), false);
                 self.edit_playlists(PlaylistEdit {
                     uri,
@@ -21031,21 +21157,71 @@ impl App {
                     settled_by: None,
                 });
             }
-            Action::RestoreFromBin(id) => {
-                if self.restoring.insert(id.clone()) {
-                    self.backend.api(ApiRequest::RestoreFromBin { id });
+            Action::RestoreFromBin(key) => {
+                let account = self.user_id().map(str::to_string);
+                let id = self
+                    .recycle_bin
+                    .iter()
+                    .find(|shown| shown.key == key)
+                    .map(|shown| shown.id.clone());
+                if let (Some(account), Some(id)) = (account, id)
+                    && self.restoring.insert(key.clone())
+                {
+                    self.backend
+                        .api(ApiRequest::RestoreFromBin { key, id, account });
                 }
             }
-            Action::RecreateFromBin(id) => {
+            Action::RecreateFromBin(key) => {
                 self.dialog = None;
-                if self.restoring.insert(id.clone()) {
-                    self.backend.api(ApiRequest::RecreateFromBin { id });
+                if let Some(account) = self.user_id().map(str::to_string)
+                    && self.restoring.insert(key.clone())
+                {
+                    self.backend
+                        .api(ApiRequest::RecreateFromBin { key, account });
                 }
             }
-            Action::DeleteFromBin(ids) => {
+            Action::DeleteFromBin(keys) => {
                 self.dialog = None;
-                self.recycle_bin.retain(|shown| !ids.contains(&shown.id));
-                self.backend.send(Command::DeleteFromBin(ids));
+                // A copy being put back stays until that is done.
+                let keys: Vec<String> = keys
+                    .into_iter()
+                    .filter(|key| !self.restoring.contains(key))
+                    .collect();
+                if let Some(account) = self.user_id().map(str::to_string)
+                    && !keys.is_empty()
+                {
+                    self.recycle_bin.retain(|shown| !keys.contains(&shown.key));
+                    self.recycle_bin_generation += 1;
+                    self.backend.send(Command::DeleteFromBin {
+                        account,
+                        keys,
+                        generation: self.recycle_bin_generation,
+                    });
+                }
+            }
+            Action::SetRecycleBinForever { forever, confirmed } => {
+                let now = jiff::Timestamp::now().as_second();
+                let expiring = self
+                    .recycle_bin
+                    .iter()
+                    .filter(|shown| crate::recycle_bin::expired(shown.deleted_at, now))
+                    .count();
+                if !forever && !confirmed && self.settings.recycle_bin_forever && expiring > 0 {
+                    // Turning it off takes these out at once: asked first,
+                    // and Cancel keeps it on.
+                    self.dialog = Some(Dialog::ConfirmBinPrune { count: expiring });
+                } else {
+                    if matches!(self.dialog, Some(Dialog::ConfirmBinPrune { .. })) {
+                        self.dialog = None;
+                    }
+                    if self.settings.recycle_bin_forever != forever {
+                        self.settings.recycle_bin_forever = forever;
+                        self.settings_dirty = true;
+                    }
+                    if !forever {
+                        self.load_recycle_bin();
+                    }
+                }
             }
             Action::Transfer(device_id) => {
                 // The listener chose where to play instead.
@@ -28264,6 +28440,7 @@ mod tests {
 
     fn binned(id: &str, folder: Option<&str>) -> crate::recycle_bin::Shown {
         crate::recycle_bin::Shown {
+            key: format!("{id}-1"),
             id: id.into(),
             name: "Road songs".into(),
             songs: 3,
@@ -28279,9 +28456,10 @@ mod tests {
         }
     }
 
-    /// Deleting a playlist asks the backend to keep a copy first, with its
-    /// place and color; no removal goes out on its own. When it is out, the
-    /// notice offers Undo, which restores it from the bin.
+    /// Deleting a playlist asks the backend to keep a copy first, for the
+    /// account signed in, with its place and color; no removal goes out on
+    /// its own. When it is out, the notice offers Undo, which restores it
+    /// from the bin.
     #[test]
     fn a_deleted_playlist_goes_to_the_bin_and_undo_restores_it() {
         let mut app = listener_app();
@@ -28299,15 +28477,27 @@ mod tests {
         app.apply(Action::DeletePlaylist("a".into()), &ctx);
 
         let requests = app.backend.take_bin_requests();
-        let [ApiRequest::RecyclePlaylist { entry, snapshot_id }] = requests.as_slice() else {
+        let [
+            ApiRequest::RecyclePlaylist {
+                key,
+                entry,
+                snapshot_id,
+                listed,
+            },
+        ] = requests.as_slice()
+        else {
             panic!("one copy asked for, and no removal: {requests:?}");
         };
+        assert!(key.starts_with("a-"), "{key}");
         assert_eq!(entry.id, "a");
+        assert_eq!(entry.account, "alice");
         assert_eq!(entry.name, "Road songs");
         assert!(entry.owned);
+        assert!(*listed);
         assert_eq!(entry.colour.as_deref(), Some("#ff8800"));
-        assert_eq!(snapshot_id.as_deref(), Some("v9"));
+        assert_eq!(*snapshot_id, None, "a version read from disk is not told");
         assert!(entry.deleted_at > 0);
+        let key = key.clone();
 
         app.handle_api(ApiResponse::PlaylistFollowChanged {
             id: "a".into(),
@@ -28319,20 +28509,45 @@ mod tests {
             .iter()
             .find(|toast| toast.message == "Moved to the recycling bin")
             .expect("the bin notice");
-        let Some(Action::RestoreFromBin(id)) = notice.take_back.as_deref() else {
+        let Some(Action::RestoreFromBin(undo_key)) = notice.take_back.as_deref() else {
             panic!("Undo restores: {:?}", notice.take_back);
         };
-        assert_eq!(id, "a");
+        assert_eq!(undo_key, &key);
         let undo = notice.take_back.as_deref().cloned().unwrap();
         app.apply(undo, &ctx);
         assert!(matches!(
             app.backend.take_bin_requests().as_slice(),
-            [ApiRequest::RestoreFromBin { id }] if id == "a"
+            [ApiRequest::RestoreFromBin { key: asked, id, account }]
+                if asked == &key && id == "a" && account == "alice"
         ));
-        assert!(app.restoring.contains("a"));
+        assert!(app.restoring.contains(&key));
     }
 
-    /// Taking out a playlist someone else made keeps a copy too.
+    /// The version Spotify told this session goes with the copy, so a page
+    /// file of it can give the songs.
+    #[test]
+    fn a_version_told_this_session_goes_with_the_copy() {
+        let mut app = listener_app();
+        let ctx = egui::Context::default();
+        app.load_playlists();
+        let mut page = playlist_page(&["a", "b"], 0, 2);
+        page.items[0].snapshot_id = Some("v10".into());
+        app.handle_api(ApiResponse::MyPlaylists {
+            offset: 0,
+            generation: app.library.playlists_generation,
+            result: Ok(page),
+        });
+        app.backend.take_bin_requests();
+        app.apply(Action::DeletePlaylist("a".into()), &ctx);
+        assert!(matches!(
+            app.backend.take_bin_requests().as_slice(),
+            [ApiRequest::RecyclePlaylist { snapshot_id: Some(snapshot), .. }] if snapshot == "v10"
+        ));
+    }
+
+    /// Taking out a playlist someone else made keeps a copy too. One
+    /// listed nowhere here goes with what the question said, and the
+    /// backend reads its name and cover.
     #[test]
     fn removing_a_followed_playlist_keeps_a_copy_first() {
         let mut app = listener_app();
@@ -28346,6 +28561,25 @@ mod tests {
             panic!("a copy, not a removal: {requests:?}");
         };
         assert!(!entry.owned);
+
+        app.dialog = Some(Dialog::ConfirmDeletePlaylist {
+            id: "elsewhere".into(),
+            name: "Night drive".into(),
+            owned: true,
+        });
+        app.apply(Action::DeletePlaylist("elsewhere".into()), &ctx);
+        let requests = app.backend.take_bin_requests();
+        let [ApiRequest::RecyclePlaylist { entry, listed, .. }] = requests.as_slice() else {
+            panic!("a copy: {requests:?}");
+        };
+        assert!(entry.owned, "as the question said");
+        assert!(!listed);
+        app.handle_api(ApiResponse::PlaylistNotRecycled {
+            id: "elsewhere".into(),
+            error: "disk full".into(),
+        });
+        assert!(app.toasts.iter().any(|toast| toast.message
+            == "Couldn't keep a copy in the recycling bin, so the playlist wasn't deleted: disk full"));
     }
 
     /// With no copy kept, nothing was taken out: the playlist is listed
@@ -28384,9 +28618,9 @@ mod tests {
         });
         app.receive_rootlist(folder_tree());
         app.recycle_bin = vec![binned("c", Some("f1"))];
-        app.restoring.insert("c".into());
+        app.restoring.insert("c-1".into());
         app.handle_api(ApiResponse::BinRestored {
-            id: "c".into(),
+            key: "c-1".into(),
             result: Ok(Playlist {
                 id: "c".into(),
                 uri: "spotify:playlist:c".into(),
@@ -28417,8 +28651,9 @@ mod tests {
         let mut app = folder_app();
         app.receive_rootlist(folder_tree());
         app.recycle_bin = vec![binned("c", Some("gone"))];
+        app.restoring.insert("c-1".into());
         app.handle_api(ApiResponse::BinRestored {
-            id: "c".into(),
+            key: "c-1".into(),
             result: Ok(Playlist {
                 id: "c".into(),
                 uri: "spotify:playlist:c".into(),
@@ -28433,15 +28668,34 @@ mod tests {
         );
     }
 
-    /// Spotify refusing to follow again asks to restore as a new playlist;
-    /// yes sends the remake.
+    /// Spotify saying the playlist is gone asks to restore as a new
+    /// playlist; yes sends the remake. A refusal is only a failure, and
+    /// the copy stays.
     #[test]
-    fn a_refused_restore_offers_a_new_playlist() {
+    fn a_gone_playlist_offers_a_new_one_and_a_refusal_does_not() {
         let mut app = listener_app();
         let ctx = egui::Context::default();
         app.recycle_bin = vec![binned("c", None)];
+        for status in [400, 403] {
+            app.restoring.insert("c-1".into());
+            app.handle_api(ApiResponse::BinRestored {
+                key: "c-1".into(),
+                result: Err(crate::api::ApiError::Status {
+                    status,
+                    message: "No".into(),
+                }),
+            });
+            assert!(app.dialog.is_none(), "{status}");
+            assert!(app.restoring.is_empty());
+        }
+        assert!(
+            app.toasts
+                .iter()
+                .any(|toast| toast.message.starts_with("Couldn't restore the playlist"))
+        );
+        app.restoring.insert("c-1".into());
         app.handle_api(ApiResponse::BinRestored {
-            id: "c".into(),
+            key: "c-1".into(),
             result: Err(crate::api::ApiError::Status {
                 status: 404,
                 message: "Not found".into(),
@@ -28449,25 +28703,27 @@ mod tests {
         });
         assert!(matches!(
             &app.dialog,
-            Some(Dialog::RestoreAsNew { id, name, local: 1 }) if id == "c" && name == "Road songs"
+            Some(Dialog::RestoreAsNew { key, id, name, local: 1 })
+                if key == "c-1" && id == "c" && name == "Road songs"
         ));
         assert_eq!(app.recycle_bin.len(), 1, "still in the bin");
         app.backend.take_bin_requests();
-        app.apply(Action::RecreateFromBin("c".into()), &ctx);
+        app.apply(Action::RecreateFromBin("c-1".into()), &ctx);
         assert!(app.dialog.is_none());
         assert!(matches!(
             app.backend.take_bin_requests().as_slice(),
-            [ApiRequest::RecreateFromBin { id }] if id == "c"
+            [ApiRequest::RecreateFromBin { key, account }] if key == "c-1" && account == "alice"
         ));
     }
 
-    /// A remake that took only some songs keeps its copy and says how many.
+    /// A remake that took only some songs keeps its copy and says how many;
+    /// one missing only its cover says that.
     #[test]
     fn a_partly_remade_playlist_keeps_its_copy() {
         let mut app = listener_app();
         app.recycle_bin = vec![binned("c", None)];
-        app.handle_api(ApiResponse::BinRecreated {
-            id: "c".into(),
+        let remade = |added: usize, cover_missing: bool| ApiResponse::BinRecreated {
+            key: "c-1".into(),
             result: Ok(crate::recycle_bin::Recreated {
                 playlist: Playlist {
                     id: "new".into(),
@@ -28475,11 +28731,14 @@ mod tests {
                     ..Playlist::default()
                 },
                 songs: 2,
-                added: 1,
+                added,
                 local: 1,
                 error: None,
+                cover_missing,
             }),
-        });
+        };
+        app.restoring.insert("c-1".into());
+        app.handle_api(remade(1, false));
         assert_eq!(app.recycle_bin.len(), 1);
         assert!(app.toasts.iter().any(|toast| toast.message
             == "Restored as a new playlist, but only 1 of 2 songs went in. Its copy stays in the recycling bin."));
@@ -28487,9 +28746,18 @@ mod tests {
             app.settings.item_colours.get("spotify:playlist:new").map(String::as_str),
             Some("#ff8800")
         );
+        app.restoring.insert("c-1".into());
+        app.handle_api(remade(2, true));
+        assert_eq!(app.recycle_bin.len(), 1);
+        assert!(app.toasts.iter().any(|toast| toast.message
+            == "Restored as a new playlist, but its cover couldn't be put back. Its copy stays in the recycling bin, so Restore can try again."));
+        // An answer nobody waits for changes nothing.
+        app.handle_api(remade(2, false));
+        assert_eq!(app.recycle_bin.len(), 1);
     }
 
-    /// Off, the bin drops old copies when read; on, never.
+    /// Off, the bin drops old copies when read; on, never. Turning it off
+    /// with old copies in it asks first, and Cancel keeps it on.
     #[test]
     fn the_bin_prunes_only_when_not_kept_forever() {
         let mut app = listener_app();
@@ -28499,19 +28767,140 @@ mod tests {
             Action::SetSettingsCategory(crate::model::SettingsCategory::RecyclingBin),
             &ctx,
         );
-        app.settings.recycle_bin_forever = false;
-        app.load_recycle_bin();
+        let now = jiff::Timestamp::now().as_second();
+        let mut old = binned("old", None);
+        old.deleted_at = now - 91 * 24 * 60 * 60;
+        let mut recent = binned("recent", None);
+        recent.deleted_at = now - 24 * 60 * 60;
+        app.recycle_bin = vec![recent.clone(), old];
+        app.apply(
+            Action::SetRecycleBinForever {
+                forever: false,
+                confirmed: false,
+            },
+            &ctx,
+        );
+        assert!(matches!(app.dialog, Some(Dialog::ConfirmBinPrune { count: 1 })));
+        assert!(app.settings.recycle_bin_forever, "on until said yes");
+        app.apply(Action::CloseDialog, &ctx);
+        assert!(app.settings.recycle_bin_forever, "Cancel keeps it on");
+        app.apply(
+            Action::SetRecycleBinForever {
+                forever: false,
+                confirmed: true,
+            },
+            &ctx,
+        );
+        assert!(!app.settings.recycle_bin_forever);
+        assert!(app.dialog.is_none());
+        app.apply(
+            Action::SetRecycleBinForever {
+                forever: true,
+                confirmed: false,
+            },
+            &ctx,
+        );
+        // Nothing old to go: off without asking.
+        app.recycle_bin = vec![recent];
+        app.apply(
+            Action::SetRecycleBinForever {
+                forever: false,
+                confirmed: false,
+            },
+            &ctx,
+        );
+        assert!(app.dialog.is_none());
+        assert!(!app.settings.recycle_bin_forever);
         app.recycle_bin = vec![binned("x", None), binned("y", None)];
-        app.apply(Action::DeleteFromBin(vec!["x".into()]), &ctx);
+        app.apply(Action::DeleteFromBin(vec!["x-1".into()]), &ctx);
         assert_eq!(
             app.backend.take_bin_commands(),
             [
                 (Some(false), Vec::new()),
                 (Some(true), Vec::new()),
-                (None, vec!["x".to_string()]),
+                (Some(true), Vec::new()),
+                (None, vec!["x-1".to_string()]),
             ]
         );
         assert_eq!(app.recycle_bin.len(), 1, "gone from the page at once");
+    }
+
+    /// Empty deletes the copies listed when it asked, never one being put
+    /// back.
+    #[test]
+    fn emptying_the_bin_deletes_what_it_asked_about() {
+        let mut app = listener_app();
+        let ctx = egui::Context::default();
+        app.recycle_bin = vec![binned("x", None), binned("y", None)];
+        app.restoring.insert("y-1".into());
+        app.backend.take_bin_commands();
+        app.apply(
+            Action::DeleteFromBin(vec!["x-1".into(), "y-1".into()]),
+            &ctx,
+        );
+        assert_eq!(
+            app.backend.take_bin_commands(),
+            [(None, vec!["x-1".to_string()])]
+        );
+        assert_eq!(app.recycle_bin.len(), 1);
+    }
+
+    /// A list for an earlier read, or for another account, is dropped;
+    /// signing out takes the bin, its Undo and puts back on their way with
+    /// it.
+    #[test]
+    fn the_bin_belongs_to_the_account_signed_in() {
+        let mut app = listener_app();
+        let ctx = egui::Context::default();
+        app.load_recycle_bin();
+        let asked = app.recycle_bin_generation;
+        app.load_recycle_bin();
+        let list = |account: &str, generation: u64| crate::backend::Event::RecycleBin {
+            account: account.into(),
+            generation,
+            shown: vec![binned("x", None)],
+        };
+        app.handle_backend_events(vec![list("alice", asked)]);
+        assert!(app.recycle_bin.is_empty(), "an earlier read");
+        app.handle_backend_events(vec![list("someone-else", app.recycle_bin_generation)]);
+        assert!(app.recycle_bin.is_empty(), "another account");
+        app.handle_backend_events(vec![list("alice", app.recycle_bin_generation)]);
+        assert_eq!(app.recycle_bin.len(), 1);
+
+        app.restoring.insert("x-1".into());
+        app.push_toast(Toast {
+            message: "Moved to the recycling bin".into(),
+            kind: ToastKind::Info,
+            created: Instant::now(),
+            write: None,
+            retry: false,
+            undo: false,
+            take_back: Some(Box::new(Action::RestoreFromBin("x-1".into()))),
+        });
+        app.dialog = Some(Dialog::ConfirmEmptyBin {
+            keys: vec!["x-1".into()],
+        });
+        let generation = app.recycle_bin_generation;
+        app.handle_auth(AuthStatus::SignedOut);
+        assert!(app.recycle_bin.is_empty());
+        assert!(app.restoring.is_empty());
+        assert!(app.dialog.is_none());
+        assert!(app.recycle_bin_generation > generation);
+        assert!(app.toasts.iter().all(|toast| toast.take_back.is_none()));
+        // A put back answered after signing out changes nothing.
+        app.handle_api(ApiResponse::BinRestored {
+            key: "x-1".into(),
+            result: Ok(Playlist {
+                id: "x".into(),
+                uri: "spotify:playlist:x".into(),
+                ..Playlist::default()
+            }),
+        });
+        assert!(!app.toasts.iter().any(|toast| toast.message == "Restored"));
+        // With nobody signed in, Undo and the bin send nothing.
+        app.backend.take_bin_requests();
+        app.apply(Action::RestoreFromBin("x-1".into()), &ctx);
+        assert!(app.backend.take_bin_requests().is_empty());
     }
 
     fn played(uri: &str) -> crate::api::models::PlayHistory {

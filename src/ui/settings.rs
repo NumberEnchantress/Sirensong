@@ -5894,12 +5894,14 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         section(ui, &palette, &bin_title, |ui| {
             filtered_row(ui, &palette, &needle, &bin_title, &bin_rows[0], |ui| {
                 let keep = gettext(locale, "Keep deleted playlists forever");
-                if widgets::switch(ui, &palette, &keep, &mut app.settings.recycle_bin_forever)
-                    .changed()
-                {
-                    changed = true;
-                    // Off, copies older than 90 days go now.
-                    app.load_recycle_bin();
+                let mut forever = app.settings.recycle_bin_forever;
+                if widgets::switch(ui, &palette, &keep, &mut forever).changed() {
+                    // Off, copies older than 90 days go now: asked first
+                    // when there are any.
+                    app.actions.push(Action::SetRecycleBinForever {
+                        forever,
+                        confirmed: false,
+                    });
                 }
             });
             filtered_row(ui, &palette, &needle, &bin_title, &bin_rows[1], |ui| {
@@ -5912,8 +5914,15 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 )
                 .clicked()
                 {
+                    // The copies listed now, but none being put back.
+                    let keys = app
+                        .recycle_bin
+                        .iter()
+                        .filter(|shown| !app.restoring.contains(&shown.key))
+                        .map(|shown| shown.key.clone())
+                        .collect();
                     app.actions
-                        .push(Action::ShowDialog(Dialog::ConfirmEmptyBin { count: bin_count }));
+                        .push(Action::ShowDialog(Dialog::ConfirmEmptyBin { keys }));
                 }
             });
             if bin_count == 0 && needle.is_empty() {
@@ -5965,7 +5974,7 @@ fn bin_entry(app: &mut App, ui: &mut egui::Ui, palette: &Palette, index: usize) 
     let Some(shown) = app.recycle_bin.get(index).cloned() else {
         return;
     };
-    let restoring = app.restoring.contains(&shown.id);
+    let restoring = app.restoring.contains(&shown.key);
     let deleted = jiff::Timestamp::from_second(shown.deleted_at)
         .map(|at| {
             at.to_zoned(jiff::tz::TimeZone::system())
@@ -6017,6 +6026,7 @@ fn bin_entry(app: &mut App, ui: &mut egui::Ui, palette: &Palette, index: usize) 
             if theme::soft_button(ui, palette, Some(Icon::Trash), &delete, false).clicked() {
                 app.actions
                     .push(Action::ShowDialog(Dialog::ConfirmDeleteFromBin {
+                        key: shown.key.clone(),
                         id: shown.id.clone(),
                         name: shown.name.clone(),
                     }));
@@ -6031,7 +6041,7 @@ fn bin_entry(app: &mut App, ui: &mut egui::Ui, palette: &Palette, index: usize) 
             if theme::soft_button(ui, palette, Some(Icon::Undo), &restore, restoring).clicked()
                 && !restoring
             {
-                app.actions.push(Action::RestoreFromBin(shown.id.clone()));
+                app.actions.push(Action::RestoreFromBin(shown.key.clone()));
             }
         });
     });

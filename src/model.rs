@@ -1358,16 +1358,28 @@ pub enum Dialog {
     },
     /// Take one playlist out of the recycling bin for good.
     ConfirmDeleteFromBin {
+        /// The copy's key.
+        key: String,
+        /// The playlist's id.
         id: String,
         name: String,
     },
-    /// Take every playlist out of the recycling bin for good.
+    /// Take every playlist out of the recycling bin for good: the copies
+    /// listed when it was asked, by key.
     ConfirmEmptyBin {
+        keys: Vec<String>,
+    },
+    /// Turning off Keep deleted playlists forever takes `count` copies
+    /// older than 90 days out of the recycling bin at once.
+    ConfirmBinPrune {
         count: usize,
     },
-    /// Spotify would not follow a playlist in the recycling bin again:
-    /// offer to make it again as a new one. `local` songs can't go in.
+    /// Spotify no longer has a playlist in the recycling bin: offer to
+    /// make it again as a new one. `local` songs can't go in.
     RestoreAsNew {
+        /// The copy's key.
+        key: String,
+        /// The playlist's id.
         id: String,
         name: String,
         local: usize,
@@ -1717,12 +1729,20 @@ pub enum Action {
         public: Option<bool>,
     },
     DeletePlaylist(String),
-    /// Put a playlist in the recycling bin back in the library.
+    /// Put a playlist in the recycling bin back in the library, by its
+    /// copy's key.
     RestoreFromBin(String),
-    /// Make a playlist in the recycling bin again as a new one.
+    /// Make a playlist in the recycling bin again as a new one, by its
+    /// copy's key.
     RecreateFromBin(String),
-    /// Take these playlists out of the recycling bin for good.
+    /// Take these copies, by key, out of the recycling bin for good.
     DeleteFromBin(Vec<String>),
+    /// Keep deleted playlists forever, or not. Turning it off asks first
+    /// when copies would go at once, unless `confirmed`.
+    SetRecycleBinForever {
+        forever: bool,
+        confirmed: bool,
+    },
     Transfer(String),
     /// Send the account to a receiver found on the local network.
     ActivateReceiver(Box<crate::zeroconf::Receiver>),

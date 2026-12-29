@@ -6476,9 +6476,10 @@ mod tests {
         use crate::model::{Dialog, SettingsCategory};
         use crate::recycle_bin::{Entry, Song, Spot};
         let (ctx, mut app) = accessible_app("settings-recycling-bin");
-        let dir = app.dirs.recycle_bin_dir();
+        let dir = app.dirs.recycle_bin_dir("demo");
         let older = Entry {
             id: "old".into(),
+            account: "demo".into(),
             uri: "spotify:playlist:old".into(),
             name: "Morning walk".into(),
             deleted_at: 1_700_000_000,
@@ -6486,6 +6487,7 @@ mod tests {
         };
         let newer = Entry {
             id: "new".into(),
+            account: "demo".into(),
             uri: "spotify:playlist:new".into(),
             name: "Road songs".into(),
             songs: vec![
@@ -6508,8 +6510,23 @@ mod tests {
             cover: true,
             ..Entry::default()
         };
-        crate::recycle_bin::keep(&dir, &older, None).unwrap();
-        crate::recycle_bin::keep(&dir, &newer, Some(&[1, 2, 3])).unwrap();
+        crate::recycle_bin::keep(&dir, "old-1", &older, None).unwrap();
+        crate::recycle_bin::keep(&dir, "new-1", &newer, Some(&[1, 2, 3])).unwrap();
+        // Another account's copy in its own folder is never listed here.
+        let theirs = Entry {
+            id: "theirs".into(),
+            account: "someone-else".into(),
+            name: "Not yours".into(),
+            deleted_at: 1_700_200_000,
+            ..Entry::default()
+        };
+        crate::recycle_bin::keep(
+            &app.dirs.recycle_bin_dir("someone-else"),
+            "theirs-1",
+            &theirs,
+            None,
+        )
+        .unwrap();
         app.apply(
             crate::model::Action::SetSettingsCategory(SettingsCategory::RecyclingBin),
             &ctx,
@@ -6568,7 +6585,8 @@ mod tests {
         );
         assert!(app.actions.iter().any(|action| matches!(
             action,
-            crate::model::Action::ShowDialog(Dialog::ConfirmDeleteFromBin { id, .. }) if id == "new"
+            crate::model::Action::ShowDialog(Dialog::ConfirmDeleteFromBin { key, id, .. })
+                if key == "new-1" && id == "new"
         )));
         let painted = view_frame(&ctx, &mut app, vec![], crate::ui::settings::show);
         // The row's title says it too; the button is the last.
@@ -6587,13 +6605,15 @@ mod tests {
         );
         assert!(app.actions.iter().any(|action| matches!(
             action,
-            crate::model::Action::ShowDialog(Dialog::ConfirmEmptyBin { count: 2 })
+            crate::model::Action::ShowDialog(Dialog::ConfirmEmptyBin { keys })
+                if keys == &["new-1", "old-1"]
         )));
+        assert!(!text.iter().any(|text| text == "Not yours"));
 
         // Emptying deletes the files.
         app.actions.clear();
         app.apply(
-            crate::model::Action::DeleteFromBin(vec!["old".into(), "new".into()]),
+            crate::model::Action::DeleteFromBin(vec!["old-1".into(), "new-1".into()]),
             &ctx,
         );
         assert!(app.recycle_bin.is_empty());
@@ -18838,11 +18858,16 @@ mod tests {
                 duplicate_uris: vec!["spotify:track:trk1".into()],
             },
             Dialog::ConfirmDeleteFromBin {
+                key: "pl1-1".into(),
                 id: "pl1".into(),
                 name: "x".into(),
             },
-            Dialog::ConfirmEmptyBin { count: 3 },
+            Dialog::ConfirmEmptyBin {
+                keys: vec!["a-1".into(), "b-1".into(), "c-1".into()],
+            },
+            Dialog::ConfirmBinPrune { count: 2 },
             Dialog::RestoreAsNew {
+                key: "pl1-1".into(),
                 id: "pl1".into(),
                 name: "x".into(),
                 local: 2,

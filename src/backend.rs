@@ -478,16 +478,29 @@ pub enum ApiRequest {
     /// of the library. Answered as `PlaylistFollowChanged`, or as
     /// `PlaylistNotRecycled` when no copy could be kept.
     RecyclePlaylist {
+        /// The new copy's key: its file name in the account's bin.
+        key: String,
+        /// Carries the account whose library the playlist is in; a backend
+        /// signed in to another keeps nothing and takes nothing out.
         entry: Box<crate::recycle_bin::Entry>,
+        /// Its version as Spotify told it this session, if it did.
         snapshot_id: Option<String>,
+        /// Whether a listing here gave its name and cover.
+        listed: bool,
     },
-    /// Follows a playlist in the recycling bin again.
+    /// Follows a playlist in the recycling bin again, or goes on making it
+    /// again as a new one when that began. Refused for another account.
     RestoreFromBin {
+        key: String,
+        /// The playlist's id, for routing.
         id: String,
+        account: String,
     },
-    /// Makes a playlist in the recycling bin again as a new one.
+    /// Makes a playlist in the recycling bin again as a new one. Refused
+    /// for another account.
     RecreateFromBin {
-        id: String,
+        key: String,
+        account: String,
     },
     SavedTracks {
         offset: u32,
@@ -766,12 +779,14 @@ pub enum ApiResponse {
         id: String,
         error: String,
     },
+    /// By the copy's key.
     BinRestored {
-        id: String,
+        key: String,
         result: ApiResult<Playlist>,
     },
+    /// By the copy's key.
     BinRecreated {
-        id: String,
+        key: String,
         result: ApiResult<crate::recycle_bin::Recreated>,
     },
     SavedTracks {
@@ -1063,13 +1078,20 @@ pub enum Command {
     RestartEngine(EngineConfig),
     /// Remove cached audio on the disk worker, keeping the active cache's accounting.
     ClearAudioCache,
-    /// Read the recycling bin; with `prune`, copies older than it keeps
-    /// go first.
+    /// Read `account`'s recycling bin; with `prune`, copies older than it
+    /// keeps go first. Answered as `Event::RecycleBin` with `generation`.
     LoadRecycleBin {
+        account: String,
         prune: bool,
+        generation: u64,
     },
-    /// Take these playlists out of the recycling bin for good.
-    DeleteFromBin(Vec<String>),
+    /// Take these copies, by key, out of `account`'s recycling bin for
+    /// good, then read it as `LoadRecycleBin` does, without pruning.
+    DeleteFromBin {
+        account: String,
+        keys: Vec<String>,
+        generation: u64,
+    },
     /// Delete the saved playlists, Liked Songs, Library, Home and lyrics.
     ClearSaved,
     /// The disk worker finished clearing cached audio.
@@ -1353,8 +1375,13 @@ pub struct LyricsRequest {
 
 pub enum Event {
     Soloist(crate::soloist::Update),
-    /// The recycling bin, newest first.
-    RecycleBin(Vec<crate::recycle_bin::Shown>),
+    /// An account's recycling bin, newest first, for the read `generation`
+    /// asked for.
+    RecycleBin {
+        account: String,
+        generation: u64,
+        shown: Vec<crate::recycle_bin::Shown>,
+    },
     AudioCacheCleared(Result<crate::storage::AudioCleared, crate::storage::ClearAudioError>),
     /// The folder picked in the local files dialog; `None` when cancelled.
     LocalFilesFolderChosen(Option<std::path::PathBuf>),
@@ -1822,16 +1849,16 @@ impl Backend {
     pub fn send(&self, command: Command) {
         #[cfg(test)]
         match &command {
-            Command::LoadRecycleBin { prune } => self
+            Command::LoadRecycleBin { prune, .. } => self
                 .bin_commands
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner())
                 .push((Some(*prune), Vec::new())),
-            Command::DeleteFromBin(ids) => self
+            Command::DeleteFromBin { keys, .. } => self
                 .bin_commands
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .push((None, ids.clone())),
+                .push((None, keys.clone())),
             _ => {}
         }
         #[cfg(test)]
@@ -1885,7 +1912,7 @@ impl Backend {
                 Command::Accent { .. }
                     | Command::ClearAudioCache
                     | Command::LoadRecycleBin { .. }
-                    | Command::DeleteFromBin(_)
+                    | Command::DeleteFromBin { .. }
                     | Command::LoadWaveform { .. }
                     | Command::StoreWaveforms(_)
                     | Command::Shutdown
@@ -2219,7 +2246,7 @@ impl Backend {
     }
 
     /// Recycling bin reads and deletions, in order: a read has whether
-    /// old copies go, a deletion its ids.
+    /// old copies go, a deletion its keys.
     #[cfg(test)]
     pub fn take_bin_commands(&self) -> Vec<(Option<bool>, Vec<String>)> {
         std::mem::take(
@@ -3287,8 +3314,16 @@ impl Worker {
                     self.replace_engine();
                 }
                 Command::ClearAudioCache => self.start_audio_cache_clear(),
-                Command::LoadRecycleBin { prune } => self.load_recycle_bin(prune, Vec::new()),
-                Command::DeleteFromBin(ids) => self.load_recycle_bin(false, ids),
+                Command::LoadRecycleBin {
+                    account,
+                    prune,
+                    generation,
+                } => self.load_recycle_bin(account, prune, Vec::new(), generation),
+                Command::DeleteFromBin {
+                    account,
+                    keys,
+                    generation,
+                } => self.load_recycle_bin(account, false, keys, generation),
                 Command::ClearSaved => {
                     let lyrics = self.dirs.lyrics_cache_dir();
                     for dir in self.dirs.account_snapshot_dirs().into_iter().chain([lyrics]) {
@@ -6435,19 +6470,31 @@ impl Worker {
         .abort_handle()
     }
 
-    /// Takes `delete` out of the recycling bin, then reads what is left.
-    fn load_recycle_bin(&self, prune: bool, delete: Vec<String>) {
-        let dir = self.dirs.recycle_bin_dir();
+    /// Takes the copies `delete` names out of `account`'s recycling bin,
+    /// then reads what is left. Only that account's folder is touched, and
+    /// only its own copies there.
+    fn load_recycle_bin(&self, account: String, prune: bool, delete: Vec<String>, generation: u64) {
+        let dir = self.dirs.recycle_bin_dir(&account);
         let events = self.events.clone();
         let waker = self.waker.clone();
         tokio::task::spawn_blocking(move || {
-            for id in &delete {
-                if let Err(error) = crate::recycle_bin::remove(&dir, id) {
+            for key in &delete {
+                let own = crate::recycle_bin::read(&dir, key)
+                    .is_ok_and(|entry| entry.account == account);
+                if !own {
+                    continue;
+                }
+                if let Err(error) = crate::recycle_bin::remove(&dir, key) {
                     log::warn!("couldn't take a playlist out of the recycling bin: {error}");
                 }
             }
             let now = jiff::Timestamp::now().as_second();
-            let _ = events.send(Event::RecycleBin(crate::recycle_bin::list(&dir, prune, now)));
+            let shown = crate::recycle_bin::list(&dir, &account, prune, now);
+            let _ = events.send(Event::RecycleBin {
+                account,
+                generation,
+                shown,
+            });
             waker.wake();
         });
     }
@@ -6549,19 +6596,51 @@ async fn bin_request(
     account: Option<AccountId>,
     request: ApiRequest,
 ) -> ApiResponse {
-    let dir = dirs.recycle_bin_dir();
+    // Each copy is kept for, and only ever used by, the account signed in
+    // when it was made.
+    let signed_in = |wanted: &str| account.as_ref().is_some_and(|account| account.as_str() == wanted);
     match request {
-        ApiRequest::RecyclePlaylist { entry, snapshot_id } => {
-            let cache = account.map(|account| dirs.playlist_cache_file(account.as_str(), &entry.id));
+        ApiRequest::RecyclePlaylist {
+            key,
+            entry,
+            snapshot_id,
+            listed,
+        } => {
+            if !signed_in(&entry.account) {
+                return ApiResponse::PlaylistNotRecycled {
+                    id: entry.id,
+                    error: ApiError::NotSignedIn.to_string(),
+                };
+            }
+            let dir = dirs.recycle_bin_dir(&entry.account);
+            let cache = Some(dirs.playlist_cache_file(&entry.account, &entry.id));
             let job = crate::recycle_bin::Recycle {
+                key,
                 entry: *entry,
                 snapshot_id,
+                listed,
                 cache,
             };
             crate::recycle_bin::recycle(route, &dir, job).await
         }
-        ApiRequest::RestoreFromBin { id } => crate::recycle_bin::restore(route, &dir, id).await,
-        ApiRequest::RecreateFromBin { id } => crate::recycle_bin::recreate(route, &dir, id).await,
+        ApiRequest::RestoreFromBin { key, account, .. } => {
+            if !signed_in(&account) {
+                return ApiResponse::BinRestored {
+                    key,
+                    result: Err(ApiError::NotSignedIn),
+                };
+            }
+            crate::recycle_bin::restore(route, &dirs.recycle_bin_dir(&account), key, &account).await
+        }
+        ApiRequest::RecreateFromBin { key, account } => {
+            if !signed_in(&account) {
+                return ApiResponse::BinRecreated {
+                    key,
+                    result: Err(ApiError::NotSignedIn),
+                };
+            }
+            crate::recycle_bin::recreate(route, &dirs.recycle_bin_dir(&account), key, &account).await
+        }
         request => unreachable!("not a recycling bin request: {request:?}"),
     }
 }
@@ -6619,7 +6698,7 @@ fn operation_for(api: &ApiGateway, request: &ApiRequest) -> Operation {
         ApiRequest::UploadPlaylistCover { id, .. }
         | ApiRequest::UpdatePlaylist { id, .. }
         | ApiRequest::FollowPlaylist { id, .. }
-        | ApiRequest::RestoreFromBin { id } => {
+        | ApiRequest::RestoreFromBin { id, .. } => {
             Operation::PlaylistMutation(api.playlist_access(id))
         }
         ApiRequest::RecyclePlaylist { entry, .. } => {

@@ -7443,3 +7443,22 @@ msgid_plural "{count} local files can't be added."
 msgstr[0] "{count} локальный файл нельзя добавить."
 msgstr[1] "{count} локальных файла нельзя добавить."
 msgstr[2] "{count} локальных файлов нельзя добавить."
+
+#. Translators: {count} is how many playlists in the recycling bin are older than the 90 days it keeps them when not kept forever.
+#: src/ui/dialogs.rs:369
+#, rust-format
+msgid "{count} playlist deleted more than 90 days ago will be removed from the recycling bin. This cannot be undone."
+msgid_plural "{count} playlists deleted more than 90 days ago will be removed from the recycling bin. This cannot be undone."
+msgstr[0] "{count} плейлист, удалённый более 90 дней назад, будет убран из корзины. Это действие нельзя отменить."
+msgstr[1] "{count} плейлиста, удалённых более 90 дней назад, будут убраны из корзины. Это действие нельзя отменить."
+msgstr[2] "{count} плейлистов, удалённых более 90 дней назад, будут убраны из корзины. Это действие нельзя отменить."
+
+#. Translators: Title of a dialog shown when turning off the switch Keep deleted playlists forever would delete old copies at once.
+#: src/ui/dialogs.rs:363
+msgid "Stop keeping deleted playlists forever?"
+msgstr "Больше не хранить удалённые плейлисты всегда?"
+
+#. Translators: A playlist from the recycling bin was made again with all its songs, but Spotify wouldn't take its cover.
+#: src/app.rs:10243
+msgid "Restored as a new playlist, but its cover couldn't be put back. Its copy stays in the recycling bin, so Restore can try again."
+msgstr "Восстановлено как новый плейлист, но обложку вернуть не удалось. Копия остаётся в корзине, чтобы «Восстановить» могло попробовать снова."

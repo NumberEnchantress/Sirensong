@@ -312,7 +312,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                         }
                     });
                 }
-                Dialog::ConfirmDeleteFromBin { id, name } => {
+                Dialog::ConfirmDeleteFromBin { key, id, name } => {
                     // Translators: Title of a dialog: take one playlist out of the recycling bin for good.
                     theme::text(ui, gettext(locale, "Delete from the recycling bin?"), theme::bold(20.0), palette.text);
                     ui.add_space(8.0);
@@ -323,14 +323,15 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     ui.add_space(20.0);
                     buttons(ui, |ui| {
                         if theme::pill_button(ui, &palette, &gettext(locale, "Delete"), true).clicked() {
-                            app.actions.push(Action::DeleteFromBin(vec![id.clone()]));
+                            app.actions.push(Action::DeleteFromBin(vec![key.clone()]));
                         }
                         if theme::pill_button(ui, &palette, &gettext(locale, "Cancel"), false).clicked() {
                             app.actions.push(Action::CloseDialog);
                         }
                     });
                 }
-                Dialog::ConfirmEmptyBin { count } => {
+                Dialog::ConfirmEmptyBin { keys } => {
+                    let count = keys.len();
                     // Translators: Title of a dialog: delete every playlist in the recycling bin for good.
                     theme::text(ui, gettext(locale, "Empty the recycling bin?"), theme::bold(20.0), palette.text);
                     ui.add_space(8.0);
@@ -347,15 +348,45 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     buttons(ui, |ui| {
                         // Translators: Button: delete every playlist in the recycling bin.
                         if theme::pill_button(ui, &palette, &gettext(locale, "Empty recycling bin"), true).clicked() {
-                            let ids = app.recycle_bin.iter().map(|shown| shown.id.clone()).collect();
-                            app.actions.push(Action::DeleteFromBin(ids));
+                            // The copies listed when this was asked, and no
+                            // copy that came in since.
+                            app.actions.push(Action::DeleteFromBin(keys.clone()));
                         }
                         if theme::pill_button(ui, &palette, &gettext(locale, "Cancel"), false).clicked() {
                             app.actions.push(Action::CloseDialog);
                         }
                     });
                 }
-                Dialog::RestoreAsNew { id, name, local } => {
+                Dialog::ConfirmBinPrune { count } => {
+                    // Translators: Title of a dialog shown when turning off the switch Keep
+                    // deleted playlists forever would delete old copies at once.
+                    theme::text(ui, gettext(locale, "Stop keeping deleted playlists forever?"), theme::bold(20.0), palette.text);
+                    ui.add_space(8.0);
+                    let body = ngettext(
+                        locale,
+                        // Translators: {count} is how many playlists in the recycling bin are
+                        // older than the 90 days it keeps them when not kept forever.
+                        "{count} playlist deleted more than 90 days ago will be removed from the recycling bin. This cannot be undone.",
+                        "{count} playlists deleted more than 90 days ago will be removed from the recycling bin. This cannot be undone.",
+                        u32::try_from(count).unwrap_or(u32::MAX),
+                    )
+                    .replace("{count}", &count.to_string());
+                    body_text(ui, &palette, body);
+                    ui.add_space(20.0);
+                    buttons(ui, |ui| {
+                        if theme::pill_button(ui, &palette, &gettext(locale, "Turn off"), true).clicked() {
+                            app.actions.push(Action::SetRecycleBinForever {
+                                forever: false,
+                                confirmed: true,
+                            });
+                        }
+                        // Cancel keeps them kept forever.
+                        if theme::pill_button(ui, &palette, &gettext(locale, "Cancel"), false).clicked() {
+                            app.actions.push(Action::CloseDialog);
+                        }
+                    });
+                }
+                Dialog::RestoreAsNew { key, id, name, local } => {
                     // Translators: Title of a dialog shown when Spotify no longer has a
                     // playlist from the recycling bin, so it can come back only as a new one.
                     theme::text(ui, gettext(locale, "Restore as a new playlist?"), theme::bold(20.0), palette.text);
@@ -381,7 +412,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     buttons(ui, |ui| {
                         // Translators: Button: make a playlist from the recycling bin again as a new playlist.
                         if theme::pill_button(ui, &palette, &gettext(locale, "Restore as new"), true).clicked() {
-                            app.actions.push(Action::RecreateFromBin(id.clone()));
+                            app.actions.push(Action::RecreateFromBin(key.clone()));
                         }
                         if theme::pill_button(ui, &palette, &gettext(locale, "Cancel"), false).clicked() {
                             app.actions.push(Action::CloseDialog);
