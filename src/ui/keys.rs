@@ -234,6 +234,8 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
     if ctx.input(|input| input.key_pressed(Key::Escape)) {
         if app.dialog.is_some() {
             app.actions.push(Action::CloseDialog);
+        } else if super::item_colour::open_now(ctx).is_some() {
+            // The colour panel closes itself, keeping its colour.
         } else if app.show_devices {
             app.show_devices = false;
         } else if app.lyrics_fullscreen.is_some() {

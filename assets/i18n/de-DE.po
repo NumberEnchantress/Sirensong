@@ -7005,3 +7005,45 @@ msgstr "Vor langer Zeit hinzugefügte"
 msgctxt "shuffle favour"
 msgid "Liked"
 msgstr "Lieblingstitel"
+
+#. In a folder's or a playlist's menu: opens a panel that chooses a colour of its own for it, on the map and in the Library.
+#: src/ui/item_colour.rs:90
+msgid "Colour…"
+msgstr "Farbe …"
+
+#. For screen readers: the square in the panel Colour… opens, where a colour's saturation runs across and its brightness up.
+#: src/ui/item_colour.rs:164
+msgid "Saturation and brightness"
+msgstr "Sättigung und Helligkeit"
+
+#. For screen readers: the rainbow bar in the panel Colour… opens, which chooses the colour's hue.
+#: src/ui/item_colour.rs:173
+msgid "Hue"
+msgstr "Farbton"
+
+#. The title of the panel Colour… opens; {name} is the folder's or the playlist's name.
+#: src/ui/item_colour.rs:307
+msgid "Colour of {name}"
+msgstr "Farbe von {name}"
+
+#. Beside the colour's hexadecimal code, such as #E85AB4, in the panel Colour… opens. Short.
+#: src/ui/item_colour.rs:322
+msgctxt "colour"
+msgid "Hex"
+msgstr "Hex"
+
+#. Over the colours last chosen with Colour…, in its panel.
+#: src/ui/item_colour.rs:365
+msgctxt "colours"
+msgid "Recent"
+msgstr "Zuletzt verwendet"
+
+#. For screen readers: a colour last chosen with Colour…; {colour} is its code, such as #E85AB4.
+#: src/ui/item_colour.rs:380
+msgid "Recent colour {colour}"
+msgstr "Zuletzt verwendete Farbe {colour}"
+
+#. In the panel Colour… opens: drops the colour of its own, so the folder or playlist takes the colour the map gives it again.
+#: src/ui/item_colour.rs:403
+msgid "Back to automatic"
+msgstr "Zurück zu automatisch"

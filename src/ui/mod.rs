@@ -9,6 +9,7 @@ mod dialogs;
 pub(crate) mod friends;
 pub mod game;
 pub mod home;
+pub(crate) mod item_colour;
 mod keys;
 pub mod library;
 pub mod login;
@@ -136,6 +137,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     }
     keep_room_for_panels(app, ctx);
     devices::popup(app, ctx);
+    item_colour::show(app, ctx);
     dialogs::show(app, ctx);
     picker::show(app, ctx);
     update::show(app, ctx);

@@ -376,6 +376,24 @@ pub fn lyrics_scale(kept: f32) -> f32 {
     }
 }
 
+/// How many colours [`Settings::recent_colours`] keeps.
+pub const RECENT_COLOURS: usize = 8;
+
+/// `colour` first among the `recent` colours, as `#RRGGBB` in capitals:
+/// once only, whatever case it was in before, and never more than
+/// [`RECENT_COLOURS`] of them. Anything that is not such a colour is left
+/// out.
+pub fn remember_colour(recent: &mut Vec<String>, colour: &str) {
+    let digits = colour.trim().trim_start_matches('#');
+    if digits.len() != 6 || !digits.chars().all(|c| c.is_ascii_hexdigit()) {
+        return;
+    }
+    let colour = format!("#{}", digits.to_ascii_uppercase());
+    recent.retain(|kept| !kept.eq_ignore_ascii_case(&colour));
+    recent.insert(0, colour);
+    recent.truncate(RECENT_COLOURS);
+}
+
 /// How one pane shows the Library: as rows, cards or the map, and the
 /// map's layout when it has one of its own.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1197,6 +1215,14 @@ pub struct Settings {
     /// (`crate::library_tree`). An account has none until that order is
     /// first shown, when it starts from Spotify's tree.
     pub library_trees: std::collections::BTreeMap<String, crate::library_tree::LibraryTree>,
+    /// Colours of their own, chosen with Colour… in a folder's or a
+    /// playlist's menu, as `#RRGGBB`: a folder's under `folder:` and its
+    /// id, a playlist's under its URI. Anything not here takes its colour
+    /// from the map's rainbow, or from the folder it is in.
+    pub item_colours: std::collections::BTreeMap<String, String>,
+    /// The colours last chosen with Colour…, the newest first, eight at
+    /// most ([`remember_colour`]).
+    pub recent_colours: Vec<String>,
     /// Keep Sirensong custom order in step with Spotify's: what Spotify's
     /// tree holds (playlists and folders) moves on both.
     pub library_sync: bool,
@@ -1493,6 +1519,8 @@ impl Default for Settings {
             liked_songs_pinned: true,
             sidebar_order: Vec::new(),
             library_trees: Default::default(),
+            item_colours: std::collections::BTreeMap::new(),
+            recent_colours: Vec::new(),
             library_sync: true,
             library_conflicts: LibraryConflicts::Ask,
             search_default: crate::model::SearchFilter::All,
@@ -2084,7 +2112,7 @@ impl ManualProxy {
 
 #[cfg(test)]
 mod tests {
-    use super::Settings;
+    use super::{RECENT_COLOURS, Settings, remember_colour};
 
     /// Spotifast's name goes from the device name on the first load only.
     #[test]
@@ -2649,6 +2677,47 @@ mod tests {
         let json = serde_json::to_string(&settings).unwrap();
         let restored: Settings = serde_json::from_str(&json).unwrap();
         assert!(restored.sidebar_compact);
+    }
+
+    /// Colours of their own, and the colours last chosen, are kept
+    /// (round 170); older settings have none.
+    #[test]
+    fn item_colours_and_recent_colours_round_trip() {
+        let old: Settings = serde_json::from_str("{}").unwrap();
+        assert!(old.item_colours.is_empty());
+        assert!(old.recent_colours.is_empty());
+        let mut settings = Settings::default();
+        settings
+            .item_colours
+            .insert("folder:f1".into(), "#E85AB4".into());
+        settings
+            .item_colours
+            .insert("spotify:playlist:pl4".into(), "#3366FF".into());
+        settings.recent_colours = vec!["#E85AB4".into(), "#3366FF".into()];
+        let json = serde_json::to_string(&settings).unwrap();
+        let restored: Settings = serde_json::from_str(&json).unwrap();
+        assert_eq!(restored.item_colours, settings.item_colours);
+        assert_eq!(restored.recent_colours, settings.recent_colours);
+        assert!(restored == settings);
+    }
+
+    /// The colours last chosen: the newest first, each once, eight at most.
+    #[test]
+    fn recent_colours_are_capped_at_eight_with_no_duplicates() {
+        let mut recent = Vec::new();
+        for at in 0..12u8 {
+            remember_colour(&mut recent, &format!("#{at:02x}0000"));
+        }
+        assert_eq!(recent.len(), RECENT_COLOURS);
+        assert_eq!(recent[0], "#0B0000", "the newest first, in capitals");
+        assert_eq!(recent[7], "#040000");
+        remember_colour(&mut recent, "#060000");
+        assert_eq!(recent.len(), RECENT_COLOURS, "chosen again, not twice");
+        assert_eq!(recent[0], "#060000");
+        assert_eq!(recent.iter().filter(|kept| *kept == "#060000").count(), 1);
+        remember_colour(&mut recent, "not a colour");
+        remember_colour(&mut recent, "#12345");
+        assert_eq!(recent[0], "#060000", "nothing else is kept");
     }
 
     #[test]

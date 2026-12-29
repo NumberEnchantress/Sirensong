@@ -3432,6 +3432,20 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                             app, ui, entry, index, cover_rect, &response, current,
                         );
                     }
+                    // A playlist with a colour of its own: the bar a folder
+                    // has, in its colour.
+                    if entry.folder.is_none()
+                        && let Some(colour) = colours.get(entry.uri()).copied()
+                    {
+                        ui.painter().rect_filled(
+                            Rect::from_center_size(
+                                pos2(rect.left() + 2.0, rect.center().y),
+                                vec2(3.0, rect.height() * 0.6),
+                            ),
+                            CornerRadius::same(2),
+                            colour,
+                        );
+                    }
                     if playing {
                         let icon_rect = Rect::from_center_size(
                             pos2(rect.right() - 16.0, rect.center().y),
@@ -3660,14 +3674,18 @@ fn grid_rows(count: usize, columns: usize, group_starts: &[usize]) -> Vec<(usize
 /// several kinds, whose shared order keeps them where they are.
 #[allow(clippy::too_many_arguments)]
 /// The colours of the folders among `entries`, as the map colours them,
-/// while the Library marks them so: worked out again twice a second at
-/// most, as the Library and its open folder change.
+/// and of the playlists with a colour of their own, by URI, while the
+/// Library marks them so: worked out again twice a second at most, as the
+/// Library, its open folder and the colours chosen change.
 fn folder_colours(
     app: &App,
     ui: &egui::Ui,
     entries: &[Entry],
 ) -> std::sync::Arc<std::collections::HashMap<String, egui::Color32>> {
-    if !app.settings.home.sidebar_folder_colours || entries.iter().all(|entry| entry.folder.is_none())
+    if !app.settings.home.sidebar_folder_colours
+        || entries.iter().all(|entry| {
+            entry.folder.is_none() && !app.settings.item_colours.contains_key(entry.uri())
+        })
     {
         return std::sync::Arc::default();
     }
@@ -3678,6 +3696,7 @@ fn folder_colours(
         app.library_folder.hash(&mut hasher);
         app.settings.home.map_absolute_colours.hash(&mut hasher);
         app.palette.dark.hash(&mut hasher);
+        app.settings.item_colours.hash(&mut hasher);
         entries.len().hash(&mut hasher);
         hasher.finish()
     };
@@ -3815,6 +3834,18 @@ fn library_grid(
                                     ),
                                 );
                         } else {
+                            // A playlist with a colour of its own: a bar at
+                            // the card's edge, as its row has.
+                            if let Some(colour) = colours.get(entry.uri()).copied() {
+                                ui.painter().rect_filled(
+                                    Rect::from_center_size(
+                                        pos2(rect.left() + 2.0, cover_rect.center().y),
+                                        vec2(3.0, cover_rect.height() * 0.6),
+                                    ),
+                                    CornerRadius::same(2),
+                                    colour,
+                                );
+                            }
                             super::widgets::paint_cover(
                                 ui,
                                 &palette,
@@ -3965,6 +3996,15 @@ fn entry_menu(app: &mut App, response: &egui::Response, entry: &Entry, custom_or
                     false,
                 );
                 library_row_items(app, ui, &entry.uri, entry.ordering_key());
+                if super::item_colour::takes_colour(&entry.uri) {
+                    super::item_colour::menu_item(
+                        app,
+                        ui,
+                        response,
+                        entry.uri.clone(),
+                        &entry.name,
+                    );
+                }
                 if custom_order
                     && super::widgets::menu_item(
                         ui,
@@ -4014,9 +4054,10 @@ fn entry_menu(app: &mut App, response: &egui::Response, entry: &Entry, custom_or
                 ui.set_max_width(300.0);
                 move_to_folder_menu(app, ui, &Row::Playlist(entry.ordering_key().to_string()));
             });
-    } else if let Some((id, _, _)) = &entry.folder
-        && tree_editable(app)
-    {
+    } else if let Some((id, _, _)) = &entry.folder {
+        // Colour… whether or not the tree may change; the rest only where
+        // it may.
+        let editable = tree_editable(app);
         let palette = app.palette;
         let locale = app.locale;
         // The row shows "Folder" for a folder with no name; the dialog
@@ -4035,6 +4076,16 @@ fn entry_menu(app: &mut App, response: &egui::Response, entry: &Entry, custom_or
             .show(|ui| {
                 ui.set_min_width(200.0);
                 ui.set_max_width(300.0);
+                if !editable {
+                    super::item_colour::menu_item(
+                        app,
+                        ui,
+                        response,
+                        super::item_colour::folder_key(id),
+                        &entry.name,
+                    );
+                    return;
+                }
                 if super::widgets::menu_item(
                     ui,
                     &palette,
@@ -4062,6 +4113,13 @@ fn entry_menu(app: &mut App, response: &egui::Response, entry: &Entry, custom_or
                         local,
                     )));
                 }
+                super::item_colour::menu_item(
+                    app,
+                    ui,
+                    response,
+                    super::item_colour::folder_key(id),
+                    &entry.name,
+                );
                 move_to_folder_menu(app, ui, &Row::Folder(id.clone()));
                 if !local
                     && app.pins_synced()

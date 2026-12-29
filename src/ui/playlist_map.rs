@@ -378,6 +378,25 @@ pub(crate) enum Tint {
     /// whether it is an odd one of the folders beside it, drawn a shade
     /// darker to stand apart from its neighbours.
     Band { hue: f32, level: u8, odd: bool },
+    /// A colour chosen for it with Colour…, or for a folder it is in:
+    /// `shade` folders down from the one it was chosen for, from 0 for the
+    /// colour itself; whether it is an odd one of the folders beside it,
+    /// drawn a shade apart; and whether it lies loose where the colours
+    /// start.
+    Own {
+        colour: Color32,
+        shade: u8,
+        odd: bool,
+        loose: bool,
+    },
+}
+
+impl Tint {
+    /// Lies loose where the colours start, in no folder: gathered in the
+    /// box behind what lies loose, whatever its own colour.
+    pub(crate) fn loose(self) -> bool {
+        matches!(self, Self::Loose | Self::Own { loose: true, .. })
+    }
 }
 
 /// The part of the colour wheel the rainbow takes: all of it, so the
@@ -407,7 +426,22 @@ pub(crate) enum Role {
 /// rainbow, and each folder's share is shared out again among the folders
 /// in it, and so on down. What lies loose in a folder takes the folder's
 /// own colour.
+#[cfg(test)]
 pub(crate) fn tints(rows: &[(u8, Role)], base: Option<usize>) -> Vec<Tint> {
+    tints_with(rows, base, &[])
+}
+
+/// The tints of `tints`, where a row with a colour of its own in `own`, by
+/// its place among the rows, takes that colour instead of its share of the
+/// rainbow, and keeps its place in it, so the folders beside it keep theirs.
+/// The folders inside it take shades of it, and what lies loose in it the
+/// colour itself, unless they have their own.
+pub(crate) fn tints_with(
+    rows: &[(u8, Role)],
+    base: Option<usize>,
+    own: &[Option<Color32>],
+) -> Vec<Tint> {
+    let own_at = |index: usize| own.get(index).copied().flatten();
     let mut tints = vec![Tint::Plain; rows.len()];
     let mut children: Vec<Vec<usize>> = vec![Vec::new(); rows.len()];
     let mut top = Vec::new();
@@ -446,16 +480,39 @@ pub(crate) fn tints(rows: &[(u8, Role)], base: Option<usize>) -> Vec<Tint> {
             }
         }
         for &item in &loose {
-            tints[item] = holder.unwrap_or(Tint::Loose);
+            tints[item] = match own_at(item) {
+                Some(colour) => Tint::Own {
+                    colour,
+                    shade: 0,
+                    odd: false,
+                    loose: holder.is_none(),
+                },
+                None => holder.unwrap_or(Tint::Loose),
+            };
         }
         let shares = folders.len() + usize::from(!loose.is_empty());
         let share = (to - from) / shares.max(1) as f32;
         for (slot, &folder) in folders.iter().enumerate() {
             let start = from + share * slot as f32;
-            let tint = Tint::Band {
-                hue: start + share / 2.0,
-                level,
-                odd: slot % 2 == 1,
+            let odd = slot % 2 == 1;
+            let tint = match (own_at(folder), holder) {
+                (Some(colour), _) => Tint::Own {
+                    colour,
+                    shade: 0,
+                    odd: false,
+                    loose: false,
+                },
+                (None, Some(Tint::Own { colour, shade, .. })) => Tint::Own {
+                    colour,
+                    shade: shade.saturating_add(1),
+                    odd,
+                    loose: false,
+                },
+                (None, _) => Tint::Band {
+                    hue: start + share / 2.0,
+                    level,
+                    odd,
+                },
             };
             tints[folder] = tint;
             stack.push((
@@ -488,7 +545,42 @@ pub(crate) fn tint_colour(tint: Tint, palette: &theme::Palette) -> Option<Color3
             let value = top - 0.17 * deeper - shade;
             Some(egui::ecolor::Hsva::new(hue, 1.0 - 0.1 * deeper, value, 1.0).into())
         }
+        Tint::Own {
+            colour, shade: 0, ..
+        } => Some(colour),
+        Tint::Own {
+            colour, shade, odd, ..
+        } => Some(own_shade(colour, shade, odd, palette)),
     }
+}
+
+/// A shade of a colour chosen for a folder, for a folder `shade` down
+/// inside it: a little darker each level, a little less strong, and a
+/// shade more apart for every other one beside another; lighter instead
+/// where darker would sink into a dark theme, so each still reads on it.
+fn own_shade(colour: Color32, shade: u8, odd: bool, palette: &theme::Palette) -> Color32 {
+    let mut hsva = egui::ecolor::Hsva::from(colour);
+    let deeper = f32::from(shade).min(3.0);
+    let step = 0.14 * deeper + if odd { 0.1 } else { 0.0 };
+    let (floor, ceiling): (f32, f32) = if palette.dark { (0.4, 1.0) } else { (0.0, 0.8) };
+    hsva.v = if hsva.v - step >= floor {
+        hsva.v - step
+    } else {
+        (hsva.v + step).min(ceiling.max(hsva.v))
+    };
+    hsva.s *= 1.0 - 0.1 * deeper;
+    hsva.a = 1.0;
+    hsva.into()
+}
+
+/// The colour chosen for a folder or playlist with Colour…, by its key:
+/// `folder:` and the folder's id, or the playlist's URI.
+pub(crate) fn own_colour(settings: &crate::settings::Settings, key: &str) -> Option<Color32> {
+    settings
+        .item_colours
+        .get(key)
+        .and_then(|colour| theme::parse_hex(colour))
+        .map(Color32::to_opaque)
 }
 
 /// A folder's colour as it fills its part of the map: solid, so the
@@ -608,8 +700,23 @@ fn colour_base(app: &App, rows: &[super::sidebar::MapRow]) -> Option<usize> {
     rows.iter().position(|row| row.folder.as_deref() == Some(open))
 }
 
-/// The tints of the map's rows, as `tints` gives them.
+/// The tints of the map's rows, as `tints_with` gives them, with the
+/// colours chosen for them.
 fn row_tints(app: &App, rows: &[super::sidebar::MapRow]) -> Vec<Tint> {
+    row_tints_but(app, rows, None)
+}
+
+/// The tints of the map's rows, as though the row with the key `but` had
+/// no colour of its own.
+fn row_tints_but(app: &App, rows: &[super::sidebar::MapRow], but: Option<&str>) -> Vec<Tint> {
+    let own: Vec<Option<Color32>> = rows
+        .iter()
+        .map(|row| {
+            (row.group.is_none() && Some(row.key.as_str()) != but)
+                .then(|| own_colour(&app.settings, &row.key))
+                .flatten()
+        })
+        .collect();
     let shape: Vec<(u8, Role)> = rows
         .iter()
         .map(|row| {
@@ -622,18 +729,38 @@ fn row_tints(app: &App, rows: &[super::sidebar::MapRow]) -> Vec<Tint> {
             (row.depth, role)
         })
         .collect();
-    tints(&shape, colour_base(app, rows))
+    tints_with(&shape, colour_base(app, rows), &own)
 }
 
 /// Each folder's colour on the map, by its rootlist id, for the Library to
-/// mark its folders the same.
+/// mark its folders the same; and each playlist's colour of its own, by its
+/// URI.
 pub(crate) fn folder_colours(app: &App) -> HashMap<String, Color32> {
     let rows = super::sidebar::map_rows(app);
     let tints = row_tints(app, &rows);
     rows.into_iter()
         .zip(tints)
-        .filter_map(|(row, tint)| Some((row.folder?, tint_colour(tint, &app.palette)?)))
+        .filter_map(|(row, tint)| match row.folder {
+            Some(id) => Some((id, tint_colour(tint, &app.palette)?)),
+            None if row.page.is_some() => {
+                let colour = own_colour(&app.settings, &row.key)?;
+                Some((row.key, colour))
+            }
+            None => None,
+        })
         .collect()
+}
+
+/// The colour the map would give the folder or playlist with the key `key`
+/// had it no colour of its own: its share of the rainbow, or its folder's.
+/// `None` where it has none, outside where the colours start.
+pub(crate) fn automatic_colour(app: &App, key: &str) -> Option<Color32> {
+    let rows = super::sidebar::map_rows(app);
+    let tints = row_tints_but(app, &rows, Some(key));
+    rows.iter()
+        .zip(tints)
+        .find(|(row, _)| row.key == key)
+        .and_then(|(_, tint)| tint_colour(tint, &app.palette))
 }
 
 impl Node {
@@ -2949,7 +3076,7 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
                 let Some(inside) = nodes.get(*index) else {
                     continue;
                 };
-                if inside.tint != Tint::Loose || inside.away || !inside.children.is_empty() {
+                if !inside.tint.loose() || inside.away || !inside.children.is_empty() {
                     continue;
                 }
                 let Some(drawn) = state.drawn.get(&inside.key) else {
@@ -2962,7 +3089,7 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
                 ));
                 shown = shown.max(drawn.shown);
                 focus |= inside.focus;
-                colour = tint_colour(inside.tint, &palette);
+                colour = tint_colour(Tint::Loose, &palette);
             }
             let Some(colour) = colour else {
                 continue;
@@ -3413,7 +3540,7 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
                     presence,
                     colour.filter(|_| node.holds()).or_else(|| {
                         // On the box behind it, in the theme's strongest.
-                        (tree && bands && boxed && node.focus && node.tint == Tint::Loose)
+                        (tree && bands && boxed && node.focus && node.tint.loose())
                             .then_some(palette.text)
                     }),
                 ));

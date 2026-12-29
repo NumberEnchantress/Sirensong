@@ -20807,6 +20807,24 @@ impl App {
                     });
                 }
             }
+            Action::SetItemColour { key, colour } => {
+                if self.settings.item_colours.get(&key) != Some(&colour) {
+                    self.settings.item_colours.insert(key, colour);
+                    self.mark_settings_dirty();
+                }
+            }
+            Action::ClearItemColour(key) => {
+                if self.settings.item_colours.remove(&key).is_some() {
+                    self.mark_settings_dirty();
+                }
+            }
+            Action::RememberColour(colour) => {
+                let before = self.settings.recent_colours.clone();
+                crate::settings::remember_colour(&mut self.settings.recent_colours, &colour);
+                if self.settings.recent_colours != before {
+                    self.mark_settings_dirty();
+                }
+            }
             Action::SetLibraryByYou(by_you) => {
                 self.settings.library_by_you = by_you;
                 self.mark_settings_dirty();
@@ -24278,7 +24296,7 @@ pub(crate) fn apply_press_timing(ctx: &egui::Context, phone: bool) {
     }
 }
 
-pub const FORK_VERSION: &str = "v169";
+pub const FORK_VERSION: &str = "v170";
 
 #[cfg(test)]
 #[test]

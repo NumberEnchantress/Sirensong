@@ -428,6 +428,119 @@ fn the_first_folders_are_stark_and_those_inside_stand_apart() {
     assert_ne!(swatch_of(1), swatch_of(2));
 }
 
+/// A folder's colour of its own takes the place of its share of the
+/// rainbow, and the folders beside it keep theirs; what lies loose in it
+/// takes the colour itself, and the folders inside it shades of it, each
+/// level apart and every other one beside another a shade more, unless
+/// they have colours of their own (round 170).
+#[test]
+fn a_folders_own_colour_replaces_its_tint_and_what_it_holds_follows_in_shades() {
+    // A, holding x, the folders a1 (holding y and the folder a11, holding
+    // z) and a2 and a3; B; w, loose.
+    let rows = [
+        (0, Role::Folder),
+        (1, Role::Item),
+        (1, Role::Folder),
+        (2, Role::Item),
+        (2, Role::Folder),
+        (3, Role::Item),
+        (1, Role::Folder),
+        (1, Role::Folder),
+        (0, Role::Folder),
+        (0, Role::Item),
+    ];
+    let pink = Color32::from_rgb(0xE8, 0x5A, 0xB4);
+    let mut own = vec![None; rows.len()];
+    own[0] = Some(pink);
+    let automatic = tints(&rows, None);
+    let tinted = tints_with(&rows, None, &own);
+    assert_eq!(
+        tinted[0],
+        Tint::Own {
+            colour: pink,
+            shade: 0,
+            odd: false,
+            loose: false
+        }
+    );
+    assert_eq!(tinted[8], automatic[8], "B keeps its share");
+    assert_eq!(tinted[9], automatic[9], "w stays loose");
+    assert_eq!(tinted[1], tinted[0], "x takes A's colour");
+    assert_eq!(tinted[3], tinted[2], "y takes a1's");
+    assert_eq!(tinted[5], tinted[4], "z takes a11's");
+    for palette in [theme::Palette::dark(), theme::Palette::light()] {
+        let colour = |at: usize| tint_colour(tinted[at], &palette).expect("coloured");
+        let hsva = |at: usize| egui::ecolor::Hsva::from(colour(at));
+        assert_eq!(colour(0), pink, "the colour itself");
+        for inside in [2, 4, 6, 7] {
+            assert_ne!(colour(inside), pink, "a shade of it");
+            assert!((hsva(inside).h - hsva(0).h).abs() < 0.02, "the same hue");
+            if palette.dark {
+                assert!(hsva(inside).v >= 0.39, "reads on a dark theme");
+            }
+        }
+        assert!(
+            (hsva(4).v - hsva(2).v).abs() > 0.1,
+            "a level down, a shade on"
+        );
+        assert!((hsva(6).v - hsva(2).v).abs() > 0.05, "a2 beside a1, apart");
+    }
+    // A folder inside with a colour of its own keeps it, and what it holds
+    // follows that.
+    let blue = Color32::from_rgb(0x33, 0x66, 0xFF);
+    own[4] = Some(blue);
+    let tinted = tints_with(&rows, None, &own);
+    let palette = theme::Palette::dark();
+    assert_eq!(tint_colour(tinted[4], &palette), Some(blue));
+    assert_eq!(tint_colour(tinted[5], &palette), Some(blue));
+    assert_ne!(tint_colour(tinted[2], &palette), Some(blue));
+}
+
+/// A playlist's own colour beats its folder's, whether the folder's is its
+/// share of the rainbow or a colour of its own; one loose where the
+/// colours start still counts as loose, for the box behind what is.
+#[test]
+fn a_playlists_own_colour_beats_its_folders() {
+    // A, holding x and y; z, loose.
+    let rows = [
+        (0, Role::Folder),
+        (1, Role::Item),
+        (1, Role::Item),
+        (0, Role::Item),
+    ];
+    let palette = theme::Palette::dark();
+    let pink = Color32::from_rgb(0xE8, 0x5A, 0xB4);
+    let green = Color32::from_rgb(0x22, 0xAA, 0x44);
+    let mut own = vec![None; rows.len()];
+    own[1] = Some(green);
+    own[3] = Some(green);
+    let tinted = tints_with(&rows, None, &own);
+    assert!(matches!(tinted[0], Tint::Band { .. }));
+    assert_eq!(tint_colour(tinted[1], &palette), Some(green));
+    assert_eq!(tinted[2], tinted[0], "y takes A's");
+    assert_eq!(tint_colour(tinted[3], &palette), Some(green));
+    assert!(tinted[3].loose(), "z is still loose");
+    assert!(!tinted[1].loose());
+    own[0] = Some(pink);
+    let tinted = tints_with(&rows, None, &own);
+    assert_eq!(
+        tint_colour(tinted[1], &palette),
+        Some(green),
+        "x keeps its own"
+    );
+    assert_eq!(
+        tint_colour(tinted[2], &palette),
+        Some(pink),
+        "y takes A's own"
+    );
+    // Back to automatic: none of their own, the tints the map gave them.
+    assert_eq!(tints_with(&rows, None, &[]), tints(&rows, None));
+    assert_eq!(
+        tints_with(&rows, None, &vec![None; rows.len()]),
+        tints(&rows, None)
+    );
+}
+
 /// A click falls in a folder's band between its rings and across its
 /// angles, where those cross the left, too.
 #[test]

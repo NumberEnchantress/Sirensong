@@ -12832,9 +12832,228 @@ mod tests {
                 "frames while held: {frames_while_held}: still open once the finger lifts"
             );
             assert_eq!(app.library_folder, None, "the folder stays shut");
+            // Colour… is on it too (round 170), and its panel opens inside
+            // the screen.
+            time += 1.0 / 60.0;
+            let tree = phone_frame(&ctx, &mut app, time, vec![]).0;
+            let colour = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| node.label() == Some("Colour…"))
+                .expect("Colour… on the band's menu")
+                .0;
+            time += 1.0 / 60.0;
+            phone_frame(
+                &ctx,
+                &mut app,
+                time,
+                vec![accessible_action(
+                    colour,
+                    egui::accesskit::Action::Click,
+                    None,
+                )],
+            );
+            for _ in 0..3 {
+                time += 1.0 / 60.0;
+                phone_frame(&ctx, &mut app, time, vec![]);
+            }
+            let open = crate::ui::item_colour::open_now(&ctx).expect("the colour panel");
+            assert_eq!(open.key, "folder:f1");
+            let panel = ctx
+                .memory(|memory| memory.area_rect(egui::Id::new("item-colour-panel")))
+                .expect("drawn");
+            assert!(
+                egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(412.0, 915.0))
+                    .contains_rect(panel),
+                "{panel:?} on the phone's screen"
+            );
             app.backend.shutdown();
         }
         crate::ui::phone::panes::TEST_PANES.with(|panes| panes.set(false));
+    }
+
+    /// Colour… (round 170): a folder's menu offers it whether or not the
+    /// tree may change, and a playlist's does, in the Library and on the
+    /// map; Liked Songs' does not. It opens a panel beside the row, inside
+    /// the window; a colour chosen there shows at once, stays when the panel
+    /// closes and goes first among the recent ones; Back to automatic gives
+    /// the folder the colour the map gave it before.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn colour_is_offered_for_folders_and_playlists_and_opens_beside_them() {
+        use egui::accesskit::{Action as AccessibleAction, Role};
+        let (ctx, mut app) = accessible_app("item-colour");
+        apply_flags(&mut app, None, Some("folders"));
+        assert!(
+            !app.folders_editable(),
+            "signed out, the tree may not change"
+        );
+        app.settings.recent_colours = vec!["#3366FF".into(), "#E85AB4".into()];
+        let has = |tree: &egui::accesskit::TreeUpdate, label: &str| {
+            tree.nodes
+                .iter()
+                .any(|(_, node)| node.label() == Some(label) || node.value() == Some(label))
+        };
+        let row = |tree: &egui::accesskit::TreeUpdate, label: &str| {
+            let bounds = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| {
+                    node.role() == Role::Button
+                        && node.label() == Some(label)
+                        && node.bounds().is_some_and(|bounds| bounds.x0 < 250.0)
+                })
+                .unwrap_or_else(|| panic!("missing sidebar row {label}"))
+                .1
+                .bounds()
+                .unwrap();
+            egui::Rect::from_min_max(
+                egui::pos2(bounds.x0 as f32, bounds.y0 as f32),
+                egui::pos2(bounds.x1 as f32, bounds.y1 as f32),
+            )
+        };
+        let escape = || egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let click = |app: &mut App, tree: &egui::accesskit::TreeUpdate, label: &str| {
+            let node = accessible_node(tree, label, Role::Button);
+            accessible_frame(
+                &ctx,
+                app,
+                vec![accessible_action(node, AccessibleAction::Click, None)],
+            );
+            accessible_frame(&ctx, app, vec![])
+        };
+        let automatic = crate::ui::playlist_map::folder_colours(&app)["f1"];
+
+        // A folder's menu, signed out: Colour… and nothing that changes the
+        // tree.
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        let focus = row(&tree, "Focus, folder, expanded");
+        accessible_frame(
+            &ctx,
+            &mut app,
+            pointer_click(focus.center(), egui::PointerButton::Secondary),
+        );
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        assert!(has(&tree, "Colour…"), "the folder's menu");
+        assert!(!has(&tree, "Rename"), "the tree may not change");
+        let tree = click(&mut app, &tree, "Colour…");
+        let open = crate::ui::item_colour::open_now(&ctx).expect("the panel");
+        assert_eq!(open.key, "folder:f1");
+        assert!(has(&tree, "Colour of Focus"), "its title");
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        let panel = ctx
+            .memory(|memory| memory.area_rect(egui::Id::new("item-colour-panel")))
+            .expect("drawn");
+        assert!(
+            egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0))
+                .shrink(7.0)
+                .contains_rect(panel),
+            "{panel:?} inside the window"
+        );
+        assert!(
+            (panel.top() - focus.bottom()).abs() < 20.0
+                && (panel.left() - focus.left()).abs() < 2.0,
+            "{panel:?} just below the row {focus:?}"
+        );
+
+        // A recent colour, chosen, shows at once, in the Library too.
+        click(&mut app, &tree, "Recent colour #E85AB4");
+        let pink = egui::Color32::from_rgb(0xE8, 0x5A, 0xB4);
+        assert_eq!(
+            app.settings
+                .item_colours
+                .get("folder:f1")
+                .map(String::as_str),
+            Some("#E85AB4")
+        );
+        assert_eq!(crate::ui::playlist_map::folder_colours(&app)["f1"], pink);
+        assert!(
+            crate::ui::item_colour::open_now(&ctx).is_some(),
+            "still open"
+        );
+        // Escape keeps it, first among the recent colours.
+        accessible_frame(&ctx, &mut app, vec![escape()]);
+        accessible_frame(&ctx, &mut app, vec![]);
+        assert!(crate::ui::item_colour::open_now(&ctx).is_none(), "closed");
+        assert_eq!(app.settings.recent_colours, ["#E85AB4", "#3366FF"]);
+        assert_eq!(crate::ui::playlist_map::folder_colours(&app)["f1"], pink);
+
+        // Back to automatic.
+        accessible_frame(
+            &ctx,
+            &mut app,
+            pointer_click(focus.center(), egui::PointerButton::Secondary),
+        );
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        let tree = click(&mut app, &tree, "Colour…");
+        let tree = click(&mut app, &tree, "Back to automatic");
+        assert!(!has(&tree, "Back to automatic"), "closed");
+        assert!(app.settings.item_colours.is_empty());
+        assert_eq!(
+            crate::ui::playlist_map::folder_colours(&app)["f1"],
+            automatic
+        );
+
+        // A playlist's menu offers it; Liked Songs' does not.
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        let late = row(&tree, "Late night focus");
+        accessible_frame(
+            &ctx,
+            &mut app,
+            pointer_click(late.center(), egui::PointerButton::Secondary),
+        );
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        assert!(has(&tree, "Colour…"), "the playlist's menu");
+        let tree = click(&mut app, &tree, "Colour…");
+        assert_eq!(
+            crate::ui::item_colour::open_now(&ctx).map(|open| open.key),
+            Some("spotify:playlist:pl1".to_string())
+        );
+        let tree = click(&mut app, &tree, "Done");
+        assert!(
+            crate::ui::item_colour::open_now(&ctx).is_none(),
+            "Done closes it"
+        );
+        let liked = row(&tree, "Liked Songs");
+        accessible_frame(
+            &ctx,
+            &mut app,
+            pointer_click(liked.center(), egui::PointerButton::Secondary),
+        );
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        assert!(has(&tree, "Play"), "Liked Songs' menu");
+        assert!(!has(&tree, "Colour…"));
+        accessible_frame(&ctx, &mut app, vec![escape()]);
+
+        // On the map, a folder's node and a playlist's.
+        apply_flags(&mut app, None, Some("playlist-map"));
+        app.settings.home.map_layout = crate::settings::MapLayout::Tree;
+        for name in ["Focus", "Late night focus"] {
+            let tree = settled_map(&ctx, &mut app, vec![]);
+            let at = map_node(&tree, name).expect("on the map").center();
+            let right = |pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Secondary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            accessible_frame(
+                &ctx,
+                &mut app,
+                vec![egui::Event::PointerMoved(at), right(true)],
+            );
+            accessible_frame(&ctx, &mut app, vec![right(false)]);
+            let tree = accessible_frame(&ctx, &mut app, vec![]);
+            assert!(has(&tree, "Colour…"), "{name}'s menu on the map");
+            accessible_frame(&ctx, &mut app, vec![escape()]);
+        }
+        app.backend.shutdown();
     }
 
     /// The map's playlists and folders can be squares, or squares with

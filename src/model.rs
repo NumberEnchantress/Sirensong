@@ -1892,6 +1892,17 @@ pub enum Action {
         shelf: crate::settings::LibraryShelf,
         sort: crate::settings::LibrarySort,
     },
+    /// A folder's or a playlist's own colour, as `#RRGGBB`, under its key
+    /// in [`crate::settings::Settings::item_colours`]: `folder:` and the
+    /// folder's id, or the playlist's URI.
+    SetItemColour {
+        key: String,
+        colour: String,
+    },
+    /// Back to automatic: the colour the map gives it, or its folder.
+    ClearItemColour(String),
+    /// A colour chosen with Colour…, first among the recent colours.
+    RememberColour(String),
     SetLibraryGrid(bool),
     /// Show the Library as the map in the sidebar, or as it was.
     SetLibraryMap(bool),
