@@ -7670,3 +7670,33 @@ msgstr "Var låten spelas ifrån står ovanför titeln och albumet under den. I 
 #: src/ui/player_bar/arrange.rs:553
 msgid "Playing from"
 msgstr "Spelas från"
+
+#. In a folder's menu: opens a file chooser to give the folder a picture of the user's own, kept on this computer.
+#: src/ui/sidebar.rs:4330
+msgid "Picture…"
+msgstr "Bild…"
+
+#. In a folder's menu: takes away the picture the user gave the folder.
+#: src/ui/sidebar.rs:4339
+msgid "Remove picture"
+msgstr "Ta bort bild"
+
+#. A notice after a picture was given to a folder, with an Undo button.
+#: src/app.rs:9557
+msgid "Folder picture set"
+msgstr "Mappbilden har angetts"
+
+#. A notice after a folder's picture was taken away, with an Undo button.
+#: src/app.rs:9561
+msgid "Folder picture removed"
+msgstr "Mappbilden har tagits bort"
+
+#. A notice when the file chosen as a folder's picture could not be used.
+#: src/app.rs:9591
+msgid "That picture couldn't be used. Choose a JPEG or PNG image."
+msgstr "Bilden kunde inte användas. Välj en JPEG- eller PNG-bild."
+
+#. The title of the file chooser Picture… opens in a folder's menu.
+#: src/app.rs:21543
+msgid "Choose a picture for the folder"
+msgstr "Välj en bild för mappen"

@@ -1029,6 +1029,13 @@ pub enum Command {
         selected:
             std::pin::Pin<Box<dyn std::future::Future<Output = Option<rfd::FileHandle>> + Send>>,
     },
+    /// Read and prepare the picture picked for a folder, off the UI thread
+    /// (round 180). Nothing leaves the computer.
+    ChooseFolderPicture {
+        folder: String,
+        selected:
+            std::pin::Pin<Box<dyn std::future::Future<Output = Option<rfd::FileHandle>> + Send>>,
+    },
     /// Read a list of picture addresses for Vacuum and keep it at `into`.
     ChooseVacuumPictures {
         selected:
@@ -1492,6 +1499,12 @@ pub enum Event {
         id: String,
         request: u64,
         result: Result<Option<crate::playlist_cover::Cover>, String>,
+    },
+    /// The picture picked for a folder, as PNG, or `None` if the chooser
+    /// was cancelled.
+    FolderPictureChosen {
+        folder: String,
+        result: Result<Option<Vec<u8>>, String>,
     },
     Auth(AuthStatus),
     Playback(LocalPlayback),
@@ -1999,6 +2012,7 @@ impl Backend {
                 Command::Accent { .. }
                     | Command::ClearAudioCache
                     | Command::LoadRecycleBin { .. }
+                    | Command::ChooseFolderPicture { .. }
                     | Command::CountExpiredInBin { .. }
                     | Command::DeleteFromBin { .. }
                     | Command::LoadWaveform { .. }
@@ -2027,6 +2041,27 @@ impl Backend {
         self.send(Command::ChoosePlaylistCover {
             id,
             request,
+            selected: Box::pin(selected),
+        });
+    }
+
+    /// Construct the dialog that picks a folder's picture on the UI thread,
+    /// like the cover's. Not offered on a phone, which has no dialog; never
+    /// opened by tests.
+    pub fn choose_folder_picture(&self, folder: String, title: String) {
+        // A test answers as if the chooser was cancelled.
+        #[cfg(test)]
+        let selected = {
+            let _ = title;
+            std::future::ready(None)
+        };
+        #[cfg(not(test))]
+        let selected = rfd::AsyncFileDialog::new()
+            .set_title(title)
+            .add_filter("JPEG or PNG image", &["jpg", "jpeg", "png"])
+            .pick_file();
+        self.send(Command::ChooseFolderPicture {
+            folder,
             selected: Box::pin(selected),
         });
     }
@@ -3326,6 +3361,22 @@ impl Worker {
                                 .await
                                 .unwrap_or_default();
                         let _ = events.send(Event::LocalFilesCopied(copied));
+                        waker.wake();
+                    });
+                }
+                Command::ChooseFolderPicture { folder, selected } => {
+                    let events = self.events.clone();
+                    let waker = self.waker.clone();
+                    tokio::spawn(async move {
+                        let result = match selected.await {
+                            None => Ok(None),
+                            Some(file) => tokio::task::spawn_blocking(move || {
+                                crate::folder_pictures::read(file.path()).map(Some)
+                            })
+                            .await
+                            .unwrap_or_else(|_| Err("the picture was not prepared".into())),
+                        };
+                        let _ = events.send(Event::FolderPictureChosen { folder, result });
                         waker.wake();
                     });
                 }

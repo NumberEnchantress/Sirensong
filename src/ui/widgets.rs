@@ -282,16 +282,74 @@ fn paint_cover_url(
     true
 }
 
-fn paint_cover_texture(
-    ui: &Ui,
-    texture: egui::load::SizedTexture,
+/// Paints the picture at `uri`, one whose bytes the app holds (a folder's,
+/// round 180), cropped to fill `rect` with corners of `corner`, a circle
+/// when that is half its side, and `opacity` of it showing. False until
+/// egui holds its texture, so the caller can draw what it would have.
+pub(crate) fn paint_picture(
+    painter: &egui::Painter,
+    uri: &str,
     rect: Rect,
-    corner: CornerRadius,
-    shift_thumbnail: bool,
-) {
-    let image_aspect = texture.size.x / texture.size.y;
+    corner: f32,
+    opacity: f32,
+) -> bool {
+    let image = egui::Image::new(uri)
+        .texture_options(crate::images::COVER_TEXTURE)
+        .show_loading_spinner(false);
+    let Ok(egui::load::TexturePoll::Ready { texture }) =
+        image.load_for_size(painter.ctx(), rect.size())
+    else {
+        return false;
+    };
+    crate::images::forget_decoded(painter.ctx(), uri);
+    let uv = cover_uv(texture.size, rect);
+    let tint = Color32::WHITE.gamma_multiply(opacity.clamp(0.0, 1.0));
+    let corner = corner.clamp(0.0, rect.width().min(rect.height()) / 2.0);
+    if corner <= f32::from(u8::MAX) / 2.0 {
+        painter.add(
+            egui::epaint::RectShape::filled(rect, CornerRadius::same(corner.round() as u8), tint)
+                .with_texture(texture.id, uv),
+        );
+        return true;
+    }
+    // Corners too round for egui's rectangles: a large map circle, drawn as
+    // a fan of triangles about its centre, as fine as it is large.
+    let center = rect.center();
+    let radius = corner;
+    let steps = ((radius * 0.5) as usize).clamp(48, 256);
+    let mut mesh = egui::Mesh::with_texture(texture.id);
+    let uv_at = |point: egui::Pos2| {
+        let at = (point - rect.min) / rect.size();
+        pos2(
+            egui::lerp(uv.min.x..=uv.max.x, at.x),
+            egui::lerp(uv.min.y..=uv.max.y, at.y),
+        )
+    };
+    mesh.colored_vertex(center, tint);
+    mesh.vertices[0].uv = uv_at(center);
+    for step in 0..=steps {
+        let angle = std::f32::consts::TAU * step as f32 / steps as f32;
+        let point = center + radius * vec2(angle.cos(), angle.sin());
+        mesh.vertices.push(egui::epaint::Vertex {
+            pos: point,
+            uv: uv_at(point),
+            color: tint,
+        });
+        if step > 0 {
+            let at = mesh.vertices.len() as u32;
+            mesh.add_triangle(0, at - 2, at - 1);
+        }
+    }
+    painter.add(mesh);
+    true
+}
+
+/// The part of a texture of `size` that fills `rect` with no bars, its
+/// middle, as a cover is cropped.
+fn cover_uv(size: Vec2, rect: Rect) -> Rect {
+    let image_aspect = size.x / size.y;
     let rect_aspect = rect.width() / rect.height();
-    let mut uv = if image_aspect > rect_aspect {
+    if image_aspect > rect_aspect {
         let visible_width = rect_aspect / image_aspect;
         let inset = (1.0 - visible_width) / 2.0;
         Rect::from_min_max(pos2(inset, 0.0), pos2(1.0 - inset, 1.0))
@@ -299,7 +357,17 @@ fn paint_cover_texture(
         let visible_height = image_aspect / rect_aspect;
         let inset = (1.0 - visible_height) / 2.0;
         Rect::from_min_max(pos2(0.0, inset), pos2(1.0, 1.0 - inset))
-    };
+    }
+}
+
+fn paint_cover_texture(
+    ui: &Ui,
+    texture: egui::load::SizedTexture,
+    rect: Rect,
+    corner: CornerRadius,
+    shift_thumbnail: bool,
+) {
+    let mut uv = cover_uv(texture.size, rect);
     if shift_thumbnail {
         // Spotify's larger rendition lands about one thumbnail texel down
         // and right. Crop the preview's last row and column so it starts in

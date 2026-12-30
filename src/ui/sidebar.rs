@@ -3288,6 +3288,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                 DEFAULT_ROW_HEIGHT
             };
             let colours = folder_colours(app, ui, &entries);
+            let pictures = app.folder_pictures.uris();
             let painting = app.painting().is_some();
             // Calculate drop positions from fixed row height because rows shift
             // before drawing.
@@ -3486,15 +3487,20 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                                 colour,
                             );
                         }
-                        Icon::Library
-                            .image(colour.unwrap_or(palette.secondary), 20.0)
-                            .paint_at(
-                                ui,
-                                Rect::from_center_size(
-                                    pos2(left + 30.0, rect.center().y),
-                                    Vec2::splat(20.0),
-                                ),
-                            );
+                        // The folder's picture in the icon's place, if it
+                        // has one (round 180).
+                        let slot = Rect::from_center_size(
+                            pos2(left + 30.0, rect.center().y),
+                            Vec2::splat(20.0),
+                        );
+                        let picture = pictures.get(folder_id).is_some_and(|uri| {
+                            super::widgets::paint_picture(ui.painter(), uri, slot, 4.0, 1.0)
+                        });
+                        if !picture {
+                            Icon::Library
+                                .image(colour.unwrap_or(palette.secondary), 20.0)
+                                .paint_at(ui, slot);
+                        }
                         let text_left = left + 46.0;
                         let text_right = rect.right() - LIBRARY_ITEM_PADDING;
                         let painter = ui.painter().with_clip_rect(Rect::from_min_max(
@@ -3898,6 +3904,7 @@ fn library_grid(
     // An opened empty folder has no cards, but a card let go over it still
     // goes inside it, so the grid carries on with none.
     let colours = folder_colours(app, ui, entries);
+    let pictures = app.folder_pictures.uris();
     let palette = app.palette;
     let pins = shown_pins(app);
     let playing_context = app.playing_context_uri();
@@ -3987,6 +3994,29 @@ fn library_grid(
                             liked_cover(ui, cover_rect, 6.0);
                         } else if entry.page == Page::LocalFiles {
                             local_files_cover(ui, &palette, cover_rect, 6.0);
+                        } else if let Some((folder_id, _, _)) = &entry.folder
+                            && let Some(uri) = pictures.get(folder_id)
+                            && super::widgets::paint_picture(
+                                ui.painter(),
+                                uri,
+                                cover_rect,
+                                6.0,
+                                1.0,
+                            )
+                        {
+                            // The folder's picture fills the card (round
+                            // 180), and its colour, if it has one, is a bar
+                            // at the edge, as a playlist's is.
+                            if let Some(colour) = colours.get(folder_id).copied() {
+                                ui.painter().rect_filled(
+                                    Rect::from_center_size(
+                                        pos2(rect.left() + 2.0, cover_rect.center().y),
+                                        vec2(3.0, cover_rect.height() * 0.6),
+                                    ),
+                                    CornerRadius::same(2),
+                                    colour,
+                                );
+                            }
                         } else if let Some((folder_id, _, _)) = &entry.folder {
                             let colour = colours.get(folder_id).copied();
                             ui.painter().rect_filled(
@@ -4275,6 +4305,7 @@ fn entry_menu(
                         &entry.name,
                         band,
                     );
+                    picture_menu(app, ui, id);
                     return;
                 }
                 if super::widgets::menu_item(
@@ -4312,6 +4343,7 @@ fn entry_menu(
                     &entry.name,
                     band,
                 );
+                picture_menu(app, ui, id);
                 move_to_folder_menu(app, ui, &Row::Folder(id.clone()));
                 if !local
                     && app.pins_synced()
@@ -4334,6 +4366,32 @@ fn entry_menu(
                         }));
                 }
             });
+    }
+}
+
+/// Picture… and, when the folder has one, Remove picture (round 180). A
+/// picture is the user's own and stays on this computer, so these show
+/// whether or not the tree may change. A phone has no file chooser, so
+/// Picture… is not offered there; a picture set elsewhere still shows.
+fn picture_menu(app: &mut App, ui: &mut egui::Ui, folder: &str) {
+    let palette = app.palette;
+    if !cfg!(target_os = "android") {
+        // Translators: In a folder's menu: opens a file chooser to give the
+        // folder a picture of the user's own, kept on this computer.
+        let label = gettext(app.locale, "Picture…");
+        if super::widgets::menu_item(ui, &palette, Some(Icon::Image), &label) {
+            app.actions
+                .push(Action::ChooseFolderPicture(folder.to_string()));
+        }
+    }
+    if app.folder_pictures.has(folder) {
+        // Translators: In a folder's menu: takes away the picture the user
+        // gave the folder.
+        let label = gettext(app.locale, "Remove picture");
+        if super::widgets::menu_item(ui, &palette, Some(Icon::X), &label) {
+            app.actions
+                .push(Action::RemoveFolderPicture(folder.to_string()));
+        }
     }
 }
 

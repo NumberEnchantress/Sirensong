@@ -54,6 +54,11 @@ impl Cover {
 }
 
 pub fn read(path: &Path) -> Result<Cover, String> {
+    prepare(&read_bytes(path)?)
+}
+
+/// The bytes of the image file at `path`, no more than an image may be.
+pub(crate) fn read_bytes(path: &Path) -> Result<Vec<u8>, String> {
     let file = std::fs::File::open(path)
         .map_err(|_| "Couldn't open that image. Check that it is still available.".to_string())?;
     if !file.metadata().is_ok_and(|metadata| metadata.is_file()) {
@@ -63,7 +68,7 @@ pub fn read(path: &Path) -> Result<Cover, String> {
     file.take((MAX_FILE + 1) as u64)
         .read_to_end(&mut bytes)
         .map_err(|_| "Couldn't read that image. Try another file.".to_string())?;
-    prepare(&bytes)
+    Ok(bytes)
 }
 
 pub fn prepare(bytes: &[u8]) -> Result<Cover, String> {
@@ -101,7 +106,7 @@ pub fn prepare(bytes: &[u8]) -> Result<Cover, String> {
     Err("This image is too detailed for Spotify's upload limit. Choose a smaller image.".into())
 }
 
-fn bounded_decode(bytes: &[u8]) -> Result<image::DynamicImage, String> {
+pub(crate) fn bounded_decode(bytes: &[u8]) -> Result<image::DynamicImage, String> {
     if bytes.len() > MAX_FILE {
         return Err("Choose an image smaller than 20 MB.".into());
     }

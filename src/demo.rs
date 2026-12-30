@@ -14156,6 +14156,249 @@ mod tests {
         app.backend.shutdown();
     }
 
+    /// A picture made here for a folder: a warm gradient with a pale sun,
+    /// so tests and pictures never need a file of anyone's.
+    #[cfg(feature = "demo")]
+    fn folder_picture_png() -> Vec<u8> {
+        let side = 256_u32;
+        let pixels = image::RgbImage::from_fn(side, side, |x, y| {
+            let (fx, fy) = (x as f32 / side as f32, y as f32 / side as f32);
+            let sun = ((fx - 0.62).powi(2) + (fy - 0.38).powi(2)).sqrt() < 0.16;
+            if sun {
+                image::Rgb([255, 236, 170])
+            } else if fy > 0.7 + 0.08 * (fx * 9.0).sin() {
+                image::Rgb([30, 40 + (60.0 * fx) as u8, 90])
+            } else {
+                image::Rgb([
+                    (240.0 - 90.0 * fy) as u8,
+                    (90.0 + 60.0 * fx) as u8,
+                    (120.0 + 100.0 * fy) as u8,
+                ])
+            }
+        });
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        pixels
+            .write_to(&mut bytes, image::ImageFormat::Png)
+            .unwrap();
+        crate::folder_pictures::prepare(&bytes.into_inner()).unwrap()
+    }
+
+    /// The textures one frame paints, with where: rectangles, and meshes
+    /// such as a large circle's.
+    #[cfg(feature = "demo")]
+    fn painted_textures(
+        ctx: &egui::Context,
+        app: &mut App,
+    ) -> Vec<(egui::TextureId, egui::Rect, bool)> {
+        fn gather(shape: &egui::Shape, found: &mut Vec<(egui::TextureId, egui::Rect, bool)>) {
+            match shape {
+                egui::Shape::Vec(shapes) => {
+                    for shape in shapes {
+                        gather(shape, found);
+                    }
+                }
+                egui::Shape::Rect(_) | egui::Shape::Mesh(_)
+                    if shape.texture_id() != egui::TextureId::default() =>
+                {
+                    found.push((
+                        shape.texture_id(),
+                        shape.visual_bounding_rect(),
+                        matches!(shape, egui::Shape::Mesh(_)),
+                    ));
+                }
+                _ => {}
+            }
+        }
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 800.0),
+                )),
+                time: Some(ctx.input(|input| input.time) + 1.0 / 60.0),
+                ..Default::default()
+            },
+            |ui| app.frame_ui(ui),
+        );
+        output.textures_delta.clear();
+        let mut found = Vec::new();
+        for clipped in &output.shapes {
+            gather(&clipped.shape, &mut found);
+        }
+        found
+    }
+
+    /// Folder pictures (round 180): a folder's menu offers Picture…, and
+    /// Remove picture once it has one, whether or not the tree may change.
+    /// The picture shows in the icon's place in the list, fills the card in
+    /// the grid, takes the node's shape in Tree and lies in the circle in
+    /// Circles; with none, or once Undo takes it back, the Library paints
+    /// just what it did before.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn folder_pictures_are_offered_and_drawn_in_the_list_grid_and_map() {
+        use egui::accesskit::Role;
+        let (ctx, mut app) = accessible_app("folder-pictures");
+        apply_flags(&mut app, None, Some("folders"));
+        let has = |tree: &egui::accesskit::TreeUpdate, label: &str| {
+            tree.nodes
+                .iter()
+                .any(|(_, node)| node.label() == Some(label))
+        };
+        let row = |tree: &egui::accesskit::TreeUpdate, label: &str| {
+            let bounds = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| {
+                    node.role() == Role::Button
+                        && node.label() == Some(label)
+                        && node.bounds().is_some_and(|bounds| bounds.x0 < 250.0)
+                })
+                .unwrap_or_else(|| panic!("missing sidebar row {label}"))
+                .1
+                .bounds()
+                .unwrap();
+            egui::Rect::from_min_max(
+                egui::pos2(bounds.x0 as f32, bounds.y0 as f32),
+                egui::pos2(bounds.x1 as f32, bounds.y1 as f32),
+            )
+        };
+        let escape = || egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let menu = |app: &mut App| {
+            let tree = accessible_frame(&ctx, app, vec![]);
+            let focus = row(&tree, "Focus, folder, expanded");
+            accessible_frame(
+                &ctx,
+                app,
+                pointer_click(focus.center(), egui::PointerButton::Secondary),
+            );
+            let tree = accessible_frame(&ctx, app, vec![]);
+            accessible_frame(&ctx, app, vec![escape()]);
+            accessible_frame(&ctx, app, vec![]);
+            tree
+        };
+        // Frames until the picture's texture is painted: egui decodes it
+        // on a thread of its own.
+        let waited = |app: &mut App| {
+            for _ in 0..200 {
+                let painted = painted_textures(&ctx, app);
+                let picture = app.folder_pictures.uri("f1").and_then(|uri| {
+                    match ctx.try_load_texture(
+                        uri,
+                        crate::images::COVER_TEXTURE,
+                        egui::SizeHint::default(),
+                    ) {
+                        Ok(egui::load::TexturePoll::Ready { texture }) => Some(texture.id),
+                        _ => None,
+                    }
+                });
+                if let Some(picture) = picture
+                    && painted.iter().any(|(id, _, _)| *id == picture)
+                {
+                    return (picture, painted);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            panic!("the picture was never painted");
+        };
+
+        let tree = menu(&mut app);
+        assert!(has(&tree, "Picture…"), "offered, signed out too");
+        assert!(!has(&tree, "Remove picture"), "nothing to remove");
+        for _ in 0..5 {
+            painted_textures(&ctx, &mut app);
+        }
+        let plain = painted_textures(&ctx, &mut app);
+        let before: Vec<egui::TextureId> = plain.iter().map(|(id, _, _)| *id).collect();
+
+        // In the list, in the icon's place on the folder's row.
+        app.set_folder_picture("f1", folder_picture_png());
+        let (picture, painted) = waited(&mut app);
+        assert!(!before.contains(&picture));
+        // On the Home page's map too; here the Library's row.
+        let slot = painted
+            .iter()
+            .find(|(id, rect, _)| *id == picture && rect.right() < 250.0)
+            .expect("on the folder's row")
+            .1;
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        let focus = row(&tree, "Focus, folder, expanded");
+        assert!(
+            (slot.width() - 20.0).abs() < 1.0 && (slot.height() - 20.0).abs() < 1.0,
+            "{slot:?}"
+        );
+        assert!(focus.contains(slot.center()), "{slot:?} on {focus:?}");
+        assert!(has(&menu(&mut app), "Remove picture"));
+
+        // In the grid, filling the card.
+        app.settings.sidebar_grid = true;
+        let (_, painted) = waited(&mut app);
+        let card = painted.iter().find(|(id, _, _)| *id == picture).unwrap().1;
+        assert!(
+            card.width() > 60.0 && (card.width() - card.height()).abs() < 1.0,
+            "{card:?}"
+        );
+        app.settings.sidebar_grid = false;
+
+        // On the map: the node's shape in Tree, a circle's mesh in Circles.
+        app.settings.sidebar_map = true;
+        app.settings.sidebar_width = 380.0;
+        app.settings.sidebar_map_width = 460.0;
+        for (layout, mesh) in [
+            (crate::settings::MapLayout::Tree, false),
+            (crate::settings::MapLayout::Circles, true),
+        ] {
+            app.settings.home.map_layout = layout;
+            app.settings.home.sidebar_map_layout = Some(layout);
+            settled_map(&ctx, &mut app, vec![]);
+            let (_, painted) = waited(&mut app);
+            let drawn: Vec<_> = painted.iter().filter(|(id, _, _)| *id == picture).collect();
+            assert!(!drawn.is_empty(), "{layout:?}");
+            if mesh {
+                assert!(
+                    drawn
+                        .iter()
+                        .any(|(_, rect, is_mesh)| *is_mesh || rect.width() > 40.0),
+                    "{layout:?}: {drawn:?}"
+                );
+            }
+        }
+        app.settings.sidebar_map = false;
+
+        // Undo takes it back, and the list paints as it did with none.
+        app.apply(Action::Undo, &ctx);
+        app.folder_pictures.flush();
+        for _ in 0..5 {
+            painted_textures(&ctx, &mut app);
+        }
+        let again = painted_textures(&ctx, &mut app);
+        assert!(!again.iter().any(|(id, _, _)| *id == picture));
+        // The folder's row paints the same things in the same places
+        // (egui may give an icon a new texture in between).
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        let focus = row(&tree, "Focus, folder, expanded");
+        let on_row = |painted: &[(egui::TextureId, egui::Rect, bool)]| {
+            let mut rects: Vec<String> = painted
+                .iter()
+                .filter(|(_, rect, _)| focus.intersects(*rect) && rect.right() < 250.0)
+                .map(|(_, rect, mesh)| format!("{rect:?} {mesh}"))
+                .collect();
+            rects.sort();
+            rects
+        };
+        let again = painted_textures(&ctx, &mut app);
+        assert!(!on_row(&plain).is_empty(), "its icon");
+        assert_eq!(on_row(&again), on_row(&plain));
+        assert!(!has(&menu(&mut app), "Remove picture"));
+        app.backend.shutdown();
+    }
+
     /// The color panel (round 170): Paste takes `#RGB`, `RGB` and
     /// `#RRGGBBAA`, its alpha let go, and only in the frame after it is
     /// pressed; a panel opened over another closes that one first, putting
@@ -16672,6 +16915,71 @@ mod tests {
                 .unwrap();
             for pixel in &image.pixels {
                 file.write_all(&pixel.to_array()).unwrap();
+            }
+        }
+    }
+
+    /// SHOT_DUMP=dir: pictures of folder pictures (round 180), dark, from the
+    /// demo's own library at her window (1920 by 1040 pixels at zoom 0.8):
+    /// the side Library as a list, a grid, Tree and Circles (Home's map
+    /// beside it the same), before and after the folder Focus is given a
+    /// picture made here.
+    #[test]
+    #[ignore]
+    #[cfg(feature = "demo")]
+    fn dump_the_folder_pictures() {
+        let Some(dir) = std::env::var_os("SHOT_DUMP") else {
+            return;
+        };
+        let dir = std::path::PathBuf::from(dir);
+        let (ppp, size) = (0.8_f32, egui::vec2(1920.0 / 0.8, 1040.0 / 0.8));
+        for (view, grid, map, circles) in [
+            ("list", false, false, false),
+            ("grid", true, false, false),
+            ("tree", false, true, false),
+            ("circles", false, true, true),
+        ] {
+            for after in [false, true] {
+                let (ctx, mut app) = accessible_app("folder-pictures-shots");
+                apply_flags(&mut app, None, Some("folders"));
+                app.settings.item_colours = [
+                    ("folder:f1".to_string(), "#E85AB4".to_string()),
+                    ("folder:f2".to_string(), "#3A86FF".to_string()),
+                ]
+                .into();
+                app.settings.sidebar_grid = grid;
+                app.settings.sidebar_map = map;
+                app.settings.sidebar_width = 380.0;
+                app.settings.sidebar_map_width = 460.0;
+                let layout = if circles {
+                    crate::settings::MapLayout::Circles
+                } else {
+                    crate::settings::MapLayout::Tree
+                };
+                app.settings.home.map_layout = layout;
+                app.settings.home.sidebar_map_layout = Some(layout);
+                ctx.set_pixels_per_point(ppp);
+                for _ in 0..90 {
+                    let mut output = ctx.run_ui(
+                        egui::RawInput {
+                            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                            time: Some(ctx.input(|input| input.time) + 1.0 / 60.0),
+                            ..Default::default()
+                        },
+                        |ui| app.frame_ui(ui),
+                    );
+                    output.textures_delta.clear();
+                }
+                // Set just before the frames written, so its texture is
+                // among theirs.
+                if after {
+                    app.set_folder_picture("f1", folder_picture_png());
+                    app.toasts.clear();
+                    app.folder_pictures.flush();
+                }
+                let name = format!("folder-{view}-{}", if after { "after" } else { "before" });
+                dump_frames(&ctx, &mut app, &dir, &name, ppp, size);
+                app.backend.shutdown();
             }
         }
     }

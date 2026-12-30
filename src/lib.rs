@@ -18,6 +18,7 @@ pub mod device_history;
 pub mod egress;
 pub mod emoji;
 pub mod eq;
+pub mod folder_pictures;
 pub mod folders;
 pub mod game;
 pub mod history;

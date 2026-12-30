@@ -7710,3 +7710,33 @@ msgstr "Da dove viene riprodotto il brano compare sopra il titolo e l'album sott
 #: src/ui/player_bar/arrange.rs:553
 msgid "Playing from"
 msgstr "In riproduzione da"
+
+#. In a folder's menu: opens a file chooser to give the folder a picture of the user's own, kept on this computer.
+#: src/ui/sidebar.rs:4330
+msgid "Picture…"
+msgstr "Immagine…"
+
+#. In a folder's menu: takes away the picture the user gave the folder.
+#: src/ui/sidebar.rs:4339
+msgid "Remove picture"
+msgstr "Rimuovi immagine"
+
+#. A notice after a picture was given to a folder, with an Undo button.
+#: src/app.rs:9557
+msgid "Folder picture set"
+msgstr "Immagine della cartella impostata"
+
+#. A notice after a folder's picture was taken away, with an Undo button.
+#: src/app.rs:9561
+msgid "Folder picture removed"
+msgstr "Immagine della cartella rimossa"
+
+#. A notice when the file chosen as a folder's picture could not be used.
+#: src/app.rs:9591
+msgid "That picture couldn't be used. Choose a JPEG or PNG image."
+msgstr "Impossibile usare quell'immagine. Scegli un'immagine JPEG o PNG."
+
+#. The title of the file chooser Picture… opens in a folder's menu.
+#: src/app.rs:21543
+msgid "Choose a picture for the folder"
+msgstr "Scegli un'immagine per la cartella"

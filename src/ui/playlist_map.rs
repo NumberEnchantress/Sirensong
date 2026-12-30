@@ -19,6 +19,9 @@ use crate::theme::{self, Icon};
 
 /// The space kept between neighbours, a grown node's too.
 const GAP: f32 = 8.0;
+/// How much of a folder's picture shows in its circle in Circles, under
+/// what it holds (round 180).
+const PICTURE_IN_CIRCLE: f32 = 0.45;
 /// The least radius a hovered node grows to on screen.
 const GROWN: f32 = 26.0;
 /// The band a folder's circle keeps at its top for its name.
@@ -2960,6 +2963,8 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
     // of a colour wheel; in circles, the folder's own circle.
     let bands = app.settings.home.map_folder_bands && !relating;
     let colour_of = |node: &Node| tint_colour(node.tint, &palette).filter(|_| bands);
+    // Folders' pictures (round 180), by folder id.
+    let pictures = app.folder_pictures.uris();
     let mut folder_bands: Vec<Band> = Vec::new();
     let hub = screen(root_at);
     let edge = [
@@ -3393,9 +3398,17 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
             || drop_here;
         let landing_here = dropping.as_ref().is_some_and(|drop| drop.to == node.key);
         let colour = colour_of(node);
+        let picture = match &node.kind {
+            Kind::Folder(id) => pictures.get(id),
+            _ => None,
+        };
         // In its colour, a folder in the tree is its band and its name,
-        // with nothing drawn where its branches meet.
-        let bare = tree && colour.is_some() && matches!(node.kind, Kind::Folder(_) | Kind::Group(_));
+        // with nothing drawn where its branches meet, unless it has a
+        // picture to show there.
+        let bare = tree
+            && colour.is_some()
+            && picture.is_none()
+            && matches!(node.kind, Kind::Folder(_) | Kind::Group(_));
         // Nothing grows under a dragged playlist or folder, nor where
         // nothing is drawn.
         if pointed && !container && !bare && dragging.is_none() {
@@ -3410,6 +3423,10 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
                     swatch(&palette, colour, 1.0)
                 }),
             );
+            // Its picture, faint, under what it holds.
+            if let Some(uri) = picture {
+                super::widgets::paint_picture(&painter, uri, area, radius, PICTURE_IN_CIRCLE);
+            }
             painter.circle_stroke(
                 centre,
                 radius,
@@ -3481,6 +3498,21 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
                             Stroke::new(2.0, palette.accent),
                         );
                     }
+                }
+                Kind::Folder(_) | Kind::Group(_)
+                    if picture.is_some_and(|uri| {
+                        super::widgets::paint_picture(&painter, uri, area, corner, 1.0)
+                    }) =>
+                {
+                    // Its picture in its shape, ringed in its colour.
+                    node_ring(
+                        &painter,
+                        centre,
+                        radius,
+                        corner,
+                        0.0,
+                        Stroke::new(1.0, colour.unwrap_or(palette.secondary)),
+                    );
                 }
                 Kind::Folder(_) | Kind::Group(_) => {
                     node_fill(&painter, centre, radius, corner, palette.surface_active);

@@ -744,6 +744,7 @@ fastframe_icons::icons! {
         Heart => "heart",
         HeartFilled => "heart-filled",
         House => "house",
+        Image => "image",
         Info => lucide "info",
         Laptop => "laptop",
         LetterA => "letter-a",
