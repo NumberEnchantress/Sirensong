@@ -71,12 +71,29 @@ pub(super) fn stacked(width: f32) -> bool {
     width < STACKED_BELOW
 }
 
-/// Whether the bar holds the sleep timer's moon: a stacked bar beside its
-/// mute tile, a computer's under it (round 183). With the mute tile hidden
-/// from a computer's bar, the moon is in the top bar, where it was before.
-pub(super) fn moon_in_bar(app: &App, ctx: &egui::Context) -> bool {
-    stacked(ctx.content_rect().width())
-        || arrange::shown(&app.settings, crate::settings::BarItem::Mute)
+/// Whether the bar drew the sleep timer's moon this pass: a stacked bar
+/// beside its mute tile, a computer's under it (round 183). The bar is
+/// drawn before the top bar, which shows the moon when the bar didn't, as
+/// with the mute tile hidden: so the moon is there once on every frame,
+/// even the one where the mute tile is ticked or unticked while arranging.
+pub(super) fn moon_drawn(ctx: &egui::Context) -> bool {
+    ctx.data(|data| data.get_temp::<u64>(egui::Id::new(MOON_DRAWN)))
+        == Some(ctx.cumulative_pass_nr())
+}
+
+/// The pass in which the bar last drew the moon.
+const MOON_DRAWN: &str = "player-bar-moon-drawn";
+
+/// Notes that the bar drew the moon this pass, see [`moon_drawn`].
+fn mark_moon(ctx: &egui::Context) {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data_mut(|data| data.insert_temp(egui::Id::new(MOON_DRAWN), pass));
+}
+
+/// Whether a computer's bar stands the moon under its mute tile: not a
+/// phone's, which keeps the bar it had, landscape and on a tablet too.
+pub(super) fn moon_under_mute() -> bool {
+    !super::phone::panes::enabled()
 }
 
 /// The bar's height in a window `size` points across and tall, with
@@ -3297,7 +3314,8 @@ fn desktop_volume(
         for part in parts.iter().rev() {
             match part {
                 BarItem::Percent => volume_box(app, ui, shown),
-                BarItem::Mute => moon = Some(mute_stack(app, ui, shown)),
+                BarItem::Mute if moon_under_mute() => moon = Some(mute_stack(app, ui, shown)),
+                BarItem::Mute => mute_tile(app, ui, shown, TILE),
                 BarItem::Volume => {
                     let label = gettext(app.locale, "Volume (%)");
                     let event = super::widgets::volume_triangle(
@@ -3329,6 +3347,7 @@ fn desktop_volume(
                 .layout(Layout::top_down(Align::Center)),
         );
         sleep_tile(app, &mut cell_ui, cell.width());
+        mark_moon(ui.ctx());
     }
 }
 
@@ -3599,12 +3618,15 @@ pub(super) fn sleep_tile(app: &mut App, ui: &mut egui::Ui, tile: f32) {
         &tip,
     );
     moon.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), &tip));
-    // Beside the moon, away from the nearest edges: above it in the player
-    // bar, below it in the top bar.
-    let align = super::widgets::beside_align(moon.rect, ui.ctx().content_rect());
-    egui::Popup::menu(&moon)
+    // A computer's opens beside the moon, away from the nearest edges:
+    // above it in the player bar, below it in the top bar. A phone's opens
+    // as it did.
+    let mut popup = egui::Popup::menu(&moon);
+    if moon_under_mute() {
+        popup = popup.align(super::widgets::beside_align(moon.rect, ui.ctx().content_rect()));
+    }
+    popup
         .id(ui.id().with("sleep-timer"))
-        .align(align)
         .frame(super::widgets::menu_frame(&palette))
         .show(|ui| {
             if let Some(status) = &status {
@@ -3676,6 +3698,7 @@ fn extras(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, song_least
     // The moon, where the song keeps its least room.
     if ui.min_rect().left() - (STACKED_TILE + ui.spacing().item_spacing.x) >= song_least {
         sleep_tile(app, ui, STACKED_TILE);
+        mark_moon(ui.ctx());
     }
     // A phone's panes, the devices among them, open from their own row of
     // icons above the bar: the devices have that one button. A narrow

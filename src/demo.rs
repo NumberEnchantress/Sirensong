@@ -11256,48 +11256,101 @@ mod tests {
         assert!(moon.bottom() < 120.0, "in the top bar: {moon:?}");
         app.settings.player_bar_layout = None;
 
-        // Arranged: the mute tile's outline holds both, clear of its
-        // neighbours' outlines; Escape still ends arranging.
-        let mut slots = crate::settings::bar_default(crate::settings::TransportSide::Left);
-        let mute = slots.iter().position(|slot| slot.item == BarItem::Mute);
-        slots.remove(mute.expect("the mute tile"));
-        slots.insert(0, BarSlot::new(BarItem::Mute));
-        for moved in [None, Some(slots)] {
-            app.settings.player_bar_layout = moved.clone();
-            crate::ui::player_bar::set_arranging(&ctx, true);
-            frame(&ctx, &mut app, screen, vec![]);
-            let (tree, _) = frame(&ctx, &mut app, screen, vec![]);
-            let case = format!("arranged, moved {}", moved.is_some());
-            // In the bar; the arrange panel's checklist names it too.
-            let outline = labelled_nodes(&tree, "Mute button")
-                .into_iter()
-                .map(|(_, rect, _)| rect)
-                .filter(|rect| rect.top() >= screen.y - 112.0 - 0.5)
-                .collect::<Vec<_>>();
-            assert_eq!(outline.len(), 1, "{case}: one outline: {outline:?}");
-            let outline = outline[0];
-            let mute = one(&tree, "Mute", &case);
-            let moon = one(&tree, "Sleep timer", &case);
-            assert!(
-                outline.contains_rect(mute) && outline.contains_rect(moon),
-                "{case}: {outline:?} holds {mute:?} and {moon:?}"
-            );
-            assert!(moon.top() > mute.bottom(), "{case}: the moon under the mute tile");
-            for other in ["Volume triangle", "Percent box", "Play buttons", "Seek bar"] {
-                for (_, rect, _) in labelled_nodes(&tree, other)
-                    .into_iter()
-                    .filter(|(_, rect, _)| rect.top() >= screen.y - 112.0 - 0.5)
-                {
-                    let both = rect.intersect(outline);
-                    assert!(
-                        both.width() <= 0.0 || both.height() <= 0.0,
-                        "{case}: {other} {rect:?} over {outline:?}"
-                    );
-                }
+        // Arranged, as it comes, moved first and dropped, from the least to
+        // the most height: the mute tile's outline holds both where they
+        // are drawn, clear of its neighbours' outlines in the row; Escape
+        // still ends arranging.
+        let (least, most) = {
+            let heights = crate::settings::PLAYER_BAR_HEIGHTS.1;
+            (*heights.start(), *heights.end())
+        };
+        let all = crate::settings::bar_default(crate::settings::TransportSide::Left);
+        let mut first = all.clone();
+        let mute = first.iter().position(|slot| slot.item == BarItem::Mute);
+        first.remove(mute.expect("the mute tile"));
+        first.insert(0, BarSlot::new(BarItem::Mute));
+        let mut dropped = all.clone();
+        for slot in &mut dropped {
+            if slot.item == BarItem::Mute {
+                slot.free = Some(0.4);
             }
-            frame(&ctx, &mut app, screen, vec![keyboard(egui::Key::Escape, egui::Modifiers::NONE)]);
-            assert!(!crate::ui::player_bar::arranging(&ctx), "{case}: Escape ends arranging");
         }
+        let screen = egui::vec2(1280.0, 3.0 * most);
+        for height in [least, 112.0, most] {
+            app.settings.player_bar_height = height;
+            for (name, layout) in [("as it comes", None), ("moved", Some(first.clone())), ("dropped", Some(dropped.clone()))] {
+                app.settings.player_bar_layout = layout;
+                crate::ui::player_bar::set_arranging(&ctx, true);
+                frame(&ctx, &mut app, screen, vec![]);
+                let (tree, _) = frame(&ctx, &mut app, screen, vec![]);
+                let case = format!("arranged {name} at {height}");
+                let bar_top = screen.y - crate::ui::player_bar::height(&app, &ctx) - 0.5;
+                // In the bar; the arrange panel's checklist names it too.
+                let outline = labelled_nodes(&tree, "Mute button")
+                    .into_iter()
+                    .map(|(_, rect, _)| rect)
+                    .filter(|rect| rect.top() >= bar_top)
+                    .collect::<Vec<_>>();
+                assert_eq!(outline.len(), 1, "{case}: one outline: {outline:?}");
+                let outline = outline[0];
+                let mute = one(&tree, "Mute", &case);
+                let moon = one(&tree, "Sleep timer", &case);
+                assert!(
+                    outline.contains_rect(mute) && outline.contains_rect(moon),
+                    "{case}: {outline:?} holds {mute:?} and {moon:?}"
+                );
+                assert!(moon.top() > mute.bottom(), "{case}: the moon under the mute tile");
+                assert!((moon.center().x - mute.center().x).abs() < 0.5, "{case}: in line");
+                // One dropped where it is may lie over another, by design.
+                if name != "dropped" {
+                    for other in ["Volume triangle", "Percent box", "Play buttons", "Seek bar"] {
+                        for (_, rect, _) in labelled_nodes(&tree, other)
+                            .into_iter()
+                            .filter(|(_, rect, _)| rect.top() >= bar_top)
+                        {
+                            let both = rect.intersect(outline);
+                            assert!(
+                                both.width() <= 0.0 || both.height() <= 0.0,
+                                "{case}: {other} {rect:?} over {outline:?}"
+                            );
+                        }
+                    }
+                }
+                frame(&ctx, &mut app, screen, vec![keyboard(egui::Key::Escape, egui::Modifiers::NONE)]);
+                assert!(!crate::ui::player_bar::arranging(&ctx), "{case}: Escape ends arranging");
+            }
+        }
+        app.settings.player_bar_layout = None;
+        app.settings.player_bar_height = 112.0;
+
+        // The mute tile unticked and ticked again in the arrange panel's
+        // checklist: the moon is there once on every frame, the click's
+        // own included, in the player bar or the top bar.
+        let screen = egui::vec2(1280.0, 800.0);
+        crate::ui::player_bar::set_arranging(&ctx, true);
+        frame(&ctx, &mut app, screen, vec![]);
+        for ticked in [false, true] {
+            let (tree, _) = frame(&ctx, &mut app, screen, vec![]);
+            let (tick, ..) = labelled_nodes(&tree, "Mute button")
+                .into_iter()
+                .find(|(id, ..)| {
+                    tree.nodes.iter().any(|(node_id, node)| {
+                        node_id == id && node.role() == egui::accesskit::Role::CheckBox
+                    })
+                })
+                .expect("the checklist's Mute button");
+            let mut events = vec![accessible_action(tick, egui::accesskit::Action::Click, None)];
+            for at in 0..4 {
+                let (tree, _) = frame(&ctx, &mut app, screen, std::mem::take(&mut events));
+                let moons = labelled_nodes(&tree, "Sleep timer");
+                assert_eq!(moons.len(), 1, "ticked {ticked}, frame {at}: {moons:?}");
+            }
+            let shown = app.settings.player_bar_layout.as_ref().is_none_or(|slots| {
+                slots.iter().any(|slot| slot.item == BarItem::Mute && slot.shown)
+            });
+            assert_eq!(shown, ticked, "the click ticked it");
+        }
+        frame(&ctx, &mut app, screen, vec![keyboard(egui::Key::Escape, egui::Modifiers::NONE)]);
         app.settings.player_bar_layout = None;
 
         // A window too narrow for one row stacks the bar: the moon beside
@@ -11315,6 +11368,28 @@ mod tests {
             assert!(moon.right() <= mute.left(), "{case}: beside: {moon:?} {mute:?}");
             assert!(moon.top() > 800.0 - 200.0, "{case}: in the player bar: {moon:?}");
         }
+
+        // A phone keeps its bar, landscape and on a tablet too, where it is
+        // a computer's one row: the mute tile as it was, and the moon in the
+        // top bar, as before round 183.
+        crate::ui::phone::panes::TEST_PANES.with(|panes| panes.set(true));
+        app.phone = true;
+        for width in [1280.0, 900.0] {
+            let screen = egui::vec2(width, 800.0);
+            for _ in 0..2 {
+                frame(&ctx, &mut app, screen, vec![]);
+            }
+            let (tree, _) = frame(&ctx, &mut app, screen, vec![]);
+            let case = format!("phone {width}");
+            let mute = one(&tree, "Mute", &case);
+            let bar = crate::ui::player_bar::height(&app, &ctx);
+            assert!(mute.top() > 800.0 - bar, "{case}: in the player bar: {mute:?}");
+            let bar_middle = 800.0 - bar / 2.0;
+            assert!((mute.center().y - bar_middle).abs() < 0.5, "{case}: in the bar's middle: {mute:?}");
+            let moon = one(&tree, "Sleep timer", &case);
+            assert!(moon.bottom() < 120.0, "{case}: in the top bar: {moon:?}");
+        }
+        crate::ui::phone::panes::TEST_PANES.with(|panes| panes.set(false));
         app.backend.shutdown();
     }
 

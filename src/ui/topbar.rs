@@ -537,9 +537,11 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 };
 
             // A computer's sleep timer stands under the player bar's mute
-            // tile; with that tile hidden, it is here after the pane tiles.
-            // A phone's, and a narrow window's, stays in the player bar.
-            let moon = !super::player_bar::moon_in_bar(app, ui.ctx());
+            // tile; when the bar, drawn first, didn't show it, as with that
+            // tile hidden, it is here after the pane tiles. A narrow
+            // window's stays in its stacked bar.
+            let moon = !super::player_bar::stacked(width)
+                && !super::player_bar::moon_drawn(ui.ctx());
             let controls = controls + if moon { SLEEP_WIDTH } else { 0.0 };
             let search_room = (ui.available_width() - window_controls.topbar_width).max(0.0);
             // A phone's player bar holds the pane tiles instead.
