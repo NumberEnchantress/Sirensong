@@ -682,12 +682,14 @@ fn central(app: &mut App, ui: &mut egui::Ui) {
 }
 
 /// Pane 1: the page in the middle, with its own row over it, as every other
-/// pane has over a page.
+/// pane has, over a page and over the Library alike (round 181).
 fn middle_pane(app: &mut App, ui: &mut egui::Ui) {
-    // The Library in the middle has its own header. A phone shows one pane
-    // at a time, and its bar has the buttons a row would.
-    if app.library_in_middle()
-        || (app.phone && (!app.library_pane_shown() || app.library_pane_page().is_none()))
+    // A phone shows one pane at a time, and its bar has the buttons a row
+    // would; its Library has its own header.
+    if app.phone
+        && (app.library_in_middle()
+            || !app.library_pane_shown()
+            || app.library_pane_page().is_none())
     {
         page_view(app, ui);
     } else {

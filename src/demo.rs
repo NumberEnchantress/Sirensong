@@ -4215,7 +4215,21 @@ mod tests {
             assert!(app.manual_queue.is_empty());
             assert_eq!(app.queue.get().unwrap().queue, rows[2..]);
             let tree = accessible_frame(&ctx, &mut app, vec![]);
-            let recent = accessible_node(&tree, &gettext(locale, "Recent"), Role::Button);
+            // The queue's own tab, at the right: in some languages the
+            // Library's Recents sort reads the same.
+            let recent_label = gettext(locale, "Recent");
+            let recent = tree
+                .nodes
+                .iter()
+                .filter(|(_, node)| {
+                    node.role() == Role::Button && node.label() == Some(recent_label.as_ref())
+                })
+                .max_by(|a, b| {
+                    let x = |node: &egui::accesskit::Node| node.bounds().map_or(0.0, |b| b.x0);
+                    x(&a.1).total_cmp(&x(&b.1))
+                })
+                .map(|(id, _)| *id)
+                .expect("the queue's Recent tab");
             accessible_frame(
                 &ctx,
                 &mut app,
@@ -8738,8 +8752,14 @@ mod tests {
         accessible_frame(&ctx, &mut app, vec![]);
         let tree = accessible_frame(&ctx, &mut app, vec![]);
         assert_eq!(count(&tree, "Show the Library here"), 1);
-        assert_eq!(count(&tree, "Swap the panes"), 1, "pane 1's");
-        assert_eq!(count(&tree, "Refresh (F5)"), 0, "the game is not read");
+        // Pane 1's row and, since round 181, the Library's own.
+        assert_eq!(count(&tree, "Swap the panes"), 2, "pane 1's and the Library's");
+        // Refresh stands in every row, greyed where nothing is read.
+        let greyed = labelled_nodes(&tree, "Refresh (F5)")
+            .into_iter()
+            .filter(|(_, _, greyed)| *greyed)
+            .count();
+        assert_eq!(greyed, 1, "the game is not read");
 
         // With pane 2 hidden, the row stays, and a page read from Spotify
         // has Refresh in it, which reads that page again.
@@ -8755,12 +8775,17 @@ mod tests {
             "Refresh, or its wait while the playlist loads"
         );
 
-        // The Library in the middle has its own header and no row.
+        // The Library in the middle has the row too, since round 181, with
+        // its way back to the side in place of the Library button.
         app.settings.sidebar_visible = true;
         app.open(Page::Library);
         accessible_frame(&ctx, &mut app, vec![]);
         let tree = accessible_frame(&ctx, &mut app, vec![]);
         assert_eq!(count(&tree, "Show the Library here"), 0);
+        assert_eq!(count(&tree, "Put the Library back at the side"), 1);
+        for label in ["Back", "Forward"] {
+            assert!(count(&tree, label) >= 2, "{label} over both panes");
+        }
         app.backend.shutdown();
     }
 
@@ -10827,7 +10852,9 @@ mod tests {
         assert!(repeat.right() < heart.left(), "{repeat:?} {heart:?}");
         assert!(heart.right() < add.left(), "{heart:?} {add:?}");
         assert!(add.right() + 80.0 < words.left(), "the cover between: {add:?} {words:?}");
-        assert!(heart.width() > 30.0, "larger: {heart:?}");
+        // Larger than the stacked bar's: its press as tall as the play
+        // tiles, its room across on the bar's scale (round 181).
+        assert!(heart.height() > 30.0, "larger: {heart:?}");
 
         // The add button opens the checklist, for a liked song or not.
         accessible_frame(
@@ -10943,53 +10970,103 @@ mod tests {
         app.backend.shutdown();
     }
 
-    /// Round 177: back and forward stand over a page held in pane 2, not
-    /// over the Library at the side, which is no page to go back from and
-    /// has no room for them; the top bar's are greyed while there is
-    /// nowhere to go.
+    /// Round 181: back, refresh and forward stand over every pane, in the
+    /// same places whether it shows the Library or a page, greyed where there
+    /// is nowhere to go or nothing to read again; the top bar's are greyed
+    /// while there is nowhere to go.
     #[test]
-    fn back_and_forward_stand_over_pane_pages_not_the_side_library() {
+    fn back_refresh_and_forward_stand_in_place_over_every_pane() {
+        use crate::model::{Action, Page, Pane};
+        const ARROWS: [&str; 3] = ["Back", "Refresh (F5)", "Forward"];
         let (ctx, mut app) = accessible_app("library-history");
         app.settings.sidebar_visible = true;
-        accessible_frame(&ctx, &mut app, vec![]);
-        let tree = accessible_frame(&ctx, &mut app, vec![]);
-        let sidebar = egui::PanelState::load(&ctx, egui::Id::new("sidebar"))
-            .map(|state| state.outer_rect)
-            .expect("the sidebar");
-        let in_sidebar = |tree: &egui::accesskit::TreeUpdate, label: &str| {
-            labelled_nodes(tree, label)
-                .into_iter()
-                .find(|(_, rect, _)| sidebar.contains_rect(*rect))
+        // The side pane's panel, the Library's or a held page's, and pane 1
+        // right of it, from the panel's top down.
+        let pane = |app: &App, which: Pane| {
+            let id = if app.library_pane_page().is_some() {
+                crate::ui::sidebar::PAGE_PANEL
+            } else {
+                "sidebar"
+            };
+            let side = egui::PanelState::load(&ctx, egui::Id::new(id))
+                .map(|state| state.outer_rect)
+                .expect("the side pane");
+            match which {
+                Pane::Library => side,
+                _ => egui::Rect::from_min_max(
+                    egui::pos2(side.right(), side.top()),
+                    egui::pos2(1280.0, side.bottom()),
+                ),
+            }
         };
-        assert!(
-            in_sidebar(&tree, "Back").is_none(),
-            "no Back over the Library"
-        );
-        assert!(
-            in_sidebar(&tree, "Forward").is_none(),
-            "no Forward over the Library"
-        );
-        // A fresh window's top bar has nowhere to go.
-        assert!(
-            !labelled_nodes(&tree, "Back").is_empty(),
-            "the top bar's Back"
-        );
+        // The topmost of each in `rect`, as far from its left as it stands,
+        // and whether greyed. Refresh may be waiting for the page to load.
+        let arrows = |tree: &egui::accesskit::TreeUpdate, rect: egui::Rect| {
+            ARROWS.map(|label| {
+                let mut found = labelled_nodes(tree, label);
+                if label == "Refresh (F5)" {
+                    found.extend(labelled_nodes(tree, "Refreshing…"));
+                }
+                let (_, at, greyed) = found
+                    .into_iter()
+                    .filter(|(_, at, _)| rect.contains_rect(*at))
+                    .min_by(|a, b| a.1.top().total_cmp(&b.1.top()))
+                    .unwrap_or_else(|| panic!("{label} over {rect:?}"));
+                (at.left() - rect.left(), greyed)
+            })
+        };
+        let same = |a: [(f32, bool); 3], b: [(f32, bool); 3], what: &str| {
+            for (index, label) in ARROWS.iter().enumerate() {
+                assert!(
+                    (a[index].0 - b[index].0).abs() < 0.5,
+                    "{what}: {label} at {} and {}",
+                    a[index].0,
+                    b[index].0
+                );
+            }
+            assert!(a[0].0 < a[1].0 && a[1].0 < a[2].0, "{what}: in order {a:?}");
+        };
+        let frame = |app: &mut App| {
+            accessible_frame(&ctx, app, vec![]);
+            accessible_frame(&ctx, app, vec![])
+        };
+
+        // The Library at the side, Home in the middle.
+        let tree = frame(&mut app);
+        let side_library = arrows(&tree, pane(&app, Pane::Library));
+        let middle_page = arrows(&tree, pane(&app, Pane::Middle));
+        // A fresh window has nowhere to go back or forward to.
+        assert!(side_library[0].1 && side_library[2].1, "{side_library:?}");
         assert!(
             labelled_nodes(&tree, "Back")
                 .iter()
-                .all(|(_, _, greyed)| *greyed)
+                .all(|(_, _, greyed)| *greyed),
+            "the top bar's Back too"
         );
 
-        // A page held in pane 2 has its row, back and forward there too.
+        // A page held at the side: its arrows stand where the Library's did.
         app.actions
-            .push(crate::model::Action::OpenInLibraryPane(crate::model::Page::LikedSongs));
-        accessible_frame(&ctx, &mut app, vec![]);
-        let tree = accessible_frame(&ctx, &mut app, vec![]);
-        let (_, back, _) = in_sidebar(&tree, "Back").expect("Back over the page");
-        let (_, forward, forward_greyed) =
-            in_sidebar(&tree, "Forward").expect("Forward over the page");
-        assert!(forward_greyed, "nowhere to go forward to yet");
-        assert!(back.right() <= forward.left());
+            .push(Action::OpenInLibraryPane(Page::LikedSongs));
+        let tree = frame(&mut app);
+        let side_page = arrows(&tree, pane(&app, Pane::Library));
+        same(side_library, side_page, "the side pane");
+        assert!(side_page[2].1, "nowhere to go forward to yet");
+        app.apply(Action::LeaveLibraryPage, &ctx);
+
+        // The Library in the middle, Home at the side: pane 1's arrows stand
+        // where they did over Home.
+        app.apply(Action::SwapLibraryPage, &ctx);
+        let tree = frame(&mut app);
+        assert!(app.library_in_middle(), "the Library in the middle");
+        let middle_library = arrows(&tree, pane(&app, Pane::Middle));
+        same(middle_page, middle_library, "pane 1");
+        // Its Library button gives way to the way back to the side, right
+        // of the arrows.
+        let (_, back_to_side, _) = labelled_nodes(&tree, "Put the Library back at the side")
+            .into_iter()
+            .find(|(_, at, _)| pane(&app, Pane::Middle).contains_rect(*at))
+            .expect("the way back to the side over pane 1");
+        assert!(back_to_side.left() - pane(&app, Pane::Middle).left() > middle_library[2].0);
         app.backend.shutdown();
     }
 
@@ -13803,6 +13880,12 @@ mod tests {
     #[test]
     fn colour_is_offered_for_folders_and_playlists_and_opens_beside_them() {
         use egui::accesskit::{Action as AccessibleAction, Role};
+        // A window a little taller than the usual, so the panel has room
+        // below the folder's row under the side pane's row of arrows.
+        const HEIGHT: f32 = 860.0;
+        let accessible_frame = |ctx: &egui::Context, app: &mut App, events: Vec<egui::Event>| {
+            accessible_frame_height(ctx, app, events, HEIGHT)
+        };
         let (ctx, mut app) = accessible_app("item-colour");
         apply_flags(&mut app, None, Some("folders"));
         assert!(
@@ -13872,13 +13955,14 @@ mod tests {
             .memory(|memory| memory.area_rect(egui::Id::new("item-colour-panel")))
             .expect("drawn");
         assert!(
-            egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0))
+            egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, HEIGHT))
                 .shrink(7.0)
                 .contains_rect(panel),
             "{panel:?} inside the window"
         );
         assert!(
-            (panel.top() - focus.bottom()).abs() < 20.0
+            // Beside Color… in the menu opened over the row's middle.
+            (panel.top() - focus.bottom()).abs() < 32.0
                 && (panel.left() - focus.left()).abs() < 2.0,
             "{panel:?} just below the row {focus:?}"
         );
@@ -15207,6 +15291,553 @@ mod tests {
             dump_frames(&ctx, &mut app, &dir, name, ppp, egui::vec2(1920.0, 1040.0) / ppp);
             app.backend.shutdown();
         }
+    }
+
+    /// Not a test: the computer's bar for round 181's measured gaps, at
+    /// her window (1920 by 1040 pixels at zoom 0.8): as she uses it (153.25
+    /// points tall, the waveform visualizer faded around the waveform seek
+    /// bar, boxes on, snap on), the same without the visualizer for a clean
+    /// measure, and at the usual height; then both panes, one showing the
+    /// Library and one a page. Needs SHOT_DUMP.
+    #[test]
+    #[ignore]
+    #[cfg(feature = "demo")]
+    fn dump_the_bar_for_gaps() {
+        use crate::settings::{PlayerBarVis, VisWithWave, WaveformPlace};
+        let Some(dir) = std::env::var_os("SHOT_DUMP") else {
+            return;
+        };
+        let dir = std::path::PathBuf::from(dir);
+        let place = std::env::var("SHOT_PLACE").ok();
+        for (name, ppp, height, vis) in [
+            ("gaps-her", 0.8_f32, 153.25_f32, true),
+            ("gaps-her-clean", 0.8, 153.25, false),
+            ("gaps-her-clean-1x", 1.0, 153.25, false),
+            ("gaps-default-clean", 0.8, 112.0, false),
+            ("gaps-default-clean-1x", 1.0, 112.0, false),
+            ("gaps-least", 0.8, 72.0, true),
+            ("gaps-least-clean", 0.8, 72.0, false),
+        ] {
+            let (ctx, mut app) = accessible_app("bar-gaps");
+            ctx.set_pixels_per_point(ppp);
+            apply_flags(&mut app, Some("home"), Some("player-bar-both"));
+            app.show_queue_panel = false;
+            app.show_lyrics_panel = false;
+            app.show_friends_panel = false;
+            app.settings.player_bar_height = height;
+            app.settings.player_bar_boxes = true;
+            app.settings.player_bar_snap = true;
+            app.settings.waveform_seek = true;
+            app.settings.waveform_full_width = false;
+            app.settings.vis_with_wave = VisWithWave::Fade;
+            app.settings.visualizer_fps = 60;
+            app.settings.waveform_place = match place.as_deref() {
+                Some("left") => WaveformPlace::Left,
+                Some("right") => WaveformPlace::Right,
+                _ => WaveformPlace::Center,
+            };
+            app.settings.player_bar_vis = if vis {
+                PlayerBarVis::Waveform
+            } else {
+                PlayerBarVis::Off
+            };
+            if let Some(now) = app.now_playing() {
+                let recorder = &app.winamp.tap.wave;
+                recorder.set_on(true);
+                recorder.mark(crate::waveform::Mark::Track {
+                    uri: now.uri.clone(),
+                    duration_ms: now.duration_ms,
+                });
+                recorder.mark(crate::waveform::Mark::At { position_ms: 0 });
+                let sound = demo_sound();
+                for _ in 0..240 {
+                    recorder.record(&sound, 1.0);
+                }
+            }
+            dump_frames(&ctx, &mut app, &dir, name, ppp, egui::vec2(1920.0, 1040.0) / ppp);
+            app.backend.shutdown();
+        }
+        // Both panes: the Library at the side, a page in the middle; then a
+        // page at the side and the Library in the middle.
+        for name in ["panes-library-side", "panes-library-middle"] {
+            let (ctx, mut app) = accessible_app("panes-arrows");
+            let ppp = 0.8_f32;
+            ctx.set_pixels_per_point(ppp);
+            apply_flags(&mut app, Some("home"), None);
+            app.show_queue_panel = false;
+            app.show_lyrics_panel = false;
+            app.show_friends_panel = false;
+            app.settings.sidebar_visible = true;
+            if name == "panes-library-middle" {
+                // Home goes to the side, the Library to the middle. No frame
+                // before the dump's own, which keep every texture they load.
+                app.actions.push(crate::model::Action::SwapLibraryPage);
+            }
+            dump_frames(&ctx, &mut app, &dir, name, ppp, egui::vec2(1920.0, 1040.0) / ppp);
+            app.backend.shutdown();
+        }
+    }
+
+    /// Round 181, item 3: with her bar's settings (the waveform visualizer
+    /// faded around the waveform seek bar, at the centre and at the left,
+    /// boxes on, snap on, 153.25 points tall, 60 frames a second), the
+    /// seek bar's waveform holds still while the song plays on: each bar
+    /// drawn once stands at the same place and height in every later frame,
+    /// louder sound heard later or not. Only the visualizer moves.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn the_seek_waveform_holds_still_while_playing_at_her_settings() {
+        use crate::settings::{PlayerBarVis, VisWithWave, WaveformPlace};
+        let ppp = 0.8_f32;
+        let screen = egui::vec2(1920.0, 1040.0) / ppp;
+        for place in [WaveformPlace::Center, WaveformPlace::Left] {
+            let (ctx, mut app) = accessible_app("seek-wave-still");
+            ctx.set_pixels_per_point(ppp);
+            apply_flags(&mut app, Some("home"), Some("player-bar-waveform"));
+            app.show_queue_panel = false;
+            app.show_lyrics_panel = false;
+            app.show_friends_panel = false;
+            app.settings.vis_with_wave = VisWithWave::Fade;
+            app.settings.player_bar_vis = PlayerBarVis::Waveform;
+            app.settings.waveform_place = place;
+            app.settings.waveform_seek = true;
+            app.settings.waveform_full_width = false;
+            app.settings.waveform_rainbow = false;
+            app.settings.player_bar_boxes = true;
+            app.settings.player_bar_height = 153.25;
+            app.settings.player_bar_snap = true;
+            app.settings.visualizer_fps = 60;
+            let now = app.now_playing().expect("the demo plays a song");
+            let recorder = &app.winamp.tap.wave;
+            recorder.set_on(true);
+            recorder.mark(crate::waveform::Mark::Track {
+                uri: now.uri.clone(),
+                duration_ms: now.duration_ms,
+            });
+            recorder.mark(crate::waveform::Mark::At { position_ms: 0 });
+            let sound = demo_sound();
+            // Quiet at first, so what comes later is louder than all heard
+            // before it: what rescaled the bars before round 181.
+            for _ in 0..240 {
+                recorder.record(&sound, 0.2);
+            }
+            let mut previous: Option<Vec<egui::Rect>> = None;
+            let (mut drawn_most, mut settled_checked) = (0, 0);
+            for frame in 0..24_u32 {
+                app.local.position_ms = 2_000 + frame * 400;
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        time: Some(f64::from(frame) / 60.0),
+                        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, screen)),
+                        ..Default::default()
+                    },
+                    |ui| app.frame_ui(ui),
+                );
+                output.textures_delta.clear();
+                let tree = output
+                    .platform_output
+                    .accesskit_update
+                    .take()
+                    .expect("screen-reader tree");
+                let seek = labelled_nodes(&tree, &crate::i18n::gettext(app.locale, "Playback position (%)"))
+                    .first()
+                    .map(|node| node.1)
+                    .unwrap_or_else(|| panic!("{place:?}: no seek bar"));
+                fn walk(shape: &egui::epaint::Shape, within: egui::Rect, bars: &mut Vec<egui::Rect>) {
+                    match shape {
+                        egui::epaint::Shape::Rect(drawn)
+                            if within.contains(drawn.rect.center())
+                                && ((drawn.rect.width() - 2.6).abs() < 0.01
+                                    || (drawn.rect.width() - 1.6).abs() < 0.01)
+                                && drawn.rect.height() <= within.height() =>
+                        {
+                            bars.push(drawn.rect)
+                        }
+                        egui::epaint::Shape::Vec(shapes) => {
+                            shapes.iter().for_each(|shape| walk(shape, within, bars))
+                        }
+                        _ => {}
+                    }
+                }
+                let mut bars = Vec::new();
+                for clipped in &output.shapes {
+                    walk(&clipped.shape, seek.expand(2.0), &mut bars);
+                }
+                drawn_most = drawn_most.max(bars.len());
+                // The first frames settle the panels.
+                if frame > 2
+                    && let Some(before) = &previous
+                {
+                    // The bars at the front of what is heard still fill in
+                    // as their stretch of the song is heard, and the bars
+                    // evened out with them: each bar settled behind them
+                    // holds still.
+                    let front = before
+                        .iter()
+                        .map(|bar| bar.center().x)
+                        .fold(f32::MIN, f32::max);
+                    let pitch = 4.0;
+                    let count = (seek.width() / pitch).floor() as usize;
+                    let reach = app
+                        .winamp
+                        .tap
+                        .wave
+                        .current(&now.uri)
+                        .expect("the song's wave")
+                        .reach(count) as f32;
+                    let moved = before
+                        .iter()
+                        .filter(|bar| bar.center().x < front - reach * pitch + 0.5)
+                        .filter(|bar| {
+                            !bars.iter().any(|now| {
+                                (now.min - bar.min).length() < 0.01
+                                    && (now.max - bar.max).length() < 0.01
+                            })
+                        })
+                        .map(|bar| (bar.center().x, bar.height()))
+                        .collect::<Vec<_>>();
+                    assert!(
+                        moved.is_empty(),
+                        "{place:?}, frame {frame}: of {} bars in {seek:?}, front {front}, these moved: {moved:?}",
+                        before.len()
+                    );
+                    settled_checked += before.len().saturating_sub(reach as usize);
+                }
+                previous = Some(bars);
+                // Louder sound heard on.
+                for _ in 0..40 {
+                    app.winamp.tap.wave.record(&sound, 1.0);
+                }
+            }
+            assert!(
+                drawn_most > 20 && settled_checked > 20 * 20,
+                "{place:?}: the seek waveform was drawn ({drawn_most} bars, {settled_checked} checked)"
+            );
+            app.backend.shutdown();
+        }
+    }
+
+    /// Round 181, item 2: her bar (153.25 points tall at 0.8 pixels a
+    /// point, boxes on, snap on, the visualizer off so only the controls
+    /// draw) stands on one scale: what each part draws stands [`GAP`] from
+    /// the next within a group, [`GROUP_GAP`] between groups, to half a
+    /// pixel. The play tiles; the loop tile to the heart; heart, add,
+    /// cover, words; the times beside the seek bar; the volume triangle,
+    /// the mute tile and the number.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn the_bar_stands_on_one_gap_scale() {
+        use crate::ui::player_bar::{GAP, GROUP_GAP};
+        use crate::settings::{BarItem, BarSlot};
+        let ppp = 0.8_f32;
+        let screen = egui::vec2(1920.0, 1040.0) / ppp;
+        // As it comes, then arranged with Snap to places: the play buttons
+        // moved between the seek bar and the volume.
+        for arranged in [false, true] {
+        let (ctx, mut app) = accessible_app("bar-gap-scale");
+        ctx.set_pixels_per_point(ppp);
+        apply_flags(&mut app, Some("home"), Some("player-bar-waveform"));
+        app.show_queue_panel = false;
+        app.show_lyrics_panel = false;
+        app.show_friends_panel = false;
+        app.settings.player_bar_vis = crate::settings::PlayerBarVis::Off;
+        app.settings.player_bar_height = 153.25;
+        app.settings.player_bar_boxes = true;
+        app.settings.player_bar_snap = true;
+        app.settings.waveform_seek = true;
+        app.settings.waveform_full_width = false;
+        if arranged {
+            let mut slots = crate::settings::bar_default(crate::settings::TransportSide::Left);
+            slots.retain(|slot| slot.item != BarItem::Transport);
+            let volume = slots.iter().position(|slot| slot.item == BarItem::Volume);
+            slots.insert(volume.expect("the volume"), BarSlot::new(BarItem::Transport));
+            app.settings.player_bar_layout = Some(slots);
+        }
+        let bar_top = screen.y - 153.25;
+        let mut nodes = Vec::new();
+        let mut texts = Vec::new();
+        for _ in 0..3 {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, screen)),
+                    ..Default::default()
+                },
+                |ui| app.frame_ui(ui),
+            );
+            output.textures_delta.clear();
+            let tree = output.platform_output.accesskit_update.take().expect("tree");
+            nodes = tree
+                .nodes
+                .iter()
+                .filter_map(|(_, node)| {
+                    let bounds = node.bounds()?;
+                    let rect = egui::Rect::from_min_max(
+                        egui::pos2(bounds.x0 as f32, bounds.y0 as f32),
+                        egui::pos2(bounds.x1 as f32, bounds.y1 as f32),
+                    );
+                    (rect.top() >= bar_top - 0.5).then(|| (node.label().unwrap_or_default().to_string(), rect))
+                })
+                .collect::<Vec<_>>();
+            // What the bar draws: words, pictures (icons and the cover),
+            // and filled rectangles and shapes (tiles, waveform bars, the
+            // volume triangle), each by its bounds.
+            fn walk(shape: &egui::epaint::Shape, placed: &mut Vec<(String, egui::Rect)>) {
+                match shape {
+                    egui::epaint::Shape::Text(text) => {
+                        placed.push((text.galley.job.text.clone(), text.visual_bounding_rect()))
+                    }
+                    egui::epaint::Shape::Mesh(mesh) => {
+                        placed.push((format!("mesh {:?}", mesh.texture_id), mesh.calc_bounds()))
+                    }
+                    egui::epaint::Shape::Rect(drawn) => placed.push(("rect".into(), drawn.rect)),
+                    egui::epaint::Shape::Path(path) => {
+                        placed.push(("path".into(), path.visual_bounding_rect()))
+                    }
+                    egui::epaint::Shape::Vec(shapes) => {
+                        shapes.iter().for_each(|shape| walk(shape, placed))
+                    }
+                    _ => {}
+                }
+            }
+            texts.clear();
+            for clipped in &output.shapes {
+                walk(&clipped.shape, &mut texts);
+            }
+            texts.retain(|(_, rect)| rect.top() >= bar_top - 0.5 && rect.bottom() <= screen.y + 0.5);
+        }
+        nodes.retain(|(label, rect)| !label.is_empty() && rect.bottom() <= screen.y + 0.5);
+        let node = |label: &str| {
+            nodes
+                .iter()
+                .find(|(named, _)| named == label)
+                .map(|(_, rect)| *rect)
+                .unwrap_or_else(|| panic!("{label} not in the bar: {nodes:?}"))
+        };
+        let drawn = |what: &str, within: egui::Rect| {
+            texts
+                .iter()
+                .filter(|(named, rect)| named == what && within.contains_rect(*rect))
+                .map(|(_, rect)| *rect)
+                .collect::<Vec<_>>()
+        };
+        let text = |what: &str| {
+            drawn(what, egui::Rect::EVERYTHING)
+                .first()
+                .copied()
+                .unwrap_or_else(|| panic!("{what} not drawn: {texts:?}"))
+        };
+        // The heart's and the add button's icons, drawn inside their
+        // presses; the heart draws from 1 to 23 of 24, the ring of the
+        // circled plus, smoothed, out to its icon's edge.
+        let icon = |label: &str| {
+            drawn("rect", node(label))
+                .into_iter()
+                .min_by(|a, b| a.area().total_cmp(&b.area()))
+                .unwrap_or_else(|| panic!("no icon in {label}"))
+        };
+        let heart = icon("Add to playlist");
+        let heart = heart.shrink(heart.width() / 24.0);
+        let add = icon("Add this song to a playlist");
+        let title = text(&app.now_playing().unwrap().title);
+        let cover = drawn("rect", egui::Rect::EVERYTHING)
+            .into_iter()
+            .filter(|rect| rect.right() <= title.left() && rect.left() >= add.right())
+            .max_by(|a, b| a.area().total_cmp(&b.area()))
+            .expect("the cover");
+        let seek = drawn("rect", node("Playback position (%)").expand(1.0))
+            .into_iter()
+            .max_by(|a, b| a.width().total_cmp(&b.width()))
+            .expect("the seek bar");
+        let triangle = texts
+            .iter()
+            .filter(|(named, rect)| named == "path" && node("Volume (%)").contains_rect(*rect))
+            .map(|(_, rect)| *rect)
+            .reduce(|a, b| a.union(b))
+            .expect("the volume triangle");
+        let half_pixel = 0.5 / ppp;
+        let mut pairs = vec![
+            ("Shuffle", node("Shuffle"), "Previous", node("Previous"), GAP),
+            ("Previous", node("Previous"), "Pause", node("Pause"), GAP),
+            ("Pause", node("Pause"), "Next", node("Next"), GAP),
+            ("Next", node("Next"), "Repeat", node("Repeat"), GAP),
+            if arranged {
+                ("Repeat", node("Repeat"), "triangle", triangle, GROUP_GAP)
+            } else {
+                ("Repeat", node("Repeat"), "heart", heart, GROUP_GAP)
+            },
+            ("heart", heart, "add", add, GAP),
+            ("add", add, "cover", cover, GROUP_GAP),
+            ("cover", cover, "title", title, GAP),
+            ("elapsed", text("1:23"), "seek", seek, GAP),
+            ("seek", seek, "total", text("3:00"), GAP),
+            ("triangle", triangle, "mute", node("Mute"), GAP),
+            ("mute", node("Mute"), "number", text("70"), GAP),
+        ];
+        let mut measured = String::new();
+        for (left_name, left, right_name, right, gap) in pairs.drain(..) {
+            let apart = right.left() - left.right();
+            measured.push_str(&format!("{arranged}: {left_name} -> {right_name}: {apart:.2} (meant {gap})\n"));
+            assert!(
+                (apart - gap).abs() <= half_pixel + 1e-3,
+                "{left_name} -> {right_name}: {apart} apart, not {gap}\n{measured}"
+            );
+        }
+        app.backend.shutdown();
+        }
+    }
+
+    /// Round 181, item 6: beside the cover, where the song plays from on
+    /// top, then the title, album and artists close together; at the least
+    /// bar they move beside each other or drop, where it plays from first.
+    /// Nothing overlaps, nothing stands outside the bar, and the title and
+    /// the artists always show. The album opens its album, and where it
+    /// plays from opens there; each line has its own switch.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn the_song_lines_beside_the_cover_fit_from_least_to_most() {
+        let size = egui::vec2(1280.0, 800.0);
+        let (ctx, mut app) = accessible_app("bar-song-lines");
+        apply_flags(&mut app, Some("home"), Some("player-bar-waveform"));
+        app.show_queue_panel = false;
+        app.show_lyrics_panel = false;
+        app.show_friends_panel = false;
+        let now = app.now_playing().expect("the demo plays a song");
+        let from = app.playing_from().expect("the demo plays from somewhere");
+        let artists = now
+            .artists
+            .iter()
+            .map(|artist| artist.name.clone())
+            .collect::<Vec<_>>();
+        let frame = |app: &mut App, events: Vec<egui::Event>| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                    events,
+                    ..Default::default()
+                },
+                |ui| app.frame_ui(ui),
+            );
+            output.textures_delta.clear();
+            fn walk(shape: &egui::epaint::Shape, placed: &mut Vec<(String, egui::Rect)>) {
+                match shape {
+                    egui::epaint::Shape::Text(text) => {
+                        placed.push((text.galley.job.text.clone(), text.visual_bounding_rect()))
+                    }
+                    egui::epaint::Shape::Vec(shapes) => {
+                        shapes.iter().for_each(|shape| walk(shape, placed))
+                    }
+                    _ => {}
+                }
+            }
+            let mut placed = Vec::new();
+            for clipped in &output.shapes {
+                walk(&clipped.shape, &mut placed);
+            }
+            (placed, output.platform_output.accesskit_update.take().expect("tree"))
+        };
+        let (least, most) = {
+            let heights = crate::settings::PLAYER_BAR_HEIGHTS.1;
+            (*heights.start(), *heights.end())
+        };
+        for height in [least, 153.25, most] {
+            app.settings.player_bar_height = height;
+            frame(&mut app, vec![]);
+            let (placed, _) = frame(&mut app, vec![]);
+            let bar_top = size.y - height;
+            // The song's lines: right of the cover, left of the seek bar.
+            let line = |text: &str| {
+                placed
+                    .iter()
+                    .filter(|(drawn, rect)| drawn == text && rect.top() >= bar_top - 0.5)
+                    .map(|(_, rect)| *rect)
+                    .min_by(|a, b| a.left().total_cmp(&b.left()))
+            };
+            let title = line(&now.title).unwrap_or_else(|| panic!("{height}: no title"));
+            let artist = line(&artists[0]).unwrap_or_else(|| panic!("{height}: no artist"));
+            let album = line(&now.album_name);
+            let name = line(&from.name);
+            assert!(artist.top() > title.bottom() - 0.5, "{height}: artists under the title");
+            if height >= 153.25 {
+                let album = album.unwrap_or_else(|| panic!("{height}: no album"));
+                let name = name.unwrap_or_else(|| panic!("{height}: no playing from"));
+                // 1 + 3: one line, the larger gap, then three close lines.
+                assert!(name.bottom() < title.top(), "{height}: {name:?} {title:?}");
+                assert!(album.top() > title.bottom() - 0.5 && artist.top() > album.bottom() - 0.5);
+                let apart = title.top() - name.bottom();
+                let close = artist.top() - album.bottom();
+                assert!(apart > close + 4.0, "{height}: {apart} vs {close}");
+            }
+            let mut lines = vec![title, artist];
+            lines.extend(album);
+            lines.extend(name);
+            for (index, a) in lines.iter().enumerate() {
+                assert!(
+                    a.top() >= bar_top && a.bottom() <= size.y,
+                    "{height}: {a:?} outside: {:?}",
+                    placed
+                        .iter()
+                        .filter(|(_, rect)| rect.top() >= bar_top - 0.5)
+                        .collect::<Vec<_>>()
+                );
+                for b in &lines[index + 1..] {
+                    let both = a.intersect(*b);
+                    assert!(
+                        both.width() <= 0.5 || both.height() <= 0.5,
+                        "{height}: {a:?} overlaps {b:?}"
+                    );
+                }
+            }
+        }
+
+        // The album and where it plays from open their pages.
+        app.settings.player_bar_height = 153.25;
+        frame(&mut app, vec![]);
+        let (_, tree) = frame(&mut app, vec![]);
+        let bar_top = size.y - 153.25;
+        let in_bar = |label: &str, tree: &egui::accesskit::TreeUpdate| {
+            labelled_nodes(tree, label)
+                .into_iter()
+                .find(|node| node.1.top() >= bar_top - 0.5)
+                .unwrap_or_else(|| panic!("{label} not in the bar"))
+                .0
+        };
+        let album = in_bar(&now.album_name, &tree);
+        frame(
+            &mut app,
+            vec![accessible_action(album, egui::accesskit::Action::Click, None)],
+        );
+        frame(&mut app, vec![]);
+        assert!(
+            matches!(app.page(), Page::Album(id) if Some(id) == now.album_id.as_ref()),
+            "the album opened"
+        );
+        if let Some(page) = &from.page {
+            let (_, tree) = frame(&mut app, vec![]);
+            let name = in_bar(&from.name, &tree);
+            frame(
+                &mut app,
+                vec![accessible_action(name, egui::accesskit::Action::Click, None)],
+            );
+            frame(&mut app, vec![]);
+            assert_eq!(app.page(), page, "where it plays from opened");
+        }
+
+        // Each line has its own switch.
+        app.settings.player_bar_from = false;
+        frame(&mut app, vec![]);
+        let (placed, _) = frame(&mut app, vec![]);
+        let shown = |placed: &[(String, egui::Rect)], text: &str| {
+            placed
+                .iter()
+                .any(|(drawn, rect)| drawn == text && rect.top() >= bar_top - 0.5)
+        };
+        assert!(!shown(&placed, &from.name) && shown(&placed, &now.album_name));
+        app.settings.player_bar_from = true;
+        app.settings.player_bar_album = false;
+        frame(&mut app, vec![]);
+        let (placed, _) = frame(&mut app, vec![]);
+        assert!(shown(&placed, &from.name) && !shown(&placed, &now.album_name));
+        app.backend.shutdown();
     }
 
     /// Not a test: what the horizon glow costs a frame. Her window, the demo
@@ -23678,8 +24309,10 @@ mod tests {
     #[test]
     fn sidebar_map_choices_settle_at_once_when_the_cover_folds() {
         // They used to creep two points a frame to their place, seconds
-        // of sliding, after the cover under them folded away.
-        for height in [600.0, 800.0, 1080.0] {
+        // of sliding, after the cover under them folded away. (From 640
+        // points: lower, since round 181's row of arrows over the Library,
+        // the map is at its least under the cover and has nowhere to go.)
+        for height in [640.0, 800.0, 1080.0] {
             let (ctx, mut app) = accessible_app("map-choices-settle");
             app.settings.sidebar_map = true;
             app.settings.home.both_maps = true;

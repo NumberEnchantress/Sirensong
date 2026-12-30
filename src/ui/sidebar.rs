@@ -1750,9 +1750,10 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     // SIDEBAR_MARGIN_X counts these two.
                     left: 12,
                     right: 8,
-                    // A held page's row stands level with the other panes'
-                    // rows, which have no margin over them.
-                    top: if page { 0 } else { 4 },
+                    // The pane's row stands level with the other panes'
+                    // rows, which have no margin over them; a phone's
+                    // Library has no row.
+                    top: if page || !app.phone { 0 } else { 4 },
                     bottom: if expanded_art { 0 } else { 8 },
                 }),
         );
@@ -1778,6 +1779,13 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 app.extra_pane_keys = None;
             }
             app.pane_rects.push((crate::model::Pane::Library, rect));
+            // The same row as over a page held here, its arrows in the
+            // same places (round 181).
+            if !app.phone {
+                ui.add_space(4.0);
+                pane_row(app, ui, true);
+                ui.add_space(4.0);
+            }
             let before = app.actions.len();
             contents(app, ui, art_rect.filter(|_| floating_art));
             app.open_from_the_library(before);
@@ -1808,7 +1816,8 @@ pub(super) fn in_the_middle(app: &mut App, ui: &mut egui::Ui) {
         .inner_margin(Margin {
             left: 12,
             right: 8,
-            top: 12,
+            // Under pane 1's row, as at the side; a phone's has none.
+            top: if app.phone { 12 } else { 0 },
             bottom: 8,
         })
         .show(ui, |ui| {
@@ -1817,36 +1826,63 @@ pub(super) fn in_the_middle(app: &mut App, ui: &mut egui::Ui) {
         });
 }
 
-/// Back and forward among a pane's pages, `size` the icons: always there,
-/// over a page and over the Library alike, and greyed with the reason under
-/// the pointer where there is nowhere to go, so nothing moves as a pane's
-/// history comes and goes. Gives the action of the one pressed, for the
-/// caller to send to its pane.
-pub(super) fn history_buttons(
+/// What a press in a pane's row asks of that pane.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Nav {
+    Back,
+    Refresh,
+    Forward,
+}
+
+/// Back, Refresh and Forward over a pane, `size` the icons, in that order
+/// and always there, over a page and over the Library alike: each is greyed,
+/// with the reason under the pointer, where there is nothing to do, so none
+/// of them moves as the pane's history comes and goes or its page changes
+/// (round 181). `refresh` is None over a page not read from Spotify, else
+/// whether Refresh can be pressed and its name. Gives what was pressed, for
+/// the caller to send to its pane.
+pub(super) fn nav_buttons(
     ui: &mut egui::Ui,
     palette: &theme::Palette,
     locale: crate::i18n::Locale,
     size: f32,
     back: bool,
+    refresh: Option<(bool, String)>,
     forward: bool,
-) -> Option<Action> {
+) -> Option<Nav> {
+    let (refreshable, refresh_label, refresh_reason) = match refresh {
+        Some((enabled, label)) => (enabled, label.clone(), label),
+        None => (
+            false,
+            gettext(locale, "Refresh (F5)").into_owned(),
+            // Translators: Under the pointer on a greyed Refresh button over a pane: its page is not read from Spotify, so there is nothing to read again.
+            gettext(locale, "Nothing to refresh here").into_owned(),
+        ),
+    };
     let mut pressed = None;
-    for (icon, enabled, label, reason, action) in [
+    for (icon, enabled, label, reason, nav) in [
         (
             Icon::ChevronLeft,
             back,
-            gettext(locale, "Back"),
+            gettext(locale, "Back").into_owned(),
             // Translators: Under the pointer on a greyed Back button over a pane: that pane has no earlier page.
-            gettext(locale, "Nothing to go back to"),
-            Action::Back,
+            gettext(locale, "Nothing to go back to").into_owned(),
+            Nav::Back,
+        ),
+        (
+            Icon::Refresh,
+            refreshable,
+            refresh_label,
+            refresh_reason,
+            Nav::Refresh,
         ),
         (
             Icon::ChevronRight,
             forward,
-            gettext(locale, "Forward"),
+            gettext(locale, "Forward").into_owned(),
             // Translators: Under the pointer on a greyed Forward button over a pane: that pane has no later page.
-            gettext(locale, "Nothing to go forward to"),
-            Action::Forward,
+            gettext(locale, "Nothing to go forward to").into_owned(),
+            Nav::Forward,
         ),
     ] {
         let clicked = ui
@@ -1863,12 +1899,12 @@ pub(super) fn history_buttons(
                     palette.text,
                     &label,
                 )
-                .on_disabled_hover_text(reason.as_ref())
+                .on_disabled_hover_text(reason.as_str())
                 .clicked()
             })
             .inner;
         if clicked {
-            pressed = Some(action);
+            pressed = Some(nav);
         }
     }
     pressed
@@ -1889,75 +1925,59 @@ fn held_page(app: &mut App, ui: &mut egui::Ui) {
     ui.advance_cursor_after_rect(ui.available_rect_before_wrap());
 }
 
-/// The row over a page in either pane: the Library, back and forward among
-/// that pane's pages, Refresh, and the two panes changing places; pane 2's, the one
-/// beside the middle (`second`), can also be hidden.
+/// The row over either pane, over a page and over the Library alike (round
+/// 181): back, Refresh and forward at its left, always in the same places,
+/// greyed where there is nothing to do; at its right the two panes changing
+/// places and, over a page, the Library, which stands there so it never
+/// pushes the arrows along. Pane 2's, the one beside the middle (`second`),
+/// can also be hidden.
 pub(super) fn pane_row(app: &mut App, ui: &mut egui::Ui, second: bool) {
     let palette = app.palette;
     let locale = app.locale;
+    // The page under the row; None for the Library.
+    let page = if second {
+        app.library_pane_page().cloned()
+    } else {
+        Some(app.page().clone()).filter(|page| *page != Page::Library)
+    };
+    let library = page.is_none();
     ui.horizontal(|ui| {
         ui.add_space(6.0);
         ui.spacing_mut().item_spacing.x = 2.0;
-        let button = |ui: &mut egui::Ui, icon, enabled: bool, label: &str| {
-            ui.add_enabled_ui(enabled, |ui| {
-                theme::icon_button(
-                    ui,
-                    icon,
-                    HEADER_ICON,
-                    if enabled {
-                        palette.secondary
-                    } else {
-                        palette.dim
-                    },
-                    palette.text,
-                    label,
-                )
-                .clicked()
-            })
-            .inner
+        let button = |ui: &mut egui::Ui, icon, label: &str| {
+            theme::icon_button(
+                ui,
+                icon,
+                HEADER_ICON,
+                palette.secondary,
+                palette.text,
+                label,
+            )
+            .clicked()
         };
-        let library = if second {
-            // Translators: Button over a page shown in pane 2: shows the Library there again.
-            gettext(locale, "Back to the Library")
-        } else {
-            // Translators: Button over a page shown in pane 1: shows the Library there.
-            gettext(locale, "Show the Library here")
-        };
-        if button(ui, Icon::Library, true, &library) {
-            app.actions.push(if second {
-                Action::LeaveLibraryPage
-            } else {
-                Action::Open(Page::Library)
-            });
-        }
+        // The Library at the side is no page of a pane's history: there is
+        // nowhere to go from it.
         let (back, forward) = if second {
             app.in_library_pane(|app| (app.can_go_back(), app.can_go_forward()))
                 .unwrap_or_default()
         } else {
             (app.can_go_back(), app.can_go_forward())
         };
-        if let Some(action) = history_buttons(ui, &palette, locale, HEADER_ICON, back, forward) {
-            app.actions.push(if second {
+        let shown = page.clone().unwrap_or(Page::Library);
+        let refresh = App::page_can_refresh(&shown)
+            .then(|| super::refresh_button_state(app, &shown));
+        if let Some(nav) = nav_buttons(ui, &palette, locale, HEADER_ICON, back, refresh, forward)
+        {
+            let action = match nav {
+                Nav::Back => Action::Back,
+                Nav::Forward => Action::Forward,
+                Nav::Refresh => Action::Reload(shown),
+            };
+            app.actions.push(if second && !library {
                 Action::InLibraryPane(Box::new(action))
             } else {
                 action
             });
-        }
-        let page = if second {
-            app.library_pane_page().cloned()
-        } else {
-            Some(app.page().clone())
-        };
-        if let Some(page) = page.filter(App::page_can_refresh) {
-            let (enabled, label) = super::refresh_button_state(app, &page);
-            if button(ui, Icon::Refresh, enabled, &label) {
-                let reload = Action::Reload(page);
-                app.actions.push(if second {
-                    Action::InLibraryPane(Box::new(reload))
-                } else {
-                    reload
-                });
-            }
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
@@ -1967,7 +1987,6 @@ pub(super) fn pane_row(app: &mut App, ui: &mut egui::Ui, second: bool) {
                 && button(
                     ui,
                     Icon::PanelLeft,
-                    true,
                     super::keys::platform_shortcut(
                         &gettext(locale, "Hide pane 2 (Ctrl+B)"),
                         &gettext(locale, "Hide pane 2 (Cmd+B)"),
@@ -1976,16 +1995,37 @@ pub(super) fn pane_row(app: &mut App, ui: &mut egui::Ui, second: bool) {
             {
                 app.actions.push(Action::ToggleSidebar);
             }
-            if (second || app.library_pane_shown())
+            if !second && library {
+                // Translators: Button in the Library while it stands in the middle of the window: it goes back to the pane at the side.
+                let back = gettext(locale, "Put the Library back at the side");
+                if button(ui, Icon::ArrowLeftRight, &back) {
+                    app.actions.push(Action::SwapLibraryPage);
+                }
+            } else if (second || app.library_pane_shown())
                 && button(
                     ui,
                     Icon::ArrowLeftRight,
-                    true,
                     // Translators: Button over a page in either pane: the pages in pane 1 and pane 2 change places.
                     &gettext(locale, "Swap the panes"),
                 )
             {
                 app.actions.push(Action::SwapLibraryPage);
+            }
+            if !library {
+                let label = if second {
+                    // Translators: Button over a page shown in pane 2: shows the Library there again.
+                    gettext(locale, "Back to the Library")
+                } else {
+                    // Translators: Button over a page shown in pane 1: shows the Library there.
+                    gettext(locale, "Show the Library here")
+                };
+                if button(ui, Icon::Library, &label) {
+                    app.actions.push(if second {
+                        Action::LeaveLibraryPage
+                    } else {
+                        Action::Open(Page::Library)
+                    });
+                }
             }
         });
     });
@@ -2790,30 +2830,19 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
     let mut views_below = false;
     // The whole width a line of their own would have.
     let line_width = ui.available_width();
-    // Back and forward stand over the Library where it stands in the
-    // middle, as over any page there, greyed where there is nowhere to go.
-    // At the side the Library is no page of a pane's history and its header
-    // has no room, so they stand only over a page held there; a phone's
-    // bar has its own.
-    let history = (!app.phone && app.drawing_middle_library())
-        .then(|| (app.can_go_back(), app.can_go_forward()));
+    // Over a computer's Library the pane's row stands above this header,
+    // with back, Refresh, forward and the panes' buttons (round 181); a
+    // phone's has none, so its header keeps its way back to the side.
+    let row_above = !app.phone;
     ui.horizontal(|ui| {
         ui.add_space(6.0);
-        if history.is_some() {
-            // Tight, as over a page, so the heading keeps its room.
-            ui.spacing_mut().item_spacing.x = 2.0;
-        }
         theme::icon(ui, Icon::Library, 22.0, palette.secondary);
         ui.add_space(2.0);
-        if let Some((back, forward)) = history
-            && let Some(action) =
-                history_buttons(ui, &palette, locale, HEADER_ICON, back, forward)
-        {
-            app.actions.push(action);
-        }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
-            if app.library_in_middle() {
+            if row_above {
+                // The row has them.
+            } else if app.library_in_middle() {
                 // Translators: Button in the Library while it stands in the middle of the window: it goes back to the pane at the side.
                 let back = gettext(locale, "Put the Library back at the side");
                 if theme::icon_button(

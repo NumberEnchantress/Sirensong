@@ -226,7 +226,7 @@ fn extra_pane(app: &mut App, ui: &mut egui::Ui, index: usize) {
     ui.advance_cursor_after_rect(ui.available_rect_before_wrap());
 }
 
-/// The buttons over extra pane `index`: back, forward, Refresh, move and
+/// The buttons over extra pane `index`: back, Refresh, forward, move and
 /// close.
 fn row(app: &mut App, ui: &mut egui::Ui, index: usize) {
     let palette = app.palette;
@@ -256,19 +256,23 @@ fn row(app: &mut App, ui: &mut egui::Ui, index: usize) {
         let (back, forward) = app
             .in_extra_pane(index, |app| (app.can_go_back(), app.can_go_forward()))
             .unwrap_or_default();
-        if let Some(action) =
-            super::sidebar::history_buttons(ui, &palette, locale, ROW_ICON, back, forward)
-        {
-            app.actions.push(Action::InPane(index, Box::new(action)));
-        }
-        let page = app
-            .in_extra_pane(index, |app| app.page().clone())
-            .filter(App::page_can_refresh);
-        if let Some(page) = page {
-            let (enabled, label) = super::refresh_button_state(app, &page);
-            if button(ui, Icon::Refresh, enabled, &label) {
-                app.actions
-                    .push(Action::InPane(index, Box::new(Action::Reload(page))));
+        // Back, Refresh and forward in the same places as over the other
+        // panes (round 181).
+        let page = app.in_extra_pane(index, |app| app.page().clone());
+        let refresh = page
+            .as_ref()
+            .filter(|page| App::page_can_refresh(page))
+            .map(|page| super::refresh_button_state(app, page));
+        if let Some(nav) = super::sidebar::nav_buttons(
+            ui, &palette, locale, ROW_ICON, back, refresh, forward,
+        ) {
+            let action = match nav {
+                super::sidebar::Nav::Back => Some(Action::Back),
+                super::sidebar::Nav::Forward => Some(Action::Forward),
+                super::sidebar::Nav::Refresh => page.map(Action::Reload),
+            };
+            if let Some(action) = action {
+                app.actions.push(Action::InPane(index, Box::new(action)));
             }
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {

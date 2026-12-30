@@ -4104,7 +4104,19 @@ pub fn wave_slider(
     };
     let played_x = rect.left() + rect.width() * shown.clamp(0.0, 1.0);
     let mut unheard_from = None;
-    for (index, section) in wave.sections(count).into_iter().enumerate() {
+    // A bar once settled keeps its height and colour while the rest of the
+    // song is heard (round 181).
+    let held_id = id.with("held-sections");
+    let (mut held_uri, mut held) = ui
+        .data(|data| data.get_temp::<(String, Vec<Option<crate::waveform::Section>>)>(held_id))
+        .unwrap_or_default();
+    if held_uri != wave.uri {
+        held_uri.clone_from(&wave.uri);
+        held.clear();
+    }
+    let sections = wave.held_sections(count, &mut held);
+    ui.data_mut(|data| data.insert_temp(held_id, (held_uri, held)));
+    for (index, section) in sections.into_iter().enumerate() {
         let x = rect.left() + index as f32 * pitch;
         let Some(section) = section else {
             unheard_from.get_or_insert(x);

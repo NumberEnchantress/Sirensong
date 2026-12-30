@@ -7641,3 +7641,28 @@ msgstr "このスマートフォンはSpotify Connectデバイスです。"
 #: src/ui/settings.rs:6073
 msgid "Playlists you delete or take out of the Library are kept on this phone, to restore later. Off, each is deleted from the recycling bin 90 days after it went in."
 msgstr "削除したり、ライブラリから外したりしたプレイリストは、後で復元できるようこのスマートフォンに保管されます。オフにすると、ごみ箱に入ってから 90 日後に削除されます。"
+
+#. Translators: Under the pointer on a greyed Refresh button over a pane: its page is not read from Spotify, so there is nothing to read again.
+#: src/ui/sidebar.rs:1859
+msgid "Nothing to refresh here"
+msgstr "ここには更新するものがありません"
+
+#. Translators: Button in the Library while it stands in the middle of the window: it goes back to the pane at the side.
+#: src/ui/sidebar.rs:2000
+msgid "Put the Library back at the side"
+msgstr "ライブラリを横に戻す"
+
+#. Translators: A setting's title: which lines about the playing song show beside its cover in the player bar, ticked in a list under it.
+#: src/ui/settings.rs:4449
+msgid "Lines beside the cover"
+msgstr "カバーの横の行"
+
+#. Translators: Explains the setting Lines beside the cover. The title and the artists always show.
+#: src/ui/settings.rs:4453
+msgid "Where the song plays from stands over the title, and its album under it. In a short bar they move beside the title and the artists, or leave room for them."
+msgstr "再生元はタイトルの上に、アルバムはその下に表示されます。バーが低いときは、タイトルやアーティストの横に移るか、それらに場所を譲ります。"
+
+#. Translators: In Settings, Lines beside the cover: where the playing song plays from, such as a playlist or an album, over its title in the player bar.
+#: src/ui/player_bar/arrange.rs:553
+msgid "Playing from"
+msgstr "再生元"

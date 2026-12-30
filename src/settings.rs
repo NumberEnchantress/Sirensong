@@ -1232,6 +1232,12 @@ pub struct Settings {
     /// volume) while the visualizer draws behind them, so they read over it.
     /// On by default.
     pub player_bar_boxes: bool,
+    /// Beside the cover in a computer's player bar, where the song plays
+    /// from, over the title, and its album, under it (round 181). A short
+    /// bar moves them beside the other lines, or leaves them out. On by
+    /// default.
+    pub player_bar_from: bool,
+    pub player_bar_album: bool,
     /// The player bar's height in points, set by dragging its top edge.
     pub player_bar_height: f32,
     /// Which end of the player bar the play buttons stand at.
@@ -1668,6 +1674,8 @@ impl Default for Settings {
             waveform_full_width: false,
             waveform_place: WaveformPlace::Center,
             player_bar_boxes: true,
+            player_bar_from: true,
+            player_bar_album: true,
             player_bar_height: PLAYER_BAR_HEIGHTS.0,
             transport_side: TransportSide::Left,
             volume_snap: true,
@@ -3122,6 +3130,10 @@ mod tests {
         assert!(!settings.waveform_rainbow);
         assert!(!settings.waveform_full_width, "the seek bar keeps to a third");
         assert!(settings.player_bar_boxes, "the controls stand on their boxes");
+        assert!(
+            settings.player_bar_from && settings.player_bar_album,
+            "the song's lines beside the cover all show"
+        );
         assert!(settings.volume_snap && settings.volume_box);
         assert_eq!(
             settings.waveform_place,
@@ -3138,6 +3150,8 @@ mod tests {
             waveform_rainbow: true,
             waveform_full_width: true,
             player_bar_boxes: false,
+            player_bar_from: false,
+            player_bar_album: false,
             volume_snap: false,
             volume_box: false,
             song_colours: true,
@@ -3155,6 +3169,7 @@ mod tests {
         assert!(restored.waveform_rainbow);
         assert!(restored.waveform_full_width);
         assert!(!restored.player_bar_boxes);
+        assert!(!restored.player_bar_from && !restored.player_bar_album);
         assert_eq!(restored.waveform_place, super::WaveformPlace::Right);
         for (word, place) in [
             ("left", super::WaveformPlace::Left),

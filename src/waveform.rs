@@ -194,6 +194,59 @@ impl Wave {
             })
             .collect()
     }
+
+    /// What [`Wave::sections`] gives as `count` bars, but each bar settled
+    /// before, kept in `held`, as it was. A bar is settled once it and the
+    /// bars its height and colour are evened out with have been heard: from
+    /// then on only the song's scale would move it, and the scale follows
+    /// what has been heard so far, so every bar already drawn would grow,
+    /// shrink and change colour as the song plays (round 181: the seek bar
+    /// is meant to hold still while it plays). `held` starts over when its
+    /// length is not `count`; a bar not heard now is not drawn, held or not.
+    pub fn held_sections(
+        &self,
+        count: usize,
+        held: &mut Vec<Option<Section>>,
+    ) -> Vec<Option<Section>> {
+        let mut fresh = self.sections(count);
+        let count = fresh.len();
+        if held.len() != count {
+            *held = vec![None; count];
+        }
+        let reach = self.reach(count);
+        let heard = fresh.iter().map(Option::is_some).collect::<Vec<_>>();
+        for (index, section) in fresh.iter_mut().enumerate() {
+            if section.is_none() {
+                continue;
+            }
+            match held[index] {
+                Some(kept) => *section = Some(kept),
+                None => {
+                    let first = index.saturating_sub(reach);
+                    let last = (index + reach).min(count - 1);
+                    if heard[first..=last].iter().all(|heard| *heard) {
+                        held[index] = *section;
+                    }
+                }
+            }
+        }
+        fresh
+    }
+
+    /// How many bars on either side of one, with the song as `count` bars,
+    /// go into its evened-out height and colour, and one more for the bar
+    /// still being heard.
+    pub(crate) fn reach(&self, count: usize) -> usize {
+        let seconds =
+            (self.duration_ms as f32 / 1000.0 / count.max(1) as f32).max(f32::EPSILON);
+        let width = LOUDNESS_SMOOTHING_S.max(TONE_SMOOTHING_S) / seconds;
+        let evened = if width < 0.5 {
+            0
+        } else {
+            (width * 2.0).ceil() as usize
+        };
+        evened + 1
+    }
 }
 
 /// `values` evened out with a bell `width` places wide on either side,
@@ -710,6 +763,52 @@ mod tests {
         (0..frames)
             .flat_map(|index| [if index % every == 0 { 1.0 } else { 0.0 }; 2])
             .collect()
+    }
+
+    /// Round 181: while a song plays for the first time, a louder part
+    /// coming in moves the scale, which moved every bar already drawn. Held,
+    /// the bars heard before keep their height and colour; only the bar at
+    /// the edge of what is heard may still change.
+    #[test]
+    fn bars_heard_before_hold_still_as_the_song_goes_on() {
+        let recorder = Recorder::default();
+        recorder.set_on(true);
+        recorder.mark(Mark::Track {
+            uri: "spotify:track:a".into(),
+            duration_ms: 60_000,
+        });
+        let count = 120;
+        let second = BIN_FRAMES as usize * 10;
+        let mut held = Vec::new();
+        let mut before: Vec<Option<Section>> = Vec::new();
+        let mut moved_unheld = false;
+        for step in 0..12 {
+            // A quiet intro, then louder and brighter parts.
+            let (hz, amplitude) = match step {
+                0..=3 => (200.0, 0.05),
+                4..=7 => (1_000.0, 0.4),
+                _ => (5_000.0, 1.0),
+            };
+            recorder.record(&tone(hz, second * 4, amplitude), 1.0);
+            let wave = recorder.current("spotify:track:a").unwrap();
+            let fresh = wave.sections(count);
+            let shown = wave.held_sections(count, &mut held);
+            let edge = shown.iter().rposition(Option::is_some).unwrap();
+            let reach = wave.reach(count);
+            for (index, (was, is)) in before.iter().zip(&shown).enumerate() {
+                if let (Some(was), Some(is)) = (was, is)
+                    && index + reach < edge.saturating_sub(reach)
+                {
+                    assert_eq!(was, is, "step {step}, bar {index} of {edge}");
+                }
+            }
+            moved_unheld |= before
+                .iter()
+                .zip(&fresh)
+                .any(|(was, is)| matches!((was, is), (Some(was), Some(is)) if was != is));
+            before = shown;
+        }
+        assert!(moved_unheld, "without holding, the louder parts move the bars before them");
     }
 
     /// A song that peaks at full scale all the way through, as a mastered

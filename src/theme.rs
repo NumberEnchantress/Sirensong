@@ -864,6 +864,36 @@ pub fn icon_button(
 ) -> Response {
     let edge = size + ICON_BUTTON_PAD;
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(edge), Sense::click());
+    icon_button_drawn(ui, rect, response, icon, size, color, hover, tooltip)
+}
+
+/// An [`icon_button`] that takes exactly `rect`, its glyph centred in it,
+/// however little room past the glyph that leaves (round 181: the player
+/// bar's heart and add button, which stand closer than their padding).
+pub fn icon_button_in(
+    ui: &mut egui::Ui,
+    rect: egui::Rect,
+    icon: Icon,
+    size: f32,
+    color: Color32,
+    hover: Color32,
+    tooltip: &str,
+) -> Response {
+    let response = ui.allocate_rect(rect, Sense::click());
+    icon_button_drawn(ui, rect, response, icon, size, color, hover, tooltip)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn icon_button_drawn(
+    ui: &mut egui::Ui,
+    rect: egui::Rect,
+    response: Response,
+    icon: Icon,
+    size: f32,
+    color: Color32,
+    hover: Color32,
+    tooltip: &str,
+) -> Response {
     response.widget_info(|| {
         egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), tooltip)
     });

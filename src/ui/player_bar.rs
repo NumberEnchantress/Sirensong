@@ -14,7 +14,7 @@ use super::widgets::{PlaylistChecks, SliderEvent, thin_slider, thin_slider_in, w
 mod arrange;
 
 pub(crate) use arrange::{
-    arranging, parts_checklist, reset as reset_arrangement, reset_label, set_arranging, snap_label,
+    arranging, parts_checklist, reset as reset_arrangement, reset_label, set_arranging, snap_label, song_lines_checklist,
 };
 
 /// How much of the playing art's tint the bar's fill carries.
@@ -386,6 +386,9 @@ fn draw_parts(
 ) -> Vec<(Group, Rect)> {
     use arrange::RunKind;
     let mut drawn = Vec::new();
+    // What the song's words drew to, when the song stands just left of the
+    // seek bar in the row: a seek bar at the left starts past them.
+    let mut words_right = None;
     for run in draw_order(arranged) {
         match run.kind {
             RunKind::Song => {
@@ -397,6 +400,9 @@ fn draw_parts(
                     arranged.compact_for(run),
                     arranged.look(run),
                 );
+                if song_left_of_seek(arranged, run) && used.is_positive() {
+                    words_right = Some(used.right());
+                }
                 drawn.push((Group::Song, used));
             }
             RunKind::Transport => {
@@ -412,6 +418,7 @@ fn draw_parts(
                     place: app.settings.waveform_place,
                     bar: rect,
                     yields: !seek_held(ui.ctx()) && seek_yields(arranged, run, pointer),
+                    after: words_right.map(|right| (right + GROUP_GAP, 0.0)),
                 };
                 let seek = progress_in(
                     app,
@@ -439,6 +446,22 @@ fn draw_parts(
         }
     }
     drawn
+}
+
+/// Whether `song` stands in `arranged`'s row just left of the seek bar,
+/// with the words its last piece.
+fn song_left_of_seek(arranged: &arrange::Arranged, song: &arrange::Run) -> bool {
+    use arrange::RunKind;
+    let row = arranged
+        .runs
+        .iter()
+        .filter(|run| !run.free)
+        .collect::<Vec<_>>();
+    !song.free
+        && song.items.last() == Some(&crate::settings::BarItem::Words)
+        && row.windows(2).any(|pair| {
+            std::ptr::eq(pair[0], song) && pair[1].kind == RunKind::Seek
+        })
 }
 
 /// The order `draw_parts` draws `arranged`'s runs in: the row's song, play
@@ -1465,15 +1488,34 @@ pub(crate) const BAR_SONG: [SongPiece; 4] = [
 /// words and the heart just past them, as before round 177.
 const STACKED_SONG: [SongPiece; 3] = [SongPiece::Cover, SongPiece::Words, SongPiece::Heart];
 
-/// Before the song's first piece.
+/// Before the stacked bar's first piece.
 const SONG_LEAD: f32 = 4.0;
 /// The cover's side in the stacked bar, and the least in a computer's.
 const COVER_LEAST: f32 = 56.0;
-/// The add button's room in a computer's bar, and its icon.
+/// The add button's room in the stacked bar's look, and its icon.
 const ADD_SLOT: f32 = 32.0;
 const ADD_ICON: f32 = 20.0;
-/// The words' height, centred up and down.
+/// The words' height in the stacked bar, centred up and down: two lines,
+/// the title and the artists. A computer's bar gives its words the bar's
+/// height but for [`WORDS_MARGIN`] above and below, and lays them out by
+/// [`words_plan`] (round 181).
 const WORDS_HEIGHT: f32 = 36.0;
+const WORDS_MARGIN: f32 = 4.0;
+/// The space between the song's lines in a computer's bar: the title, the
+/// album and the artists close together, and where the song plays from a
+/// larger gap over them, so they read as one and three. Each line's own
+/// leading adds about a small gap of the bar's scale of clear room, so
+/// these read as [`GAP`] and [`GROUP_GAP`].
+const LINE_GAP: f32 = 2.0;
+const FROM_GAP: f32 = LINE_GAP + GAP;
+/// The room a computer's bar gives the heart and the add button past their
+/// icons on either side: their presses, the bar's height, stay apart.
+const ICON_SLACK: f32 = 3.0;
+/// The share of the heart's side left clear on either side of what it
+/// draws: it is drawn from 1 to 23 of 24. The circled plus's ring, smoothed,
+/// reads out to the edge of its icon (measured in her bar's pictures at 1
+/// and 0.8 pixels a point), so it has none.
+const ICON_MARGIN: f32 = 1.0 / 24.0;
 
 /// The cover's side in a computer's bar `height` tall: the room above and
 /// below it is half what it was before round 177, when the cover was 56
@@ -1491,6 +1533,12 @@ pub(crate) struct SongLook {
     pub(crate) cover: f32,
     /// The heart's room and its icon.
     heart: (f32, f32),
+    /// A computer's bar (round 181): the pieces stand on the bar's scale,
+    /// [`GAP`] apart within the heart and add button and within the cover
+    /// and the words, [`GROUP_GAP`] between those two and at either end,
+    /// measured between what is drawn, not between their rooms; and the
+    /// words read the album between the title and the artists.
+    scaled: bool,
 }
 
 impl SongLook {
@@ -1507,6 +1555,7 @@ impl SongLook {
                 bar_cover_side(height)
             },
             heart: (36.0, 22.0),
+            scaled: true,
         }
     }
 
@@ -1522,6 +1571,7 @@ impl SongLook {
             count: STACKED_SONG.len(),
             cover: COVER_LEAST,
             heart: (30.0, 17.0),
+            scaled: false,
         }
     }
 
@@ -1541,10 +1591,48 @@ impl SongLook {
     /// A piece's room across, but for the words, which take what is left.
     fn across(self, piece: SongPiece) -> Option<f32> {
         match piece {
+            SongPiece::Heart if self.scaled => Some(self.heart.1 + 2.0 * ICON_SLACK),
+            SongPiece::Add if self.scaled => Some(ADD_ICON + 2.0 * ICON_SLACK),
             SongPiece::Heart => Some(self.heart.0),
             SongPiece::Add => Some(ADD_SLOT),
             SongPiece::Cover => Some(self.cover),
             SongPiece::Words => None,
+        }
+    }
+
+    /// A piece's room up and down.
+    fn tall(self, piece: SongPiece) -> f32 {
+        match piece {
+            SongPiece::Heart => self.heart.0,
+            SongPiece::Add => ADD_SLOT,
+            SongPiece::Cover => self.cover,
+            SongPiece::Words => WORDS_HEIGHT,
+        }
+    }
+
+    /// How far in from either side of its room a piece's drawing starts, in
+    /// a computer's bar: its icon's clear margin. The cover and the words
+    /// are drawn from the edges of theirs.
+    pub(crate) fn inset(self, piece: SongPiece) -> f32 {
+        if !self.scaled {
+            return 0.0;
+        }
+        let (icon, margin) = match piece {
+            SongPiece::Heart => (self.heart.1, ICON_MARGIN),
+            SongPiece::Add => (ADD_ICON, 0.0),
+            SongPiece::Cover | SongPiece::Words => return 0.0,
+        };
+        let across = self.across(piece).unwrap_or(icon);
+        (across - icon) / 2.0 + icon * margin
+    }
+
+    /// The gap between the rooms of two pieces side by side, so that what
+    /// they draw stands [`song_gap`] apart.
+    fn room_gap(self, left: SongPiece, right: SongPiece) -> f32 {
+        if self.scaled {
+            song_gap(left, right) - self.inset(left) - self.inset(right)
+        } else {
+            stacked_gap(left, right)
         }
     }
 
@@ -1555,7 +1643,7 @@ impl SongLook {
         let mut room = 0.0;
         for &piece in &self.pieces()[from..] {
             if let Some(last) = last {
-                room += song_gap(last, piece);
+                room += self.room_gap(last, piece);
             }
             room += self.across(piece).unwrap_or(0.0);
             last = Some(piece);
@@ -1564,15 +1652,43 @@ impl SongLook {
     }
 
     /// The least room the song takes: every piece and the gaps between,
-    /// the words but for their own room.
+    /// the words but for their own room. A computer's bar counts from what
+    /// its first and last pieces draw, the rooms past them standing out
+    /// into the gaps beside the song.
     pub(crate) fn least(self) -> f32 {
-        SONG_LEAD + self.room_of(0, None)
+        if self.scaled {
+            let pieces = self.pieces();
+            let ends = pieces.first().map_or(0.0, |piece| self.inset(*piece))
+                + pieces.last().map_or(0.0, |piece| self.inset(*piece));
+            self.room_of(0, None) - ends
+        } else {
+            SONG_LEAD + self.room_of(0, None)
+        }
     }
 }
 
-/// The gap between two pieces side by side: the words stand a little apart,
-/// the heart and the add button close together.
+/// The scale a computer's bar stands on (round 181): what is drawn stands
+/// [`GAP`] apart within a group, the play buttons, the heart and the add
+/// button, the cover and the words, a time and the seek bar, the volume's
+/// parts; and [`GROUP_GAP`], twice that, between groups.
+pub(crate) const GAP: f32 = 8.0;
+pub(crate) const GROUP_GAP: f32 = 2.0 * GAP;
+
+/// The gap between what two pieces side by side draw in a computer's bar:
+/// the heart and the add button go together, and the cover and the words;
+/// any other two stand a group apart.
 fn song_gap(left: SongPiece, right: SongPiece) -> f32 {
+    let group = |piece: SongPiece| matches!(piece, SongPiece::Heart | SongPiece::Add);
+    if group(left) == group(right) {
+        GAP
+    } else {
+        GROUP_GAP
+    }
+}
+
+/// The gap between two pieces side by side in the stacked bar: the words
+/// stand a little apart, the heart and the add button close together.
+fn stacked_gap(left: SongPiece, right: SongPiece) -> f32 {
     match (left, right) {
         (_, SongPiece::Words) => 12.0,
         (SongPiece::Words, _) => 6.0,
@@ -1584,22 +1700,39 @@ fn song_gap(left: SongPiece, right: SongPiece) -> f32 {
 /// Where each of `look`'s pieces stands in `region`, left to right, centred
 /// up and down. The words are as wide as `words` (their text, measured, or
 /// infinite to take all there is), but leave the pieces after them their
-/// room and are never narrower than 40 points.
+/// room and are never narrower than 40 points. In a computer's bar what the
+/// first piece draws starts at the region's left, and what the last draws
+/// ends at its right.
 pub(crate) fn song_slots(region: Rect, look: SongLook, words: f32) -> Vec<(SongPiece, Rect)> {
     let cy = region.center().y;
-    let mut x = region.left() + SONG_LEAD;
-    let mut slots: Vec<(SongPiece, Rect)> = Vec::with_capacity(look.pieces().len());
-    for (index, &piece) in look.pieces().iter().enumerate() {
+    let pieces = look.pieces();
+    let lead = match pieces.first() {
+        Some(first) if look.scaled => -look.inset(*first),
+        _ => SONG_LEAD,
+    };
+    let trail = match pieces.last() {
+        Some(last) if look.scaled => look.inset(*last),
+        _ => 0.0,
+    };
+    let mut x = region.left() + lead;
+    let mut slots: Vec<(SongPiece, Rect)> = Vec::with_capacity(pieces.len());
+    for (index, &piece) in pieces.iter().enumerate() {
         if let Some(&(last, _)) = slots.last() {
-            x += song_gap(last, piece);
+            x += look.room_gap(last, piece);
         }
-        let (across, tall) = match look.across(piece) {
-            Some(side) => (side, side),
+        let across = match look.across(piece) {
+            Some(side) => side,
             None => {
-                let after = look.room_of(index + 1, Some(piece));
+                let after = look.room_of(index + 1, Some(piece)) - trail;
                 let room = (region.right() - x - after).max(40.0);
-                (words.min(room).max(0.0), WORDS_HEIGHT)
+                words.min(room).max(0.0)
             }
+        };
+        let tall = match piece {
+            SongPiece::Words if look.scaled => {
+                (region.height() - 2.0 * WORDS_MARGIN).max(WORDS_HEIGHT)
+            }
+            _ => look.tall(piece),
         };
         slots.push((
             piece,
@@ -1654,6 +1787,14 @@ fn now_playing_block(
             measured(ui, now).ceil()
         }
         _ => f32::INFINITY,
+    };
+    // From a whole pixel, so the heart's and the add button's icons, which
+    // egui draws on whole pixels, round alike wherever the song stands.
+    let pixels = ui.ctx().pixels_per_point();
+    let region = if look.scaled {
+        region.translate(vec2((region.left() * pixels).round() / pixels - region.left(), 0.0))
+    } else {
+        region
     };
     let slots = song_slots(region, look, words_wanted);
     let slot = |piece: SongPiece| {
@@ -1782,19 +1923,82 @@ fn now_playing_block(
     }
 
     if let Some(info_rect) = info_rect {
+        // A computer's bar: where the song plays from and its album too, as
+        // they fit (round 181). The stacked bar keeps its two lines.
+        let from = (look.scaled && app.settings.player_bar_from)
+            .then(|| app.playing_from())
+            .flatten();
+        let album = (look.scaled
+            && app.settings.player_bar_album
+            && !now.is_episode
+            && !now.album_name.is_empty())
+        .then_some(now.album_name.as_str());
+        let from_words = from.as_ref().map(|from| from_words(app.locale, &from.name));
+        let sizes = words_sizes(ui, now, from_words.as_ref(), album);
+        let plan = if look.scaled {
+            words_plan(&sizes, info_rect.size())
+        } else {
+            WordsPlan {
+                from: LineAt::Off,
+                album: LineAt::Off,
+            }
+        };
+        // Centred up and down in their room.
+        let block = if look.scaled {
+            Rect::from_center_size(
+                info_rect.center(),
+                vec2(
+                    info_rect.width(),
+                    plan.height(&sizes).min(info_rect.height()),
+                ),
+            )
+        } else {
+            info_rect
+        };
         let mut text_ui = ui.new_child(
             UiBuilder::new()
-                .max_rect(info_rect)
+                .max_rect(block)
                 .layout(Layout::top_down(Align::Min)),
         );
         text_ui.set_clip_rect(info_rect.intersect(ui.clip_rect()));
-        text_ui.spacing_mut().item_spacing.y = 2.0;
+        text_ui.spacing_mut().item_spacing.y = LINE_GAP;
+        if look.scaled {
+            // Each line as tall as its words, as `words_plan` measured them,
+            // not a control's least height.
+            text_ui.spacing_mut().interact_size.y = 0.0;
+        }
         if compact {
             text_ui.set_invisible();
         }
-        let mut title_response =
+        // Where it plays from opens there, as the queue's line does.
+        let from_line = |app: &mut App, ui: &mut egui::Ui| {
+            if let (Some(from), Some(words)) = (&from, &from_words)
+                && from_words_line(ui, &palette, words, from.page.is_some())
+                && let Some(page) = &from.page
+            {
+                app.actions.push(Action::Open(page.clone()));
+            }
+        };
+        if plan.from == LineAt::Own {
+            from_line(app, &mut text_ui);
+            text_ui.add_space(FROM_GAP - LINE_GAP);
+        }
+        let title_response = if plan.from == LineAt::Beside {
+            text_ui
+                .horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = GROUP_GAP;
+                    let title =
+                        theme::link(ui, &now.title, theme::medium(14.0), palette.text)
+                            .interact(drag_sense);
+                    from_line(app, ui);
+                    title
+                })
+                .inner
+        } else {
             theme::link(&mut text_ui, &now.title, theme::medium(14.0), palette.text)
-                .interact(drag_sense);
+                .interact(drag_sense)
+        };
+        let mut title_response = title_response;
         if app.settings.keep_show_as_of
             && let Some(at) = now
                 .id
@@ -1821,6 +2025,21 @@ fn now_playing_block(
             }
         }
         responses.push(title_response);
+        // The album opens as the title does.
+        let album_link = |app: &mut App, ui: &mut egui::Ui| {
+            let response = theme::link(ui, &now.album_name, theme::regular(12.0), palette.secondary)
+                .interact(drag_sense);
+            if response.clicked()
+                && let Some(id) = &now.album_id
+            {
+                app.actions.push(Action::Open(Page::Album(id.clone())));
+            }
+            response
+        };
+        if plan.album == LineAt::Own {
+            let response = album_link(app, &mut text_ui);
+            responses.push(response);
+        }
         text_ui.horizontal_top(|ui| {
             if now.artists.is_empty() {
                 let response =
@@ -1851,6 +2070,12 @@ fn now_playing_block(
                     }
                     responses.push(response);
                 }
+            }
+            if plan.album == LineAt::Beside {
+                ui.spacing_mut().item_spacing.x = 0.0;
+                theme::text(ui, DOT, theme::regular(12.0), palette.secondary);
+                let response = album_link(app, ui);
+                responses.push(response);
             }
         });
         if !compact {
@@ -1907,6 +2132,188 @@ fn now_playing_block(
     used
 }
 
+/// Between the artists and the album beside them.
+const DOT: &str = " · ";
+
+/// The queue's "Now playing from" line for where the song plays from,
+/// `name`: the words before the name, the name, and the words after.
+fn from_words(locale: crate::i18n::Locale, name: &str) -> [String; 3] {
+    let template = gettext(locale, "Now playing from {name}");
+    let (before, after) = template.split_once("{name}").unwrap_or((&template, ""));
+    [before.to_string(), name.to_string(), after.to_string()]
+}
+
+/// The fonts of [`from_words`]'s three pieces: the name stands out.
+fn from_fonts() -> [egui::FontId; 3] {
+    [theme::regular(12.0), theme::medium(12.0), theme::regular(12.0)]
+}
+
+/// Draws where the song plays from on one line, the name `linked` to its
+/// page; a long name is cut short with …, leaving the words after it room.
+/// Whether the name was clicked.
+fn from_words_line(
+    ui: &mut egui::Ui,
+    palette: &theme::Palette,
+    words: &[String; 3],
+    linked: bool,
+) -> bool {
+    let fonts = from_fonts();
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        theme::text(ui, &words[0], fonts[0].clone(), palette.secondary);
+        let after = ui
+            .painter()
+            .layout_no_wrap(words[2].clone(), fonts[2].clone(), palette.secondary)
+            .size()
+            .x;
+        let clicked = ui
+            .scope(|ui| {
+                ui.set_max_width((ui.available_width() - after).max(0.0));
+                if linked {
+                    theme::link(ui, &words[1], fonts[1].clone(), palette.secondary).clicked()
+                } else {
+                    theme::text(ui, &words[1], fonts[1].clone(), palette.secondary);
+                    false
+                }
+            })
+            .inner;
+        theme::text(ui, &words[2], fonts[2].clone(), palette.secondary);
+        clicked
+    })
+    .inner
+}
+
+/// What the song's lines measure whole: see [`WordsSizes`].
+fn words_sizes(
+    ui: &egui::Ui,
+    now: &NowPlaying,
+    from: Option<&[String; 3]>,
+    album: Option<&str>,
+) -> WordsSizes {
+    let measure = |text: &str, font: egui::FontId| {
+        ui.painter()
+            .layout_no_wrap(text.to_string(), font, Color32::WHITE)
+            .size()
+    };
+    let small = || theme::regular(12.0);
+    let artists = if now.artists.is_empty() {
+        now.subtitle.clone()
+    } else {
+        now.artists
+            .iter()
+            .map(|artist| artist.name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    WordsSizes {
+        title: measure(&now.title, theme::medium(14.0)),
+        from: from.map(|words| {
+            words
+                .iter()
+                .zip(from_fonts())
+                .map(|(text, font)| measure(text, font))
+                .fold(Vec2::ZERO, |sum, size| vec2(sum.x + size.x, sum.y.max(size.y)))
+        }),
+        album: album.map(|album| measure(album, small())),
+        artists: measure(&artists, small()),
+        dot: measure(DOT, small()).x,
+    }
+}
+
+/// Where one of the song's optional lines stands in a computer's bar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LineAt {
+    /// Left out: switched off in Settings, nothing to say, or no room.
+    Off,
+    /// On a line of its own: where it plays from over the title, the album
+    /// under it.
+    Own,
+    /// Beside another line: where it plays from beside the title, the
+    /// album after the artists.
+    Beside,
+}
+
+/// Which of the song's optional lines show beside the cover, and where.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct WordsPlan {
+    pub(crate) from: LineAt,
+    pub(crate) album: LineAt,
+}
+
+/// What each of the song's lines measures, laid out whole on one line:
+/// the title, where it plays from, the album and the artists.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct WordsSizes {
+    pub(crate) title: Vec2,
+    pub(crate) from: Option<Vec2>,
+    pub(crate) album: Option<Vec2>,
+    pub(crate) artists: Vec2,
+    /// The " · " between the artists and the album beside them.
+    pub(crate) dot: f32,
+}
+
+impl WordsPlan {
+    /// How tall the lines stand, as planned with `sizes`.
+    pub(crate) fn height(self, sizes: &WordsSizes) -> f32 {
+        let mut height = sizes.title.y + LINE_GAP + sizes.artists.y;
+        if let (LineAt::Own, Some(from)) = (self.from, sizes.from) {
+            height += from.y + FROM_GAP;
+        }
+        if let (LineAt::Own, Some(album)) = (self.album, sizes.album) {
+            height += album.y + LINE_GAP;
+        }
+        height
+    }
+
+    /// Whether what stands beside another line fits whole across `width`.
+    fn fits_across(self, sizes: &WordsSizes, width: f32) -> bool {
+        let from = match (self.from, sizes.from) {
+            (LineAt::Beside, Some(from)) => sizes.title.x + GROUP_GAP + from.x <= width,
+            (LineAt::Beside, None) => false,
+            _ => true,
+        };
+        let album = match (self.album, sizes.album) {
+            (LineAt::Beside, Some(album)) => sizes.artists.x + sizes.dot + album.x <= width,
+            (LineAt::Beside, None) => false,
+            _ => true,
+        };
+        from && album
+    }
+}
+
+/// How the song's lines stand in `room` beside the cover (round 181): where
+/// it plays from on top alone, then the title, the album and the artists
+/// close together. Where the bar is too short for that, where it plays from
+/// and then the album move beside the title and the artists while they fit
+/// whole across; where they don't, where it plays from goes first, then the
+/// album. The title and the artists always stay. A line left out by its
+/// setting, or with nothing to say, stays out.
+pub(crate) fn words_plan(sizes: &WordsSizes, room: Vec2) -> WordsPlan {
+    use LineAt::{Beside, Off, Own};
+    let from = sizes.from.is_some();
+    let album = sizes.album.is_some();
+    let choices = [
+        (Own, Own),
+        (Beside, Own),
+        (Own, Beside),
+        (Beside, Beside),
+        (Off, Own),
+        (Off, Beside),
+        (Off, Off),
+    ];
+    choices
+        .into_iter()
+        .map(|(from_at, album_at)| WordsPlan {
+            from: if from { from_at } else { Off },
+            album: if album { album_at } else { Off },
+        })
+        .find(|plan| plan.height(sizes) <= room.y + 0.01 && plan.fits_across(sizes, room.x))
+        .unwrap_or(WordsPlan {
+            from: Off,
+            album: Off,
+        })
+}
+
 /// Whether the add button stands for the song `uri` names: a Spotify song,
 /// not a local file, an episode or an empty uri.
 fn addable(uri: &str, song: Option<&crate::api::models::PlayableItem>) -> bool {
@@ -1935,12 +2342,12 @@ fn add_button(
     if song.is_none() {
         cell.disable();
     }
-    let response = theme::icon_button(
+    let response = slot_icon_button(
         &mut cell,
+        rect,
         Icon::CirclePlus,
         ADD_ICON,
-        palette.secondary,
-        palette.text,
+        (palette.secondary, palette.text),
         &tooltip,
     );
     match song {
@@ -1986,7 +2393,14 @@ pub(super) fn heart(
             .max_rect(heart_rect)
             .layout(Layout::centered_and_justified(egui::Direction::LeftToRight)),
     );
-    let response = theme::icon_button(&mut heart_ui, icon, icon_size, color, hover, &tooltip);
+    let response = slot_icon_button(
+        &mut heart_ui,
+        heart_rect,
+        icon,
+        icon_size,
+        (color, hover),
+        &tooltip,
+    );
     // A liked song's heart opens a checklist of Liked Songs and the
     // playlists, as Spotify's phone app does. The first click on a song not
     // yet liked still likes it at once (#792).
@@ -1998,6 +2412,24 @@ pub(super) fn heart(
             }
         }
         Some(item) => playlist_checklist(app, ui, &response, now, item, true, LIKED_POPUP_ID),
+    }
+}
+
+/// An icon button in its slot `rect`: as wide as its padding asks, where
+/// the slot gives that, or else the slot itself, so a computer's bar's heart
+/// and add button stand on the bar's scale without their presses meeting.
+fn slot_icon_button(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    icon: Icon,
+    size: f32,
+    (color, hover): (Color32, Color32),
+    tooltip: &str,
+) -> egui::Response {
+    if rect.width() + 0.01 < size + theme::ICON_BUTTON_PAD {
+        theme::icon_button_in(ui, rect, icon, size, color, hover, tooltip)
+    } else {
+        theme::icon_button(ui, icon, size, color, hover, tooltip)
     }
 }
 
@@ -2086,13 +2518,13 @@ fn playlist_checklist(
 
 /// The play buttons' widths: tiles, the play tile larger.
 const TRANSPORT_WIDTHS: [f32; 5] = [TILE, TILE, MAIN_TILE, TILE, TILE];
-const TRANSPORT_GAP: f32 = 8.0;
+const TRANSPORT_GAP: f32 = GAP;
 /// A tile's side in the bar, and the play tile's.
 const TILE: f32 = 36.0;
 const MAIN_TILE: f32 = 46.0;
 /// The gap between the bar's parts: the play buttons, the song, the seek
-/// bar and the volume.
-const PART_GAP: f32 = 24.0;
+/// bar and the volume, a group apart on the bar's scale (round 181).
+const PART_GAP: f32 = GROUP_GAP;
 /// The song's room on a computer's bar, the least and the most.
 const SONG_WIDTHS: (f32, f32) = (188.0, 360.0);
 /// The song's least room before round 177, the cover and the heart, which
@@ -2100,13 +2532,18 @@ const SONG_WIDTHS: (f32, f32) = (188.0, 360.0);
 const COVER_AND_HEART: f32 = 4.0 + 56.0 + 12.0 + 30.0;
 /// A computer's volume triangle, across and up.
 const VOLUME_TRIANGLE: egui::Vec2 = egui::vec2(150.0, 28.0);
+/// Each volume part's room is what it draws and a gap on the bar's scale
+/// before the next: a volume run is its parts' rooms but for the last gap.
 /// The volume triangle's room.
-const VOLUME_ROOM: f32 = VOLUME_TRIANGLE.x + 10.0;
-/// The volume's percent box's room, the % beside it and its gap.
-const VOLUME_BOX_ROOM: f32 = 52.0;
+const VOLUME_ROOM: f32 = VOLUME_TRIANGLE.x + GAP;
+/// The volume's percent box, the number and the % beside it.
+const VOLUME_BOX: f32 = 40.0;
+const VOLUME_BOX_ROOM: f32 = VOLUME_BOX + GAP;
+/// The number's own width, room for 100 with nothing around it.
+const VOLUME_NUMBER: f32 = 26.0;
 /// The mute tile, right of the volume triangle (round 177), and its gap.
 /// The sleep timer's moon is in the top bar.
-const MUTE_ROOM: f32 = TILE + 8.0;
+const MUTE_ROOM: f32 = TILE + GAP;
 /// The least the seek bar is given with the times beside it; narrower, the
 /// volume slider gives way, then the song's words, which go over it.
 const PROGRESS_LEAST: f32 = 320.0;
@@ -2117,7 +2554,7 @@ const PROGRESS_PAD: f32 = 12.0;
 /// How far past the drawn seek bar, on either side, a press still takes.
 const GRAB_REACH: f32 = 8.0;
 /// The gap between the seek bar and each time beside it.
-const TIME_GAP: f32 = 8.0;
+const TIME_GAP: f32 = GAP;
 /// The least the seek bar narrows to when it takes a third of its room.
 const NARROW_LEAST: f32 = 200.0;
 /// The compact seek bar's top, under the song's words and the times.
@@ -2179,7 +2616,14 @@ pub(super) fn transport_buttons(
     centre: egui::Pos2,
     scale: f32,
 ) -> Rect {
-    let widths = TRANSPORT_WIDTHS.map(|width| width * scale);
+    // Each tile's edges fall on whole pixels, so the gaps between them are
+    // the same to the pixel at any zoom (round 181: at 80% one was a pixel
+    // wider, the tiles' edges rounded each their own way).
+    let pixels = ui.ctx().pixels_per_point();
+    let snap = |points: f32| (points * pixels).round() / pixels;
+    let widths = TRANSPORT_WIDTHS.map(|width| snap(width * scale));
+    let gap = snap(TRANSPORT_GAP * scale);
+    let row = widths.iter().sum::<f32>() + gap * 4.0;
     let palette = app.palette;
     let enabled = now.is_some_and(|now| now.can_control) || app.is_connected();
     let playing = now.is_some_and(|now| now.playing);
@@ -2187,10 +2631,11 @@ pub(super) fn transport_buttons(
     let shuffle = now.map_or_else(|| app.playing_context_shuffle(), |now| now.shuffle);
     let repeat = now.map(|now| now.repeat).unwrap_or_default();
 
-    let mut x = centre.x - transport_width() * scale / 2.0;
+    let start = snap(centre.x - row / 2.0);
+    let mut x = start;
     let mut slot = |width: f32| {
         let rect = Rect::from_center_size(pos2(x + width / 2.0, centre.y), Vec2::splat(width));
-        x += width + TRANSPORT_GAP * scale;
+        x += width + gap;
         rect
     };
     let centered = |ui: &mut egui::Ui, rect: Rect| {
@@ -2311,7 +2756,10 @@ pub(super) fn transport_buttons(
     if repeat_tile.clicked() {
         app.actions.push(Action::CycleRepeat);
     }
-    Rect::from_center_size(centre, vec2(transport_width() * scale, MAIN_TILE * scale))
+    Rect::from_min_size(
+        pos2(start, centre.y - MAIN_TILE * scale / 2.0),
+        vec2(row, MAIN_TILE * scale),
+    )
 }
 
 /// The seek bar across `region`, with the times beside it, or, `compact`,
@@ -2343,6 +2791,11 @@ struct SeekRoom {
     /// A part dropped over it has the pointer: it takes no press this
     /// frame (round 179).
     yields: bool,
+    /// Where the elapsed time may start when the seek bar stands at the
+    /// left: a group's gap past the song's words just left of it, and the
+    /// room the time takes up to the seek bar (round 181). None stands it
+    /// at the left of its own room, as before.
+    after: Option<(f32, f32)>,
 }
 
 /// Where a seek bar in `region` is drawn, and where it takes the pointer.
@@ -2378,7 +2831,11 @@ fn seek_fit(region: Rect, compact: bool, room: Option<SeekRoom>) -> SeekFit {
         let across = whole.width();
         let narrow = (across / 3.0).max(across.min(NARROW_LEAST)).min(across);
         let left = match room.place {
-            crate::settings::WaveformPlace::Left => whole.left(),
+            crate::settings::WaveformPlace::Left => match room.after {
+                // Just past the song's words, but within its own room.
+                Some((after, lead)) => (after + lead).min(whole.right() - narrow),
+                None => whole.left(),
+            },
             crate::settings::WaveformPlace::Center => whole.center().x - narrow / 2.0,
             crate::settings::WaveformPlace::Right => whole.right() - narrow,
         };
@@ -2441,6 +2898,19 @@ fn progress_in(
         palette.dim
     };
     let font = theme::regular(11.5);
+    // Left, past the song's words: the elapsed time takes as much room as
+    // the song's length does, so the seek bar holds still as it counts.
+    let room = room.map(|mut room| {
+        if let Some((after, _)) = room.after {
+            let longest = ui.painter().layout_no_wrap(
+                util::format_duration_ms(duration),
+                font.clone(),
+                time_color,
+            );
+            room.after = Some((after, longest.size().x.ceil() + TIME_GAP));
+        }
+        room
+    });
     let fit = seek_fit(region, compact, room);
     let slider_rect = fit.slider;
     let mut used = slider_rect;
@@ -2721,20 +3191,15 @@ fn desktop_volume(
     parts: &[crate::settings::BarItem],
 ) {
     use crate::settings::BarItem;
-    ui.spacing_mut().item_spacing.x = 6.0;
+    // The parts stand a gap apart on the bar's scale (round 181).
+    ui.spacing_mut().item_spacing.x = GAP;
     let palette = app.palette;
     let (shown, adjustable) = volume_now(app, now);
     let controls = ui.add_enabled_ui(adjustable, |ui| {
         for part in parts.iter().rev() {
             match part {
-                BarItem::Percent => {
-                    volume_box(app, ui, shown);
-                    ui.add_space(2.0);
-                }
-                BarItem::Mute => {
-                    mute_tile(app, ui, shown, TILE);
-                    ui.add_space(2.0);
-                }
+                BarItem::Percent => volume_box(app, ui, shown),
+                BarItem::Mute => mute_tile(app, ui, shown, TILE),
                 BarItem::Volume => {
                     let label = gettext(app.locale, "Volume (%)");
                     let event = super::widgets::volume_triangle(
@@ -2748,7 +3213,6 @@ fn desktop_volume(
                         app.settings.volume_snap,
                     );
                     volume_event(app, event);
-                    ui.add_space(4.0);
                 }
                 _ => {}
             }
@@ -2801,7 +3265,39 @@ fn volume_box(app: &mut App, ui: &mut egui::Ui, shown: u8) {
     let palette = app.palette;
     let id = egui::Id::new("volume-box");
     let label = gettext(app.locale, "Type a volume (%)");
-    theme::text(ui, "%", theme::regular(13.0), palette.secondary);
+    // The number and its % read as one, from the box's left: whatever its
+    // digits, the number stands a gap from what is before the box, and the
+    // room a shorter number leaves is at the box's right (round 181).
+    let response = ui
+        .allocate_ui_with_layout(
+            vec2(VOLUME_BOX, ui.spacing().interact_size.y.max(20.0)),
+            Layout::left_to_right(Align::Center),
+            |ui| {
+                ui.spacing_mut().item_spacing.x = 3.0;
+                volume_number(app, ui, shown, id, &label, &palette)
+            },
+        )
+        .inner;
+    let notches = super::widgets::wheel_notches(ui, &response);
+    if notches != 0 {
+        let step = (notches * 5).clamp(-100, 100) as i8;
+        app.actions.push(Action::VolumeBy(step));
+    }
+    response.on_hover_text(gettext(
+        app.locale,
+        "Type a volume from 0 to 100 and press Enter, or scroll over it",
+    ));
+}
+
+/// The volume box's number and %, laid from the left: see [`volume_box`].
+fn volume_number(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    shown: u8,
+    id: egui::Id,
+    label: &str,
+    palette: &theme::Palette,
+) -> egui::Response {
     let typing = ui.memory(|memory| memory.has_focus(id));
     let mut text = if typing {
         ui.data(|data| data.get_temp::<String>(id))
@@ -2809,14 +3305,25 @@ fn volume_box(app: &mut App, ui: &mut egui::Ui, shown: u8) {
     } else {
         shown.to_string()
     };
+    // As wide as its digits, never wider than 100 is.
+    let font = egui::FontId::proportional(13.0);
+    let wide = ui
+        .painter()
+        .layout_no_wrap(text.clone(), font.clone(), palette.text)
+        .size()
+        .x
+        .ceil()
+        .clamp(8.0, VOLUME_NUMBER);
     let response = ui.add(
         egui::TextEdit::singleline(&mut text)
             .id(id)
-            .desired_width(30.0)
+            .desired_width(wide)
+            .margin(egui::Margin::ZERO)
             .char_limit(3)
-            .horizontal_align(Align::Max)
-            .font(egui::FontId::proportional(13.0)),
+            .horizontal_align(Align::Min)
+            .font(font),
     );
+    theme::text(ui, "%", theme::regular(13.0), palette.secondary);
     ui.ctx()
         .accesskit_node_builder(response.id, |node| node.set_label(label));
     if response.changed() {
@@ -2832,15 +3339,7 @@ fn volume_box(app: &mut App, ui: &mut egui::Ui, shown: u8) {
             app.actions.push(Action::SetVolume(percent));
         }
     }
-    let notches = super::widgets::wheel_notches(ui, &response);
-    if notches != 0 {
-        let step = (notches * 5).clamp(-100, 100) as i8;
-        app.actions.push(Action::VolumeBy(step));
-    }
-    response.on_hover_text(gettext(
-        app.locale,
-        "Type a volume from 0 to 100 and press Enter, or scroll over it",
-    ));
+    response
 }
 
 /// A whole percent typed into the volume box, 0 to 100, with or without
@@ -3256,7 +3755,10 @@ mod player_bar_tint_tests {
             let width = rect.width();
             let transport = transport_width();
             let boxed = if boxed { VOLUME_BOX_ROOM } else { 0.0 };
-            let extras = |volume: bool| MUTE_ROOM + boxed + if volume { VOLUME_ROOM } else { 0.0 };
+            // Each part's room has a gap past it but for the last's.
+            let extras = |volume: bool| {
+                MUTE_ROOM + boxed + if volume { VOLUME_ROOM } else { 0.0 } - GAP
+            };
             let middle = |song: f32, volume: bool| {
                 width - transport - song - extras(volume) - 3.0 * PART_GAP
             };
@@ -3655,10 +4157,10 @@ mod player_bar_tint_tests {
     }
 
     /// A computer's bar reads, past the loop button, heart, add, cover and
-    /// words, left to right; the cover's room above and below is half what
-    /// it was at any height, and the bar's height stays.
+    /// words, left to right, on the bar's scale; the cover's room above and
+    /// below is half what it was at any height, and the bar's height stays.
     #[test]
-    fn the_song_reads_heart_add_cover_words_with_half_the_gaps() {
+    fn the_song_reads_heart_add_cover_words_on_the_bar_scale() {
         for height in [72.0, 112.0, 150.0, 320.0] {
             let region = Rect::from_min_size(pos2(300.0, 700.0), vec2(400.0, height));
             let look = SongLook::bar(height, false);
@@ -3675,8 +4177,28 @@ mod player_bar_tint_tests {
             assert!((above - old_gap / 2.0).abs() < 0.01, "{height}: {above}");
             assert!((below - old_gap / 2.0).abs() < 0.01, "{height}: {below}");
             // The heart is larger than the stacked bar's, the words take the rest.
-            assert!(slots[0].1.width() > 30.0);
+            assert!(look.heart.1 > SongLook::stacked().heart.1);
             assert!((slots[3].1.right() - region.right()).abs() < 0.01);
+            // What each draws stands on the bar's scale (round 181): the
+            // heart's ink from the region's left, the heart and the add
+            // button a gap apart, a group's gap to the cover, a gap to the
+            // words.
+            let ink = |index: usize| {
+                let (piece, rect) = slots[index];
+                (
+                    rect.left() + look.inset(piece),
+                    rect.right() - look.inset(piece),
+                )
+            };
+            assert!((ink(0).0 - region.left()).abs() < 0.01, "{height}");
+            let gaps = (0..3)
+                .map(|index| ink(index + 1).0 - ink(index).1)
+                .collect::<Vec<_>>();
+            for (gap, want) in gaps.iter().zip([GAP, GROUP_GAP, GAP]) {
+                assert!((gap - want).abs() < 0.01, "{height}: {gaps:?}");
+            }
+            // The least is what they draw to the words, and the gap before.
+            assert!((look.least() - (ink(2).1 - ink(0).0 + GAP)).abs() < 0.01);
             assert!(look.least() < region.width());
         }
         // A narrow window's bar, its words over the seek bar, keeps the old
@@ -3692,6 +4214,63 @@ mod player_bar_tint_tests {
         assert_eq!(slots[0].1.width(), 56.0);
         assert_eq!(slots[1].1.width(), 100.0);
         assert!(slots[2].1.left() > slots[1].1.right());
+    }
+
+    /// Round 181: beside the cover, where the song plays from alone on top,
+    /// then the title, album and artists close together, from the tallest
+    /// bar down to her 153.25; in the least, where it plays from and then
+    /// the album move beside the title and the artists while they fit whole,
+    /// where it plays from goes first, then the album; the title and the
+    /// artists always stay.
+    #[test]
+    fn the_song_lines_stand_one_and_three_and_give_way_in_order() {
+        use LineAt::{Beside, Off, Own};
+        let sizes = WordsSizes {
+            title: vec2(120.0, 18.0),
+            from: Some(vec2(160.0, 15.0)),
+            album: Some(vec2(100.0, 15.0)),
+            artists: vec2(90.0, 15.0),
+            dot: 8.0,
+        };
+        let room = |height: f32, width: f32| vec2(width, height - 2.0 * WORDS_MARGIN);
+        let plan = |from, album| WordsPlan { from, album };
+        let heights = crate::settings::PLAYER_BAR_HEIGHTS.1;
+        let (least, most) = (*heights.start(), *heights.end());
+        for height in [most, 153.25, 112.0] {
+            assert_eq!(words_plan(&sizes, room(height, 400.0)), plan(Own, Own), "{height}");
+        }
+        let whole = plan(Own, Own).height(&sizes);
+        assert!(
+            (whole - (15.0 + FROM_GAP + 18.0 + LINE_GAP + 15.0 + LINE_GAP + 15.0)).abs() < 0.01
+        );
+        // The least bar: where it plays from beside the title, when it fits.
+        assert!(whole > room(least, 400.0).y, "four lines don't fit at {least}");
+        assert_eq!(words_plan(&sizes, room(least, 400.0)), plan(Beside, Own));
+        // Not beside the title: on top, the album beside the artists.
+        assert_eq!(words_plan(&sizes, room(least, 250.0)), plan(Own, Beside));
+        // Neither beside: where it plays from goes, the album stays.
+        assert_eq!(words_plan(&sizes, room(least, 150.0)), plan(Off, Own));
+        // Shorter still: the album beside the artists, then out.
+        assert_eq!(words_plan(&sizes, vec2(250.0, 36.0)), plan(Off, Beside));
+        assert_eq!(words_plan(&sizes, vec2(150.0, 36.0)), plan(Off, Off));
+        // Whatever comes, it fits.
+        for height in [least, 100.0, 153.25, most] {
+            for width in [60.0, 150.0, 250.0, 400.0] {
+                let room = room(height, width);
+                let chosen = words_plan(&sizes, room);
+                assert!(chosen.height(&sizes) <= room.y + 0.01, "{height} {width}");
+                assert!(chosen.fits_across(&sizes, width), "{height} {width}");
+            }
+        }
+        // A line switched off, or with nothing to say, stays out.
+        let bare = WordsSizes {
+            from: None,
+            album: None,
+            ..sizes
+        };
+        assert_eq!(words_plan(&bare, room(most, 400.0)), plan(Off, Off));
+        let no_from = WordsSizes { from: None, ..sizes };
+        assert_eq!(words_plan(&no_from, room(least, 150.0)), plan(Off, Own));
     }
 
     /// The arrow over the cover docks it large, and in the same spot, once
@@ -3725,6 +4304,7 @@ mod player_bar_tint_tests {
                     place,
                     bar: region,
                     yields: false,
+                    after: None,
                 }),
             )
             .slider
@@ -3740,6 +4320,27 @@ mod player_bar_tint_tests {
         let right = at(WaveformPlace::Right, true, false);
         assert!(close(right.right(), whole.right()) && close(right.width(), 400.0));
         assert_eq!(WaveformPlace::default(), WaveformPlace::Center);
+        // Round 181: at the left, just past the song's words and the time
+        // read before it, but never past its own room's end.
+        let after = |words_end: f32| {
+            seek_fit(
+                region,
+                false,
+                Some(SeekRoom {
+                    grab: region,
+                    narrow: true,
+                    place: WaveformPlace::Left,
+                    bar: region,
+                    yields: false,
+                    after: Some((words_end, 40.0)),
+                }),
+            )
+            .slider
+        };
+        let past = after(300.0);
+        assert!(close(past.left(), 340.0) && close(past.width(), 400.0), "{past:?}");
+        let far = after(5000.0);
+        assert!(close(far.right(), whole.right()), "{far:?}");
         for place in [WaveformPlace::Left, WaveformPlace::Right] {
             assert_eq!(at(place, false, false), whole);
             assert_eq!(at(place, true, true).width(), region.width());
@@ -3757,13 +4358,14 @@ mod player_bar_tint_tests {
             let bare = BarLayout::of(rect, TransportSide::Left, false);
             let triangle = |layout: &BarLayout| if layout.volume { VOLUME_ROOM } else { 0.0 };
             assert!(
-                (boxed.extras.width() - triangle(&boxed) - MUTE_ROOM - VOLUME_BOX_ROOM).abs()
+                (boxed.extras.width() - triangle(&boxed) - MUTE_ROOM - VOLUME_BOX_ROOM + GAP)
+                    .abs()
                     < 0.01,
                 "{width}: {:?}",
                 boxed.extras
             );
             assert!(
-                (bare.extras.width() - triangle(&bare) - MUTE_ROOM).abs() < 0.01,
+                (bare.extras.width() - triangle(&bare) - MUTE_ROOM + GAP).abs() < 0.01,
                 "{width}: {:?}",
                 bare.extras
             );
@@ -4070,6 +4672,7 @@ mod player_bar_tint_tests {
             place: crate::settings::WaveformPlace::Center,
             bar: region.expand(40.0),
             yields: false,
+            after: None,
         };
         let whole_of = |region: Rect| region.shrink2(vec2(TIME_ROOM, 0.0));
         let close = |a: f32, b: f32| (a - b).abs() < 0.01;

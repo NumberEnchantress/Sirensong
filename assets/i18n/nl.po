@@ -7678,3 +7678,28 @@ msgstr "Deze telefoon is een Spotify Connect-apparaat."
 #: src/ui/settings.rs:6073
 msgid "Playlists you delete or take out of the Library are kept on this phone, to restore later. Off, each is deleted from the recycling bin 90 days after it went in."
 msgstr "Playlists die je verwijdert of uit de bibliotheek haalt, worden op deze telefoon bewaard om later terug te zetten. Uit: elke playlist wordt 90 dagen nadat hij in de prullenbak kwam eruit verwijderd."
+
+#. Translators: Under the pointer on a greyed Refresh button over a pane: its page is not read from Spotify, so there is nothing to read again.
+#: src/ui/sidebar.rs:1859
+msgid "Nothing to refresh here"
+msgstr "Hier valt niets te vernieuwen"
+
+#. Translators: Button in the Library while it stands in the middle of the window: it goes back to the pane at the side.
+#: src/ui/sidebar.rs:2000
+msgid "Put the Library back at the side"
+msgstr "Bibliotheek terugzetten aan de zijkant"
+
+#. Translators: A setting's title: which lines about the playing song show beside its cover in the player bar, ticked in a list under it.
+#: src/ui/settings.rs:4449
+msgid "Lines beside the cover"
+msgstr "Regels naast de hoes"
+
+#. Translators: Explains the setting Lines beside the cover. The title and the artists always show.
+#: src/ui/settings.rs:4453
+msgid "Where the song plays from stands over the title, and its album under it. In a short bar they move beside the title and the artists, or leave room for them."
+msgstr "Waar het nummer vandaan speelt staat boven de titel, het album eronder. In een lage balk schuiven ze naast de titel en de artiesten, of maken ze plaats voor hen."
+
+#. Translators: In Settings, Lines beside the cover: where the playing song plays from, such as a playlist or an album, over its title in the player bar.
+#: src/ui/player_bar/arrange.rs:553
+msgid "Playing from"
+msgstr "Speelt af uit"

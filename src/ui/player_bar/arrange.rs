@@ -14,7 +14,7 @@ use crate::settings::{BarItem, BarSlot, Settings, bar_default, bar_normalized};
 use crate::theme;
 
 use super::{
-    COVER_AND_HEART, MAIN_TILE, MUTE_ROOM, PART_GAP, PROGRESS_LEAST, PROGRESS_PAD, SONG_WIDTHS,
+    COVER_AND_HEART, GAP, MAIN_TILE, MUTE_ROOM, PART_GAP, PROGRESS_LEAST, PROGRESS_PAD, SONG_WIDTHS,
     SongLook, SongPiece, VOLUME_BOX_ROOM, VOLUME_ROOM, seek_inset, song_slots, transport_width,
 };
 
@@ -71,6 +71,17 @@ fn volume_room(item: BarItem) -> f32 {
         BarItem::Mute => MUTE_ROOM,
         BarItem::Percent => VOLUME_BOX_ROOM,
         _ => 0.0,
+    }
+}
+
+/// A volume run's room: its parts' rooms, but for the gap past the last
+/// (round 181: the parts stand a gap apart, the runs a group apart).
+fn volume_across(items: &[BarItem]) -> f32 {
+    let rooms: f32 = items.iter().map(|item| volume_room(*item)).sum();
+    if items.iter().any(|item| volume_room(*item) > 0.0) {
+        rooms - GAP
+    } else {
+        0.0
     }
 }
 
@@ -180,7 +191,7 @@ impl Arranged {
         let across = |kind: RunKind, items: &[BarItem], compact: bool, squeeze: f32| match kind {
             RunKind::Transport => transport_width(),
             RunKind::Seek => 0.0,
-            RunKind::Volume => items.iter().map(|item| volume_room(*item)).sum(),
+            RunKind::Volume => volume_across(items),
             RunKind::Song => {
                 let look = SongLook::bar(height, compact).with_pieces(&pieces(items));
                 if items.contains(&BarItem::Words) && !compact {
@@ -352,7 +363,7 @@ impl Arranged {
                             item,
                             Rect::from_min_max(
                                 pos2(x, middle - MAIN_TILE / 2.0),
-                                pos2(x + wide, middle + MAIN_TILE / 2.0),
+                                pos2(x + (wide - GAP).max(0.0), middle + MAIN_TILE / 2.0),
                             ),
                             run.free,
                         ));
@@ -522,6 +533,45 @@ pub(crate) fn parts_checklist(app: &mut App, ui: &mut egui::Ui) -> bool {
                 .inner;
             if pressed {
                 set_shown(&mut app.settings, item, !on);
+                changed = true;
+            }
+        }
+    });
+    changed
+}
+
+/// The song's optional lines beside the cover, ticked on or off: where it
+/// plays from and its album (round 181). Returns whether either changed.
+pub(crate) fn song_lines_checklist(app: &mut App, ui: &mut egui::Ui) -> bool {
+    let palette = app.palette;
+    let locale = app.locale;
+    let mut changed = false;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(14.0, 8.0);
+        let lines = [
+            // Translators: In Settings, Lines beside the cover: where the playing song plays from, such as a playlist or an album, over its title in the player bar.
+            (gettext(locale, "Playing from"), &mut app.settings.player_bar_from),
+            (gettext(locale, "Album"), &mut app.settings.player_bar_album),
+        ];
+        for (name, on) in lines {
+            let pressed = ui
+                .horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    let tick = super::super::colours::tick_box(ui, &palette, *on, &name);
+                    let label = ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(name.as_ref())
+                                .font(theme::regular(13.0))
+                                .color(palette.text),
+                        )
+                        .selectable(false)
+                        .sense(Sense::click()),
+                    );
+                    tick.clicked() || label.clicked()
+                })
+                .inner;
+            if pressed {
+                *on = !*on;
                 changed = true;
             }
         }
@@ -740,6 +790,62 @@ mod tests {
 
     fn bar(width: f32) -> Rect {
         Rect::from_min_size(pos2(16.0, 700.0), vec2(width, 112.0))
+    }
+
+    /// An arrangement saved by round 179, the parts reordered and one
+    /// dropped where it was, still reads and lays out in its order on
+    /// round 181's scale: the row left to right as saved, the dropped part
+    /// where it was, and a group's gap between the row's runs.
+    #[test]
+    fn a_bar_arranged_by_round_179_keeps_its_order() {
+        let saved: crate::settings::Settings = serde_json::from_str(
+            r#"{"player_bar_height": 153.25, "player_bar_snap": true, "volume_box": true,
+                "player_bar_layout": [
+                    {"item": "volume", "shown": true}, {"item": "mute", "shown": true},
+                    {"item": "percent", "shown": true}, {"item": "seek", "shown": true},
+                    {"item": "words", "shown": true}, {"item": "cover", "shown": true},
+                    {"item": "heart", "shown": true}, {"item": "add", "shown": false},
+                    {"item": "transport", "shown": true, "free": 0.75}]}"#,
+        )
+        .expect("round 179's settings read");
+        let layout = saved.player_bar_layout.clone().expect("the arrangement kept");
+        let slots = bar_normalized(&layout, saved.transport_side);
+        let order = slots.iter().map(|slot| slot.item).collect::<Vec<_>>();
+        assert_eq!(
+            order,
+            layout.iter().map(|slot| slot.item).collect::<Vec<_>>(),
+            "nothing reordered"
+        );
+        let rect = Rect::from_min_size(pos2(16.0, 700.0), vec2(1888.0, 153.25));
+        let arranged = Arranged::of(rect, &slots, saved.volume_box);
+        let row = arranged
+            .runs
+            .iter()
+            .filter(|run| !run.free)
+            .collect::<Vec<_>>();
+        let items = row
+            .iter()
+            .flat_map(|run| run.items.iter().copied())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            items,
+            [
+                BarItem::Volume,
+                BarItem::Mute,
+                BarItem::Percent,
+                BarItem::Seek,
+                BarItem::Words,
+                BarItem::Cover,
+                BarItem::Heart,
+            ],
+            "the row as saved, the hidden add button out"
+        );
+        for pair in row.windows(2) {
+            assert!(pair[0].rect.right() <= pair[1].rect.left() + 1e-3, "{pair:?}");
+        }
+        let transport = run_of(&arranged, BarItem::Transport);
+        assert!(transport.free, "the dropped play buttons stay where they were");
+        assert!((transport.rect.center().x - (rect.left() + 0.75 * rect.width())).abs() < 1.0);
     }
 
     fn run_of(arranged: &Arranged, item: BarItem) -> &Run {

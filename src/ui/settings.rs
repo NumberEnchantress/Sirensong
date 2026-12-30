@@ -4444,6 +4444,15 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             // Translators: Explains the setting Reset play bar and its Reset button.
             gettext(locale, "Shows every part again, in its usual place."),
         ),
+        RowText::new(
+            // Translators: A setting's title: which lines about the playing song show beside its cover in the player bar, ticked in a list under it.
+            gettext(locale, "Lines beside the cover"),
+            // Translators: Explains the setting Lines beside the cover. The title and the artists always show.
+            gettext(
+                locale,
+                "Where the song plays from stands over the title, and its album under it. In a short bar they move beside the title and the artists, or leave room for them.",
+            ),
+        ),
     ];
     if !cfg!(target_os = "android")
         && shows(SettingsCategory::Look)
@@ -4498,6 +4507,12 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     changed = true;
                 }
             });
+            filtered_note(ui, &palette, &needle, &play_bar, &play_bar_rows[4]);
+            if play_bar_rows[4].matches(&needle, &play_bar)
+                && crate::ui::player_bar::song_lines_checklist(app, ui)
+            {
+                changed = true;
+            }
         });
     }
 

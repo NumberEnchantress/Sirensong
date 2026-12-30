@@ -7509,3 +7509,28 @@ msgstr "這支手機是 Spotify Connect 裝置。"
 #: src/ui/settings.rs:6073
 msgid "Playlists you delete or take out of the Library are kept on this phone, to restore later. Off, each is deleted from the recycling bin 90 days after it went in."
 msgstr "你刪除或從音樂庫中移除的播放清單會保留在這支手機上，以便日後還原。關閉後，每個播放清單進入資源回收筒 90 天後會被刪除。"
+
+#. Translators: Under the pointer on a greyed Refresh button over a pane: its page is not read from Spotify, so there is nothing to read again.
+#: src/ui/sidebar.rs:1859
+msgid "Nothing to refresh here"
+msgstr "這裡沒有可重新整理的內容"
+
+#. Translators: Button in the Library while it stands in the middle of the window: it goes back to the pane at the side.
+#: src/ui/sidebar.rs:2000
+msgid "Put the Library back at the side"
+msgstr "將音樂庫放回側邊"
+
+#. Translators: A setting's title: which lines about the playing song show beside its cover in the player bar, ticked in a list under it.
+#: src/ui/settings.rs:4449
+msgid "Lines beside the cover"
+msgstr "封面旁的行"
+
+#. Translators: Explains the setting Lines beside the cover. The title and the artists always show.
+#: src/ui/settings.rs:4453
+msgid "Where the song plays from stands over the title, and its album under it. In a short bar they move beside the title and the artists, or leave room for them."
+msgstr "播放來源顯示在標題上方，專輯顯示在標題下方。播放列較矮時，它們會移到標題和藝人旁邊，或為它們讓出位置。"
+
+#. Translators: In Settings, Lines beside the cover: where the playing song plays from, such as a playlist or an album, over its title in the player bar.
+#: src/ui/player_bar/arrange.rs:553
+msgid "Playing from"
+msgstr "播放來源"
