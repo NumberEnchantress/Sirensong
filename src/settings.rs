@@ -748,6 +748,141 @@ pub enum TransportSide {
     Right,
 }
 
+/// A part of a computer's player bar, which can be hidden and moved along
+/// it (round 179). The phone's stacked bar keeps its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BarItem {
+    /// Shuffle, previous, play, next and repeat, as one block.
+    Transport,
+    Heart,
+    /// The add button, beside the heart.
+    Add,
+    Cover,
+    /// The song's title and artists.
+    Words,
+    Seek,
+    /// The volume triangle.
+    Volume,
+    /// The mute tile.
+    Mute,
+    /// The volume's percent box: shown as `volume_box` says.
+    Percent,
+}
+
+impl BarItem {
+    /// Every part, in the order the checklists show them.
+    pub const ALL: [BarItem; 9] = [
+        BarItem::Transport,
+        BarItem::Heart,
+        BarItem::Add,
+        BarItem::Cover,
+        BarItem::Words,
+        BarItem::Seek,
+        BarItem::Volume,
+        BarItem::Mute,
+        BarItem::Percent,
+    ];
+
+    /// The bar's parts left to right as they stand with the play buttons
+    /// at `side`, as before round 179.
+    pub fn defaults(side: TransportSide) -> [BarItem; 9] {
+        match side {
+            TransportSide::Left => Self::ALL,
+            TransportSide::Right => [
+                BarItem::Heart,
+                BarItem::Add,
+                BarItem::Cover,
+                BarItem::Words,
+                BarItem::Seek,
+                BarItem::Volume,
+                BarItem::Mute,
+                BarItem::Percent,
+                BarItem::Transport,
+            ],
+        }
+    }
+}
+
+/// One part of the player bar as arranged: whether it shows, and, when it
+/// was dropped with Snap to places off, where its middle stands, as a share
+/// of the bar's width from its left. Such a part is lifted out of the row
+/// and the others close up.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BarSlot {
+    pub item: BarItem,
+    #[serde(default = "shown_by_default")]
+    pub shown: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub free: Option<f32>,
+}
+
+fn shown_by_default() -> bool {
+    true
+}
+
+impl BarSlot {
+    pub fn new(item: BarItem) -> Self {
+        Self {
+            item,
+            shown: true,
+            free: None,
+        }
+    }
+}
+
+/// The bar's parts as they stand with the play buttons at `side`, all
+/// shown, in the row.
+pub fn bar_default(side: TransportSide) -> Vec<BarSlot> {
+    BarItem::defaults(side).map(BarSlot::new).to_vec()
+}
+
+/// `saved` made whole: a part named twice keeps its first place, a place
+/// dropped where it is stays inside the bar, and a part it lacks (one this
+/// version added, say) comes in at its place in `side`'s default, after
+/// the nearest part before it there.
+pub fn bar_normalized(saved: &[BarSlot], side: TransportSide) -> Vec<BarSlot> {
+    let mut slots: Vec<BarSlot> = Vec::with_capacity(BarItem::ALL.len());
+    for slot in saved {
+        if slots.iter().any(|kept| kept.item == slot.item) {
+            continue;
+        }
+        let free = slot
+            .free
+            .filter(|share| share.is_finite())
+            .map(|share| share.clamp(0.0, 1.0));
+        slots.push(BarSlot { free, ..*slot });
+    }
+    let defaults = BarItem::defaults(side);
+    for (index, item) in defaults.iter().enumerate() {
+        if slots.iter().any(|kept| kept.item == *item) {
+            continue;
+        }
+        let at = defaults[..index]
+            .iter()
+            .rev()
+            .find_map(|before| slots.iter().position(|kept| kept.item == *before))
+            .map_or(0, |found| found + 1);
+        slots.insert(at, BarSlot::new(*item));
+    }
+    slots
+}
+
+/// Reads the arranged player bar, leaving out any part this version does
+/// not know, so that one odd entry keeps the rest; anything but a list is
+/// the default.
+fn lenient_bar_layout<'de, D>(deserializer: D) -> Result<Option<Vec<BarSlot>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(value.as_array().map(|list| {
+        list.iter()
+            .filter_map(|entry| BarSlot::deserialize(entry).ok())
+            .collect()
+    }))
+}
+
 /// Where the waveform seek bar stands in its room while it takes a third
 /// of it (not full width): at the left, in the middle as before round 177,
 /// or at the right, with the times beside it wherever it is.
@@ -1108,6 +1243,19 @@ pub struct Settings {
     /// Whether a box beside the volume shows its percent and takes a typed
     /// one.
     pub volume_box: bool,
+    /// A computer's player bar as arranged (round 179): its parts in
+    /// order, which show, and any dropped where they are. None is the
+    /// default for `transport_side`. The percent box's own `shown` is kept
+    /// true here: `volume_box` says whether it shows.
+    #[serde(
+        default,
+        deserialize_with = "lenient_bar_layout",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub player_bar_layout: Option<Vec<BarSlot>>,
+    /// Whether a part dragged along the player bar lands in the nearest gap
+    /// between the others; off, it stays where it is dropped. On by default.
+    pub player_bar_snap: bool,
     /// Whether the player bar's accent, on its tiles, waveform and volume,
     /// is the playing cover's colour instead of the theme's.
     pub song_colours: bool,
@@ -1524,6 +1672,8 @@ impl Default for Settings {
             transport_side: TransportSide::Left,
             volume_snap: true,
             volume_box: true,
+            player_bar_layout: None,
+            player_bar_snap: true,
             song_colours: false,
             visualizer_fps: crate::milkdrop::DEFAULT_FPS,
             full_rate_unfocused: true,
@@ -3014,6 +3164,113 @@ mod tests {
                 serde_json::from_str(&format!("{{\"waveform_place\":\"{word}\"}}")).unwrap();
             assert_eq!(read.waveform_place, place);
         }
+    }
+
+    /// The arranged player bar (round 179): absent, it is the default and
+    /// Snap to places is on; chosen, it comes back as it was; a part this
+    /// version doesn't know is left out and the rest kept, and anything
+    /// but a list reads as the default, keeping every other setting.
+    #[test]
+    fn the_arranged_player_bar_round_trips_and_forgives() {
+        use super::{BarItem, BarSlot, TransportSide};
+        let settings: Settings = serde_json::from_str("{}").unwrap();
+        assert!(settings.player_bar_layout.is_none() && settings.player_bar_snap);
+        let json = serde_json::to_string(&settings).unwrap();
+        assert!(!json.contains("player_bar_layout"), "{json}");
+        let mut slots = super::bar_default(TransportSide::Left);
+        slots[1].shown = false;
+        slots[2].free = Some(0.25);
+        let chosen = Settings {
+            player_bar_layout: Some(slots.clone()),
+            player_bar_snap: false,
+            ..Settings::default()
+        };
+        let json = serde_json::to_string(&chosen).unwrap();
+        assert!(
+            json.contains("{\"item\":\"transport\",\"shown\":true}"),
+            "{json}"
+        );
+        let restored: Settings = serde_json::from_str(&json).unwrap();
+        assert_eq!(restored.player_bar_layout, Some(slots));
+        assert!(!restored.player_bar_snap);
+        let read: Settings = serde_json::from_str(
+            r#"{"player_bar_layout": [{"item": "lyrics"}, {"item": "seek", "free": 0.5}, 7, {"item": "heart", "shown": false}], "volume_box": false}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            read.player_bar_layout,
+            Some(vec![
+                BarSlot {
+                    free: Some(0.5),
+                    ..BarSlot::new(BarItem::Seek)
+                },
+                BarSlot {
+                    shown: false,
+                    ..BarSlot::new(BarItem::Heart)
+                },
+            ])
+        );
+        assert!(!read.volume_box);
+        let odd: Settings =
+            serde_json::from_str(r#"{"player_bar_layout": "sideways", "volume_box": false}"#)
+                .unwrap();
+        assert!(odd.player_bar_layout.is_none() && !odd.volume_box);
+    }
+
+    /// Made whole, an arrangement keeps a part named twice in its first
+    /// place, keeps a free part's place inside the bar and brings a part it
+    /// lacks in at its default place, after the nearest one before it.
+    #[test]
+    fn an_arrangement_is_made_whole() {
+        use super::{BarItem, BarSlot, TransportSide, bar_default, bar_normalized};
+        for side in [TransportSide::Left, TransportSide::Right] {
+            assert_eq!(bar_normalized(&[], side), bar_default(side));
+            assert_eq!(bar_normalized(&bar_default(side), side), bar_default(side));
+        }
+        let saved = [
+            BarSlot::new(BarItem::Seek),
+            BarSlot {
+                shown: false,
+                ..BarSlot::new(BarItem::Heart)
+            },
+            BarSlot::new(BarItem::Seek),
+            BarSlot {
+                free: Some(4.0),
+                ..BarSlot::new(BarItem::Mute)
+            },
+            BarSlot {
+                free: Some(f32::NAN),
+                ..BarSlot::new(BarItem::Cover)
+            },
+            BarSlot::new(BarItem::Heart),
+        ];
+        let whole = bar_normalized(&saved, TransportSide::Left);
+        let items: Vec<BarItem> = whole.iter().map(|slot| slot.item).collect();
+        assert_eq!(
+            items,
+            [
+                BarItem::Transport,
+                BarItem::Seek,
+                BarItem::Volume,
+                BarItem::Heart,
+                BarItem::Add,
+                BarItem::Mute,
+                BarItem::Percent,
+                BarItem::Cover,
+                BarItem::Words,
+            ]
+        );
+        let slot = |item: BarItem| {
+            whole
+                .iter()
+                .find(|slot| slot.item == item)
+                .copied()
+                .unwrap()
+        };
+        assert!(!slot(BarItem::Heart).shown, "the first Heart is kept");
+        assert_eq!(slot(BarItem::Mute).free, Some(1.0));
+        assert_eq!(slot(BarItem::Cover).free, None);
+        assert!(slot(BarItem::Add).shown && slot(BarItem::Add).free.is_none());
     }
 
     /// A place or side this version does not know falls back to its

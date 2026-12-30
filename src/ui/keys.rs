@@ -241,15 +241,19 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
             app.show_devices = false;
         } else if app.lyrics_fullscreen.is_some() {
             app.actions.push(Action::SetLyricsFullscreen(false));
+        } else if super::player_bar::arranging(ctx) {
+            // Escape ends arranging the player bar, as Done does.
+            super::player_bar::set_arranging(ctx, false);
         }
     }
 }
 
 /// Escape ends paint mode in the Library pane in use, as Done does, when it
 /// is not for anything else: a dialog, the color panel, the devices, full
-/// screen lyrics, a text box being typed in, a menu, the update window or
-/// picked songs. Only the main window's own: it runs before [`handle`],
-/// which closes some of those, and only where the main window is drawn.
+/// screen lyrics, a text box being typed in, a menu, the update window,
+/// picked songs or the player bar being arranged. Only the main window's
+/// own: it runs before [`handle`], which closes some of those, and only
+/// where the main window is drawn.
 pub fn escape_paint(app: &mut App, ctx: &egui::Context) {
     // egui lets go of a text box's focus as Escape comes in, before
     // anything is drawn: whether one had it is kept from the frame before,
@@ -286,6 +290,7 @@ pub fn escape_paint(app: &mut App, ctx: &egui::Context) {
         || app.show_update
         || egui::Popup::is_any_open(ctx)
         || app.picked_rows(app.keys_page()).is_some()
+        || super::player_bar::arranging(ctx)
     {
         return;
     }

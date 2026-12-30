@@ -7380,3 +7380,117 @@ msgstr "還原「{name}」未收到回應就停止了。可以再次還原。"
 #: src/app.rs:10780
 msgid "An earlier request to move “{name}” to the recycling bin may still be going, so this one wasn't sent. Try again in a while."
 msgstr "先前將「{name}」移到資源回收筒的要求可能仍在進行，所以這次沒有傳送。請稍後再試。"
+
+#. Translators: A part of the player bar, in its checklist: the shuffle, previous, play, next and repeat buttons, as one block.
+#: src/ui/player_bar/arrange.rs:456
+msgctxt "player bar part"
+msgid "Play buttons"
+msgstr "播放按鈕"
+
+#. Translators: A part of the player bar, in its checklist: the heart that saves the song to Liked Songs.
+#: src/ui/player_bar/arrange.rs:458
+msgctxt "player bar part"
+msgid "Heart"
+msgstr "愛心"
+
+#. Translators: A part of the player bar, in its checklist: the plus button that adds the song to playlists.
+#: src/ui/player_bar/arrange.rs:460
+msgctxt "player bar part"
+msgid "Add button"
+msgstr "加入按鈕"
+
+#. Translators: A part of the player bar, in its checklist: the playing song's album cover.
+#: src/ui/player_bar/arrange.rs:462
+msgctxt "player bar part"
+msgid "Cover"
+msgstr "封面"
+
+#. Translators: A part of the player bar, in its checklist: the playing song's title and its artists.
+#: src/ui/player_bar/arrange.rs:464
+msgctxt "player bar part"
+msgid "Title and artists"
+msgstr "標題和藝人"
+
+#. Translators: A part of the player bar, in its checklist: the bar showing how far the song has played, with its times.
+#: src/ui/player_bar/arrange.rs:466
+msgctxt "player bar part"
+msgid "Seek bar"
+msgstr "進度列"
+
+#. Translators: A part of the player bar, in its checklist: the triangle that sets the volume.
+#: src/ui/player_bar/arrange.rs:468
+msgctxt "player bar part"
+msgid "Volume triangle"
+msgstr "音量三角形"
+
+#. Translators: A part of the player bar, in its checklist: the speaker button that mutes the sound.
+#: src/ui/player_bar/arrange.rs:470
+msgctxt "player bar part"
+msgid "Mute button"
+msgstr "靜音按鈕"
+
+#. Translators: A part of the player bar, in its checklist: the small box showing the volume's percent.
+#: src/ui/player_bar/arrange.rs:472
+msgctxt "player bar part"
+msgid "Percent box"
+msgstr "百分比框"
+
+#. Translators: Over the player bar while it is arranged.
+#: src/ui/player_bar/arrange.rs:638
+msgid "Drag the parts along the bar. Untick one to hide it."
+msgstr "沿著播放列拖曳各部分。取消勾選即可隱藏。"
+
+#. Translators: A setting: a part dragged along the player bar lands in the nearest gap between the others.
+#: src/ui/player_bar/arrange.rs:680
+msgid "Snap to places"
+msgstr "貼齊位置"
+
+#. Translators: A button: every part of the player bar shown again, in its first place.
+#: src/ui/player_bar/arrange.rs:686
+msgid "Reset play bar"
+msgstr "重設播放列"
+
+#. Translators: A section of Settings: the parts of the player bar along the window's foot, which can be hidden and moved.
+#: src/ui/settings.rs:4409
+msgid "Play bar"
+msgstr "播放列"
+
+#. Translators: A setting: which parts of the player bar show, ticked in a list under it.
+#: src/ui/settings.rs:4413
+msgid "Parts shown"
+msgstr "顯示的部分"
+
+#. Translators: Explains the setting Parts shown.
+#: src/ui/settings.rs:4417
+msgid "Untick a part to hide it; the others close up to take its room. The percent box is the same as Volume percent box."
+msgstr "取消勾選某個部分即可隱藏它，其他部分會靠攏並佔用它的位置。百分比框與「音量百分比框」是同一設定。"
+
+#. Translators: Explains the setting Snap to places.
+#: src/ui/settings.rs:4425
+msgid "A part dragged along the bar lands in the nearest gap between the others. Off, it stays just where you drop it, and the others close up."
+msgstr "沿播放列拖曳的部分會落入其他部分之間最近的空隙。關閉後，它會停在你放開的位置，其他部分會靠攏。"
+
+#. Translators: A setting's title: the player bar's parts are dragged along the bar itself.
+#: src/ui/settings.rs:4430
+msgid "Arrange in the bar"
+msgstr "在播放列中排列"
+
+#. Translators: Explains the setting Arrange in the bar and its Arrange button.
+#: src/ui/settings.rs:4434
+msgid "Outlines the bar's parts so you can drag them along it. Meanwhile its buttons do nothing. Done or Esc finishes."
+msgstr "為播放列的各部分加上外框，以便沿播放列拖曳它們。此時其按鈕不起作用。按「完成」或 Esc 結束。"
+
+#. Translators: Explains the setting Reset play bar and its Reset button.
+#: src/ui/settings.rs:4440
+msgid "Shows every part again, in its usual place."
+msgstr "重新在原來的位置顯示所有部分。"
+
+#. Translators: A button: the player bar's parts are outlined to be dragged along it.
+#: src/ui/settings.rs:4471
+msgid "Arrange"
+msgstr "排列"
+
+#. Translators: A button: puts the player bar back as it came.
+#: src/ui/settings.rs:4477
+msgid "Reset"
+msgstr "重設"

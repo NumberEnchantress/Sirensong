@@ -7556,3 +7556,117 @@ msgstr "Il ripristino di “{name}” si è interrotto senza risposta. Puoi ripr
 #: src/app.rs:10780
 msgid "An earlier request to move “{name}” to the recycling bin may still be going, so this one wasn't sent. Try again in a while."
 msgstr "Una richiesta precedente di spostare “{name}” nel cestino potrebbe essere ancora in corso, quindi questa non è stata inviata. Riprova tra un po’."
+
+#. Translators: A part of the player bar, in its checklist: the shuffle, previous, play, next and repeat buttons, as one block.
+#: src/ui/player_bar/arrange.rs:456
+msgctxt "player bar part"
+msgid "Play buttons"
+msgstr "Pulsanti di riproduzione"
+
+#. Translators: A part of the player bar, in its checklist: the heart that saves the song to Liked Songs.
+#: src/ui/player_bar/arrange.rs:458
+msgctxt "player bar part"
+msgid "Heart"
+msgstr "Cuore"
+
+#. Translators: A part of the player bar, in its checklist: the plus button that adds the song to playlists.
+#: src/ui/player_bar/arrange.rs:460
+msgctxt "player bar part"
+msgid "Add button"
+msgstr "Pulsante Aggiungi"
+
+#. Translators: A part of the player bar, in its checklist: the playing song's album cover.
+#: src/ui/player_bar/arrange.rs:462
+msgctxt "player bar part"
+msgid "Cover"
+msgstr "Copertina"
+
+#. Translators: A part of the player bar, in its checklist: the playing song's title and its artists.
+#: src/ui/player_bar/arrange.rs:464
+msgctxt "player bar part"
+msgid "Title and artists"
+msgstr "Titolo e artisti"
+
+#. Translators: A part of the player bar, in its checklist: the bar showing how far the song has played, with its times.
+#: src/ui/player_bar/arrange.rs:466
+msgctxt "player bar part"
+msgid "Seek bar"
+msgstr "Barra di avanzamento"
+
+#. Translators: A part of the player bar, in its checklist: the triangle that sets the volume.
+#: src/ui/player_bar/arrange.rs:468
+msgctxt "player bar part"
+msgid "Volume triangle"
+msgstr "Triangolo del volume"
+
+#. Translators: A part of the player bar, in its checklist: the speaker button that mutes the sound.
+#: src/ui/player_bar/arrange.rs:470
+msgctxt "player bar part"
+msgid "Mute button"
+msgstr "Pulsante di disattivazione audio"
+
+#. Translators: A part of the player bar, in its checklist: the small box showing the volume's percent.
+#: src/ui/player_bar/arrange.rs:472
+msgctxt "player bar part"
+msgid "Percent box"
+msgstr "Casella della percentuale"
+
+#. Translators: Over the player bar while it is arranged.
+#: src/ui/player_bar/arrange.rs:638
+msgid "Drag the parts along the bar. Untick one to hide it."
+msgstr "Trascina le parti lungo la barra. Togli la spunta a una per nasconderla."
+
+#. Translators: A setting: a part dragged along the player bar lands in the nearest gap between the others.
+#: src/ui/player_bar/arrange.rs:680
+msgid "Snap to places"
+msgstr "Aggancia alle posizioni"
+
+#. Translators: A button: every part of the player bar shown again, in its first place.
+#: src/ui/player_bar/arrange.rs:686
+msgid "Reset play bar"
+msgstr "Ripristina la barra di riproduzione"
+
+#. Translators: A section of Settings: the parts of the player bar along the window's foot, which can be hidden and moved.
+#: src/ui/settings.rs:4409
+msgid "Play bar"
+msgstr "Barra di riproduzione"
+
+#. Translators: A setting: which parts of the player bar show, ticked in a list under it.
+#: src/ui/settings.rs:4413
+msgid "Parts shown"
+msgstr "Parti visibili"
+
+#. Translators: Explains the setting Parts shown.
+#: src/ui/settings.rs:4417
+msgid "Untick a part to hide it; the others close up to take its room. The percent box is the same as Volume percent box."
+msgstr "Togli la spunta a una parte per nasconderla; le altre si avvicinano e ne occupano lo spazio. La casella della percentuale è la stessa di Casella della percentuale del volume."
+
+#. Translators: Explains the setting Snap to places.
+#: src/ui/settings.rs:4425
+msgid "A part dragged along the bar lands in the nearest gap between the others. Off, it stays just where you drop it, and the others close up."
+msgstr "Una parte trascinata lungo la barra finisce nello spazio più vicino tra le altre. Se disattivato, resta proprio dove la lasci e le altre si avvicinano."
+
+#. Translators: A setting's title: the player bar's parts are dragged along the bar itself.
+#: src/ui/settings.rs:4430
+msgid "Arrange in the bar"
+msgstr "Disponi nella barra"
+
+#. Translators: Explains the setting Arrange in the bar and its Arrange button.
+#: src/ui/settings.rs:4434
+msgid "Outlines the bar's parts so you can drag them along it. Meanwhile its buttons do nothing. Done or Esc finishes."
+msgstr "Evidenzia con un contorno le parti della barra così puoi trascinarle lungo di essa. Nel frattempo i suoi pulsanti non fanno nulla. Fatto o Esc termina."
+
+#. Translators: Explains the setting Reset play bar and its Reset button.
+#: src/ui/settings.rs:4440
+msgid "Shows every part again, in its usual place."
+msgstr "Mostra di nuovo tutte le parti al loro posto abituale."
+
+#. Translators: A button: the player bar's parts are outlined to be dragged along it.
+#: src/ui/settings.rs:4471
+msgid "Arrange"
+msgstr "Disponi"
+
+#. Translators: A button: puts the player bar back as it came.
+#: src/ui/settings.rs:4477
+msgid "Reset"
+msgstr "Ripristina"

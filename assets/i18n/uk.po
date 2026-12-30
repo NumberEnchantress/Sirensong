@@ -7591,3 +7591,117 @@ msgstr "Відновлення «{name}» зупинилося без відпо
 #: src/app.rs:10780
 msgid "An earlier request to move “{name}” to the recycling bin may still be going, so this one wasn't sent. Try again in a while."
 msgstr "Попередній запит на переміщення «{name}» до кошика, можливо, ще виконується, тому цей не надіслано. Спробуйте трохи згодом."
+
+#. Translators: A part of the player bar, in its checklist: the shuffle, previous, play, next and repeat buttons, as one block.
+#: src/ui/player_bar/arrange.rs:456
+msgctxt "player bar part"
+msgid "Play buttons"
+msgstr "Кнопки відтворення"
+
+#. Translators: A part of the player bar, in its checklist: the heart that saves the song to Liked Songs.
+#: src/ui/player_bar/arrange.rs:458
+msgctxt "player bar part"
+msgid "Heart"
+msgstr "Сердечко"
+
+#. Translators: A part of the player bar, in its checklist: the plus button that adds the song to playlists.
+#: src/ui/player_bar/arrange.rs:460
+msgctxt "player bar part"
+msgid "Add button"
+msgstr "Кнопка додавання"
+
+#. Translators: A part of the player bar, in its checklist: the playing song's album cover.
+#: src/ui/player_bar/arrange.rs:462
+msgctxt "player bar part"
+msgid "Cover"
+msgstr "Обкладинка"
+
+#. Translators: A part of the player bar, in its checklist: the playing song's title and its artists.
+#: src/ui/player_bar/arrange.rs:464
+msgctxt "player bar part"
+msgid "Title and artists"
+msgstr "Назва й виконавці"
+
+#. Translators: A part of the player bar, in its checklist: the bar showing how far the song has played, with its times.
+#: src/ui/player_bar/arrange.rs:466
+msgctxt "player bar part"
+msgid "Seek bar"
+msgstr "Шкала перемотування"
+
+#. Translators: A part of the player bar, in its checklist: the triangle that sets the volume.
+#: src/ui/player_bar/arrange.rs:468
+msgctxt "player bar part"
+msgid "Volume triangle"
+msgstr "Трикутник гучності"
+
+#. Translators: A part of the player bar, in its checklist: the speaker button that mutes the sound.
+#: src/ui/player_bar/arrange.rs:470
+msgctxt "player bar part"
+msgid "Mute button"
+msgstr "Кнопка вимкнення звуку"
+
+#. Translators: A part of the player bar, in its checklist: the small box showing the volume's percent.
+#: src/ui/player_bar/arrange.rs:472
+msgctxt "player bar part"
+msgid "Percent box"
+msgstr "Поле відсотка"
+
+#. Translators: Over the player bar while it is arranged.
+#: src/ui/player_bar/arrange.rs:638
+msgid "Drag the parts along the bar. Untick one to hide it."
+msgstr "Перетягуйте елементи вздовж панелі. Зніміть позначку, щоб приховати елемент."
+
+#. Translators: A setting: a part dragged along the player bar lands in the nearest gap between the others.
+#: src/ui/player_bar/arrange.rs:680
+msgid "Snap to places"
+msgstr "Прив’язка до місць"
+
+#. Translators: A button: every part of the player bar shown again, in its first place.
+#: src/ui/player_bar/arrange.rs:686
+msgid "Reset play bar"
+msgstr "Скинути панель відтворення"
+
+#. Translators: A section of Settings: the parts of the player bar along the window's foot, which can be hidden and moved.
+#: src/ui/settings.rs:4409
+msgid "Play bar"
+msgstr "Панель відтворення"
+
+#. Translators: A setting: which parts of the player bar show, ticked in a list under it.
+#: src/ui/settings.rs:4413
+msgid "Parts shown"
+msgstr "Показані елементи"
+
+#. Translators: Explains the setting Parts shown.
+#: src/ui/settings.rs:4417
+msgid "Untick a part to hide it; the others close up to take its room. The percent box is the same as Volume percent box."
+msgstr "Зніміть позначку з елемента, щоб приховати його; інші зсунуться й займуть його місце. Поле відсотка вмикається налаштуванням «Поле відсотка гучності»."
+
+#. Translators: Explains the setting Snap to places.
+#: src/ui/settings.rs:4425
+msgid "A part dragged along the bar lands in the nearest gap between the others. Off, it stays just where you drop it, and the others close up."
+msgstr "Елемент, перетягнутий уздовж панелі, стає в найближчий проміжок між іншими. Якщо вимкнено, він лишається саме там, де ви його відпустили, а інші зсуваються."
+
+#. Translators: A setting's title: the player bar's parts are dragged along the bar itself.
+#: src/ui/settings.rs:4430
+msgid "Arrange in the bar"
+msgstr "Розставити на панелі"
+
+#. Translators: Explains the setting Arrange in the bar and its Arrange button.
+#: src/ui/settings.rs:4434
+msgid "Outlines the bar's parts so you can drag them along it. Meanwhile its buttons do nothing. Done or Esc finishes."
+msgstr "Обводить елементи панелі, щоб їх можна було перетягувати вздовж неї. Тим часом її кнопки нічого не роблять. Готово або Esc завершує."
+
+#. Translators: Explains the setting Reset play bar and its Reset button.
+#: src/ui/settings.rs:4440
+msgid "Shows every part again, in its usual place."
+msgstr "Знову показує всі елементи на їхніх звичних місцях."
+
+#. Translators: A button: the player bar's parts are outlined to be dragged along it.
+#: src/ui/settings.rs:4471
+msgid "Arrange"
+msgstr "Розставити"
+
+#. Translators: A button: puts the player bar back as it came.
+#: src/ui/settings.rs:4477
+msgid "Reset"
+msgstr "Скинути"

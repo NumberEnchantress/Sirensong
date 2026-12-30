@@ -15161,6 +15161,54 @@ mod tests {
         }
     }
 
+    /// Not a test: frames of the computer's bar arranged (round 179), at
+    /// her window: as it came, in arrange mode, and rearranged (the heart
+    /// hidden, the play buttons moved after the seek bar, the mute button
+    /// dropped where it is). Needs SHOT_DUMP.
+    #[test]
+    #[ignore]
+    #[cfg(feature = "demo")]
+    fn dump_the_arranged_bar() {
+        use crate::settings::{BarItem, BarSlot, bar_default};
+        let Some(dir) = std::env::var_os("SHOT_DUMP") else {
+            return;
+        };
+        let dir = std::path::PathBuf::from(dir);
+        let ppp = 0.8_f32;
+        for name in ["arranged-default", "arranged-mode", "arranged-moved"] {
+            let (ctx, mut app) = accessible_app("bar-arranged");
+            ctx.set_pixels_per_point(ppp);
+            apply_flags(&mut app, Some("home"), Some("player-bar-both"));
+            app.show_queue_panel = false;
+            app.show_lyrics_panel = false;
+            app.show_friends_panel = false;
+            app.settings.player_bar_height = 150.0;
+            app.settings.waveform_seek = true;
+            if name == "arranged-mode" {
+                crate::ui::player_bar::set_arranging(&ctx, true);
+            }
+            if name == "arranged-moved" {
+                let mut slots: Vec<BarSlot> =
+                    bar_default(crate::settings::TransportSide::Left)
+                        .into_iter()
+                        .filter(|slot| slot.item != BarItem::Transport)
+                        .collect();
+                let seek = slots.iter().position(|slot| slot.item == BarItem::Seek);
+                slots.insert(seek.map_or(0, |at| at + 1), BarSlot::new(BarItem::Transport));
+                for slot in &mut slots {
+                    match slot.item {
+                        BarItem::Heart => slot.shown = false,
+                        BarItem::Mute => slot.free = Some(0.05),
+                        _ => {}
+                    }
+                }
+                app.settings.player_bar_layout = Some(slots);
+            }
+            dump_frames(&ctx, &mut app, &dir, name, ppp, egui::vec2(1920.0, 1040.0) / ppp);
+            app.backend.shutdown();
+        }
+    }
+
     /// Not a test: what the horizon glow costs a frame. Her window, the demo
     /// playing here, the bar's own visualizer off; frames with the glow on
     /// and off, taken in turns so a busy machine weighs on both alike.

@@ -11,6 +11,12 @@ use crate::util;
 
 use super::widgets::{PlaylistChecks, SliderEvent, thin_slider, thin_slider_in, wave_slider};
 
+mod arrange;
+
+pub(crate) use arrange::{
+    arranging, parts_checklist, reset as reset_arrangement, reset_label, set_arranging, snap_label,
+};
+
 /// How much of the playing art's tint the bar's fill carries.
 const TINT_STRENGTH: f32 = 0.12;
 /// How long the bar takes to cross over to a new song's tint.
@@ -269,10 +275,15 @@ fn show_bar(app: &mut App, ui: &mut egui::Ui, fill: Color32) {
             // Room just over the visualizer, under everything else, for
             // the seek bar to fade it out around itself.
             let veil = (ui.painter().add(egui::Shape::Noop), fill);
+            // Arrange mode is a computer's: a phone's bar keeps its own.
+            if stacked(window_width) && arrange::arranging(ui.ctx()) {
+                arrange::set_arranging(ui.ctx(), false);
+            }
+            let arranging = arrange::arranging(ui.ctx());
             // Its empty space is the visualizer's control, as Winamp's
             // visualizer was: a click moves to the next mode. The controls
             // drawn after it take their own clicks.
-            if app.settings.player_bar_vis_click && app.visualizers_available() {
+            if app.settings.player_bar_vis_click && app.visualizers_available() && !arranging {
                 let empty = ui.interact(
                     behind,
                     ui.id().with("player-bar-visualizer"),
@@ -304,50 +315,38 @@ fn show_bar(app: &mut App, ui: &mut egui::Ui, fill: Color32) {
                 show_stacked(app, ui, rect, now.as_ref(), veil);
                 return;
             }
-            grip(app, ui, behind);
-            let layout = BarLayout::of(rect, app.settings.transport_side, app.settings.volume_box);
-            let song = now_playing_block(
-                app,
-                ui,
-                layout.song,
-                now.as_ref(),
-                layout.compact,
-                SongLook::bar(rect.height(), layout.compact),
-            );
-            let transport =
-                transport_buttons(app, ui, now.as_ref(), layout.transport.center(), 1.0);
-            let room = SeekRoom {
-                grab: layout.grab,
-                narrow: app.settings.waveform_seek && !app.settings.waveform_full_width,
-                place: app.settings.waveform_place,
-                bar: rect,
+            let slots = arrange::slots(&app.settings);
+            let arranged = arrange::Arranged::of(rect, &slots, app.settings.volume_box);
+            let drawn = if arranging {
+                // The parts are shown as they are, but rest: nothing they
+                // would do from a press or a drag reaches the player.
+                let actions = app.actions.len();
+                let previews = (app.seek_preview, app.volume_preview);
+                let mut resting = ui.new_child(UiBuilder::new().max_rect(ui.max_rect()));
+                resting.disable();
+                let drawn = draw_parts(app, &mut resting, now.as_ref(), &arranged, rect, veil);
+                app.actions.truncate(actions);
+                (app.seek_preview, app.volume_preview) = previews;
+                arrange::overlay(app, ui, &arranged, rect, &slots);
+                arrange::panel(app, ui.ctx(), behind);
+                drawn
+            } else {
+                grip(app, ui, behind);
+                draw_parts(app, ui, now.as_ref(), &arranged, rect, veil)
             };
-            let seek = progress_in(
-                app,
-                ui,
-                now.as_ref(),
-                layout.progress,
-                layout.compact,
-                veil,
-                Some(room),
-            );
-            let mut extras_ui = ui.new_child(
-                UiBuilder::new()
-                    .max_rect(layout.extras)
-                    .layout(Layout::right_to_left(Align::Center)),
-            );
-            desktop_extras(app, &mut extras_ui, now.as_ref(), layout.volume);
+            // A checklist stays open only from a part that shows.
+            if !arranged.has(crate::settings::BarItem::Add) {
+                close_checklist(ui, ADD_POPUP_ID);
+            }
+            if !arranged.has(crate::settings::BarItem::Heart) {
+                close_checklist(ui, LIKED_POPUP_ID);
+            }
             // Only while the visualizer paints behind the controls: at rest,
             // or with it off, the boxes would be the bar's colour on itself.
             let mut groups = Vec::new();
             if vis.painted && app.settings.player_bar_boxes {
-                groups.push((Group::Transport, transport));
-                groups.push((Group::Song, song));
-                // The veil is already whole over the seek bar.
-                if !seek.veiled {
-                    groups.push((Group::Seek, seek.used));
-                }
-                groups.push((Group::Extras, extras_ui.min_rect()));
+                groups = drawn;
+                groups.sort_by_key(|(group, _)| *group as u8);
             }
             let painted = groups
                 .into_iter()
@@ -368,6 +367,81 @@ fn show_bar(app: &mut App, ui: &mut egui::Ui, fill: Color32) {
                 idle_stage(app, ui, behind, fill);
             }
         });
+}
+
+/// Draws a computer's bar's parts as `arranged` in `ui`, `rect` the bar's
+/// inside: the song's, the play buttons, the seek bar and the volume, in
+/// that order, as before round 179. Gives back what each drew over, with
+/// its group, for the boxes behind them; the seek bar's only while the veil
+/// doesn't hide the visualizer around it already.
+fn draw_parts(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    now: Option<&NowPlaying>,
+    arranged: &arrange::Arranged,
+    rect: Rect,
+    veil: (egui::layers::ShapeIdx, Color32),
+) -> Vec<(Group, Rect)> {
+    use arrange::RunKind;
+    let mut drawn = Vec::new();
+    for kind in [
+        RunKind::Song,
+        RunKind::Transport,
+        RunKind::Seek,
+        RunKind::Volume,
+    ] {
+        for run in arranged.runs.iter().filter(|run| run.kind == kind) {
+            match kind {
+                RunKind::Song => {
+                    let used = now_playing_block(
+                        app,
+                        ui,
+                        run.rect,
+                        now,
+                        arranged.compact_for(run),
+                        arranged.look(run),
+                    );
+                    drawn.push((Group::Song, used));
+                }
+                RunKind::Transport => {
+                    let used = transport_buttons(app, ui, now, run.rect.center(), 1.0);
+                    drawn.push((Group::Transport, used));
+                }
+                RunKind::Seek => {
+                    let (progress, grab) = arranged.seek_rooms(run);
+                    let room = SeekRoom {
+                        grab,
+                        narrow: app.settings.waveform_seek && !app.settings.waveform_full_width,
+                        place: app.settings.waveform_place,
+                        bar: rect,
+                    };
+                    let seek = progress_in(
+                        app,
+                        ui,
+                        now,
+                        progress,
+                        arranged.compact_for(run),
+                        veil,
+                        Some(room),
+                    );
+                    // The veil is already whole over the seek bar.
+                    if !seek.veiled {
+                        drawn.push((Group::Seek, seek.used));
+                    }
+                }
+                RunKind::Volume => {
+                    let mut volume_ui = ui.new_child(
+                        UiBuilder::new()
+                            .max_rect(run.rect)
+                            .layout(Layout::right_to_left(Align::Center)),
+                    );
+                    desktop_volume(app, &mut volume_ui, now, &run.items);
+                    drawn.push((Group::Extras, volume_ui.min_rect()));
+                }
+            }
+        }
+    }
+    drawn
 }
 
 /// A phone's bar: the song on the left of the top row and the buttons to
@@ -1352,7 +1426,9 @@ pub(crate) fn bar_cover_side(height: f32) -> f32 {
 /// How the song's place is laid out: its pieces in order and their sizes.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct SongLook {
-    pub(crate) pieces: &'static [SongPiece],
+    /// The pieces, the first `count` of them in order.
+    list: [SongPiece; 4],
+    count: usize,
     pub(crate) cover: f32,
     /// The heart's room and its icon.
     heart: (f32, f32),
@@ -1364,7 +1440,8 @@ impl SongLook {
     /// the seek bar keeps room for them.
     pub(crate) fn bar(height: f32, compact: bool) -> Self {
         Self {
-            pieces: &BAR_SONG,
+            list: BAR_SONG,
+            count: BAR_SONG.len(),
             cover: if compact {
                 COVER_LEAST
             } else {
@@ -1377,10 +1454,29 @@ impl SongLook {
     /// The stacked bar.
     fn stacked() -> Self {
         Self {
-            pieces: &STACKED_SONG,
+            list: [
+                STACKED_SONG[0],
+                STACKED_SONG[1],
+                STACKED_SONG[2],
+                SongPiece::Heart,
+            ],
+            count: STACKED_SONG.len(),
             cover: COVER_LEAST,
             heart: (30.0, 17.0),
         }
+    }
+
+    /// Its pieces, in order.
+    pub(crate) fn pieces(&self) -> &[SongPiece] {
+        &self.list[..self.count]
+    }
+
+    /// The same sizes, with `pieces` in their order instead (at most four,
+    /// as an arranged bar gives them).
+    pub(crate) fn with_pieces(mut self, pieces: &[SongPiece]) -> Self {
+        self.count = pieces.len().min(self.list.len());
+        self.list[..self.count].copy_from_slice(&pieces[..self.count]);
+        self
     }
 
     /// A piece's room across, but for the words, which take what is left.
@@ -1398,7 +1494,7 @@ impl SongLook {
     fn room_of(self, from: usize, before: Option<SongPiece>) -> f32 {
         let mut last = before;
         let mut room = 0.0;
-        for &piece in &self.pieces[from..] {
+        for &piece in &self.pieces()[from..] {
             if let Some(last) = last {
                 room += song_gap(last, piece);
             }
@@ -1433,8 +1529,8 @@ fn song_gap(left: SongPiece, right: SongPiece) -> f32 {
 pub(crate) fn song_slots(region: Rect, look: SongLook, words: f32) -> Vec<(SongPiece, Rect)> {
     let cy = region.center().y;
     let mut x = region.left() + SONG_LEAD;
-    let mut slots: Vec<(SongPiece, Rect)> = Vec::with_capacity(look.pieces.len());
-    for (index, &piece) in look.pieces.iter().enumerate() {
+    let mut slots: Vec<(SongPiece, Rect)> = Vec::with_capacity(look.pieces().len());
+    for (index, &piece) in look.pieces().iter().enumerate() {
         if let Some(&(last, _)) = slots.last() {
             x += song_gap(last, piece);
         }
@@ -1495,7 +1591,7 @@ fn now_playing_block(
     // Only the stacked bar has a piece past the words, which follows the
     // text itself, so it stays attached to the title.
     let words_wanted = match now {
-        Some(now) if !compact && look.pieces.last() != Some(&SongPiece::Words) => {
+        Some(now) if !compact && look.pieces().last() != Some(&SongPiece::Words) => {
             measured(ui, now).ceil()
         }
         _ => f32::INFINITY,
@@ -1507,189 +1603,202 @@ fn now_playing_block(
             .find(|(each, _)| *each == piece)
             .map(|(_, rect)| *rect)
     };
-    let cover_rect = slot(SongPiece::Cover).unwrap_or_else(|| {
-        Rect::from_min_size(
-            pos2(region.left() + SONG_LEAD, region.center().y - COVER_LEAST / 2.0),
-            Vec2::splat(COVER_LEAST),
-        )
-    });
-    let info_rect = slot(SongPiece::Words).unwrap_or_else(|| {
-        Rect::from_min_size(
-            pos2(cover_rect.right() + 12.0, region.center().y - WORDS_HEIGHT / 2.0),
-            vec2(40.0, WORDS_HEIGHT),
-        )
-    });
+    // An arranged bar may leave out the cover or the words, or set them
+    // apart from the rest: what the look lacks is not drawn here.
+    let cover_rect = slot(SongPiece::Cover);
+    let info_rect = slot(SongPiece::Words);
 
     let Some(now) = now else {
-        super::widgets::paint_cover(ui, &palette, None, cover_rect, 6.0, Icon::Music, None);
-        let text_rect = Rect::from_min_size(
-            pos2(info_rect.left(), info_rect.center().y - 17.0),
-            vec2((info_rect.width() - 8.0).max(40.0), 34.0),
-        );
-        let mut text_ui = ui.new_child(
-            UiBuilder::new()
-                .max_rect(text_rect)
-                .layout(Layout::top_down(Align::Min)),
-        );
-        text_ui.spacing_mut().item_spacing.y = 2.0;
-        if compact {
-            text_ui.set_invisible();
+        let mut used = Rect::NOTHING;
+        if let Some(cover_rect) = cover_rect {
+            super::widgets::paint_cover(ui, &palette, None, cover_rect, 6.0, Icon::Music, None);
+            used = cover_rect;
         }
-        theme::text(
-            &mut text_ui,
-            gettext(app.locale, "Nothing playing"),
-            theme::medium(14.0),
-            palette.secondary,
-        );
-        theme::text(
-            &mut text_ui,
-            gettext(app.locale, "Pick a song, album, or playlist"),
-            theme::regular(12.0),
-            palette.dim,
-        );
-        return if compact {
-            cover_rect
-        } else {
-            cover_rect.union(text_ui.min_rect().intersect(text_rect))
-        };
+        if let Some(info_rect) = info_rect {
+            let text_rect = Rect::from_min_size(
+                pos2(info_rect.left(), info_rect.center().y - 17.0),
+                vec2((info_rect.width() - 8.0).max(40.0), 34.0),
+            );
+            let mut text_ui = ui.new_child(
+                UiBuilder::new()
+                    .max_rect(text_rect)
+                    .layout(Layout::top_down(Align::Min)),
+            );
+            text_ui.spacing_mut().item_spacing.y = 2.0;
+            if compact {
+                text_ui.set_invisible();
+            }
+            theme::text(
+                &mut text_ui,
+                gettext(app.locale, "Nothing playing"),
+                theme::medium(14.0),
+                palette.secondary,
+            );
+            theme::text(
+                &mut text_ui,
+                gettext(app.locale, "Pick a song, album, or playlist"),
+                theme::regular(12.0),
+                palette.dim,
+            );
+            if !compact {
+                used = used.union(text_ui.min_rect().intersect(text_rect));
+            }
+        }
+        return used;
     };
 
-    let corner = if cover_rect.width() > 80.0 { 8.0 } else { 6.0 };
-    super::widgets::playing_cover(
-        ui,
-        &palette,
-        app.backend.art(),
-        "player-bar",
-        app.small_art(now, cover_rect.width()),
-        cover_rect,
-        corner,
-    );
     let song = app.now_playing_item();
     let drag_sense = if song.is_some() {
         Sense::click_and_drag()
     } else {
         Sense::click()
     };
-    let cover_response = ui
-        .interact(cover_rect, egui::Id::new("now-playing-cover"), drag_sense)
-        .on_hover_cursor(if song.is_some() {
-            egui::CursorIcon::Grab
-        } else {
-            egui::CursorIcon::Default
-        });
-    // Hovering the cover offers to dock the art large at the sidebar's
-    // bottom, the way Spotify expands it (#92); once docked, the same spot
-    // offers to put it back.
-    let art_available = now.art_url.is_some() || now.art_small.is_some();
-    let toggle_rect = Rect::from_center_size(
-        pos2(cover_rect.right() - 10.0, cover_rect.top() + 10.0),
-        Vec2::splat(18.0),
-    );
-    let offer_toggle = art_available && app.settings.sidebar_visible;
-    let over_toggle = offer_toggle && ui.rect_contains_pointer(toggle_rect);
-    if cover_response.clicked() && !over_toggle {
-        // On a phone the song opens the Now Playing sheet, as phone players do.
-        if super::phone::panes::enabled() {
-            app.now_playing_sheet = true;
-        } else if let Some(id) = &now.album_id {
-            app.actions.push(Action::Open(Page::Album(id.clone())));
-        } else if let Some(id) = &now.show_id {
-            app.actions.push(Action::Open(Page::Show(id.clone())));
-        }
-    }
-    if offer_toggle && (cover_response.hovered() || over_toggle) {
-        let (icon, name, expand) = cover_toggle(app.settings.art_expanded);
-        let label = gettext(app.locale, name);
-        let toggle = ui.interact(
-            toggle_rect,
-            egui::Id::new("now-playing-art-expand"),
-            Sense::click(),
-        );
-        toggle.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label.as_ref())
-        });
-        ui.painter()
-            .circle_filled(toggle_rect.center(), 9.0, palette.panel.gamma_multiply(0.9));
-        icon.image(palette.text, 12.0).paint_at(
+    let mut responses = Vec::new();
+    let mut used = Rect::NOTHING;
+    if let Some(cover_rect) = cover_rect {
+        let corner = if cover_rect.width() > 80.0 { 8.0 } else { 6.0 };
+        super::widgets::playing_cover(
             ui,
-            Rect::from_center_size(toggle_rect.center(), Vec2::splat(12.0)),
+            &palette,
+            app.backend.art(),
+            "player-bar",
+            app.small_art(now, cover_rect.width()),
+            cover_rect,
+            corner,
         );
-        if toggle.on_hover_text(label.as_ref()).clicked() {
-            app.settings.art_expanded = expand;
-            app.actions.push(Action::SettingsChanged);
+        let cover_response = ui
+            .interact(cover_rect, egui::Id::new("now-playing-cover"), drag_sense)
+            .on_hover_cursor(if song.is_some() {
+                egui::CursorIcon::Grab
+            } else {
+                egui::CursorIcon::Default
+            });
+        // Hovering the cover offers to dock the art large at the sidebar's
+        // bottom, the way Spotify expands it (#92); once docked, the same spot
+        // offers to put it back.
+        let art_available = now.art_url.is_some() || now.art_small.is_some();
+        let toggle_rect = Rect::from_center_size(
+            pos2(cover_rect.right() - 10.0, cover_rect.top() + 10.0),
+            Vec2::splat(18.0),
+        );
+        let offer_toggle = art_available && app.settings.sidebar_visible;
+        let over_toggle = offer_toggle && ui.rect_contains_pointer(toggle_rect);
+        if cover_response.clicked() && !over_toggle {
+            // On a phone the song opens the Now Playing sheet, as phone players do.
+            if super::phone::panes::enabled() {
+                app.now_playing_sheet = true;
+            } else if let Some(id) = &now.album_id {
+                app.actions.push(Action::Open(Page::Album(id.clone())));
+            } else if let Some(id) = &now.show_id {
+                app.actions.push(Action::Open(Page::Show(id.clone())));
+            }
+        }
+        if offer_toggle && (cover_response.hovered() || over_toggle) {
+            let (icon, name, expand) = cover_toggle(app.settings.art_expanded);
+            let label = gettext(app.locale, name);
+            let toggle = ui.interact(
+                toggle_rect,
+                egui::Id::new("now-playing-art-expand"),
+                Sense::click(),
+            );
+            toggle.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label.as_ref())
+            });
+            ui.painter().circle_filled(
+                toggle_rect.center(),
+                9.0,
+                palette.panel.gamma_multiply(0.9),
+            );
+            icon.image(palette.text, 12.0).paint_at(
+                ui,
+                Rect::from_center_size(toggle_rect.center(), Vec2::splat(12.0)),
+            );
+            if toggle.on_hover_text(label.as_ref()).clicked() {
+                app.settings.art_expanded = expand;
+                app.actions.push(Action::SettingsChanged);
+            }
+        }
+        responses.push(cover_response);
+        used = cover_rect;
+    }
+
+    if let Some(info_rect) = info_rect {
+        let mut text_ui = ui.new_child(
+            UiBuilder::new()
+                .max_rect(info_rect)
+                .layout(Layout::top_down(Align::Min)),
+        );
+        text_ui.set_clip_rect(info_rect.intersect(ui.clip_rect()));
+        text_ui.spacing_mut().item_spacing.y = 2.0;
+        if compact {
+            text_ui.set_invisible();
+        }
+        let mut title_response =
+            theme::link(&mut text_ui, &now.title, theme::medium(14.0), palette.text)
+                .interact(drag_sense);
+        if app.settings.keep_show_as_of
+            && let Some(at) = now
+                .id
+                .as_deref()
+                .and_then(|id| app.kept.track_read_at(id))
+                .and_then(|at| jiff::Timestamp::from_second(at).ok())
+        {
+            let date = at
+                .to_zoned(jiff::tz::TimeZone::system())
+                .strftime("%Y-%m-%d")
+                .to_string();
+            title_response = title_response.on_hover_text(
+                // Translators: Hovering the song in the player bar. {date} is when its kept details were read.
+                gettext(app.locale, "Details as of {date}").replace("{date}", &date),
+            );
+        }
+        if title_response.clicked() {
+            if super::phone::panes::enabled() {
+                app.now_playing_sheet = true;
+            } else if let Some(id) = &now.album_id {
+                app.actions.push(Action::Open(Page::Album(id.clone())));
+            } else if let Some(id) = &now.show_id {
+                app.actions.push(Action::Open(Page::Show(id.clone())));
+            }
+        }
+        responses.push(title_response);
+        text_ui.horizontal_top(|ui| {
+            if now.artists.is_empty() {
+                let response =
+                    theme::link(ui, &now.subtitle, theme::regular(12.0), palette.secondary)
+                        .interact(drag_sense);
+                if response.clicked()
+                    && let Some(id) = &now.show_id
+                {
+                    app.actions.push(Action::Open(Page::Show(id.clone())));
+                }
+                responses.push(response);
+            } else {
+                ui.spacing_mut().item_spacing.x = 0.0;
+                for (index, artist) in now.artists.iter().enumerate() {
+                    if index > 0 {
+                        theme::text(ui, ", ", theme::regular(12.0), palette.secondary);
+                    }
+                    let response = if artist.id.is_some() {
+                        theme::link(ui, &artist.name, theme::regular(12.0), palette.secondary)
+                    } else {
+                        theme::text(ui, &artist.name, theme::regular(12.0), palette.secondary)
+                    }
+                    .interact(drag_sense);
+                    if response.clicked()
+                        && let Some(id) = &artist.id
+                    {
+                        app.actions.push(Action::Open(Page::Artist(id.clone())));
+                    }
+                    responses.push(response);
+                }
+            }
+        });
+        if !compact {
+            used = used.union(text_ui.min_rect().intersect(info_rect));
         }
     }
 
-    let mut text_ui = ui.new_child(
-        UiBuilder::new()
-            .max_rect(info_rect)
-            .layout(Layout::top_down(Align::Min)),
-    );
-    text_ui.set_clip_rect(info_rect.intersect(ui.clip_rect()));
-    text_ui.spacing_mut().item_spacing.y = 2.0;
-    if compact {
-        text_ui.set_invisible();
-    }
-    let mut title_response =
-        theme::link(&mut text_ui, &now.title, theme::medium(14.0), palette.text)
-            .interact(drag_sense);
-    if app.settings.keep_show_as_of
-        && let Some(at) = now
-            .id
-            .as_deref()
-            .and_then(|id| app.kept.track_read_at(id))
-            .and_then(|at| jiff::Timestamp::from_second(at).ok())
-    {
-        let date = at
-            .to_zoned(jiff::tz::TimeZone::system())
-            .strftime("%Y-%m-%d")
-            .to_string();
-        title_response = title_response.on_hover_text(
-            // Translators: Hovering the song in the player bar. {date} is when its kept details were read.
-            gettext(app.locale, "Details as of {date}").replace("{date}", &date),
-        );
-    }
-    if title_response.clicked() {
-        if super::phone::panes::enabled() {
-            app.now_playing_sheet = true;
-        } else if let Some(id) = &now.album_id {
-            app.actions.push(Action::Open(Page::Album(id.clone())));
-        } else if let Some(id) = &now.show_id {
-            app.actions.push(Action::Open(Page::Show(id.clone())));
-        }
-    }
-    let mut responses = vec![cover_response, title_response];
-    text_ui.horizontal_top(|ui| {
-        if now.artists.is_empty() {
-            let response = theme::link(ui, &now.subtitle, theme::regular(12.0), palette.secondary)
-                .interact(drag_sense);
-            if response.clicked()
-                && let Some(id) = &now.show_id
-            {
-                app.actions.push(Action::Open(Page::Show(id.clone())));
-            }
-            responses.push(response);
-        } else {
-            ui.spacing_mut().item_spacing.x = 0.0;
-            for (index, artist) in now.artists.iter().enumerate() {
-                if index > 0 {
-                    theme::text(ui, ", ", theme::regular(12.0), palette.secondary);
-                }
-                let response = if artist.id.is_some() {
-                    theme::link(ui, &artist.name, theme::regular(12.0), palette.secondary)
-                } else {
-                    theme::text(ui, &artist.name, theme::regular(12.0), palette.secondary)
-                }
-                .interact(drag_sense);
-                if response.clicked()
-                    && let Some(id) = &artist.id
-                {
-                    app.actions.push(Action::Open(Page::Artist(id.clone())));
-                }
-                responses.push(response);
-            }
-        }
-    });
     if responses
         .iter()
         .any(|response| response.drag_started_by(egui::PointerButton::Primary))
@@ -1718,11 +1827,6 @@ fn now_playing_block(
         }
     }
 
-    let mut used = if compact {
-        cover_rect
-    } else {
-        cover_rect.union(text_ui.min_rect().intersect(info_rect))
-    };
     // A podcast's episode has no heart and goes in no checklist; its slots
     // stay, so the cover keeps its place.
     if !now.is_episode {
@@ -1969,81 +2073,6 @@ fn seek_inset(height: f32) -> f32 {
 
 pub(super) fn transport_width() -> f32 {
     TRANSPORT_WIDTHS.iter().sum::<f32>() + TRANSPORT_GAP * 4.0
-}
-
-/// Where a computer's bar puts its parts, `rect` its inside: the play
-/// buttons at one end, the song beside them, the seek bar in the middle with
-/// a sixth of the bar clear above and below it, and the device and volume at
-/// the other end.
-struct BarLayout {
-    transport: Rect,
-    song: Rect,
-    /// The song's words don't fit beside its cover, so they go over the
-    /// seek bar.
-    compact: bool,
-    progress: Rect,
-    /// The seek bar's column, but for the least room above and below: a
-    /// press anywhere up and down it still seeks.
-    grab: Rect,
-    extras: Rect,
-    /// Whether the volume slider has room.
-    volume: bool,
-}
-
-impl BarLayout {
-    /// `boxed`: the volume's percent box stands beside it, and stays when the
-    /// triangle gives way, as the mute tile always does.
-    fn of(rect: Rect, side: crate::settings::TransportSide, boxed: bool) -> Self {
-        let width = rect.width();
-        let transport = transport_width();
-        let boxed = if boxed { VOLUME_BOX_ROOM } else { 0.0 };
-        let extras = |volume: bool| MUTE_ROOM + boxed + if volume { VOLUME_ROOM } else { 0.0 };
-        let middle =
-            |song: f32, volume: bool| width - transport - song - extras(volume) - 3.0 * PART_GAP;
-        // The heart, the add button and the larger cover take their room
-        // past what the words had before.
-        let least = SongLook::bar(rect.height(), false).least();
-        let mut song =
-            (width * 0.2).clamp(SONG_WIDTHS.0, SONG_WIDTHS.1) + (least - COVER_AND_HEART).max(0.0);
-        let mut volume = true;
-        let mut compact = false;
-        if middle(song, volume) < PROGRESS_LEAST {
-            volume = false;
-        }
-        if middle(song, volume) < PROGRESS_LEAST {
-            song = SongLook::bar(rect.height(), true).least();
-            compact = true;
-        }
-        let progress = middle(song, volume).max(0.0);
-        let column = |left: f32, across: f32| {
-            Rect::from_min_max(pos2(left, rect.top()), pos2(left + across, rect.bottom()))
-        };
-        let (transport, song, progress, extras) = match side {
-            crate::settings::TransportSide::Left => {
-                let buttons = column(rect.left(), transport);
-                let song = column(buttons.right() + PART_GAP, song);
-                let progress = column(song.right() + PART_GAP, progress);
-                let extras = column(rect.right() - extras(volume), extras(volume));
-                (buttons, song, progress, extras)
-            }
-            crate::settings::TransportSide::Right => {
-                let song = column(rect.left(), song);
-                let progress = column(song.right() + PART_GAP, progress);
-                let buttons = column(rect.right() - transport, transport);
-                let extras = column(buttons.left() - PART_GAP - extras(volume), extras(volume));
-                (buttons, song, progress, extras)
-            }
-        };
-        Self {
-            transport,
-            song,
-            compact,
-            progress: progress.shrink2(vec2(0.0, seek_inset(rect.height()))),
-            grab: progress.shrink2(vec2(0.0, PROGRESS_PAD)),
-            extras,
-            volume,
-        }
-    }
 }
 
 /// The Shuffle button's menu, on a right click or a long touch while the
@@ -2526,17 +2555,11 @@ const EXTRAS_WIDTH: f32 = 92.0 + 4.0 * STACKED_TILE + 4.0 * 6.0 + 4.0;
 /// A tile's side in a phone's bar.
 const STACKED_TILE: f32 = 30.0;
 
-/// The volume slider, when `slider`, and the mute tile, laid from the right:
-/// on a computer, `triangle`, the slider is the volume triangle.
-fn volume_controls(
-    app: &mut App,
-    ui: &mut egui::Ui,
-    now: Option<&NowPlaying>,
-    slider: bool,
-    triangle: bool,
-    tile: f32,
-) {
-    let palette = app.palette;
+/// The volume as shown, the dragged one while dragged, and whether the
+/// device takes changes to it: some remote devices, such as a phone playing
+/// over Bluetooth, refuse volume changes from other apps, so theirs is shown
+/// but not offered to change.
+fn volume_now(app: &App, now: Option<&NowPlaying>) -> (u8, bool) {
     let volume = now
         .map(|now| now.volume_percent)
         .unwrap_or_else(|| crate::app::volume_to_percent(app.local.volume));
@@ -2544,76 +2567,117 @@ fn volume_controls(
         Some(fraction) => (fraction * 100.0).round() as u8,
         None => volume,
     };
-    // Some remote devices, such as a phone playing over Bluetooth, refuse
-    // volume changes from other apps: show their volume but don't offer to
-    // change it.
     let adjustable = !app.soloist_waiting() && now.is_none_or(|now| now.can_set_volume);
-    let controls = ui.add_enabled_ui(adjustable, |ui| {
-        if triangle && app.settings.volume_box {
-            volume_box(app, ui, shown);
-            ui.add_space(2.0);
+    (shown, adjustable)
+}
+
+/// Passes a volume slider's `event` on: a drag previews, a release sets.
+fn volume_event(app: &mut App, event: SliderEvent) {
+    match event {
+        SliderEvent::Dragging(value) => {
+            app.volume_preview = Some(value);
+            app.actions
+                .push(Action::PreviewVolume((value * 100.0).round() as u8));
         }
-        // A computer's mute tile stands just right of the triangle, before
-        // the percent box (round 177), and stays when the triangle gives way.
-        if triangle {
-            mute_tile(app, ui, shown, tile);
-            ui.add_space(2.0);
+        SliderEvent::Committed(value) => {
+            app.volume_preview = None;
+            app.actions
+                .push(Action::SetVolume((value * 100.0).round() as u8));
         }
-        if slider {
-            let label = gettext(app.locale, "Volume (%)");
-            let id = egui::Id::new("volume-slider");
-            let event = if triangle {
-                super::widgets::volume_triangle(
-                    ui,
-                    &palette,
-                    id,
-                    &label,
-                    shown as f32 / 100.0,
-                    VOLUME_TRIANGLE,
-                    Some(0.05),
-                    app.settings.volume_snap,
-                )
-            } else {
-                thin_slider(
-                    ui,
-                    &palette,
-                    id,
-                    &label,
-                    shown as f32 / 100.0,
-                    92.0,
-                    Some(0.05),
-                )
-            };
-            match event {
-                SliderEvent::Dragging(value) => {
-                    app.volume_preview = Some(value);
-                    app.actions
-                        .push(Action::PreviewVolume((value * 100.0).round() as u8));
-                }
-                SliderEvent::Committed(value) => {
-                    app.volume_preview = None;
-                    app.actions
-                        .push(Action::SetVolume((value * 100.0).round() as u8));
-                }
-                SliderEvent::None => {}
-            }
-            ui.add_space(4.0);
-        }
-        // A phone's mute tile is always there, left of its slider.
-        if !triangle {
-            mute_tile(app, ui, shown, tile);
-        }
-    });
-    if !adjustable {
-        ui.interact(
-            controls.response.rect,
-            egui::Id::new("volume-fixed"),
-            egui::Sense::hover(),
-        )
+        SliderEvent::None => {}
+    }
+}
+
+/// Over volume controls drawn in `rect` that the device won't let change,
+/// a note saying so.
+fn volume_fixed_note(app: &App, ui: &egui::Ui, rect: Rect) {
+    ui.interact(rect, egui::Id::new("volume-fixed"), egui::Sense::hover())
         .on_hover_text(gettext(
             app.locale,
             "This device's volume can't be changed from Sirensong",
         ));
+}
+
+/// A phone's volume slider, when `slider`, and its mute tile, laid from the
+/// right.
+fn volume_controls(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    now: Option<&NowPlaying>,
+    slider: bool,
+    tile: f32,
+) {
+    let palette = app.palette;
+    let (shown, adjustable) = volume_now(app, now);
+    let controls = ui.add_enabled_ui(adjustable, |ui| {
+        if slider {
+            let label = gettext(app.locale, "Volume (%)");
+            let event = thin_slider(
+                ui,
+                &palette,
+                egui::Id::new("volume-slider"),
+                &label,
+                shown as f32 / 100.0,
+                92.0,
+                Some(0.05),
+            );
+            volume_event(app, event);
+            ui.add_space(4.0);
+        }
+        // A phone's mute tile is always there, left of its slider.
+        mute_tile(app, ui, shown, tile);
+    });
+    if !adjustable {
+        volume_fixed_note(app, ui, controls.response.rect);
+    }
+}
+
+/// A computer's volume parts in `ui`, laid from the right, so `parts`, left
+/// to right, are drawn last first: the triangle, the mute tile and the
+/// percent box, in the order arranged. By default the mute tile stands just
+/// right of the triangle, before the percent box (round 177).
+fn desktop_volume(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    now: Option<&NowPlaying>,
+    parts: &[crate::settings::BarItem],
+) {
+    use crate::settings::BarItem;
+    ui.spacing_mut().item_spacing.x = 6.0;
+    let palette = app.palette;
+    let (shown, adjustable) = volume_now(app, now);
+    let controls = ui.add_enabled_ui(adjustable, |ui| {
+        for part in parts.iter().rev() {
+            match part {
+                BarItem::Percent => {
+                    volume_box(app, ui, shown);
+                    ui.add_space(2.0);
+                }
+                BarItem::Mute => {
+                    mute_tile(app, ui, shown, TILE);
+                    ui.add_space(2.0);
+                }
+                BarItem::Volume => {
+                    let label = gettext(app.locale, "Volume (%)");
+                    let event = super::widgets::volume_triangle(
+                        ui,
+                        &palette,
+                        egui::Id::new("volume-slider"),
+                        &label,
+                        shown as f32 / 100.0,
+                        VOLUME_TRIANGLE,
+                        Some(0.05),
+                        app.settings.volume_snap,
+                    );
+                    volume_event(app, event);
+                    ui.add_space(4.0);
+                }
+                _ => {}
+            }
+        }
+    });
+    if !adjustable {
+        volume_fixed_note(app, ui, controls.response.rect);
     }
 }
 
@@ -2743,14 +2807,6 @@ pub(super) fn device_tile(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlay
     }
 }
 
-/// The right end of a computer's bar, laid from the right: the volume
-/// slider, when `volume`, then the mute tile. The devices, the queue,
-/// lyrics, listening activity and the sleep timer open from the top bar.
-fn desktop_extras(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, volume: bool) {
-    ui.spacing_mut().item_spacing.x = 6.0;
-    volume_controls(app, ui, now, volume, true, TILE);
-}
-
 /// The sleep timer's moon, lit while it runs, and its menu: a time, the
 /// end of the song playing, or off. The menu's first line says when the
 /// music stops.
@@ -2843,7 +2899,7 @@ fn extras(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, song_least
     // A phone has its own volume keys: without room for it, the slider goes
     // and the mute tile stays.
     let room = ui.max_rect().right() - song_least;
-    volume_controls(app, ui, now, room >= EXTRAS_WIDTH, false, STACKED_TILE);
+    volume_controls(app, ui, now, room >= EXTRAS_WIDTH, STACKED_TILE);
     // The moon, where the song keeps its least room.
     if ui.min_rect().left() - (STACKED_TILE + ui.spacing().item_spacing.x) >= song_least {
         sleep_tile(app, ui, STACKED_TILE);
@@ -3092,6 +3148,85 @@ mod vis_with_wave_tests {
 mod player_bar_tint_tests {
     use super::*;
     use crate::theme::Palette;
+
+    /// Where a computer's bar put its parts before round 179, kept as the
+    /// arranged bar's reference: left as it came, it lays out the same. `rect`
+    /// is its inside: the play
+    /// buttons at one end, the song beside them, the seek bar in the middle with
+    /// a sixth of the bar clear above and below it, and the device and volume at
+    /// the other end.
+    struct BarLayout {
+        transport: Rect,
+        song: Rect,
+        /// The song's words don't fit beside its cover, so they go over the
+        /// seek bar.
+        compact: bool,
+        progress: Rect,
+        /// The seek bar's column, but for the least room above and below: a
+        /// press anywhere up and down it still seeks.
+        grab: Rect,
+        extras: Rect,
+        /// Whether the volume slider has room.
+        volume: bool,
+    }
+
+    impl BarLayout {
+        /// `boxed`: the volume's percent box stands beside it, and stays when the
+        /// triangle gives way, as the mute tile always does.
+        fn of(rect: Rect, side: crate::settings::TransportSide, boxed: bool) -> Self {
+            let width = rect.width();
+            let transport = transport_width();
+            let boxed = if boxed { VOLUME_BOX_ROOM } else { 0.0 };
+            let extras = |volume: bool| MUTE_ROOM + boxed + if volume { VOLUME_ROOM } else { 0.0 };
+            let middle = |song: f32, volume: bool| {
+                width - transport - song - extras(volume) - 3.0 * PART_GAP
+            };
+            // The heart, the add button and the larger cover take their room
+            // past what the words had before.
+            let least = SongLook::bar(rect.height(), false).least();
+            let mut song = (width * 0.2).clamp(SONG_WIDTHS.0, SONG_WIDTHS.1)
+                + (least - COVER_AND_HEART).max(0.0);
+            let mut volume = true;
+            let mut compact = false;
+            if middle(song, volume) < PROGRESS_LEAST {
+                volume = false;
+            }
+            if middle(song, volume) < PROGRESS_LEAST {
+                song = SongLook::bar(rect.height(), true).least();
+                compact = true;
+            }
+            let progress = middle(song, volume).max(0.0);
+            let column = |left: f32, across: f32| {
+                Rect::from_min_max(pos2(left, rect.top()), pos2(left + across, rect.bottom()))
+            };
+            let (transport, song, progress, extras) = match side {
+                crate::settings::TransportSide::Left => {
+                    let buttons = column(rect.left(), transport);
+                    let song = column(buttons.right() + PART_GAP, song);
+                    let progress = column(song.right() + PART_GAP, progress);
+                    let extras = column(rect.right() - extras(volume), extras(volume));
+                    (buttons, song, progress, extras)
+                }
+                crate::settings::TransportSide::Right => {
+                    let song = column(rect.left(), song);
+                    let progress = column(song.right() + PART_GAP, progress);
+                    let buttons = column(rect.right() - transport, transport);
+                    let extras = column(buttons.left() - PART_GAP - extras(volume), extras(volume));
+                    (buttons, song, progress, extras)
+                }
+            };
+            Self {
+                transport,
+                song,
+                compact,
+                progress: progress.shrink2(vec2(0.0, seek_inset(rect.height()))),
+                grab: progress.shrink2(vec2(0.0, PROGRESS_PAD)),
+                extras,
+                volume,
+            }
+        }
+    }
+
 
     /// Run one frame at `time` and report the bar's actual fill.
     fn frame(ctx: &egui::Context, time: f64, panel: Color32, tint: Option<Color32>) -> Color32 {
@@ -3549,6 +3684,83 @@ mod player_bar_tint_tests {
                 "{width}: {:?}",
                 bare.extras
             );
+        }
+    }
+
+    /// Left as it came, the arranged bar lays out just as the bar did
+    /// before round 179, to the last bit: at either end, with and without the percent box,
+    /// wide and narrow, short and tall, every part and the song's pieces
+    /// where they were.
+    #[test]
+    fn the_arranged_bar_lays_out_as_before_by_default() {
+        use crate::settings::{BarItem, TransportSide, bar_default};
+        // To the last bit: a seek bar a hair narrower moves a waveform's
+        // column a pixel.
+        let near = |a: Rect, b: Rect| a == b;
+        for side in [TransportSide::Left, TransportSide::Right] {
+            for boxed in [true, false] {
+                for width in [2560.0, 1920.0, 1248.0, 1000.0, 860.0, 728.0, 600.0] {
+                    for height in [72.0, 112.0, 150.0] {
+                        let rect = Rect::from_min_size(pos2(16.0, 700.0), vec2(width, height));
+                        let old = BarLayout::of(rect, side, boxed);
+                        let new = arrange::Arranged::of(rect, &bar_default(side), boxed);
+                        let case = format!("{side:?} boxed {boxed} {width}x{height}");
+                        assert_eq!(new.compact, old.compact, "{case}");
+                        assert_eq!(new.has(BarItem::Volume), old.volume, "{case}");
+                        assert_eq!(new.has(BarItem::Percent), boxed, "{case}");
+                        assert_eq!(new.runs.len(), 4, "{case}");
+                        assert!(new.runs.iter().all(|run| !run.free), "{case}");
+                        let run = |kind: arrange::RunKind| {
+                            new.runs.iter().find(|run| run.kind == kind).unwrap()
+                        };
+                        let song = run(arrange::RunKind::Song);
+                        let seek = run(arrange::RunKind::Seek);
+                        let extras = run(arrange::RunKind::Volume);
+                        assert!(
+                            near(run(arrange::RunKind::Transport).rect, old.transport),
+                            "{case}"
+                        );
+                        assert!(
+                            near(song.rect, old.song),
+                            "{case}: {:?} {:?}",
+                            song.rect,
+                            old.song
+                        );
+                        assert!(
+                            near(extras.rect, old.extras),
+                            "{case}: {:?} {:?}",
+                            extras.rect,
+                            old.extras
+                        );
+                        let (progress, grab) = new.seek_rooms(seek);
+                        assert!(
+                            near(progress, old.progress),
+                            "{case}: {progress:?} {:?}",
+                            old.progress
+                        );
+                        assert!(near(grab, old.grab), "{case}");
+                        // The song's pieces, and the volume's, in their old
+                        // order and places.
+                        let look = new.look(song);
+                        assert_eq!(look.pieces(), &BAR_SONG[..], "{case}");
+                        let before =
+                            song_slots(old.song, SongLook::bar(height, old.compact), f32::INFINITY);
+                        let after = song_slots(song.rect, look, f32::INFINITY);
+                        assert_eq!(before.len(), after.len(), "{case}");
+                        for ((was, at), (is, now)) in before.iter().zip(&after) {
+                            assert_eq!(was, is, "{case}");
+                            assert!(near(*at, *now), "{case}: {was:?}");
+                        }
+                        let mut volume = vec![BarItem::Volume, BarItem::Mute, BarItem::Percent];
+                        volume.retain(|item| match item {
+                            BarItem::Volume => old.volume,
+                            BarItem::Percent => boxed,
+                            _ => true,
+                        });
+                        assert_eq!(extras.items, volume, "{case}");
+                    }
+                }
+            }
         }
     }
 

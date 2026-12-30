@@ -640,7 +640,7 @@ fn item_row(app: &mut App, ui: &mut egui::Ui, row: &ColourRow, selected: &mut Ha
 }
 
 /// A box to tick, named `label` for screen readers.
-fn tick_box(
+pub(crate) fn tick_box(
     ui: &mut egui::Ui,
     palette: &theme::Palette,
     ticked: bool,

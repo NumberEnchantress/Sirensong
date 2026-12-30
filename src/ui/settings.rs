@@ -2141,7 +2141,13 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             ),
         ),
         RowText::new(
-            format!("{check_for_updates} {checking} {release_notes}"),
+            // A phone offers no update to check for (round 179): a search
+            // for one doesn't stop at About there.
+            if cfg!(target_os = "android") {
+                release_notes.to_string()
+            } else {
+                format!("{check_for_updates} {checking} {release_notes}")
+            },
             format!("{keyboard_shortcuts} {source_code}"),
         ),
     ];
@@ -4397,6 +4403,87 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         });
     }
 
+    // A computer's player bar, its parts shown and arranged (round 179). A
+    // phone's stacked bar keeps its own.
+    // Translators: A section of Settings: the parts of the player bar along the window's foot, which can be hidden and moved.
+    let play_bar = gettext(locale, "Play bar");
+    let play_bar_rows = [
+        RowText::new(
+            // Translators: A setting: which parts of the player bar show, ticked in a list under it.
+            gettext(locale, "Parts shown"),
+            // Translators: Explains the setting Parts shown.
+            gettext(
+                locale,
+                "Untick a part to hide it; the others close up to take its room. The percent box is the same as Volume percent box.",
+            ),
+        ),
+        RowText::new(
+            crate::ui::player_bar::snap_label(locale),
+            // Translators: Explains the setting Snap to places.
+            gettext(
+                locale,
+                "A part dragged along the bar lands in the nearest gap between the others. Off, it stays just where you drop it, and the others close up.",
+            ),
+        ),
+        RowText::new(
+            // Translators: A setting's title: the player bar's parts are dragged along the bar itself.
+            gettext(locale, "Arrange in the bar"),
+            // Translators: Explains the setting Arrange in the bar and its Arrange button.
+            gettext(
+                locale,
+                "Outlines the bar's parts so you can drag them along it. Meanwhile its buttons do nothing. Done or Esc finishes.",
+            ),
+        ),
+        RowText::new(
+            crate::ui::player_bar::reset_label(locale),
+            // Translators: Explains the setting Reset play bar and its Reset button.
+            gettext(locale, "Shows every part again, in its usual place."),
+        ),
+    ];
+    if !cfg!(target_os = "android")
+        && shows(SettingsCategory::Look)
+        && section_matches(&needle, &play_bar, &play_bar_rows)
+    {
+        any_visible = true;
+        heading.show(ui, &palette, locale, SettingsCategory::Look);
+        section(ui, &palette, &play_bar, |ui| {
+            filtered_note(ui, &palette, &needle, &play_bar, &play_bar_rows[0]);
+            if play_bar_rows[0].matches(&needle, &play_bar) {
+                if crate::ui::player_bar::parts_checklist(app, ui) {
+                    changed = true;
+                }
+                ui.add_space(10.0);
+            }
+            filtered_row(ui, &palette, &needle, &play_bar, &play_bar_rows[1], |ui| {
+                if widgets::switch(
+                    ui,
+                    &palette,
+                    &play_bar_rows[1].title,
+                    &mut app.settings.player_bar_snap,
+                )
+                .changed()
+                {
+                    changed = true;
+                }
+            });
+            filtered_row(ui, &palette, &needle, &play_bar, &play_bar_rows[2], |ui| {
+                // Translators: A button: the player bar's parts are outlined to be dragged along it.
+                if theme::pill_button(ui, &palette, &gettext(locale, "Arrange"), true).clicked() {
+                    crate::ui::player_bar::set_arranging(ui.ctx(), true);
+                }
+            });
+            filtered_row(ui, &palette, &needle, &play_bar, &play_bar_rows[3], |ui| {
+                // Translators: A button: puts the player bar back as it came.
+                if theme::soft_button(ui, &palette, None, &gettext(locale, "Reset"), false)
+                    .clicked()
+                {
+                    crate::ui::player_bar::reset_arrangement(&mut app.settings);
+                    changed = true;
+                }
+            });
+        });
+    }
+
     // A phone lays the app out as panes: their order, and which show.
     if crate::ui::phone::panes::enabled()
         && shows(SettingsCategory::Look)
@@ -4765,6 +4852,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                                     && app.settings.transport_side != *side
                                 {
                                     app.settings.transport_side = *side;
+                                    // The bar goes back as it stands with
+                                    // the play buttons at that end.
+                                    app.settings.player_bar_layout = None;
                                     changed = true;
                                 }
                             }
@@ -5874,8 +5964,12 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             ui.add_space(8.0);
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = Vec2::splat(8.0);
-                // An Android build can't install desktop releases.
-                if let crate::updates::DownloadState::Ready(prepared) = &app.update_download {
+                // An Android build can't install desktop releases: it shows
+                // neither a check for updates nor one to install.
+                let updates_here = !cfg!(target_os = "android");
+                if updates_here
+                    && let crate::updates::DownloadState::Ready(prepared) = &app.update_download
+                {
                     // Translators: {version} is a version such as v111. Restarts the app to install it.
                     let label = gettext(locale, "Update to {version}").replace(
                         "{version}",
@@ -5886,7 +5980,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     {
                         app.actions.push(Action::InstallUpdate);
                     }
-                } else if crate::updates::OFFERS_UPDATES && !cfg!(target_os = "android") {
+                } else if crate::updates::OFFERS_UPDATES && updates_here {
                     let check_label = if app.update_checking {
                         &checking
                     } else {
