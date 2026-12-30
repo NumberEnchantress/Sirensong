@@ -6376,12 +6376,29 @@ impl App {
         }
     }
 
+    /// The context the shown song plays from: the one Spotify or a click
+    /// gives, or else, while nothing plays live and the bar shows the song a
+    /// restart brought back, the one remembered with it (Spotify's last
+    /// state can lose it). Live playback names only what it reports, so the
+    /// same song started on its own somewhere names nothing.
+    fn shown_context_uri(&self) -> Option<String> {
+        self.playing_context_uri().or_else(|| {
+            if self.now_playing_live().is_some() {
+                return None;
+            }
+            let now = self.now_playing()?;
+            (self.resume_track.as_deref() == Some(now.uri.as_str()))
+                .then(|| self.resume_context.clone())
+                .flatten()
+        })
+    }
+
     /// Where the playing songs come from, for the queue's header: the
     /// playlist, album, artist, or podcast with its page, Liked Songs, or
     /// a song radio as plain text because a station has no page. A context
     /// whose name has not loaded is still named by kind so it can open.
     pub fn playing_from(&self) -> Option<PlayingFrom> {
-        let context = self.playing_context_uri()?;
+        let context = self.shown_context_uri()?;
         if context.ends_with(":collection") {
             return Some(PlayingFrom {
                 name: gettext(self.locale, "Liked Songs").into_owned(),
@@ -6754,7 +6771,14 @@ impl App {
         if now.local {
             self.last_now_playing_sequence = self.local.track_sequence;
         }
-        self.resume_context = self.playing_context_uri();
+        // The song remembered at a restart, shown again by Spotify's last
+        // state without its context, still plays from where it did; a fresh
+        // start of it here, as for a song on its own, does not.
+        let remembered =
+            !new_occurrence && self.resume_track.as_deref() == Some(now.uri.as_str());
+        self.resume_context = self
+            .playing_context_uri()
+            .or_else(|| self.resume_context.clone().filter(|_| remembered));
         self.resume_track = Some(now.uri.clone());
         self.resume_position_ms = 0;
         if now.local
@@ -56341,6 +56365,87 @@ mod tests {
         app.handle_playback(ready());
         // #then a start now leaves it paused
         assert!(loads(&mut app).is_empty());
+    }
+
+    /// A paused song brought back by a restart still says where it plays
+    /// from, the playlist it was started from, even when Spotify's last
+    /// state has the song without it (the "playing from" line, 30 Dec
+    /// 2026), and the next save keeps that playlist.
+    #[test]
+    fn a_paused_song_after_a_restart_still_says_where_it_plays_from() {
+        // #given a restart with a paused song started from a playlist
+        let session = SessionState {
+            last_context: Some("spotify:playlist:kept".into()),
+            last_track: Some("spotify:track:song".into()),
+            last_position_ms: 61_000,
+            last_playing_at: None,
+            ..SessionState::default()
+        };
+        let mut app = restarted_from(&session);
+        app.track_cache.insert(
+            "song".into(),
+            Track {
+                id: Some("song".into()),
+                uri: "spotify:track:song".into(),
+                name: "Song".into(),
+                duration_ms: 240_000,
+                ..Default::default()
+            },
+        );
+        app.handle_playback(LocalPlayback::Ready {
+            device_id: "this-computer".into(),
+        });
+        assert!(loads(&mut app).is_empty(), "a paused song waits");
+
+        // #then the line names the playlist before anything is polled
+        let from = app.playing_from().expect("the paused song plays from somewhere");
+        assert_eq!(from.page, Some(Page::Playlist("kept".into())));
+
+        // #when Spotify's last state shows the same song paused on another
+        // device, without its context
+        app.remote = Some(RemoteSnapshot {
+            state: PlaybackState {
+                device: Some(Device {
+                    id: Some("phone".into()),
+                    ..Default::default()
+                }),
+                item: Some(PlayableItem::Track(Track {
+                    uri: "spotify:track:song".into(),
+                    duration_ms: 240_000,
+                    ..Default::default()
+                })),
+                progress_ms: Some(61_000),
+                ..Default::default()
+            },
+            received_at: Instant::now(),
+        });
+        app.on_now_playing_changed();
+
+        // #then the playlist is still remembered with the song, and a save
+        // keeps it for Play (what plays live names only what it reports:
+        // the same song started on its own there names nothing)
+        assert_eq!(app.playing_from(), None);
+        app.save_session();
+        assert_eq!(app.resume_context.as_deref(), Some("spotify:playlist:kept"));
+
+        // #when another song is picked on its own, the playlist is no longer named
+        app.remote = Some(RemoteSnapshot {
+            state: PlaybackState {
+                device: Some(Device {
+                    id: Some("phone".into()),
+                    ..Default::default()
+                }),
+                item: Some(PlayableItem::Track(Track {
+                    uri: "spotify:track:other".into(),
+                    duration_ms: 240_000,
+                    ..Default::default()
+                })),
+                ..Default::default()
+            },
+            received_at: Instant::now(),
+        });
+        app.on_now_playing_changed();
+        assert_eq!(app.playing_from(), None, "a song on its own plays from nowhere");
     }
 
     /// A signed-in app with "best" fully read: one song, nothing pending.

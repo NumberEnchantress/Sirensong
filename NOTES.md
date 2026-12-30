@@ -1863,6 +1863,7 @@ Fixes from the second review of round 178:
 - **Phones**: a picture is drawn where there is one, but Picture… is not offered on Android, which has no file chooser.
 - **Demo mode**: works with the demo's folders, so pictures of it can be made.
 - Tests: `a_folder_picture_is_one_step_for_undo_and_its_file_follows`, `folder_pictures_are_offered_and_drawn_in_the_list_grid_and_map`, and those in `folder_pictures::tests`.
+- **Playing from after a restart**: a paused song brought back by a restart names the playlist (or album, and so on) it was started from again, in the play bar and the queue, even when Spotify's last state has the song without it, until something plays live (which names only what Spotify reports); a later save keeps that source for Play instead of forgetting it. A song then started on its own names nothing, as before. Code: `App::shown_context_uri`, `on_now_playing_changed`. Test: `a_paused_song_after_a_restart_still_says_where_it_plays_from`.
 
 ### Still open
 
