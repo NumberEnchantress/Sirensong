@@ -7560,12 +7560,17 @@ msgstr "Toutes les playlists de la corbeille sont en cours de restauration : il 
 msgid "No answer about moving “{name}” to the recycling bin, so it stays in the Library. Try again later."
 msgstr "Pas de réponse pour le déplacement de « {name} » vers la corbeille : la playlist reste dans la Bibliothèque. Réessayez plus tard."
 
-#. Translators: A playlist was to be put back from the recycling bin
-#: src/app.rs:10377
-msgid "No answer about restoring “{name}”. Try again later."
-msgstr "Pas de réponse pour la restauration de « {name} ». Réessayez plus tard."
-
 #. Translators: What the setting Device name is, on a phone.
 #: src/ui/settings.rs:1094
 msgid "How this phone appears in Spotify Connect."
 msgstr "Nom de ce téléphone dans Spotify Connect."
+
+#. Translators: A playlist was to be deleted, or taken out of the
+#: src/app.rs:10208
+msgid "Still waiting for an answer about moving “{name}” to the recycling bin."
+msgstr "Toujours en attente d’une réponse pour le déplacement de « {name} » vers la corbeille."
+
+#. Translators: A playlist was to be put back from the recycling bin
+#: src/app.rs:10439
+msgid "No answer yet about restoring “{name}”. Restore can be tried again once one comes."
+msgstr "Pas encore de réponse pour la restauration de « {name} ». Vous pourrez réessayer dès qu’elle arrivera."

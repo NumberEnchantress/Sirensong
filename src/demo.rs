@@ -6769,7 +6769,7 @@ mod tests {
                 .unwrap()
         };
         let road = shown(&app, "road-1");
-        app.restoring.insert("road-1".into(), road);
+        app.ask_restore("road-1", road);
         let dialog = press_empty(&mut app);
         assert!(
             matches!(&dialog, Dialog::ConfirmEmptyBin { keys, restoring: 1 } if keys == &["walk-1"]),
@@ -6787,8 +6787,13 @@ mod tests {
         assert!(texts.iter().any(|text| text == "Empty the recycling bin?"));
 
         app.dialog = None;
+        // One whose answer is late stays too (round 178 review): it may
+        // still be going.
         let walk = shown(&app, "walk-1");
-        app.restoring.insert("walk-1".into(), walk);
+        app.ask_restore("walk-1", walk);
+        let late = std::time::Instant::now() + crate::app::BIN_ANSWER_WAIT * 2;
+        app.expire_bin_waits(late);
+        assert!(app.restoring["walk-1"].late);
         let dialog = press_empty(&mut app);
         assert!(
             matches!(&dialog, Dialog::ConfirmEmptyBin { keys, restoring: 2 } if keys.is_empty()),
@@ -6888,6 +6893,8 @@ mod tests {
 
     /// Round 174's phone pictures: on a phone the Colors page's rows are
     /// the page's own, with no list scrolling inside it to keep a drag.
+    /// The round 178 review: in a page shorter than its rows, only the
+    /// rows in view are drawn, and the page is as tall as with all of them.
     #[test]
     fn the_colors_page_has_no_list_of_its_own_to_scroll_on_a_phone() {
         fn items(app: &mut App, ui: &mut egui::Ui) {
@@ -6919,16 +6926,53 @@ mod tests {
             phone >= rows * 40.0 - 5.0,
             "every row in the page: {phone} for {rows}"
         );
+
+        // A page that shows a few rows at a time, as a phone's does.
+        fn page(app: &mut App, ui: &mut egui::Ui) {
+            egui::ScrollArea::vertical()
+                .id_salt("test-colours-page")
+                .max_height(240.0)
+                .show(ui, |ui| items(app, ui));
+        }
+        let names: Vec<String> = crate::ui::colours::rows(&app)
+            .into_iter()
+            .map(|row| row.name)
+            .collect();
+        ctx.data_mut(|data| data.remove::<f32>(egui::Id::new("test-colour-rows-height")));
+        view_frame_sized(&ctx, &mut app, vec![], page, size);
+        let painted = view_frame_sized(&ctx, &mut app, vec![], page, size);
+        let drawn: Vec<&(String, egui::Rect)> = painted
+            .iter()
+            .filter(|(text, _)| names.contains(text))
+            .collect();
+        assert!(!drawn.is_empty(), "the rows in view are drawn");
+        assert!(
+            drawn.len() < names.len() && drawn.len() <= 8,
+            "only those: {} of {}",
+            drawn.len(),
+            names.len()
+        );
+        let bottom = drawn
+            .iter()
+            .map(|(_, rect)| rect.top())
+            .fold(f32::MIN, f32::max);
+        assert!(bottom < 240.0 + 40.0, "none far below the view: {bottom}");
+        let scrolled = ctx
+            .data(|data| data.get_temp::<f32>(egui::Id::new("test-colour-rows-height")))
+            .unwrap();
+        assert!(
+            (scrolled - phone).abs() < 0.5,
+            "as tall with only some drawn: {scrolled} and {phone}"
+        );
         app.backend.shutdown();
     }
 
-    /// Round 174's phone pictures: the equalizer's sliders fit a phone's
-    /// width, their labels apart.
-    #[test]
-    fn the_equalizer_fits_a_phone() {
-        let (ctx, mut app) = accessible_app("equalizer-phone");
-        app.settings.settings_search_in_topbar = false;
-        app.settings.eq_on = true;
+    /// The equalizer's labels as painted at `width`, in slider order.
+    fn equalizer_labels(
+        ctx: &egui::Context,
+        app: &mut App,
+        width: f32,
+    ) -> Vec<(String, egui::Rect)> {
         let mut labels = vec!["Pre".to_string()];
         labels.extend(crate::eq::BANDS.iter().map(|hz| {
             if *hz >= 1000.0 {
@@ -6937,32 +6981,124 @@ mod tests {
                 format!("{}", hz.round() as u32)
             }
         }));
-        for width in [320.0, 360.0, 412.0, 1280.0] {
-            let size = egui::vec2(width, 3000.0);
-            settings_text(&ctx, &mut app, "Equalizer");
-            view_frame_sized(&ctx, &mut app, vec![], crate::ui::settings::show, size);
-            let painted = view_frame_sized(&ctx, &mut app, vec![], crate::ui::settings::show, size);
-            let rects: Vec<egui::Rect> = labels
-                .iter()
-                .map(|label| {
-                    painted
-                        .iter()
-                        .rfind(|(text, _)| text == label)
-                        .map(|(_, rect)| *rect)
-                        .unwrap_or_else(|| panic!("{label} at {width}: {painted:?}"))
-                })
-                .collect();
-            for (label, rect) in labels.iter().zip(&rects) {
-                assert!(
-                    rect.left() >= 0.0 && rect.right() <= width,
-                    "{label} at {width}: {rect:?}"
+        let size = egui::vec2(width, 3000.0);
+        settings_text(ctx, app, "Equalizer");
+        view_frame_sized(ctx, app, vec![], crate::ui::settings::show, size);
+        let painted = view_frame_sized(ctx, app, vec![], crate::ui::settings::show, size);
+        labels
+            .into_iter()
+            .map(|label| {
+                let rect = painted
+                    .iter()
+                    .rfind(|(text, _)| *text == label)
+                    .map(|(_, rect)| *rect)
+                    .unwrap_or_else(|| panic!("{label} at {width}: {painted:?}"));
+                (label, rect)
+            })
+            .collect()
+    }
+
+    /// Round 174's phone pictures: the equalizer's sliders fit a phone's
+    /// width, their labels apart. The round 178 review: every slider in a
+    /// row starts at the same top, on a computer and on a phone, so their
+    /// labels under them do too.
+    #[test]
+    fn the_equalizer_fits_a_phone() {
+        let (ctx, mut app) = accessible_app("equalizer-phone");
+        app.settings.settings_search_in_topbar = false;
+        app.settings.eq_on = true;
+        for phone in [false, true] {
+            app.phone = phone;
+            // Narrower than a phone, the page runs off the screen anyway;
+            // `eq_fit`'s own test has those widths.
+            for width in [320.0, 360.0, 412.0, 1280.0] {
+                let labels = equalizer_labels(&ctx, &mut app, width);
+                for (label, rect) in &labels {
+                    assert!(
+                        rect.left() >= 0.0 && rect.right() <= width,
+                        "{label} at {width}: {rect:?}"
+                    );
+                }
+                for (a, (_, first)) in labels.iter().enumerate() {
+                    for (_, second) in &labels[a + 1..] {
+                        assert!(!first.intersects(*second), "{width}: {first:?} {second:?}");
+                    }
+                }
+                // A row goes on rightwards; the next starts back at the left.
+                let mut rows = 1;
+                for pair in labels.windows(2) {
+                    let ((_, before), (label, after)) = (&pair[0], &pair[1]);
+                    if after.left() < before.left() {
+                        rows += 1;
+                        assert!(after.top() > before.bottom(), "{label} at {width}");
+                    } else {
+                        assert!(
+                            (after.top() - before.top()).abs() < 0.5,
+                            "{label} at {width}, phone {phone}: {after:?} after {before:?}"
+                        );
+                    }
+                }
+                assert_eq!(rows, 1, "one row at {width}");
+            }
+        }
+        app.backend.shutdown();
+    }
+
+    /// Round 178 review: on a phone a slider takes a drag only near its
+    /// track, so a swipe between two of them leaves both alone and the
+    /// page can scroll; on its track it still moves. A computer's sliders
+    /// take a drag across their width, as before.
+    #[test]
+    fn a_swipe_between_the_equalizer_sliders_on_a_phone_moves_neither() {
+        fn drag(from: egui::Pos2) -> Vec<Vec<egui::Event>> {
+            let to = |dy: f32| from + egui::vec2(0.0, dy);
+            let button = |pos, pressed| egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            vec![
+                vec![egui::Event::PointerMoved(from), button(from, true)],
+                vec![egui::Event::PointerMoved(to(15.0))],
+                vec![egui::Event::PointerMoved(to(30.0))],
+                vec![egui::Event::PointerMoved(to(45.0)), button(to(45.0), false)],
+                vec![egui::Event::PointerGone],
+            ]
+        }
+        let (ctx, mut app) = accessible_app("equalizer-swipe");
+        app.settings.settings_search_in_topbar = false;
+        app.settings.eq_on = true;
+        let width = 360.0;
+        let moved = |app: &mut App, from: egui::Pos2| {
+            app.actions.clear();
+            for events in drag(from) {
+                view_frame_sized(
+                    &ctx,
+                    app,
+                    events,
+                    crate::ui::settings::show,
+                    egui::vec2(width, 3000.0),
                 );
             }
-            for (a, first) in rects.iter().enumerate() {
-                for second in &rects[a + 1..] {
-                    assert!(!first.intersects(*second), "{width}: {first:?} {second:?}");
-                }
-            }
+            app.actions
+                .iter()
+                .any(|action| matches!(action, Action::SetEqBand(..) | Action::SetEqPreamp(_)))
+        };
+        for phone in [true, false] {
+            app.phone = phone;
+            let labels = equalizer_labels(&ctx, &mut app, width);
+            let (one, two) = (labels[1].1, labels[2].1);
+            // Halfway up the sliders, over the track and between two.
+            let y = one.top() - 60.0;
+            let track = egui::pos2(one.center().x, y);
+            let between = egui::pos2((one.center().x + two.center().x) / 2.0, y);
+            assert!(moved(&mut app, track), "on its track, phone {phone}");
+            assert_eq!(
+                moved(&mut app, between),
+                !phone,
+                "between two, phone {phone}"
+            );
         }
         app.backend.shutdown();
     }

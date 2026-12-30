@@ -7527,12 +7527,17 @@ msgstr "Tutte le playlist nel cestino sono in fase di ripristino, quindi non c�
 msgid "No answer about moving “{name}” to the recycling bin, so it stays in the Library. Try again later."
 msgstr "Nessuna risposta sullo spostamento di “{name}” nel cestino, quindi resta nella Libreria. Riprova più tardi."
 
-#. Translators: A playlist was to be put back from the recycling bin
-#: src/app.rs:10377
-msgid "No answer about restoring “{name}”. Try again later."
-msgstr "Nessuna risposta sul ripristino di “{name}”. Riprova più tardi."
-
 #. Translators: What the setting Device name is, on a phone.
 #: src/ui/settings.rs:1094
 msgid "How this phone appears in Spotify Connect."
 msgstr "Come appare questo telefono in Spotify Connect."
+
+#. Translators: A playlist was to be deleted, or taken out of the
+#: src/app.rs:10208
+msgid "Still waiting for an answer about moving “{name}” to the recycling bin."
+msgstr "Si attende ancora una risposta sullo spostamento di “{name}” nel cestino."
+
+#. Translators: A playlist was to be put back from the recycling bin
+#: src/app.rs:10439
+msgid "No answer yet about restoring “{name}”. Restore can be tried again once one comes."
+msgstr "Ancora nessuna risposta sul ripristino di “{name}”. Potrai riprovare appena arriva."

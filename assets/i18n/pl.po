@@ -7554,12 +7554,17 @@ msgstr "Wszystkie playlisty w koszu są przywracane, więc na razie nie ma czego
 msgid "No answer about moving “{name}” to the recycling bin, so it stays in the Library. Try again later."
 msgstr "Brak odpowiedzi w sprawie przeniesienia „{name}” do kosza, więc playlista zostaje w Bibliotece. Spróbuj ponownie później."
 
-#. Translators: A playlist was to be put back from the recycling bin
-#: src/app.rs:10377
-msgid "No answer about restoring “{name}”. Try again later."
-msgstr "Brak odpowiedzi w sprawie przywrócenia „{name}”. Spróbuj ponownie później."
-
 #. Translators: What the setting Device name is, on a phone.
 #: src/ui/settings.rs:1094
 msgid "How this phone appears in Spotify Connect."
 msgstr "Jak ten telefon jest widoczny w Spotify Connect."
+
+#. Translators: A playlist was to be deleted, or taken out of the
+#: src/app.rs:10208
+msgid "Still waiting for an answer about moving “{name}” to the recycling bin."
+msgstr "Nadal czekamy na odpowiedź w sprawie przeniesienia „{name}” do kosza."
+
+#. Translators: A playlist was to be put back from the recycling bin
+#: src/app.rs:10439
+msgid "No answer yet about restoring “{name}”. Restore can be tried again once one comes."
+msgstr "Nadal brak odpowiedzi w sprawie przywrócenia „{name}”. Gdy nadejdzie, można spróbować ponownie."

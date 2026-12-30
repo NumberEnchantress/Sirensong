@@ -7433,12 +7433,17 @@ msgstr "휴지통의 모든 플레이리스트를 복원하는 중이라 아직 
 msgid "No answer about moving “{name}” to the recycling bin, so it stays in the Library. Try again later."
 msgstr "‘{name}’을(를) 휴지통으로 옮기는 응답이 없어 라이브러리에 그대로 둡니다. 나중에 다시 시도하세요."
 
-#. Translators: A playlist was to be put back from the recycling bin
-#: src/app.rs:10377
-msgid "No answer about restoring “{name}”. Try again later."
-msgstr "‘{name}’ 복원에 대한 응답이 없습니다. 나중에 다시 시도하세요."
-
 #. Translators: What the setting Device name is, on a phone.
 #: src/ui/settings.rs:1094
 msgid "How this phone appears in Spotify Connect."
 msgstr "Spotify Connect에서 이 휴대폰이 표시되는 이름입니다."
+
+#. Translators: A playlist was to be deleted, or taken out of the
+#: src/app.rs:10208
+msgid "Still waiting for an answer about moving “{name}” to the recycling bin."
+msgstr "‘{name}’을(를) 휴지통으로 옮기는 것에 대한 응답을 아직 기다리고 있습니다."
+
+#. Translators: A playlist was to be put back from the recycling bin
+#: src/app.rs:10439
+msgid "No answer yet about restoring “{name}”. Restore can be tried again once one comes."
+msgstr "‘{name}’ 복원에 대한 응답이 아직 없습니다. 응답이 오면 다시 복원할 수 있습니다."

@@ -478,6 +478,8 @@ pub enum ApiRequest {
     /// of the library. Answered as `PlaylistFollowChanged`, or as
     /// `PlaylistNotRecycled` when no copy could be kept.
     RecyclePlaylist {
+        /// Numbers the request; its answer comes as `BinAnswer` with it.
+        request: u64,
         /// The new copy's key: its file name in the account's bin.
         key: String,
         /// Carries the account whose library the playlist is in; a backend
@@ -491,6 +493,8 @@ pub enum ApiRequest {
     /// Follows a playlist in the recycling bin again, or goes on making it
     /// again as a new one when that began. Refused for another account.
     RestoreFromBin {
+        /// Numbers the request; its answer comes as `BinAnswer` with it.
+        request: u64,
         key: String,
         /// The playlist's id, for routing.
         id: String,
@@ -499,6 +503,8 @@ pub enum ApiRequest {
     /// Makes a playlist in the recycling bin again as a new one. Refused
     /// for another account.
     RecreateFromBin {
+        /// Numbers the request; its answer comes as `BinAnswer` with it.
+        request: u64,
         key: String,
         account: String,
     },
@@ -788,6 +794,12 @@ pub enum ApiResponse {
     BinRecreated {
         key: String,
         result: ApiResult<crate::recycle_bin::Recreated>,
+    },
+    /// The answer to the recycling bin request numbered `request`, so it
+    /// settles only that request's wait (round 178).
+    BinAnswer {
+        request: u64,
+        answer: Box<ApiResponse>,
     },
     SavedTracks {
         offset: u32,
@@ -2630,6 +2642,10 @@ struct Worker {
     receiver_discovery: Option<tokio::task::JoinHandle<()>>,
     background_session: Arc<tokio::sync::Semaphore>,
     art: ArtLoader,
+    /// What the recycling bin's requests going on now hold: their copies'
+    /// keys, and the playlists going in. A second request for one of them
+    /// is refused until the first is done (round 178).
+    bin_busy: BinBusy,
     events: std::sync::mpsc::Sender<Event>,
     commands: mpsc::UnboundedSender<Command>,
     waker: Waker,
@@ -2781,6 +2797,7 @@ impl Worker {
             http,
             friend_names: Arc::default(),
             art,
+            bin_busy: BinBusy::default(),
             events,
             commands,
             waker,
@@ -6501,12 +6518,23 @@ impl Worker {
         let commands = self.commands.clone();
         let mut session = self.session.subscribe();
         let generation = *session.borrow_and_update();
-        let bin = is_bin_request(&request).then(|| (self.dirs.clone(), self.art.clone()));
+        let bin = is_bin_request(&request).then(|| {
+            (
+                self.dirs.clone(),
+                self.art.clone(),
+                self.bin_busy.claim(&request),
+            )
+        });
         tokio::spawn(async move {
             let (response, expired) = tokio::select! {
                 _ = session.changed() => return,
                 result = async {
-                    if let Some((dirs, art)) = bin {
+                    if let Some((dirs, art, claim)) = bin {
+                        let number = bin_request_number(&request);
+                        // Held until this one is done, or dropped with it.
+                        let Some(_claim) = claim else {
+                            return (bin_refusal(number, &request), Vec::new());
+                        };
                         let route = BinRoute {
                             api: &api,
                             made_for_you: &made_for_you,
@@ -6519,7 +6547,7 @@ impl Worker {
                         };
                         let response = bin_request(&route, &dirs, api.account(), request).await;
                         let expired = route.expired.into_inner().unwrap_or_default();
-                        return (response, expired);
+                        return (bin_answer(number, response), expired);
                     }
                     if let Some(soloist) = soloist && let Some(response) = soloist.dispatch(&request).await {
                         // Soloist describes only the first songs of its
@@ -6607,13 +6635,20 @@ impl Worker {
         let dirs = self.dirs.clone();
         let events = self.events.clone();
         let waker = self.waker.clone();
+        let claim = self.bin_busy.claim(&request);
         tokio::spawn(async move {
+            let number = bin_request_number(&request);
+            let Some(_claim) = claim else {
+                let _ = events.send(Event::Api(Box::new(bin_refusal(number, &request))));
+                waker.wake();
+                return;
+            };
             let (account, entry) = match &request {
                 ApiRequest::RecyclePlaylist { entry, .. } => {
                     (entry.account.clone(), Some(entry.as_ref().clone()))
                 }
                 ApiRequest::RestoreFromBin { key, account, .. }
-                | ApiRequest::RecreateFromBin { key, account } => {
+                | ApiRequest::RecreateFromBin { key, account, .. } => {
                     let dir = dirs.recycle_bin_dir(account);
                     let key = key.clone();
                     let entry = tokio::task::spawn_blocking(move || {
@@ -6629,7 +6664,7 @@ impl Worker {
             let signed_in = (!account.is_empty()).then(|| AccountId::new(account));
             let route = DemoBinRoute { entry };
             let response = bin_request(&route, &dirs, signed_in, request).await;
-            let _ = events.send(Event::Api(Box::new(response)));
+            let _ = events.send(Event::Api(Box::new(bin_answer(number, response))));
             waker.wake();
         });
     }
@@ -6748,18 +6783,111 @@ fn is_bin_request(request: &ApiRequest) -> bool {
     )
 }
 
+/// The number a recycling bin request carries; 0 for any other.
+fn bin_request_number(request: &ApiRequest) -> u64 {
+    match request {
+        ApiRequest::RecyclePlaylist { request, .. }
+        | ApiRequest::RestoreFromBin { request, .. }
+        | ApiRequest::RecreateFromBin { request, .. } => *request,
+        _ => 0,
+    }
+}
+
+/// What a recycling bin request holds while it goes on: the copy's key,
+/// and for a playlist going in, the playlist too.
+fn bin_holds(request: &ApiRequest) -> Vec<String> {
+    match request {
+        ApiRequest::RecyclePlaylist { key, entry, .. } => {
+            vec![format!("copy:{key}"), format!("playlist:{}", entry.id)]
+        }
+        ApiRequest::RestoreFromBin { key, .. } | ApiRequest::RecreateFromBin { key, .. } => {
+            vec![format!("copy:{key}")]
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// A recycling bin request's answer, with its number.
+fn bin_answer(request: u64, answer: ApiResponse) -> ApiResponse {
+    ApiResponse::BinAnswer {
+        request,
+        answer: Box::new(answer),
+    }
+}
+
+/// The answer to a recycling bin request refused because an earlier one
+/// for the same copy or playlist is still going: nothing was done.
+fn bin_refusal(number: u64, request: &ApiRequest) -> ApiResponse {
+    let answer = match request {
+        ApiRequest::RecyclePlaylist { entry, .. } => ApiResponse::PlaylistNotRecycled {
+            id: entry.id.clone(),
+            error: ApiError::Busy.to_string(),
+        },
+        ApiRequest::RestoreFromBin { key, .. } => ApiResponse::BinRestored {
+            key: key.clone(),
+            result: Err(ApiError::Busy),
+        },
+        ApiRequest::RecreateFromBin { key, .. } => ApiResponse::BinRecreated {
+            key: key.clone(),
+            result: Err(ApiError::Busy),
+        },
+        request => unreachable!("not a recycling bin request: {request:?}"),
+    };
+    bin_answer(number, answer)
+}
+
+/// The recycling bin requests going on now, by what each holds, so two
+/// for one copy or one playlist never run at once (round 178): one copy
+/// restored twice would make two playlists, or add its songs twice.
+#[derive(Clone, Default)]
+struct BinBusy(Arc<std::sync::Mutex<std::collections::HashSet<String>>>);
+
+impl BinBusy {
+    /// Holds what `request` needs, or `None` when an earlier request holds
+    /// any of it.
+    fn claim(&self, request: &ApiRequest) -> Option<BinClaim> {
+        let holds = bin_holds(request);
+        let mut busy = self
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if holds.iter().any(|held| busy.contains(held)) {
+            return None;
+        }
+        busy.extend(holds.iter().cloned());
+        Some(BinClaim {
+            busy: self.clone(),
+            holds,
+        })
+    }
+}
+
+/// What one recycling bin request holds; let go when it is dropped, as when
+/// the request is done or cancelled.
+struct BinClaim {
+    busy: BinBusy,
+    holds: Vec<String>,
+}
+
+impl Drop for BinClaim {
+    fn drop(&mut self) {
+        let mut busy = self
+            .busy
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        for held in &self.holds {
+            busy.remove(held);
+        }
+    }
+}
+
 /// Whether an event is the answer to a recycling bin request, which the
 /// demo gives while offline.
 pub(crate) fn demo_bin_answer(event: &Event) -> bool {
     matches!(
         event,
-        Event::Api(response) if matches!(
-            response.as_ref(),
-            ApiResponse::PlaylistFollowChanged { .. }
-                | ApiResponse::PlaylistNotRecycled { .. }
-                | ApiResponse::BinRestored { .. }
-                | ApiResponse::BinRecreated { .. }
-        )
+        Event::Api(response) if matches!(response.as_ref(), ApiResponse::BinAnswer { .. })
     )
 }
 
@@ -6882,6 +7010,7 @@ async fn bin_request(
             entry,
             snapshot_id,
             listed,
+            ..
         } => {
             if !signed_in(&entry.account) {
                 return ApiResponse::PlaylistNotRecycled {
@@ -6909,7 +7038,7 @@ async fn bin_request(
             }
             crate::recycle_bin::restore(route, &dirs.recycle_bin_dir(&account), key, &account).await
         }
-        ApiRequest::RecreateFromBin { key, account } => {
+        ApiRequest::RecreateFromBin { key, account, .. } => {
             if !signed_in(&account) {
                 return ApiResponse::BinRecreated {
                     key,
@@ -12921,6 +13050,66 @@ mod cover_routing_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Round 178 review: two recycling bin requests for one copy, or for
+    /// one playlist going in, never run at once. The second is refused at
+    /// once, under its own number, with nothing asked of Spotify; once the
+    /// first is done or dropped, the copy can be asked for again.
+    #[test]
+    fn a_second_bin_request_for_one_copy_is_refused_while_the_first_goes_on() {
+        let busy = BinBusy::default();
+        let restore = |request: u64, key: &str| ApiRequest::RestoreFromBin {
+            request,
+            key: key.into(),
+            id: "c".into(),
+            account: "alice".into(),
+        };
+        let recycle = |request: u64, key: &str| ApiRequest::RecyclePlaylist {
+            request,
+            key: key.into(),
+            entry: Box::new(crate::recycle_bin::Entry {
+                id: "p".into(),
+                account: "alice".into(),
+                ..Default::default()
+            }),
+            snapshot_id: None,
+            listed: true,
+        };
+        let first = busy.claim(&restore(1, "c-1")).expect("the first goes");
+        assert!(busy.claim(&restore(2, "c-1")).is_none());
+        let remake = ApiRequest::RecreateFromBin {
+            request: 3,
+            key: "c-1".into(),
+            account: "alice".into(),
+        };
+        assert!(busy.claim(&remake).is_none());
+        let other = busy.claim(&restore(4, "d-1")).expect("another copy goes");
+        // One playlist going in twice, each with its own new copy.
+        let going = busy.claim(&recycle(5, "p-1")).expect("the first goes");
+        assert!(busy.claim(&recycle(6, "p-2")).is_none());
+
+        let ApiResponse::BinAnswer { request, answer } = bin_refusal(2, &restore(2, "c-1")) else {
+            panic!("numbered");
+        };
+        assert_eq!(request, 2);
+        assert!(matches!(
+            *answer,
+            ApiResponse::BinRestored { ref key, result: Err(ApiError::Busy) } if key == "c-1"
+        ));
+        let ApiResponse::BinAnswer { request, answer } = bin_refusal(6, &recycle(6, "p-2")) else {
+            panic!("numbered");
+        };
+        assert_eq!(request, 6);
+        assert!(matches!(*answer, ApiResponse::PlaylistNotRecycled { ref id, .. } if id == "p"));
+
+        drop(first);
+        assert!(
+            busy.claim(&restore(7, "c-1")).is_some(),
+            "the first is done"
+        );
+        drop((other, going));
+        assert!(busy.claim(&recycle(8, "p-3")).is_some());
+    }
 
     /// Picked songs are copied under their own names; a song already there
     /// at the same size is not copied again, another song of the same name

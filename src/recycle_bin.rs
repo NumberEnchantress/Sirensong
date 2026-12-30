@@ -477,7 +477,8 @@ fn surely_not_done(error: &ApiError) -> bool {
         ApiError::NotSignedIn
         | ApiError::RateLimited
         | ApiError::QuotaExhausted
-        | ApiError::SignInExpired { .. } => true,
+        | ApiError::SignInExpired { .. }
+        | ApiError::Busy => true,
         ApiError::Network(_) | ApiError::Decode(_) => false,
     }
 }

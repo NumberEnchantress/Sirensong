@@ -7562,12 +7562,17 @@ msgstr "Усі плейлисти в кошику зараз відновлюю�
 msgid "No answer about moving “{name}” to the recycling bin, so it stays in the Library. Try again later."
 msgstr "Немає відповіді щодо переміщення «{name}» до кошика, тож плейлист залишається в Бібліотеці. Спробуйте пізніше."
 
-#. Translators: A playlist was to be put back from the recycling bin
-#: src/app.rs:10377
-msgid "No answer about restoring “{name}”. Try again later."
-msgstr "Немає відповіді щодо відновлення «{name}». Спробуйте пізніше."
-
 #. Translators: What the setting Device name is, on a phone.
 #: src/ui/settings.rs:1094
 msgid "How this phone appears in Spotify Connect."
 msgstr "Як цей телефон відображається в Spotify Connect."
+
+#. Translators: A playlist was to be deleted, or taken out of the
+#: src/app.rs:10208
+msgid "Still waiting for an answer about moving “{name}” to the recycling bin."
+msgstr "Досі чекаємо на відповідь щодо переміщення «{name}» до кошика."
+
+#. Translators: A playlist was to be put back from the recycling bin
+#: src/app.rs:10439
+msgid "No answer yet about restoring “{name}”. Restore can be tried again once one comes."
+msgstr "Ще немає відповіді щодо відновлення «{name}». Спробувати знову можна буде, щойно вона надійде."

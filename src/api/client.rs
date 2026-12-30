@@ -66,6 +66,10 @@ pub enum ApiError {
     Network(String),
     #[error("unexpected response from Spotify: {0}")]
     Decode(String),
+    /// Refused here, before asking Spotify: an earlier recycling bin
+    /// request for the same playlist is still going (round 178).
+    #[error("an earlier request for this playlist is still going")]
+    Busy,
 }
 
 impl ApiError {

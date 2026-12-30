@@ -115,7 +115,7 @@ const BACKGROUND_QUIET: Duration = Duration::from_secs(1);
 /// How long a playlist going into the recycling bin, or one being put
 /// back, waits for its answer before its row comes back with an error
 /// (round 178). An answer that comes later is still taken.
-const BIN_ANSWER_WAIT: Duration = Duration::from_secs(90);
+pub(crate) const BIN_ANSWER_WAIT: Duration = Duration::from_secs(90);
 
 /// A recycling bin request waiting for its answer.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -129,6 +129,8 @@ enum BinWait {
 /// A playlist on its way into the recycling bin.
 #[derive(Clone, Debug)]
 struct Recycling {
+    /// The request's number: only its answer settles it.
+    request: u64,
     /// Whether it is the listener's own.
     owned: bool,
     /// How it shows in the bin until the bin is read.
@@ -137,6 +139,19 @@ struct Recycling {
     listed: Option<Playlist>,
     /// No answer came in time, so the Library shows it again.
     late: bool,
+}
+
+/// A copy in the recycling bin being put back.
+#[derive(Clone, Debug)]
+pub(crate) struct Restoring {
+    /// The request's number: only its answer settles it.
+    request: u64,
+    /// How it showed when asked: its color and folder place survive a
+    /// read of the bin before the answer.
+    shown: crate::recycle_bin::Shown,
+    /// No answer came in time. It is still waited for, and no second
+    /// request goes out until it comes (round 178).
+    pub(crate) late: bool,
 }
 /// Between two reads for a playlist kept whole, so they never crowd out
 /// what the listener asks for.
@@ -894,15 +909,15 @@ pub struct App {
     recycle_bin_generation: u64,
     /// Playlists on their way into the recycling bin, by id.
     recycling: HashMap<String, Recycling>,
-    /// When each recycling bin request still unanswered was asked.
-    bin_waits: HashMap<BinWait, Instant>,
-    /// Puts back that waited too long for an answer: their rows offer
-    /// Restore again, and an answer that still comes is taken.
-    late_restores: HashMap<String, crate::recycle_bin::Shown>,
-    /// Copies in the recycling bin being put back, by key, with how each
-    /// showed when asked: its color and folder place survive a read of
-    /// the bin before the answer.
-    pub(crate) restoring: HashMap<String, crate::recycle_bin::Shown>,
+    /// The last recycling bin request's number.
+    bin_requests_asked: u64,
+    /// Each recycling bin request not yet due, by its number: what it is
+    /// and when it was asked.
+    bin_waits: HashMap<u64, (BinWait, Instant)>,
+    /// Copies in the recycling bin being put back, by key, also those that
+    /// waited too long: an answer that still comes is taken, and none is
+    /// asked for again until it does.
+    pub(crate) restoring: HashMap<String, Restoring>,
     /// Turning off Keep forever, waiting for the count of old copies it
     /// would take.
     asking_bin_prune: bool,
@@ -2025,8 +2040,8 @@ impl App {
             recycle_bin: Vec::new(),
             recycle_bin_generation: 0,
             recycling: HashMap::new(),
+            bin_requests_asked: 0,
             bin_waits: HashMap::new(),
-            late_restores: HashMap::new(),
             restoring: HashMap::new(),
             asking_bin_prune: false,
             live_snapshots: HashMap::new(),
@@ -6027,7 +6042,6 @@ impl App {
         self.recycling.clear();
         self.restoring.clear();
         self.bin_waits.clear();
-        self.late_restores.clear();
         self.asking_bin_prune = false;
         self.live_snapshots.clear();
         self.toasts.retain(|toast| {
@@ -10132,12 +10146,7 @@ impl App {
     /// Copies no prune may take: those being put back, and the one a
     /// Restore as a new playlist question is open for.
     fn bin_keep(&self) -> Vec<String> {
-        let mut keep: Vec<String> = self
-            .restoring
-            .keys()
-            .chain(self.late_restores.keys())
-            .cloned()
-            .collect();
+        let mut keep: Vec<String> = self.restoring.keys().cloned().collect();
         if let Some(Dialog::RestoreAsNew { key, .. }) = &self.dialog {
             keep.push(key.clone());
         }
@@ -10183,7 +10192,26 @@ impl App {
     /// backend keeps a copy first and takes nothing out without one.
     /// `owned_hint` is what the question before it said, for a playlist
     /// listed nowhere here.
-    fn recycle_playlist(&mut self, id: String, owned_hint: bool) {
+    /// `false` when it is already on its way, and nothing is asked again:
+    /// a second copy, and a second removal, would race the first.
+    fn recycle_playlist(&mut self, id: String, owned_hint: bool) -> bool {
+        if let Some(recycling) = self.recycling.get(&id) {
+            if recycling.late {
+                let name =
+                    crate::vacuum::gate::playlist(&id, None, &recycling.shown.name).into_owned();
+                self.toast_error(
+                    // Translators: A playlist was to be deleted, or taken out of the
+                    // Library, again while the answer to the first time is still
+                    // awaited. {name} is a playlist name.
+                    gettext(
+                        self.locale,
+                        "Still waiting for an answer about moving “{name}” to the recycling bin.",
+                    )
+                    .replace("{name}", &name),
+                );
+            }
+            return false;
+        }
         let uri = format!("spotify:playlist:{id}");
         // With nobody signed in the backend keeps nothing and takes
         // nothing out, and says so.
@@ -10223,11 +10251,13 @@ impl App {
         // stand in for reading the songs.
         let snapshot_id = self.live_snapshots.get(&id).cloned();
         let was_listed = listed.is_some();
+        let request = self.next_bin_request();
         self.bin_waits
-            .insert(BinWait::Recycle(id.clone()), Instant::now());
+            .insert(request, (BinWait::Recycle(id.clone()), Instant::now()));
         self.recycling.insert(
             id,
             Recycling {
+                request,
                 owned,
                 shown: crate::recycle_bin::Shown::of(&key, &entry),
                 listed,
@@ -10235,11 +10265,19 @@ impl App {
             },
         );
         self.backend.api(ApiRequest::RecyclePlaylist {
+            request,
             key,
             entry: Box::new(entry),
             snapshot_id,
             listed: was_listed,
         });
+        true
+    }
+
+    /// Numbers a new recycling bin request.
+    fn next_bin_request(&mut self) -> u64 {
+        self.bin_requests_asked += 1;
+        self.bin_requests_asked
     }
 
     /// A playlist back from the recycling bin goes where it was: after the
@@ -10303,40 +10341,56 @@ impl App {
         self.place_restored(&playlist.uri, &shown.place)
     }
 
-    /// The copy an answer to a put back is for: one waiting, or one that
-    /// waited too long and is still taken.
-    fn waited_restore(&mut self, key: &str) -> Option<crate::recycle_bin::Shown> {
-        self.bin_waits.remove(&BinWait::Restore(key.to_string()));
-        self.restoring
-            .remove(key)
-            .or_else(|| self.late_restores.remove(key))
+    /// The copy an answer to the put back numbered `request` is for: one
+    /// waiting, or one that waited too long and is still taken. An answer
+    /// to another request, as one refused for being a second, settles
+    /// nothing.
+    fn waited_restore(&mut self, request: u64, key: &str) -> Option<crate::recycle_bin::Shown> {
+        if self.restoring.get(key)?.request != request {
+            return None;
+        }
+        self.bin_waits.remove(&request);
+        self.restoring.remove(key).map(|restoring| restoring.shown)
     }
 
-    /// A copy being put back: its row says so until the answer, or until
-    /// it waited too long.
-    fn ask_restore(&mut self, key: &str, shown: crate::recycle_bin::Shown) {
-        self.late_restores.remove(key);
+    /// A copy being put back: its row says so until the answer, also after
+    /// it waited too long. Returns the request's number.
+    pub(crate) fn ask_restore(&mut self, key: &str, shown: crate::recycle_bin::Shown) -> u64 {
+        let request = self.next_bin_request();
         self.bin_waits
-            .insert(BinWait::Restore(key.to_string()), Instant::now());
-        self.restoring.insert(key.to_string(), shown);
+            .insert(request, (BinWait::Restore(key.to_string()), Instant::now()));
+        self.restoring.insert(
+            key.to_string(),
+            Restoring {
+                request,
+                shown,
+                late: false,
+            },
+        );
+        request
     }
 
     /// Recycling bin requests unanswered for too long come back with an
     /// error: a playlist on its way into the bin is listed again, and a
     /// copy being put back offers Restore again. Returns how long until the
     /// next one is due.
-    fn expire_bin_waits(&mut self, now: Instant) -> Option<Duration> {
-        let due: Vec<BinWait> = self
+    pub(crate) fn expire_bin_waits(&mut self, now: Instant) -> Option<Duration> {
+        let mut due: Vec<(u64, BinWait)> = self
             .bin_waits
             .iter()
-            .filter(|(_, asked)| now.saturating_duration_since(**asked) >= BIN_ANSWER_WAIT)
-            .map(|(wait, _)| wait.clone())
+            .filter(|(_, (_, asked))| now.saturating_duration_since(*asked) >= BIN_ANSWER_WAIT)
+            .map(|(request, (wait, _))| (*request, wait.clone()))
             .collect();
-        for wait in due {
-            self.bin_waits.remove(&wait);
+        due.sort_by_key(|(request, _)| *request);
+        for (request, wait) in due {
+            self.bin_waits.remove(&request);
             match wait {
                 BinWait::Recycle(id) => {
-                    let Some(recycling) = self.recycling.get_mut(&id) else {
+                    let Some(recycling) = self
+                        .recycling
+                        .get_mut(&id)
+                        .filter(|recycling| recycling.request == request && !recycling.late)
+                    else {
                         continue;
                     };
                     recycling.late = true;
@@ -10365,18 +10419,24 @@ impl App {
                     );
                 }
                 BinWait::Restore(key) => {
-                    let Some(shown) = self.restoring.remove(&key) else {
+                    let Some(restoring) = self
+                        .restoring
+                        .get_mut(&key)
+                        .filter(|restoring| restoring.request == request && !restoring.late)
+                    else {
                         continue;
                     };
+                    restoring.late = true;
+                    let shown = &restoring.shown;
                     let name =
                         crate::vacuum::gate::playlist(&shown.id, None, &shown.name).into_owned();
-                    self.late_restores.insert(key, shown);
                     self.toast_error(
                         // Translators: A playlist was to be put back from the recycling bin
-                        // and no answer came in time. {name} is a playlist name.
+                        // and no answer came in time. It is still waited for, and Restore
+                        // can be chosen again once it comes. {name} is a playlist name.
                         gettext(
                             self.locale,
-                            "No answer about restoring “{name}”. Try again later.",
+                            "No answer yet about restoring “{name}”. Restore can be tried again once one comes.",
                         )
                         .replace("{name}", &name),
                     );
@@ -10385,14 +10445,19 @@ impl App {
         }
         self.bin_waits
             .values()
-            .map(|asked| BIN_ANSWER_WAIT.saturating_sub(now.saturating_duration_since(*asked)))
+            .map(|(_, asked)| BIN_ANSWER_WAIT.saturating_sub(now.saturating_duration_since(*asked)))
             .min()
     }
 
-    fn answered_restore(&mut self, key: String, result: crate::backend::ApiResult<Playlist>) {
+    fn answered_restore(
+        &mut self,
+        request: u64,
+        key: String,
+        result: crate::backend::ApiResult<Playlist>,
+    ) {
         // An answer for a put back nobody here is waiting on, as for an
         // account since signed out, changes nothing.
-        let Some(shown) = self.waited_restore(&key) else {
+        let Some(shown) = self.waited_restore(request, &key) else {
             return;
         };
         // As it showed when asked: a read of the bin since may have left
@@ -10432,10 +10497,11 @@ impl App {
 
     fn answered_recreate(
         &mut self,
+        request: u64,
         key: String,
         result: crate::backend::ApiResult<crate::recycle_bin::Recreated>,
     ) {
-        let Some(shown) = self.waited_restore(&key) else {
+        let Some(shown) = self.waited_restore(request, &key) else {
             return;
         };
         let shown = Some(shown);
@@ -10494,6 +10560,165 @@ impl App {
                     .replace("{error}", &error.to_string()),
             ),
         }
+    }
+
+    /// The answer to the recycling bin request numbered `request`. It
+    /// settles only that request's wait: an answer to another, as one
+    /// refused for being a second, or one for an account since signed out,
+    /// changes nothing (round 178).
+    fn answered_bin(&mut self, request: u64, answer: ApiResponse) {
+        let recycles = |app: &Self, id: &str| {
+            app.recycling
+                .get(id)
+                .is_some_and(|recycling| recycling.request == request)
+        };
+        match answer {
+            ApiResponse::PlaylistFollowChanged {
+                id,
+                followed,
+                result,
+            } => {
+                if recycles(self, &id) {
+                    self.follow_changed(id, followed, result, Some(request));
+                }
+            }
+            ApiResponse::PlaylistNotRecycled { id, error } => {
+                if recycles(self, &id) {
+                    self.not_recycled(request, id, &error);
+                }
+            }
+            ApiResponse::BinRestored { key, result } => self.answered_restore(request, key, result),
+            ApiResponse::BinRecreated { key, result } => {
+                self.answered_recreate(request, key, result);
+            }
+            _ => {}
+        }
+    }
+
+    /// Spotify followed or unfollowed a playlist; `recycle` is the number of
+    /// the request putting it in the recycling bin, when this is its answer.
+    fn follow_changed(
+        &mut self,
+        id: String,
+        followed: bool,
+        result: crate::backend::ApiResult<()>,
+        recycle: Option<u64>,
+    ) {
+        match self.answered_follow(&id, result) {
+            Ok(()) => {
+                if let Some(request) = recycle {
+                    self.bin_waits.remove(&request);
+                }
+                // Listed again when no answer came in time: out once more.
+                if recycle.is_some()
+                    && !followed
+                    && self
+                        .recycling
+                        .get(&id)
+                        .is_some_and(|recycling| recycling.late)
+                {
+                    self.edit_playlists(PlaylistEdit {
+                        uri: format!("spotify:playlist:{id}"),
+                        added: None,
+                        settled_by: None,
+                    });
+                }
+                self.settle_playlist_edit(&format!("spotify:playlist:{id}"), true);
+                self.saved
+                    .insert(format!("spotify:playlist:{id}"), followed);
+                let recycled = if recycle.is_some() && !followed {
+                    self.recycling.remove(&id)
+                } else {
+                    None
+                };
+                if let Some(Recycling { shown, .. }) = recycled {
+                    // In the bin at once, so Undo knows its place and
+                    // color; the read after has its cover.
+                    let key = shown.key.clone();
+                    self.recycle_bin.retain(|held| held.key != key);
+                    self.recycle_bin.insert(0, shown);
+                    self.load_recycle_bin();
+                    self.push_toast(Toast {
+                        // Translators: Shown when a playlist was deleted or taken
+                        // out of the Library. Sirensong keeps a copy, which Undo
+                        // puts back.
+                        message: gettext(self.locale, "Moved to the recycling bin").into_owned(),
+                        kind: ToastKind::Info,
+                        created: Instant::now(),
+                        write: None,
+                        retry: false,
+                        undo: false,
+                        take_back: Some(Box::new(Action::RestoreFromBin(key))),
+                    });
+                } else {
+                    self.toast(if followed {
+                        gettext(self.locale, "Added to Your Library")
+                    } else {
+                        gettext(self.locale, "Removed from Your Library")
+                    });
+                }
+                self.load_playlists();
+                if !followed && matches!(self.page(), Page::Playlist(current) if *current == id) {
+                    self.open(Page::Home);
+                }
+                if !followed
+                    && matches!(self.library_pane_page(), Some(Page::Playlist(current)) if *current == id)
+                {
+                    self.leave_library_page();
+                }
+                if !followed {
+                    self.close_extra_panes_with(&Page::Playlist(id.clone()));
+                }
+            }
+            Err(error) => {
+                if let Some(request) = recycle {
+                    self.bin_waits.remove(&request);
+                    // A copy kept for a removal that may yet have gone
+                    // through stays in the bin.
+                    if self.recycling.remove(&id).is_some() {
+                        self.load_recycle_bin();
+                    }
+                }
+                self.settle_playlist_edit(&format!("spotify:playlist:{id}"), false);
+                self.saved
+                    .insert(format!("spotify:playlist:{id}"), !followed);
+                self.toast_error(
+                    // Translators: {error} is an error message.
+                    gettext(self.locale, "Couldn't update the playlist: {error}")
+                        .replace("{error}", &error.to_string()),
+                );
+            }
+        }
+    }
+
+    /// No copy could be kept for the recycling bin request numbered
+    /// `request`, so the playlist stays.
+    fn not_recycled(&mut self, request: u64, id: String, error: &str) {
+        self.bin_waits.remove(&request);
+        let owned = self
+            .recycling
+            .remove(&id)
+            .is_some_and(|recycling| recycling.owned);
+        let uri = format!("spotify:playlist:{id}");
+        self.settle_playlist_edit(&uri, false);
+        self.saved.insert(uri, true);
+        self.load_playlists();
+        let message = if owned {
+            // Translators: A playlist was not deleted because Sirensong
+            // could not keep a copy of it first. {error} is an error message.
+            gettext(
+                self.locale,
+                "Couldn't keep a copy in the recycling bin, so the playlist wasn't deleted: {error}",
+            )
+        } else {
+            // Translators: A playlist was not taken out of the Library because
+            // Sirensong could not keep a copy of it first. {error} is an error message.
+            gettext(
+                self.locale,
+                "Couldn't keep a copy in the recycling bin, so the playlist wasn't removed: {error}",
+            )
+        };
+        self.toast_error(message.replace("{error}", error));
     }
 
     /// The notice for a playlist back from the recycling bin, saying so
@@ -14358,112 +14583,12 @@ impl App {
                 id,
                 followed,
                 result,
-            } => match self.answered_follow(&id, result) {
-                Ok(()) => {
-                    self.bin_waits.remove(&BinWait::Recycle(id.clone()));
-                    // Listed again when no answer came in time: out once more.
-                    if !followed
-                        && self
-                            .recycling
-                            .get(&id)
-                            .is_some_and(|recycling| recycling.late)
-                    {
-                        self.edit_playlists(PlaylistEdit {
-                            uri: format!("spotify:playlist:{id}"),
-                            added: None,
-                            settled_by: None,
-                        });
-                    }
-                    self.settle_playlist_edit(&format!("spotify:playlist:{id}"), true);
-                    self.saved
-                        .insert(format!("spotify:playlist:{id}"), followed);
-                    if !followed && let Some(Recycling { shown, .. }) = self.recycling.remove(&id) {
-                        // In the bin at once, so Undo knows its place and
-                        // color; the read after has its cover.
-                        let key = shown.key.clone();
-                        self.recycle_bin.retain(|held| held.key != key);
-                        self.recycle_bin.insert(0, shown);
-                        self.load_recycle_bin();
-                        self.push_toast(Toast {
-                            // Translators: Shown when a playlist was deleted or taken
-                            // out of the Library. Sirensong keeps a copy, which Undo
-                            // puts back.
-                            message: gettext(self.locale, "Moved to the recycling bin")
-                                .into_owned(),
-                            kind: ToastKind::Info,
-                            created: Instant::now(),
-                            write: None,
-                            retry: false,
-                            undo: false,
-                            take_back: Some(Box::new(Action::RestoreFromBin(key))),
-                        });
-                    } else {
-                        self.toast(if followed {
-                            gettext(self.locale, "Added to Your Library")
-                        } else {
-                            gettext(self.locale, "Removed from Your Library")
-                        });
-                    }
-                    self.load_playlists();
-                    if !followed && matches!(self.page(), Page::Playlist(current) if *current == id)
-                    {
-                        self.open(Page::Home);
-                    }
-                    if !followed
-                        && matches!(self.library_pane_page(), Some(Page::Playlist(current)) if *current == id)
-                    {
-                        self.leave_library_page();
-                    }
-                    if !followed {
-                        self.close_extra_panes_with(&Page::Playlist(id.clone()));
-                    }
-                }
-                Err(error) => {
-                    self.bin_waits.remove(&BinWait::Recycle(id.clone()));
-                    // A copy kept for a removal that may yet have gone
-                    // through stays in the bin.
-                    if self.recycling.remove(&id).is_some() {
-                        self.load_recycle_bin();
-                    }
-                    self.settle_playlist_edit(&format!("spotify:playlist:{id}"), false);
-                    self.saved
-                        .insert(format!("spotify:playlist:{id}"), !followed);
-                    self.toast_error(
-                        // Translators: {error} is an error message.
-                        gettext(self.locale, "Couldn't update the playlist: {error}")
-                            .replace("{error}", &error.to_string()),
-                    );
-                }
-            },
-            ApiResponse::PlaylistNotRecycled { id, error } => {
-                self.bin_waits.remove(&BinWait::Recycle(id.clone()));
-                let owned = self
-                    .recycling
-                    .remove(&id)
-                    .is_some_and(|recycling| recycling.owned);
-                let uri = format!("spotify:playlist:{id}");
-                self.settle_playlist_edit(&uri, false);
-                self.saved.insert(uri, true);
-                self.load_playlists();
-                let message = if owned {
-                    // Translators: A playlist was not deleted because Sirensong
-                    // could not keep a copy of it first. {error} is an error message.
-                    gettext(
-                        self.locale,
-                        "Couldn't keep a copy in the recycling bin, so the playlist wasn't deleted: {error}",
-                    )
-                } else {
-                    // Translators: A playlist was not taken out of the Library because
-                    // Sirensong could not keep a copy of it first. {error} is an error message.
-                    gettext(
-                        self.locale,
-                        "Couldn't keep a copy in the recycling bin, so the playlist wasn't removed: {error}",
-                    )
-                };
-                self.toast_error(message.replace("{error}", &error));
-            }
-            ApiResponse::BinRestored { key, result } => self.answered_restore(key, result),
-            ApiResponse::BinRecreated { key, result } => self.answered_recreate(key, result),
+            } => self.follow_changed(id, followed, result, None),
+            ApiResponse::BinAnswer { request, answer } => self.answered_bin(request, *answer),
+            // The recycling bin's answers come numbered, as `BinAnswer`.
+            ApiResponse::PlaylistNotRecycled { .. }
+            | ApiResponse::BinRestored { .. }
+            | ApiResponse::BinRecreated { .. } => {}
             ApiResponse::SavedTracks {
                 offset,
                 generation,
@@ -20419,9 +20544,10 @@ impl App {
     fn set_saved(&mut self, uri: String, saved: bool) {
         if uri.starts_with("spotify:playlist:") {
             let id = util::uri_id(&uri).unwrap_or_default().to_string();
-            if !saved {
-                // The copy is made from the listing, so before it goes.
-                self.recycle_playlist(id.clone(), false);
+            // The copy is made from the listing, so before it goes; one
+            // already on its way changes nothing.
+            if !saved && !self.recycle_playlist(id.clone(), false) {
+                return;
             }
             self.saved.insert(uri.clone(), saved);
             // The library list, and every list and menu reading it, shows
@@ -21406,24 +21532,31 @@ impl App {
                 self.dialog = None;
                 let uri = format!("spotify:playlist:{id}");
                 // The copy is made from the listing, so before it goes.
-                self.recycle_playlist(id, owned);
-                self.saved.insert(uri.clone(), false);
-                self.edit_playlists(PlaylistEdit {
-                    uri,
-                    added: None,
-                    settled_by: None,
-                });
+                if self.recycle_playlist(id, owned) {
+                    self.saved.insert(uri.clone(), false);
+                    self.edit_playlists(PlaylistEdit {
+                        uri,
+                        added: None,
+                        settled_by: None,
+                    });
+                }
             }
             Action::RestoreFromBin(key) => {
                 // Put back only for the account signed in, with its color
                 // and folder place as shown now; a notice when it can't be.
+                // Never twice at once, also after no answer came in time:
+                // the first may still be going (round 178).
                 if !self.restoring.contains_key(&key)
                     && let Some((account, shown)) = self.restorable_from_bin(&key)
                 {
                     let id = shown.id.clone();
-                    self.ask_restore(&key, shown);
-                    self.backend
-                        .api(ApiRequest::RestoreFromBin { key, id, account });
+                    let request = self.ask_restore(&key, shown);
+                    self.backend.api(ApiRequest::RestoreFromBin {
+                        request,
+                        key,
+                        id,
+                        account,
+                    });
                 }
             }
             Action::RecreateFromBin(key) => {
@@ -21431,14 +21564,18 @@ impl App {
                 if !self.restoring.contains_key(&key)
                     && let Some((account, shown)) = self.restorable_from_bin(&key)
                 {
-                    self.ask_restore(&key, shown);
-                    self.backend
-                        .api(ApiRequest::RecreateFromBin { key, account });
+                    let request = self.ask_restore(&key, shown);
+                    self.backend.api(ApiRequest::RecreateFromBin {
+                        request,
+                        key,
+                        account,
+                    });
                 }
             }
             Action::DeleteFromBin(keys) => {
                 self.dialog = None;
-                // A copy being put back stays until that is done.
+                // A copy being put back stays until that is done, also one
+                // whose answer is late.
                 let keys: Vec<String> = keys
                     .into_iter()
                     .filter(|key| !self.restoring.contains_key(key))
@@ -28561,11 +28698,15 @@ mod tests {
             "an unconfirmed deletion is not saved"
         );
 
-        app.handle_api(ApiResponse::PlaylistFollowChanged {
-            id: "a".into(),
-            followed: false,
-            result: Ok(()),
-        });
+        app.handle_api(recycled(
+            &app,
+            "a",
+            ApiResponse::PlaylistFollowChanged {
+                id: "a".into(),
+                followed: false,
+                result: Ok(()),
+            },
+        ));
         app.handle_api(ApiResponse::MyPlaylists {
             offset: 0,
             generation: app.library.playlists_generation,
@@ -28676,11 +28817,15 @@ mod tests {
         let ctx = egui::Context::default();
         app.receive_account_caches("alice", 7, cached_playlists(&["a", "b"]), None);
         app.apply(Action::DeletePlaylist("a".into()), &ctx);
-        app.handle_api(ApiResponse::PlaylistFollowChanged {
-            id: "a".into(),
-            followed: false,
-            result: Err(crate::api::ApiError::RateLimited),
-        });
+        app.handle_api(recycled(
+            &app,
+            "a",
+            ApiResponse::PlaylistFollowChanged {
+                id: "a".into(),
+                followed: false,
+                result: Err(crate::api::ApiError::RateLimited),
+            },
+        ));
         assert!(app.library.playlists_edits.is_empty());
         app.load_playlists();
         app.handle_api(ApiResponse::MyPlaylists {
@@ -28689,6 +28834,25 @@ mod tests {
             result: Ok(playlist_page(&["a", "b"], 0, 2)),
         });
         assert_eq!(listed_playlists(&app), playlist_ids(&["a", "b"]));
+    }
+
+    /// A recycling bin answer, as the backend gives it to the request
+    /// numbered `request`.
+    fn bin_answer(request: u64, answer: ApiResponse) -> ApiResponse {
+        ApiResponse::BinAnswer {
+            request,
+            answer: Box::new(answer),
+        }
+    }
+
+    /// The answer to the request putting `id` in the recycling bin.
+    fn recycled(app: &App, id: &str, answer: ApiResponse) -> ApiResponse {
+        bin_answer(app.recycling[id].request, answer)
+    }
+
+    /// The answer to the request putting back the copy under `key`.
+    fn restored(app: &App, key: &str, answer: ApiResponse) -> ApiResponse {
+        bin_answer(app.restoring[key].request, answer)
     }
 
     fn binned(id: &str, folder: Option<&str>) -> crate::recycle_bin::Shown {
@@ -28736,6 +28900,7 @@ mod tests {
                 entry,
                 snapshot_id,
                 listed,
+                ..
             },
         ] = requests.as_slice()
         else {
@@ -28752,11 +28917,15 @@ mod tests {
         assert!(entry.deleted_at > 0);
         let key = key.clone();
 
-        app.handle_api(ApiResponse::PlaylistFollowChanged {
-            id: "a".into(),
-            followed: false,
-            result: Ok(()),
-        });
+        app.handle_api(recycled(
+            &app,
+            "a",
+            ApiResponse::PlaylistFollowChanged {
+                id: "a".into(),
+                followed: false,
+                result: Ok(()),
+            },
+        ));
         let notice = app
             .toasts
             .iter()
@@ -28770,7 +28939,7 @@ mod tests {
         app.apply(undo, &ctx);
         assert!(matches!(
             app.backend.take_bin_requests().as_slice(),
-            [ApiRequest::RestoreFromBin { key: asked, id, account }]
+            [ApiRequest::RestoreFromBin { key: asked, id, account, .. }]
                 if asked == &key && id == "a" && account == "alice"
         ));
         assert!(app.restoring.contains_key(&key));
@@ -28778,8 +28947,7 @@ mod tests {
 
     /// Round 178: a bin request with no answer in time comes back with an
     /// error. A playlist on its way in is listed again, and a copy being
-    /// put back offers Restore again; an answer that comes later still
-    /// counts.
+    /// put back says so; an answer that comes later still counts.
     #[test]
     fn a_bin_request_with_no_answer_comes_back_with_an_error() {
         let mut app = listener_app();
@@ -28822,11 +28990,15 @@ mod tests {
         );
 
         // The answer, late: it is out after all.
-        app.handle_api(ApiResponse::PlaylistFollowChanged {
-            id: "a".into(),
-            followed: false,
-            result: Ok(()),
-        });
+        app.handle_api(recycled(
+            &app,
+            "a",
+            ApiResponse::PlaylistFollowChanged {
+                id: "a".into(),
+                followed: false,
+                result: Ok(()),
+            },
+        ));
         assert_eq!(listed_playlists(&app), playlist_ids(&["b"]));
         assert_eq!(app.saved.get("spotify:playlist:a"), Some(&false));
         assert!(
@@ -28835,7 +29007,8 @@ mod tests {
                 .any(|toast| toast.message == "Moved to the recycling bin")
         );
 
-        // Restoring it with no answer: the row offers Restore again.
+        // Restoring it with no answer: an error, and the row still waits
+        // for the answer.
         app.toasts.clear();
         app.apply(Action::RestoreFromBin(key.clone()), &ctx);
         assert!(app.restoring.contains_key(&key));
@@ -28843,27 +29016,211 @@ mod tests {
         assert!(app.restoring.contains_key(&key), "still asking");
         let restore_due = Instant::now() + BIN_ANSWER_WAIT + Duration::from_secs(1);
         assert_eq!(app.expire_bin_waits(restore_due), None);
-        assert!(!app.restoring.contains_key(&key));
+        assert!(app.restoring[&key].late);
         assert_eq!(
             errors(&app),
-            ["No answer about restoring “Road songs”. Try again later."]
+            [
+                "No answer yet about restoring “Road songs”. Restore can be tried again once one comes."
+            ]
         );
         // Its late answer still puts it back.
-        app.handle_api(ApiResponse::BinRestored {
-            key: key.clone(),
-            result: Ok(Playlist {
-                id: "a".into(),
-                uri: "spotify:playlist:a".into(),
-                name: "Road songs".into(),
-                ..Playlist::default()
-            }),
-        });
+        app.handle_api(restored(
+            &app,
+            &key,
+            ApiResponse::BinRestored {
+                key: key.clone(),
+                result: Ok(Playlist {
+                    id: "a".into(),
+                    uri: "spotify:playlist:a".into(),
+                    name: "Road songs".into(),
+                    ..Playlist::default()
+                }),
+            },
+        ));
         assert!(
             listed_playlists(&app).unwrap().contains(&"a".to_string()),
             "{:?}",
             listed_playlists(&app)
         );
+        assert!(app.restoring.is_empty());
         assert!(app.expire_bin_waits(restore_due).is_none());
+    }
+
+    /// Round 178 review: a copy whose put back had no answer in time is
+    /// not asked for again until that answer comes, by Restore or Restore
+    /// as a new playlist, nor deleted from the bin: the first may still be
+    /// going, and two would make two playlists or add the songs twice. An
+    /// answer settles only its own request, so a late one can't take a
+    /// second try's wait.
+    #[test]
+    fn a_late_restore_is_not_asked_again_and_settles_only_itself() {
+        let mut app = listener_app();
+        let ctx = egui::Context::default();
+        app.recycle_bin = vec![binned("c", None)];
+        app.backend.take_bin_requests();
+        app.apply(Action::RestoreFromBin("c-1".into()), &ctx);
+        let requests = app.backend.take_bin_requests();
+        let [ApiRequest::RestoreFromBin { request: first, .. }] = requests.as_slice() else {
+            panic!("one put back asked for: {requests:?}");
+        };
+        let first = *first;
+        let due = Instant::now() + BIN_ANSWER_WAIT + Duration::from_secs(1);
+        assert_eq!(app.expire_bin_waits(due), None);
+        assert!(app.restoring["c-1"].late);
+
+        // No second request while the first may still be going.
+        app.apply(Action::RestoreFromBin("c-1".into()), &ctx);
+        app.apply(Action::RecreateFromBin("c-1".into()), &ctx);
+        assert!(app.backend.take_bin_requests().is_empty());
+        app.backend.take_bin_commands();
+        app.apply(Action::DeleteFromBin(vec!["c-1".into()]), &ctx);
+        assert!(
+            !app.backend
+                .take_bin_commands()
+                .iter()
+                .any(|command| matches!(command, BinCommand::Delete(_))),
+            "a copy being put back stays"
+        );
+        assert_eq!(app.recycle_bin.len(), 1);
+        assert_eq!(app.bin_keep(), ["c-1"], "and no prune takes it");
+
+        // An answer to another request, as one refused for being a second,
+        // settles nothing.
+        app.handle_api(bin_answer(
+            first + 1,
+            ApiResponse::BinRestored {
+                key: "c-1".into(),
+                result: Err(crate::api::ApiError::Busy),
+            },
+        ));
+        assert!(app.restoring.contains_key("c-1"));
+        assert!(
+            app.toasts
+                .iter()
+                .all(|toast| !toast.message.starts_with("Couldn't"))
+        );
+
+        // Its own answer, late: a failure, so Restore can be tried again.
+        app.handle_api(bin_answer(
+            first,
+            ApiResponse::BinRestored {
+                key: "c-1".into(),
+                result: Err(crate::api::ApiError::Network("reset".into())),
+            },
+        ));
+        assert!(app.restoring.is_empty());
+        app.apply(Action::RestoreFromBin("c-1".into()), &ctx);
+        let requests = app.backend.take_bin_requests();
+        let [
+            ApiRequest::RestoreFromBin {
+                request: second, ..
+            },
+        ] = requests.as_slice()
+        else {
+            panic!("asked again: {requests:?}");
+        };
+        let second = *second;
+        assert_ne!(second, first);
+
+        // The first's answer again, as one coming twice, takes neither the
+        // second's row nor its wait.
+        app.handle_api(bin_answer(
+            first,
+            ApiResponse::BinRestored {
+                key: "c-1".into(),
+                result: Ok(Playlist {
+                    id: "c".into(),
+                    uri: "spotify:playlist:c".into(),
+                    ..Playlist::default()
+                }),
+            },
+        ));
+        assert_eq!(app.restoring["c-1"].request, second);
+        assert!(!app.restoring["c-1"].late);
+        assert!(
+            app.expire_bin_waits(Instant::now()).is_some(),
+            "still timed"
+        );
+        let due = Instant::now() + BIN_ANSWER_WAIT + Duration::from_secs(1);
+        assert_eq!(app.expire_bin_waits(due), None);
+        assert!(app.restoring["c-1"].late, "its own timer ran out");
+    }
+
+    /// Round 178 review: a playlist whose way into the bin had no answer in
+    /// time is not sent again until the answer comes, from Delete or the
+    /// heart, so no second copy is kept. Only that request's answer
+    /// settles it: a follow's own answer, or another request's, doesn't.
+    #[test]
+    fn a_late_recycle_is_not_sent_again_and_settles_only_itself() {
+        let mut app = listener_app();
+        let ctx = egui::Context::default();
+        let mut playlists = cached_playlists(&["a", "b"]).unwrap();
+        playlists[0].name = "Road songs".into();
+        playlists[0].owner.id = Some("alice".into());
+        app.receive_account_caches("alice", 7, Some(playlists), None);
+        app.backend.take_bin_requests();
+        app.apply(Action::DeletePlaylist("a".into()), &ctx);
+        let requests = app.backend.take_bin_requests();
+        let [ApiRequest::RecyclePlaylist { request, .. }] = requests.as_slice() else {
+            panic!("one copy asked for: {requests:?}");
+        };
+        let request = *request;
+
+        // A follow's answer for the same playlist is not the bin's.
+        app.handle_api(ApiResponse::PlaylistFollowChanged {
+            id: "a".into(),
+            followed: true,
+            result: Ok(()),
+        });
+        app.handle_api(ApiResponse::PlaylistFollowChanged {
+            id: "a".into(),
+            followed: false,
+            result: Ok(()),
+        });
+        assert!(app.recycling.contains_key("a"));
+        assert!(
+            app.expire_bin_waits(Instant::now()).is_some(),
+            "still timed"
+        );
+        // Nor is another request's.
+        app.handle_api(bin_answer(
+            request + 1,
+            ApiResponse::PlaylistNotRecycled {
+                id: "a".into(),
+                error: "busy".into(),
+            },
+        ));
+        assert!(app.recycling.contains_key("a"));
+
+        // No answer in time: listed again, and not sent again until it comes.
+        app.receive_account_caches("alice", 7, cached_playlists(&["a", "b"]), None);
+        let due = Instant::now() + BIN_ANSWER_WAIT + Duration::from_secs(1);
+        assert_eq!(app.expire_bin_waits(due), None);
+        assert!(app.recycling["a"].late);
+        app.toasts.clear();
+        app.apply(Action::DeletePlaylist("a".into()), &ctx);
+        app.set_saved("spotify:playlist:a".into(), false);
+        assert!(app.backend.take_bin_requests().is_empty());
+        assert_eq!(app.saved.get("spotify:playlist:a"), Some(&true));
+        assert!(app.toasts.iter().any(|toast| toast.message
+            == "Still waiting for an answer about moving “Road songs” to the recycling bin."));
+
+        // Its own answer, late: it goes after all.
+        app.handle_api(bin_answer(
+            request,
+            ApiResponse::PlaylistFollowChanged {
+                id: "a".into(),
+                followed: false,
+                result: Ok(()),
+            },
+        ));
+        assert!(app.recycling.is_empty());
+        assert_eq!(app.saved.get("spotify:playlist:a"), Some(&false));
+        assert!(
+            app.toasts
+                .iter()
+                .any(|toast| toast.message == "Moved to the recycling bin")
+        );
     }
 
     /// The version Spotify told this session goes with the copy, so a page
@@ -28917,10 +29274,14 @@ mod tests {
         };
         assert!(entry.owned, "as the question said");
         assert!(!listed);
-        app.handle_api(ApiResponse::PlaylistNotRecycled {
-            id: "elsewhere".into(),
-            error: "disk full".into(),
-        });
+        app.handle_api(recycled(
+            &app,
+            "elsewhere",
+            ApiResponse::PlaylistNotRecycled {
+                id: "elsewhere".into(),
+                error: "disk full".into(),
+            },
+        ));
         assert!(app.toasts.iter().any(|toast| toast.message
             == "Couldn't keep a copy in the recycling bin, so the playlist wasn't deleted: disk full"));
     }
@@ -28935,10 +29296,14 @@ mod tests {
         playlists[0].owner.id = Some("alice".into());
         app.receive_account_caches("alice", 7, Some(playlists), None);
         app.apply(Action::DeletePlaylist("a".into()), &ctx);
-        app.handle_api(ApiResponse::PlaylistNotRecycled {
-            id: "a".into(),
-            error: "disk full".into(),
-        });
+        app.handle_api(recycled(
+            &app,
+            "a",
+            ApiResponse::PlaylistNotRecycled {
+                id: "a".into(),
+                error: "disk full".into(),
+            },
+        ));
         assert!(app.toasts.iter().any(|toast| toast.message
             == "Couldn't keep a copy in the recycling bin, so the playlist wasn't deleted: disk full"));
         assert!(app.library.playlists_edits.is_empty());
@@ -28974,14 +29339,18 @@ mod tests {
             shown: Vec::new(),
         }]);
         assert!(app.recycle_bin.is_empty());
-        app.handle_api(ApiResponse::BinRestored {
-            key: "c-1".into(),
-            result: Ok(Playlist {
-                id: "c".into(),
-                uri: "spotify:playlist:c".into(),
-                ..Playlist::default()
-            }),
-        });
+        app.handle_api(restored(
+            &app,
+            "c-1",
+            ApiResponse::BinRestored {
+                key: "c-1".into(),
+                result: Ok(Playlist {
+                    id: "c".into(),
+                    uri: "spotify:playlist:c".into(),
+                    ..Playlist::default()
+                }),
+            },
+        ));
         assert!(app.restoring.is_empty());
         assert_eq!(app.saved.get("spotify:playlist:c"), Some(&true));
         assert_eq!(
@@ -29005,15 +29374,18 @@ mod tests {
         let mut app = folder_app();
         app.receive_rootlist(folder_tree());
         app.recycle_bin = vec![binned("c", Some("gone"))];
-        app.restoring.insert("c-1".into(), binned("c", Some("gone")));
-        app.handle_api(ApiResponse::BinRestored {
-            key: "c-1".into(),
-            result: Ok(Playlist {
-                id: "c".into(),
-                uri: "spotify:playlist:c".into(),
-                ..Playlist::default()
-            }),
-        });
+        let request = app.ask_restore("c-1", binned("c", Some("gone")));
+        app.handle_api(bin_answer(
+            request,
+            ApiResponse::BinRestored {
+                key: "c-1".into(),
+                result: Ok(Playlist {
+                    id: "c".into(),
+                    uri: "spotify:playlist:c".into(),
+                    ..Playlist::default()
+                }),
+            },
+        ));
         assert!(app.toasts.iter().any(|toast| toast.message
             == "Restored Its folder is gone, so it's at the top of your library."));
         assert_eq!(
@@ -29031,14 +29403,17 @@ mod tests {
         let ctx = egui::Context::default();
         app.recycle_bin = vec![binned("c", None)];
         for status in [400, 403] {
-            app.restoring.insert("c-1".into(), binned("c", None));
-            app.handle_api(ApiResponse::BinRestored {
-                key: "c-1".into(),
-                result: Err(crate::api::ApiError::Status {
-                    status,
-                    message: "No".into(),
-                }),
-            });
+            let request = app.ask_restore("c-1", binned("c", None));
+            app.handle_api(bin_answer(
+                request,
+                ApiResponse::BinRestored {
+                    key: "c-1".into(),
+                    result: Err(crate::api::ApiError::Status {
+                        status,
+                        message: "No".into(),
+                    }),
+                },
+            ));
             assert!(app.dialog.is_none(), "{status}");
             assert!(app.restoring.is_empty());
         }
@@ -29047,14 +29422,17 @@ mod tests {
                 .iter()
                 .any(|toast| toast.message.starts_with("Couldn't restore the playlist"))
         );
-        app.restoring.insert("c-1".into(), binned("c", None));
-        app.handle_api(ApiResponse::BinRestored {
-            key: "c-1".into(),
-            result: Err(crate::api::ApiError::Status {
-                status: 404,
-                message: "Not found".into(),
-            }),
-        });
+        let request = app.ask_restore("c-1", binned("c", None));
+        app.handle_api(bin_answer(
+            request,
+            ApiResponse::BinRestored {
+                key: "c-1".into(),
+                result: Err(crate::api::ApiError::Status {
+                    status: 404,
+                    message: "Not found".into(),
+                }),
+            },
+        ));
         assert!(matches!(
             &app.dialog,
             Some(Dialog::RestoreAsNew { key, id, name, local: 1 })
@@ -29066,7 +29444,7 @@ mod tests {
         assert!(app.dialog.is_none());
         assert!(matches!(
             app.backend.take_bin_requests().as_slice(),
-            [ApiRequest::RecreateFromBin { key, account }] if key == "c-1" && account == "alice"
+            [ApiRequest::RecreateFromBin { key, account, .. }] if key == "c-1" && account == "alice"
         ));
     }
 
@@ -29091,8 +29469,8 @@ mod tests {
                 cover_missing,
             }),
         };
-        app.restoring.insert("c-1".into(), binned("c", None));
-        app.handle_api(remade(1, false));
+        let request = app.ask_restore("c-1", binned("c", None));
+        app.handle_api(bin_answer(request, remade(1, false)));
         assert_eq!(app.recycle_bin.len(), 1);
         assert!(app.toasts.iter().any(|toast| toast.message
             == "Restored as a new playlist, but only 1 of 2 songs went in. Its copy stays in the recycling bin."));
@@ -29100,24 +29478,27 @@ mod tests {
             app.settings.item_colours.get("spotify:playlist:new").map(String::as_str),
             Some("#ff8800")
         );
-        app.restoring.insert("c-1".into(), binned("c", None));
-        app.handle_api(remade(2, true));
+        let request = app.ask_restore("c-1", binned("c", None));
+        app.handle_api(bin_answer(request, remade(2, true)));
         assert_eq!(app.recycle_bin.len(), 1);
         assert!(app.toasts.iter().any(|toast| toast.message
             == "Restored as a new playlist, but its cover couldn't be put back. Its copy stays in the recycling bin, so Restore can try again."));
         // An answer nobody waits for changes nothing.
-        app.handle_api(remade(2, false));
+        app.handle_api(bin_answer(request, remade(2, false)));
         assert_eq!(app.recycle_bin.len(), 1);
         // The new playlist made before is gone: asked again whether to
         // make one.
-        app.restoring.insert("c-1".into(), binned("c", None));
-        app.handle_api(ApiResponse::BinRecreated {
-            key: "c-1".into(),
-            result: Err(crate::api::ApiError::Status {
-                status: 404,
-                message: "Not found".into(),
-            }),
-        });
+        let request = app.ask_restore("c-1", binned("c", None));
+        app.handle_api(bin_answer(
+            request,
+            ApiResponse::BinRecreated {
+                key: "c-1".into(),
+                result: Err(crate::api::ApiError::Status {
+                    status: 404,
+                    message: "Not found".into(),
+                }),
+            },
+        ));
         assert!(matches!(
             &app.dialog,
             Some(Dialog::RestoreAsNew { key, name, .. }) if key == "c-1" && name == "Road songs"
@@ -29133,7 +29514,7 @@ mod tests {
         let ctx = egui::Context::default();
         app.backend.take_bin_commands();
         app.recycle_bin = vec![binned("x", None), binned("y", None)];
-        app.restoring.insert("y-1".into(), binned("y", None));
+        app.ask_restore("y-1", binned("y", None));
         let load = |prune: bool, everywhere: bool| BinCommand::Load {
             prune,
             everywhere,
@@ -29239,15 +29620,18 @@ mod tests {
         let mut old = binned("c", None);
         old.deleted_at = jiff::Timestamp::now().as_second() - 91 * 24 * 60 * 60;
         app.recycle_bin = vec![old.clone()];
-        app.restoring.insert("c-1".into(), old);
+        let request = app.ask_restore("c-1", old);
         app.backend.take_bin_commands();
-        app.handle_api(ApiResponse::BinRecreated {
-            key: "c-1".into(),
-            result: Err(crate::api::ApiError::Status {
-                status: 404,
-                message: "Not found".into(),
-            }),
-        });
+        app.handle_api(bin_answer(
+            request,
+            ApiResponse::BinRecreated {
+                key: "c-1".into(),
+                result: Err(crate::api::ApiError::Status {
+                    status: 404,
+                    message: "Not found".into(),
+                }),
+            },
+        ));
         assert!(matches!(&app.dialog, Some(Dialog::RestoreAsNew { key, .. }) if key == "c-1"));
         assert_eq!(
             app.backend.take_bin_commands(),
@@ -29258,14 +29642,17 @@ mod tests {
             }]
         );
         // From Restore too: later reads keep it while the question is open.
-        app.restoring.insert("c-1".into(), binned("c", None));
-        app.handle_api(ApiResponse::BinRestored {
-            key: "c-1".into(),
-            result: Err(crate::api::ApiError::Status {
-                status: 410,
-                message: "Gone".into(),
-            }),
-        });
+        let request = app.ask_restore("c-1", binned("c", None));
+        app.handle_api(bin_answer(
+            request,
+            ApiResponse::BinRestored {
+                key: "c-1".into(),
+                result: Err(crate::api::ApiError::Status {
+                    status: 410,
+                    message: "Gone".into(),
+                }),
+            },
+        ));
         app.load_recycle_bin();
         assert!(matches!(
             app.backend.take_bin_commands().as_slice(),
@@ -29290,7 +29677,7 @@ mod tests {
         let mut app = listener_app();
         let ctx = egui::Context::default();
         app.recycle_bin = vec![binned("x", None), binned("y", None)];
-        app.restoring.insert("y-1".into(), binned("y", None));
+        app.ask_restore("y-1", binned("y", None));
         app.backend.take_bin_commands();
         app.apply(
             Action::DeleteFromBin(vec!["x-1".into(), "y-1".into()]),
@@ -29325,7 +29712,7 @@ mod tests {
         app.handle_backend_events(vec![list("alice", app.recycle_bin_generation)]);
         assert_eq!(app.recycle_bin.len(), 1);
 
-        app.restoring.insert("x-1".into(), binned("x", None));
+        let request = app.ask_restore("x-1", binned("x", None));
         app.push_toast(Toast {
             message: "Moved to the recycling bin".into(),
             kind: ToastKind::Info,
@@ -29347,14 +29734,17 @@ mod tests {
         assert!(app.recycle_bin_generation > generation);
         assert!(app.toasts.iter().all(|toast| toast.take_back.is_none()));
         // A put back answered after signing out changes nothing.
-        app.handle_api(ApiResponse::BinRestored {
-            key: "x-1".into(),
-            result: Ok(Playlist {
-                id: "x".into(),
-                uri: "spotify:playlist:x".into(),
-                ..Playlist::default()
-            }),
-        });
+        app.handle_api(bin_answer(
+            request,
+            ApiResponse::BinRestored {
+                key: "x-1".into(),
+                result: Ok(Playlist {
+                    id: "x".into(),
+                    uri: "spotify:playlist:x".into(),
+                    ..Playlist::default()
+                }),
+            },
+        ));
         assert!(!app.toasts.iter().any(|toast| toast.message == "Restored"));
         // With nobody signed in, Undo and the bin send nothing.
         app.backend.take_bin_requests();

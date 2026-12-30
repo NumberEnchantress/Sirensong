@@ -7520,12 +7520,17 @@ msgstr "Alle playlists in de prullenbak worden teruggezet, dus er is nog niets o
 msgid "No answer about moving “{name}” to the recycling bin, so it stays in the Library. Try again later."
 msgstr "Geen antwoord over het verplaatsen van ‘{name}’ naar de prullenbak, dus de playlist blijft in de bibliotheek. Probeer het later opnieuw."
 
-#. Translators: A playlist was to be put back from the recycling bin
-#: src/app.rs:10377
-msgid "No answer about restoring “{name}”. Try again later."
-msgstr "Geen antwoord over het terugzetten van ‘{name}’. Probeer het later opnieuw."
-
 #. Translators: What the setting Device name is, on a phone.
 #: src/ui/settings.rs:1094
 msgid "How this phone appears in Spotify Connect."
 msgstr "Zo verschijnt deze telefoon in Spotify Connect."
+
+#. Translators: A playlist was to be deleted, or taken out of the
+#: src/app.rs:10208
+msgid "Still waiting for an answer about moving “{name}” to the recycling bin."
+msgstr "Nog steeds wachten op een antwoord over het verplaatsen van ‘{name}’ naar de prullenbak."
+
+#. Translators: A playlist was to be put back from the recycling bin
+#: src/app.rs:10439
+msgid "No answer yet about restoring “{name}”. Restore can be tried again once one comes."
+msgstr "Nog geen antwoord over het terugzetten van ‘{name}’. Zodra dat komt, kun je het opnieuw proberen."

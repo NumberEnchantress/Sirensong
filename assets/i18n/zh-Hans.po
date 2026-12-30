@@ -7345,12 +7345,17 @@ msgstr "回收站中的所有歌单都在恢复，暂时没有可删除的内容
 msgid "No answer about moving “{name}” to the recycling bin, so it stays in the Library. Try again later."
 msgstr "将“{name}”移到回收站没有收到回应，所以它仍留在音乐库中。请稍后再试。"
 
-#. Translators: A playlist was to be put back from the recycling bin
-#: src/app.rs:10377
-msgid "No answer about restoring “{name}”. Try again later."
-msgstr "恢复“{name}”没有收到回应。请稍后再试。"
-
 #. Translators: What the setting Device name is, on a phone.
 #: src/ui/settings.rs:1094
 msgid "How this phone appears in Spotify Connect."
 msgstr "这部手机在 Spotify Connect 中显示的名称。"
+
+#. Translators: A playlist was to be deleted, or taken out of the
+#: src/app.rs:10208
+msgid "Still waiting for an answer about moving “{name}” to the recycling bin."
+msgstr "仍在等待将“{name}”移到回收站的回应。"
+
+#. Translators: A playlist was to be put back from the recycling bin
+#: src/app.rs:10439
+msgid "No answer yet about restoring “{name}”. Restore can be tried again once one comes."
+msgstr "恢复“{name}”尚未收到回应。收到回应后即可再次恢复。"

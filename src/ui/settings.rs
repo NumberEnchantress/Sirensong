@@ -3368,21 +3368,27 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     .fold(0.0, f32::max);
                 let fit = eq_fit(ui.available_width(), labels.len(), widest);
                 let on = app.settings.eq_on;
+                // On a phone a slider takes a drag only near its track, so
+                // a swipe between them scrolls the page (round 178 review).
+                let grab = if app.phone { EQ_PHONE_GRAB } else { fit.width };
                 for (row, chunk) in labels.chunks(fit.per_row).enumerate() {
                     let first = row * fit.per_row;
-                    ui.horizontal(|ui| {
+                    // Their tops in line: a centered row would step each
+                    // slider down from the one before.
+                    ui.horizontal_top(|ui| {
                         ui.spacing_mut().item_spacing.x = fit.gap;
                         for (offset, label) in chunk.iter().enumerate() {
                             let slider = first + offset;
+                            let look = EqLook { width: fit.width, grab, on };
                             if slider == 0 {
                                 let mut preamp = app.settings.eq_preamp_db;
-                                if eq_slider(ui, &palette, label, &mut preamp, on, fit.width) {
+                                if eq_slider(ui, &palette, label, &mut preamp, look) {
                                     app.actions.push(Action::SetEqPreamp(preamp));
                                 }
                             } else {
                                 let band = slider - 1;
                                 let mut gain = app.settings.eq_bands_db[band];
-                                if eq_slider(ui, &palette, label, &mut gain, on, fit.width) {
+                                if eq_slider(ui, &palette, label, &mut gain, look) {
                                     app.actions.push(Action::SetEqBand(band, gain));
                                 }
                             }
@@ -6435,6 +6441,9 @@ const EQ_SLIDER_GAP: f32 = 14.0;
 /// The narrowest an equalizer slider goes before they take two rows: its
 /// handle is 14 points across.
 const EQ_SLIDER_LEAST: f32 = 22.0;
+/// How wide the room around a slider's track that takes a drag is on a
+/// phone: a little more than its handle, so a swipe beside it scrolls.
+const EQ_PHONE_GRAB: f32 = 18.0;
 
 /// How the equalizer's sliders fit a width.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -6449,8 +6458,9 @@ struct EqFit {
 
 /// The equalizer's `count` sliders in `available` points: in one row as
 /// usual where they fit, else in one row of narrower sliders side by side,
-/// else in two rows. A slider is never narrower than its `label` (the
-/// widest label's width).
+/// else in two rows, or more where even two won't fit. A slider is never
+/// narrower than its `label` (the widest label's width), and a row never
+/// wider than `available`, unless one slider alone is.
 fn eq_fit(available: f32, count: usize, label: f32) -> EqFit {
     let count = count.max(1);
     let n = count as f32;
@@ -6470,15 +6480,27 @@ fn eq_fit(available: f32, count: usize, label: f32) -> EqFit {
             gap: 0.0,
         };
     }
-    let per_row = count.div_ceil(2);
+    let fits = (available / least).floor().max(1.0) as usize;
+    let per_row = count.div_ceil(2).min(fits);
     EqFit {
         per_row,
         width: (available / per_row as f32)
             .floor()
             .min(width + EQ_SLIDER_GAP)
-            .max(least),
+            .max(least.min(available)),
         gap: 0.0,
     }
+}
+
+/// How an equalizer slider looks and takes a drag.
+#[derive(Clone, Copy)]
+struct EqLook {
+    /// Its width, its label under it.
+    width: f32,
+    /// How wide the strip around its track that takes a drag is.
+    grab: f32,
+    /// Whether the equalizer is on.
+    on: bool,
 }
 
 /// One vertical slider in the app's own style: the track filled from
@@ -6489,15 +6511,34 @@ fn eq_slider(
     palette: &Palette,
     label: &str,
     value: &mut f32,
-    on: bool,
-    width: f32,
+    look: EqLook,
 ) -> bool {
     use egui::{Rect, Stroke, pos2, vec2};
     let range = crate::eq::RANGE_DB;
+    let EqLook { width, grab, on } = look;
     ui.allocate_ui_with_layout(vec2(width, 0.0), Layout::top_down(Align::Center), |ui| {
         ui.set_width(width);
-        let (rect, response) =
-            ui.allocate_exact_size(vec2(width, 118.0), egui::Sense::click_and_drag());
+        let narrow = grab < width;
+        let sense = if narrow {
+            egui::Sense::hover()
+        } else {
+            egui::Sense::click_and_drag()
+        };
+        let (rect, mut response) = ui.allocate_exact_size(vec2(width, 118.0), sense);
+        if narrow {
+            // egui gives a drag to a widget within its reach of the pointer
+            // too, so the strip is that much narrower than what it takes.
+            let reach = ui.style().interaction.interact_radius;
+            let strip = Rect::from_center_size(
+                rect.center(),
+                vec2((grab - 2.0 * reach).max(2.0), rect.height()),
+            );
+            response = ui.interact(
+                strip,
+                response.id.with("grab"),
+                egui::Sense::click_and_drag(),
+            );
+        }
         let track = Rect::from_center_size(rect.center(), vec2(4.0, rect.height() - 20.0));
         let y_of = |db: f32| track.bottom() - (db + range) / (2.0 * range) * track.height();
         let mut changed = false;
@@ -6631,6 +6672,25 @@ mod tests {
         let long = eq_fit(330.0, 11, 40.0);
         assert_eq!(long.per_row, 6);
         assert!(long.width >= 42.0, "{long:?}");
+        // Narrower than two rows of the narrowest sliders: more rows, none
+        // wider than the room (round 178 review).
+        let narrow = eq_fit(120.0, 11, 20.0);
+        assert!(narrow.per_row < 6, "{narrow:?}");
+        assert!(
+            narrow.per_row as f32 * narrow.width <= 120.0 && narrow.width >= 22.0,
+            "{narrow:?}"
+        );
+        for available in (10..=1400).map(|width| width as f32) {
+            for label in [10.0, 20.0, 40.0] {
+                let fit = eq_fit(available, 11, label);
+                let row = fit.per_row as f32 * fit.width + (fit.per_row - 1) as f32 * fit.gap;
+                assert!(row <= available, "{available} {label}: {fit:?}");
+                assert!(
+                    fit.width >= label.min(available),
+                    "{available} {label}: {fit:?}"
+                );
+            }
+        }
     }
 
     /// macOS has a menu bar where Linux and Windows have a tray, and the
