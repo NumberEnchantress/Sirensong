@@ -1017,7 +1017,12 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let (status, detail, action) = match &app.local_playback {
         crate::backend::LocalPlayback::Ready { .. } => (
             pgettext(locale, "playback status", "Ready"),
-            gettext(locale, "This computer is a Spotify Connect device."),
+            if app.phone {
+                // Translators: Under the playback status Ready, on a phone.
+                gettext(locale, "This phone is a Spotify Connect device.")
+            } else {
+                gettext(locale, "This computer is a Spotify Connect device.")
+            },
             None,
         ),
         crate::backend::LocalPlayback::Authorizing => (
@@ -4467,8 +4472,20 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 }
             });
             filtered_row(ui, &palette, &needle, &play_bar, &play_bar_rows[2], |ui| {
-                // Translators: A button: the player bar's parts are outlined to be dragged along it.
-                if theme::pill_button(ui, &palette, &gettext(locale, "Arrange"), true).clicked() {
+                // A narrow window's bar is stacked and keeps its own layout.
+                let narrow = crate::ui::player_bar::stacked(ui.ctx().content_rect().width());
+                let arrange = ui
+                    .add_enabled_ui(!narrow, |ui| {
+                        // Translators: A button: the player bar's parts are outlined to be dragged along it.
+                        theme::pill_button(ui, &palette, &gettext(locale, "Arrange"), true)
+                    })
+                    .inner
+                    .on_disabled_hover_text(gettext(
+                        locale,
+                        // Translators: Hover note on the greyed Arrange button in Settings when the window is too narrow: a narrow window's player bar is stacked in two rows and can't be arranged.
+                        "Widen the window to arrange the bar. A narrow window's bar keeps its own layout.",
+                    ));
+                if arrange.clicked() {
                     crate::ui::player_bar::set_arranging(ui.ctx(), true);
                 }
             });
@@ -6049,11 +6066,19 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         RowText::new(
             // Translators: A switch on the Recycling bin page in Settings.
             gettext(locale, "Keep deleted playlists forever"),
-            gettext(
-                locale,
-                // Translators: What the switch Keep deleted playlists forever does.
-                "Playlists you delete or take out of the Library are kept on this computer, to restore later. Off, each is deleted from the recycling bin 90 days after it went in.",
-            ),
+            if app.phone {
+                gettext(
+                    locale,
+                    // Translators: What the switch Keep deleted playlists forever does, on a phone.
+                    "Playlists you delete or take out of the Library are kept on this phone, to restore later. Off, each is deleted from the recycling bin 90 days after it went in.",
+                )
+            } else {
+                gettext(
+                    locale,
+                    // Translators: What the switch Keep deleted playlists forever does.
+                    "Playlists you delete or take out of the Library are kept on this computer, to restore later. Off, each is deleted from the recycling bin 90 days after it went in.",
+                )
+            },
         ),
         RowText::new(
             // Translators: Button and row on the Recycling bin page in Settings.

@@ -7663,3 +7663,18 @@ msgstr "Schikken"
 #: src/ui/settings.rs:4477
 msgid "Reset"
 msgstr "Herstellen"
+
+#. Translators: Hover note on the greyed Arrange button in Settings when the window is too narrow: a narrow window's player bar is stacked in two rows and can't be arranged.
+#: src/ui/settings.rs:4486
+msgid "Widen the window to arrange the bar. A narrow window's bar keeps its own layout."
+msgstr "Maak het venster breder om de balk te schikken. In een smal venster houdt de balk zijn eigen indeling."
+
+#. Translators: Under the playback status Ready, on a phone.
+#: src/ui/settings.rs:1022
+msgid "This phone is a Spotify Connect device."
+msgstr "Deze telefoon is een Spotify Connect-apparaat."
+
+#. Translators: What the switch Keep deleted playlists forever does, on a phone.
+#: src/ui/settings.rs:6073
+msgid "Playlists you delete or take out of the Library are kept on this phone, to restore later. Off, each is deleted from the recycling bin 90 days after it went in."
+msgstr "Playlists die je verwijdert of uit de bibliotheek haalt, worden op deze telefoon bewaard om later terug te zetten. Uit: elke playlist wordt 90 dagen nadat hij in de prullenbak kwam eruit verwijderd."

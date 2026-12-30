@@ -7488,3 +7488,18 @@ msgstr "排列"
 #: src/ui/settings.rs:4477
 msgid "Reset"
 msgstr "重置"
+
+#. Translators: Hover note on the greyed Arrange button in Settings when the window is too narrow: a narrow window's player bar is stacked in two rows and can't be arranged.
+#: src/ui/settings.rs:4486
+msgid "Widen the window to arrange the bar. A narrow window's bar keeps its own layout."
+msgstr "加宽窗口才能排列播放栏。窄窗口中的播放栏保持自己的布局。"
+
+#. Translators: Under the playback status Ready, on a phone.
+#: src/ui/settings.rs:1022
+msgid "This phone is a Spotify Connect device."
+msgstr "这部手机是一个 Spotify Connect 设备。"
+
+#. Translators: What the switch Keep deleted playlists forever does, on a phone.
+#: src/ui/settings.rs:6073
+msgid "Playlists you delete or take out of the Library are kept on this phone, to restore later. Off, each is deleted from the recycling bin 90 days after it went in."
+msgstr "你删除或从音乐库中移除的播放列表会保留在这部手机上，以便以后恢复。关闭后，每个播放列表进入回收站 90 天后会被删除。"

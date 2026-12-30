@@ -320,13 +320,15 @@ fn show_bar(app: &mut App, ui: &mut egui::Ui, fill: Color32) {
             let drawn = if arranging {
                 // The parts are shown as they are, but rest: nothing they
                 // would do from a press or a drag reaches the player.
+                // A seek or volume held as arranging began is let go, not
+                // left showing a place it will never be set to.
                 let actions = app.actions.len();
-                let previews = (app.seek_preview, app.volume_preview);
+                forget_previews(app, ui.ctx());
                 let mut resting = ui.new_child(UiBuilder::new().max_rect(ui.max_rect()));
                 resting.disable();
                 let drawn = draw_parts(app, &mut resting, now.as_ref(), &arranged, rect, veil);
                 app.actions.truncate(actions);
-                (app.seek_preview, app.volume_preview) = previews;
+                forget_previews(app, ui.ctx());
                 arrange::overlay(app, ui, &arranged, rect, &slots);
                 arrange::panel(app, ui.ctx(), behind);
                 drawn
@@ -384,64 +386,121 @@ fn draw_parts(
 ) -> Vec<(Group, Rect)> {
     use arrange::RunKind;
     let mut drawn = Vec::new();
-    for kind in [
-        RunKind::Song,
-        RunKind::Transport,
-        RunKind::Seek,
-        RunKind::Volume,
-    ] {
-        for run in arranged.runs.iter().filter(|run| run.kind == kind) {
-            match kind {
-                RunKind::Song => {
-                    let used = now_playing_block(
-                        app,
-                        ui,
-                        run.rect,
-                        now,
-                        arranged.compact_for(run),
-                        arranged.look(run),
-                    );
-                    drawn.push((Group::Song, used));
+    for run in draw_order(arranged) {
+        match run.kind {
+            RunKind::Song => {
+                let used = now_playing_block(
+                    app,
+                    ui,
+                    run.rect,
+                    now,
+                    arranged.compact_for(run),
+                    arranged.look(run),
+                );
+                drawn.push((Group::Song, used));
+            }
+            RunKind::Transport => {
+                let used = transport_buttons(app, ui, now, run.rect.center(), 1.0);
+                drawn.push((Group::Transport, used));
+            }
+            RunKind::Seek => {
+                let (progress, grab) = arranged.seek_rooms(run);
+                let pointer = ui.input(|input| input.pointer.latest_pos());
+                let room = SeekRoom {
+                    grab,
+                    narrow: app.settings.waveform_seek && !app.settings.waveform_full_width,
+                    place: app.settings.waveform_place,
+                    bar: rect,
+                    yields: !seek_held(ui.ctx()) && seek_yields(arranged, run, pointer),
+                };
+                let seek = progress_in(
+                    app,
+                    ui,
+                    now,
+                    progress,
+                    arranged.compact_for(run),
+                    veil,
+                    Some(room),
+                );
+                // The veil is already whole over the seek bar.
+                if !seek.veiled {
+                    drawn.push((Group::Seek, seek.used));
                 }
-                RunKind::Transport => {
-                    let used = transport_buttons(app, ui, now, run.rect.center(), 1.0);
-                    drawn.push((Group::Transport, used));
-                }
-                RunKind::Seek => {
-                    let (progress, grab) = arranged.seek_rooms(run);
-                    let room = SeekRoom {
-                        grab,
-                        narrow: app.settings.waveform_seek && !app.settings.waveform_full_width,
-                        place: app.settings.waveform_place,
-                        bar: rect,
-                    };
-                    let seek = progress_in(
-                        app,
-                        ui,
-                        now,
-                        progress,
-                        arranged.compact_for(run),
-                        veil,
-                        Some(room),
-                    );
-                    // The veil is already whole over the seek bar.
-                    if !seek.veiled {
-                        drawn.push((Group::Seek, seek.used));
-                    }
-                }
-                RunKind::Volume => {
-                    let mut volume_ui = ui.new_child(
-                        UiBuilder::new()
-                            .max_rect(run.rect)
-                            .layout(Layout::right_to_left(Align::Center)),
-                    );
-                    desktop_volume(app, &mut volume_ui, now, &run.items);
-                    drawn.push((Group::Extras, volume_ui.min_rect()));
-                }
+            }
+            RunKind::Volume => {
+                let mut volume_ui = ui.new_child(
+                    UiBuilder::new()
+                        .max_rect(run.rect)
+                        .layout(Layout::right_to_left(Align::Center)),
+                );
+                desktop_volume(app, &mut volume_ui, now, &run.items);
+                drawn.push((Group::Extras, volume_ui.min_rect()));
             }
         }
     }
     drawn
+}
+
+/// The order `draw_parts` draws `arranged`'s runs in: the row's song, play
+/// buttons, seek bar and volume, as before round 179, then those dropped
+/// where they are in the same order, over the row and after it, so a free
+/// part laid over another takes its own presses.
+fn draw_order(arranged: &arrange::Arranged) -> Vec<&arrange::Run> {
+    use arrange::RunKind;
+    let mut order = Vec::with_capacity(arranged.runs.len());
+    for free in [false, true] {
+        for kind in [
+            RunKind::Song,
+            RunKind::Transport,
+            RunKind::Seek,
+            RunKind::Volume,
+        ] {
+            order.extend(
+                arranged
+                    .runs
+                    .iter()
+                    .filter(|run| run.free == free && run.kind == kind),
+            );
+        }
+    }
+    order
+}
+
+/// Whether the seek bar `seek` takes no press with the pointer `at`: over
+/// a part dropped where it is, or, the seek bar itself dropped, over any
+/// other part, its reach above, below and past its ends gives way to that
+/// part.
+fn seek_yields(arranged: &arrange::Arranged, seek: &arrange::Run, at: Option<egui::Pos2>) -> bool {
+    let Some(at) = at else {
+        return false;
+    };
+    arranged.runs.iter().any(|run| {
+        run.kind != arrange::RunKind::Seek && (run.free || seek.free) && run.rect.contains(at)
+    })
+}
+
+/// Whether the seek bar is being pressed or dragged: it keeps the pointer
+/// then, wherever it goes.
+fn seek_held(ctx: &egui::Context) -> bool {
+    let id = egui::Id::new(SEEK_SLIDER_ID);
+    ctx.dragged_id() == Some(id) || ctx.data(|data| data.get_temp::<f32>(id)).is_some()
+}
+
+/// The seek bar's and the volume's id.
+const SEEK_SLIDER_ID: &str = "seek-slider";
+const VOLUME_SLIDER_ID: &str = "volume-slider";
+
+/// Lets go of a seek or volume being held: what they show, and where their
+/// sliders were dragged to.
+fn forget_previews(app: &mut App, ctx: &egui::Context) {
+    app.seek_preview = None;
+    app.volume_preview = None;
+    ctx.data_mut(|data| {
+        data.remove::<f32>(egui::Id::new(SEEK_SLIDER_ID));
+        data.remove::<f32>(egui::Id::new(VOLUME_SLIDER_ID));
+        // The triangle's own: the volume and the place it was taken from.
+        data.remove::<(f32, f32)>(egui::Id::new(VOLUME_SLIDER_ID).with("from"));
+    });
 }
 
 /// A phone's bar: the song on the left of the top row and the buttons to
@@ -2281,6 +2340,9 @@ struct SeekRoom {
     place: crate::settings::WaveformPlace,
     /// The bar's inside, which the time shown over the seek bar keeps in.
     bar: Rect,
+    /// A part dropped over it has the pointer: it takes no press this
+    /// frame (round 179).
+    yields: bool,
 }
 
 /// Where a seek bar in `region` is drawn, and where it takes the pointer.
@@ -2325,10 +2387,17 @@ fn seek_fit(region: Rect, compact: bool, room: Option<SeekRoom>) -> SeekFit {
         whole
     };
     let top = if compact { slider.top() } else { room.grab.top() };
-    let hit = Rect::from_min_max(
-        pos2(slider.left() - GRAB_REACH, top.min(slider.top())),
-        pos2(slider.right() + GRAB_REACH, room.grab.bottom().max(slider.bottom())),
-    );
+    let hit = if room.yields {
+        Rect::NOTHING
+    } else {
+        Rect::from_min_max(
+            pos2(slider.left() - GRAB_REACH, top.min(slider.top())),
+            pos2(
+                slider.right() + GRAB_REACH,
+                room.grab.bottom().max(slider.bottom()),
+            ),
+        )
+    };
     SeekFit {
         slider,
         hit: Some(hit),
@@ -2459,7 +2528,7 @@ fn progress_in(
             wave_slider(
                 &mut wave_ui,
                 &palette,
-                egui::Id::new("seek-slider"),
+                egui::Id::new(SEEK_SLIDER_ID),
                 &label,
                 fraction,
                 slider_rect.width(),
@@ -2479,7 +2548,7 @@ fn progress_in(
             thin_slider_in(
                 &mut slider_ui,
                 &palette,
-                egui::Id::new("seek-slider"),
+                egui::Id::new(SEEK_SLIDER_ID),
                 &label,
                 fraction,
                 thin.width(),
@@ -2590,12 +2659,21 @@ fn volume_event(app: &mut App, event: SliderEvent) {
 
 /// Over volume controls drawn in `rect` that the device won't let change,
 /// a note saying so.
-fn volume_fixed_note(app: &App, ui: &egui::Ui, rect: Rect) {
-    ui.interact(rect, egui::Id::new("volume-fixed"), egui::Sense::hover())
-        .on_hover_text(gettext(
-            app.locale,
-            "This device's volume can't be changed from Sirensong",
-        ));
+fn volume_fixed_note(
+    app: &App,
+    ui: &egui::Ui,
+    rect: Rect,
+    salt: impl std::hash::Hash + std::fmt::Debug,
+) {
+    ui.interact(
+        rect,
+        egui::Id::new(("volume-fixed", salt)),
+        egui::Sense::hover(),
+    )
+    .on_hover_text(gettext(
+        app.locale,
+        "This device's volume can't be changed from Sirensong",
+    ));
 }
 
 /// A phone's volume slider, when `slider`, and its mute tile, laid from the
@@ -2615,7 +2693,7 @@ fn volume_controls(
             let event = thin_slider(
                 ui,
                 &palette,
-                egui::Id::new("volume-slider"),
+                egui::Id::new(VOLUME_SLIDER_ID),
                 &label,
                 shown as f32 / 100.0,
                 92.0,
@@ -2628,7 +2706,7 @@ fn volume_controls(
         mute_tile(app, ui, shown, tile);
     });
     if !adjustable {
-        volume_fixed_note(app, ui, controls.response.rect);
+        volume_fixed_note(app, ui, controls.response.rect, ());
     }
 }
 
@@ -2662,7 +2740,7 @@ fn desktop_volume(
                     let event = super::widgets::volume_triangle(
                         ui,
                         &palette,
-                        egui::Id::new("volume-slider"),
+                        egui::Id::new(VOLUME_SLIDER_ID),
                         &label,
                         shown as f32 / 100.0,
                         VOLUME_TRIANGLE,
@@ -2677,7 +2755,8 @@ fn desktop_volume(
         }
     });
     if !adjustable {
-        volume_fixed_note(app, ui, controls.response.rect);
+        // Each volume run its own: they may stand apart, as arranged.
+        volume_fixed_note(app, ui, controls.response.rect, parts.first());
     }
 }
 
@@ -3041,7 +3120,7 @@ mod glow_tests {
         }
     }
 
-    fn test_app() -> App {
+    pub(super) fn test_app() -> App {
         let root = std::env::temp_dir().join(format!(
             "sirensong-glow-{}-{}",
             std::process::id(),
@@ -3645,13 +3724,17 @@ mod player_bar_tint_tests {
                     narrow,
                     place,
                     bar: region,
+                    yields: false,
                 }),
             )
             .slider
         };
         let close = |a: f32, b: f32| (a - b).abs() < 0.01;
         let left = at(WaveformPlace::Left, true, false);
-        assert!(close(left.left(), whole.left()) && close(left.width(), 400.0), "{left:?}");
+        assert!(
+            close(left.left(), whole.left()) && close(left.width(), 400.0),
+            "{left:?}"
+        );
         let center = at(WaveformPlace::Center, true, false);
         assert!(close(center.center().x, whole.center().x), "{center:?}");
         let right = at(WaveformPlace::Right, true, false);
@@ -3685,6 +3768,123 @@ mod player_bar_tint_tests {
                 bare.extras
             );
         }
+    }
+
+    /// A part dropped where it is over the seek bar is drawn after it and
+    /// takes its own presses: the seek bar's reach gives way to it, and
+    /// pressing its play button plays, not seeks.
+    #[test]
+    fn a_free_part_over_the_seek_bar_takes_its_own_presses() {
+        use crate::settings::{BarItem, TransportSide, bar_default};
+        let rect = Rect::from_min_size(pos2(16.0, 700.0), vec2(1248.0, 112.0));
+        // No cover, so nothing is fetched to draw one.
+        let mut slots = arrange::freed(&bar_default(TransportSide::Left), BarItem::Transport, 0.5);
+        for slot in slots.iter_mut().filter(|slot| slot.item == BarItem::Cover) {
+            slot.shown = false;
+        }
+        let arranged = arrange::Arranged::of(rect, &slots, true);
+        let find = |kind: arrange::RunKind| {
+            arranged
+                .runs
+                .iter()
+                .find(|run| run.kind == kind)
+                .expect("drawn")
+        };
+        let seek = find(arrange::RunKind::Seek);
+        let buttons = find(arrange::RunKind::Transport);
+        assert!(buttons.free && !seek.free);
+        let play = buttons.rect.center();
+        assert!(seek.rect.contains(play), "{:?} {play:?}", seek.rect);
+        // Drawn after the seek bar, which gives way over it alone.
+        let order = draw_order(&arranged);
+        let at = |kind: arrange::RunKind| order.iter().position(|run| run.kind == kind);
+        assert!(at(arrange::RunKind::Transport) > at(arrange::RunKind::Seek));
+        assert!(seek_yields(&arranged, seek, Some(play)));
+        assert!(!seek_yields(
+            &arranged,
+            seek,
+            Some(pos2(seek.rect.right() - 2.0, play.y))
+        ));
+        assert!(!seek_yields(&arranged, seek, None));
+        // Left as it came, nothing moves in the order and nothing gives way.
+        let plain = arrange::Arranged::of(rect, &bar_default(TransportSide::Left), true);
+        let kinds = draw_order(&plain)
+            .iter()
+            .map(|run| run.kind)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            kinds,
+            [
+                arrange::RunKind::Song,
+                arrange::RunKind::Transport,
+                arrange::RunKind::Seek,
+                arrange::RunKind::Volume
+            ]
+        );
+        let plain_seek = plain
+            .runs
+            .iter()
+            .find(|run| run.kind == arrange::RunKind::Seek)
+            .expect("drawn");
+        for run in &plain.runs {
+            assert!(!seek_yields(&plain, plain_seek, Some(run.rect.center())));
+        }
+
+        // A press and a release on the play button, as egui hits it.
+        let mut app = super::glow_tests::test_app();
+        crate::demo::populate(&mut app);
+        let mut now = app.now_playing().expect("the demo plays a song");
+        now.can_control = true;
+        now.loading = false;
+        let ctx = egui::Context::default();
+        crate::theme::install(&ctx);
+        let mut actions = Vec::new();
+        let mut previews = Vec::new();
+        for events in [
+            vec![],
+            vec![egui::Event::PointerMoved(play)],
+            vec![egui::Event::PointerButton {
+                pos: play,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            vec![egui::Event::PointerButton {
+                pos: play,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+        ] {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 820.0))),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    let veil = (ui.painter().add(egui::Shape::Noop), Color32::BLACK);
+                    draw_parts(&mut app, ui, Some(&now), &arranged, rect, veil);
+                },
+            );
+            output.textures_delta.clear();
+            actions.append(&mut app.actions);
+            previews.push(app.seek_preview);
+        }
+        assert!(
+            !actions
+                .iter()
+                .any(|action| matches!(action, Action::Seek(_))),
+            "{actions:?}"
+        );
+        assert!(previews.iter().all(Option::is_none), "{previews:?}");
+        assert!(
+            actions
+                .iter()
+                .any(|action| matches!(action, Action::TogglePlay)),
+            "{actions:?}"
+        );
+        app.backend.shutdown();
     }
 
     /// Left as it came, the arranged bar lays out just as the bar did
@@ -3869,6 +4069,7 @@ mod player_bar_tint_tests {
             narrow,
             place: crate::settings::WaveformPlace::Center,
             bar: region.expand(40.0),
+            yields: false,
         };
         let whole_of = |region: Rect| region.shrink2(vec2(TIME_ROOM, 0.0));
         let close = |a: f32, b: f32| (a - b).abs() < 0.01;

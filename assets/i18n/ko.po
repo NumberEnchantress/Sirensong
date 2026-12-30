@@ -7576,3 +7576,18 @@ msgstr "배치"
 #: src/ui/settings.rs:4477
 msgid "Reset"
 msgstr "초기화"
+
+#. Translators: Hover note on the greyed Arrange button in Settings when the window is too narrow: a narrow window's player bar is stacked in two rows and can't be arranged.
+#: src/ui/settings.rs:4486
+msgid "Widen the window to arrange the bar. A narrow window's bar keeps its own layout."
+msgstr "바를 배치하려면 창을 넓히세요. 좁은 창에서는 바가 고유한 레이아웃을 유지합니다."
+
+#. Translators: Under the playback status Ready, on a phone.
+#: src/ui/settings.rs:1022
+msgid "This phone is a Spotify Connect device."
+msgstr "이 휴대폰은 Spotify Connect 기기입니다."
+
+#. Translators: What the switch Keep deleted playlists forever does, on a phone.
+#: src/ui/settings.rs:6073
+msgid "Playlists you delete or take out of the Library are kept on this phone, to restore later. Off, each is deleted from the recycling bin 90 days after it went in."
+msgstr "삭제하거나 라이브러리에서 뺀 플레이리스트는 나중에 복원할 수 있도록 이 휴대폰에 보관됩니다. 끄면 휴지통에 들어간 지 90일 후에 삭제됩니다."

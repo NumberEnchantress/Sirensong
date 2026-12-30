@@ -7670,3 +7670,18 @@ msgstr "Disponi"
 #: src/ui/settings.rs:4477
 msgid "Reset"
 msgstr "Ripristina"
+
+#. Translators: Hover note on the greyed Arrange button in Settings when the window is too narrow: a narrow window's player bar is stacked in two rows and can't be arranged.
+#: src/ui/settings.rs:4486
+msgid "Widen the window to arrange the bar. A narrow window's bar keeps its own layout."
+msgstr "Allarga la finestra per disporre la barra. In una finestra stretta la barra mantiene la sua disposizione."
+
+#. Translators: Under the playback status Ready, on a phone.
+#: src/ui/settings.rs:1022
+msgid "This phone is a Spotify Connect device."
+msgstr "Questo telefono è un dispositivo Spotify Connect."
+
+#. Translators: What the switch Keep deleted playlists forever does, on a phone.
+#: src/ui/settings.rs:6073
+msgid "Playlists you delete or take out of the Library are kept on this phone, to restore later. Off, each is deleted from the recycling bin 90 days after it went in."
+msgstr "Le playlist che elimini o togli dalla libreria vengono conservate su questo telefono, per ripristinarle in seguito. Se disattivato, ognuna viene eliminata dal cestino 90 giorni dopo esservi entrata."

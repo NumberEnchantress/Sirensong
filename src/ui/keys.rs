@@ -38,6 +38,11 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
     // control playback; a text field uses those keys for typing and moving
     // its caret.
     let editing_text = ctx.text_edit_focused();
+    // While the player bar is arranged its parts rest, and so do the keys
+    // that would play, seek, change the volume, like or step the visualizer
+    // (round 179). The system's media keys still work: they come by another
+    // way.
+    let arranging = super::player_bar::arranging(ctx);
     let songs_picked = app.picked_rows(app.keys_page()).is_some();
     let mut actions = Vec::new();
     ctx.input_mut(|input| {
@@ -137,11 +142,13 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
             key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z, Action::Redo);
             key(Modifiers::COMMAND, Key::Z, Action::Undo);
             key(Modifiers::COMMAND, Key::Y, Action::Redo);
+            key(Modifiers::ALT, Key::ArrowLeft, Action::Back);
+            key(Modifiers::ALT, Key::ArrowRight, Action::Forward);
+        }
+        if !editing_text && !arranging {
             // Space always controls the current song, even when a song row
             // or button has focus. Enter still activates the focused control.
             key(Modifiers::NONE, Key::Space, Action::TogglePlay);
-            key(Modifiers::ALT, Key::ArrowLeft, Action::Back);
-            key(Modifiers::ALT, Key::ArrowRight, Action::Forward);
             key(Modifiers::COMMAND, Key::ArrowLeft, Action::Previous);
             key(Modifiers::COMMAND, Key::ArrowRight, Action::Next);
             key(Modifiers::COMMAND, Key::ArrowUp, Action::VolumeBy(5));
@@ -158,12 +165,14 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
                 Key::Questionmark,
                 Action::ShowDialog(Dialog::Shortcuts),
             );
-            key(Modifiers::SHIFT, Key::ArrowLeft, Action::SeekBy(-10_000));
-            key(Modifiers::SHIFT, Key::ArrowRight, Action::SeekBy(10_000));
-            key(Modifiers::NONE, Key::M, Action::ToggleMute);
-            key(Modifiers::SHIFT, Key::V, Action::NextPlayerBarVis);
-            key(Modifiers::NONE, Key::S, Action::ToggleShuffle);
-            key(Modifiers::NONE, Key::R, Action::CycleRepeat);
+            if !arranging {
+                key(Modifiers::SHIFT, Key::ArrowLeft, Action::SeekBy(-10_000));
+                key(Modifiers::SHIFT, Key::ArrowRight, Action::SeekBy(10_000));
+                key(Modifiers::NONE, Key::M, Action::ToggleMute);
+                key(Modifiers::SHIFT, Key::V, Action::NextPlayerBarVis);
+                key(Modifiers::NONE, Key::S, Action::ToggleShuffle);
+                key(Modifiers::NONE, Key::R, Action::CycleRepeat);
+            }
             if !queue_key_is_the_lists {
                 key(Modifiers::NONE, Key::Q, Action::ToggleQueuePanel);
             }
@@ -189,6 +198,7 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
         }
     });
     if !editing_text
+        && !arranging
         && app.dialog.is_none()
         && ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::B))
         && let Some(now) = app.now_playing().filter(|now| !now.is_episode)
@@ -231,6 +241,9 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
     if forward {
         app.actions.push(Action::Forward);
     }
+    // Whether a text box had the keys as Escape came in, before egui let
+    // go of it.
+    let (typed, typing) = typing_at_escape(ctx);
     if ctx.input(|input| input.key_pressed(Key::Escape)) {
         if app.dialog.is_some() {
             app.actions.push(Action::CloseDialog);
@@ -241,24 +254,20 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
             app.show_devices = false;
         } else if app.lyrics_fullscreen.is_some() {
             app.actions.push(Action::SetLyricsFullscreen(false));
-        } else if super::player_bar::arranging(ctx) {
-            // Escape ends arranging the player bar, as Done does.
+        } else if arranging && !typed && !typing && !egui::Popup::is_any_open(ctx) {
+            // Escape ends arranging the player bar, as Done does, once it
+            // has left a text box or closed a menu.
             super::player_bar::set_arranging(ctx, false);
         }
     }
 }
 
-/// Escape ends paint mode in the Library pane in use, as Done does, when it
-/// is not for anything else: a dialog, the color panel, the devices, full
-/// screen lyrics, a text box being typed in, a menu, the update window,
-/// picked songs or the player bar being arranged. Only the main window's
-/// own: it runs before [`handle`], which closes some of those, and only
-/// where the main window is drawn.
-pub fn escape_paint(app: &mut App, ctx: &egui::Context) {
-    // egui lets go of a text box's focus as Escape comes in, before
-    // anything is drawn: whether one had it is kept from the frame before,
-    // once a frame, however many passes it takes.
-    let id = egui::Id::new("escape-paint-typing");
+/// Whether a text box had the keys in the frame before and has them now,
+/// kept once a frame for each window, however many passes it takes: egui
+/// lets go of a text box's focus as Escape comes in, before anything is
+/// drawn, so the frame before is what says Escape left a text box.
+fn typing_at_escape(ctx: &egui::Context) -> (bool, bool) {
+    let id = egui::Id::new("escape-paint-typing").with(ctx.viewport_id());
     let frame = ctx.cumulative_frame_nr();
     let (seen, typed, typing) = ctx
         .data(|data| data.get_temp::<(u64, bool, bool)>(id))
@@ -269,13 +278,31 @@ pub fn escape_paint(app: &mut App, ctx: &egui::Context) {
         (typing, ctx.text_edit_focused())
     };
     ctx.data_mut(|data| data.insert_temp(id, (frame, typed, typing)));
+    (typed, typing)
+}
+
+/// Escape ends paint mode in the Library pane in use, as Done does, when it
+/// is not for anything else: a dialog, the color panel, the devices, full
+/// screen lyrics, a text box being typed in, a menu, the update window,
+/// picked songs or the player bar being arranged. Only the main window's
+/// own: it runs before [`handle`], which closes some of those, and only
+/// where the main window is drawn.
+pub fn escape_paint(app: &mut App, ctx: &egui::Context) {
+    // egui lets go of a text box's focus as Escape comes in, before
+    // anything is drawn: whether one had it is kept from the frame before.
+    let (typed, typing) = typing_at_escape(ctx);
     // A fresh press only: a held Escape's repeats, after it left a text
     // box or closed something, should not go on to end painting too.
     let pressed = ctx.input(|input| {
         input.events.iter().any(|event| {
             matches!(
                 event,
-                egui::Event::Key { key: Key::Escape, pressed: true, repeat: false, .. }
+                egui::Event::Key {
+                    key: Key::Escape,
+                    pressed: true,
+                    repeat: false,
+                    ..
+                }
             )
         })
     });
@@ -748,6 +775,112 @@ mod tests {
             "an open dialog blocks the like shortcut"
         );
         app.dialog = None;
+        app.backend.shutdown();
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// While the player bar is arranged, the keys that would play, seek,
+    /// change the volume, like or step the visualizer rest; going back and
+    /// the other keys still work, and Escape ends arranging, but not as it
+    /// leaves a text box or closes a menu.
+    #[test]
+    fn arranging_the_bar_rests_the_player_keys() {
+        let root = std::env::temp_dir().join(format!(
+            "spotifast-arranging-keys-test-{}",
+            std::process::id()
+        ));
+        let mut app = App::new(
+            &crate::backend::Waker::default(),
+            AppDirs {
+                config: root.join("config"),
+                state: root.join("state"),
+                cache: root.join("cache"),
+            },
+            Settings::default(),
+            AppOptions {
+                media_controls: false,
+                restore_sign_in: false,
+                tray: false,
+                autostart: false,
+            },
+        );
+        crate::demo::populate(&mut app);
+        let command = if cfg!(target_os = "macos") {
+            Modifiers::MAC_CMD | Modifiers::COMMAND
+        } else {
+            Modifiers::CTRL | Modifiers::COMMAND
+        };
+        let ctx = egui::Context::default();
+        let field = egui::Id::new("arranging-keys-field");
+        let mut text = String::new();
+        let mut frame = |app: &mut App, events: Vec<egui::Event>| {
+            app.actions.clear();
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    escape_paint(app, ui.ctx());
+                    handle(app, ui.ctx());
+                    ui.add(egui::TextEdit::singleline(&mut text).id(field));
+                },
+            );
+            output.textures_delta.clear();
+            format!("{:?}", app.actions)
+        };
+        frame(&mut app, vec![]);
+        crate::ui::player_bar::set_arranging(&ctx, true);
+        for (pressed, modifiers) in [
+            (Key::Space, Modifiers::NONE),
+            (Key::ArrowLeft, command),
+            (Key::ArrowRight, command),
+            (Key::ArrowUp, command),
+            (Key::ArrowDown, command),
+            (Key::ArrowLeft, Modifiers::SHIFT),
+            (Key::ArrowRight, Modifiers::SHIFT),
+            (Key::M, Modifiers::NONE),
+            (Key::S, Modifiers::NONE),
+            (Key::R, Modifiers::NONE),
+            (Key::B, Modifiers::NONE),
+            (Key::V, Modifiers::SHIFT),
+        ] {
+            assert_eq!(
+                frame(&mut app, vec![key_press(pressed, modifiers)]),
+                "[]",
+                "{modifiers:?}+{pressed:?} acted while the bar was arranged"
+            );
+        }
+        assert!(crate::ui::player_bar::arranging(&ctx));
+        assert_eq!(
+            frame(&mut app, vec![key_press(Key::ArrowLeft, Modifiers::ALT)]),
+            format!("{:?}", [Action::Back])
+        );
+        assert_eq!(
+            frame(&mut app, vec![key_press(Key::L, Modifiers::NONE)]),
+            format!("{:?}", [Action::ToggleLyricsPanel])
+        );
+        // Escape leaving a text box keeps arranging.
+        ctx.memory_mut(|memory| memory.request_focus(field));
+        frame(&mut app, vec![]);
+        assert!(ctx.text_edit_focused());
+        frame(&mut app, vec![key_press(Key::Escape, Modifiers::NONE)]);
+        assert!(!ctx.text_edit_focused());
+        assert!(crate::ui::player_bar::arranging(&ctx));
+        // Escape closing a menu keeps arranging too.
+        frame(&mut app, vec![]);
+        let menu = egui::Id::new("arranging-keys-menu");
+        egui::Popup::open_id(&ctx, menu);
+        frame(&mut app, vec![key_press(Key::Escape, Modifiers::NONE)]);
+        assert!(crate::ui::player_bar::arranging(&ctx));
+        egui::Popup::close_id(&ctx, menu);
+        // Then Escape ends it, and the keys play again.
+        frame(&mut app, vec![key_press(Key::Escape, Modifiers::NONE)]);
+        assert!(!crate::ui::player_bar::arranging(&ctx));
+        assert_eq!(
+            frame(&mut app, vec![key_press(Key::Space, Modifiers::NONE)]),
+            format!("{:?}", [Action::TogglePlay])
+        );
         app.backend.shutdown();
         let _ = std::fs::remove_dir_all(root);
     }

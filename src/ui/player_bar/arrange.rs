@@ -74,6 +74,9 @@ fn volume_room(item: BarItem) -> f32 {
     }
 }
 
+/// The least room the song's words are given when squeezed.
+const WORDS_LEAST: f32 = 40.0;
+
 /// The whole song's room in a computer's bar `width` across and `height`
 /// tall, with every piece, as before round 179, and its pieces' least.
 fn song_room(width: f32, height: f32) -> (f32, f32) {
@@ -172,7 +175,9 @@ impl Arranged {
             }
             runs
         };
-        let across = |kind: RunKind, items: &[BarItem], compact: bool| match kind {
+        // `squeeze` is taken off the words' room, without the seek bar in
+        // the row to give way, but never past their least.
+        let across = |kind: RunKind, items: &[BarItem], compact: bool, squeeze: f32| match kind {
             RunKind::Transport => transport_width(),
             RunKind::Seek => 0.0,
             RunKind::Volume => items.iter().map(|item| volume_room(*item)).sum(),
@@ -181,36 +186,48 @@ impl Arranged {
                 if items.contains(&BarItem::Words) && !compact {
                     // Less what the pieces it lacks would take: nothing,
                     // exactly, with all of them.
-                    look.least() - song_least + song_room
+                    let whole = look.least() - song_least + song_room;
+                    if squeeze > 0.0 {
+                        (whole - squeeze).max(look.least() + WORDS_LEAST).min(whole)
+                    } else {
+                        whole
+                    }
                 } else {
                     look.least()
                 }
             }
         };
-        // What is left for the seek bar between the two ends, a gap beside
-        // each of the others.
-        let middle = |runs: &[(RunKind, Vec<BarItem>, bool)], compact: bool| {
+        // What is left for the seek bar between the two ends.
+        let middle = |runs: &[(RunKind, Vec<BarItem>, bool)], compact: bool, squeeze: f32| {
             let mut others = runs
                 .iter()
                 .filter(|(kind, ..)| *kind != RunKind::Seek)
                 .collect::<Vec<_>>();
             others.sort_by_key(|(kind, ..)| subtract_rank(*kind));
-            let gaps = PART_GAP * others.len() as f32;
+            // A gap beside each, the seek bar between; without it in the
+            // row, one fewer, the room left over between the two ends.
+            let gaps = PART_GAP * (others.len() as f32 - if seek { 0.0 } else { 1.0 }).max(0.0);
             others.into_iter().fold(width, |left, (kind, items, _)| {
-                left - across(*kind, items, compact)
+                left - across(*kind, items, compact, squeeze)
             }) - gaps
         };
         let need = if seek { PROGRESS_LEAST } else { 0.0 };
         let mut volume = true;
         let mut compact = false;
-        if middle(&runs_of(volume), compact) < need {
+        let mut squeeze = 0.0;
+        if middle(&runs_of(volume), compact, squeeze) < need {
             volume = false;
         }
-        if seek && words_shown && middle(&runs_of(volume), compact) < need {
+        // Without the seek bar in the row, the words give up room first,
+        // to their least, before they go out of the row.
+        if !seek && words_shown {
+            squeeze = (-middle(&runs_of(volume), compact, squeeze)).max(0.0);
+        }
+        if words_shown && middle(&runs_of(volume), compact, squeeze) < need {
             compact = true;
         }
         let row_runs = runs_of(volume);
-        let seek_across = middle(&row_runs, compact).max(0.0);
+        let seek_across = middle(&row_runs, compact, squeeze).max(0.0);
         let column = |left: f32, across: f32| {
             Rect::from_min_max(pos2(left, rect.top()), pos2(left + across, rect.bottom()))
         };
@@ -220,7 +237,7 @@ impl Arranged {
             .iter()
             .filter(|(kind, _, before)| *before && *kind != RunKind::Seek)
         {
-            let wide = across(*kind, items, compact);
+            let wide = across(*kind, items, compact, squeeze);
             let place = column(x, wide);
             runs.push(Run {
                 kind: *kind,
@@ -245,7 +262,7 @@ impl Arranged {
             .filter(|(kind, _, before)| !*before && *kind != RunKind::Seek)
             .rev()
         {
-            let wide = across(*kind, items, compact);
+            let wide = across(*kind, items, compact, squeeze);
             x -= wide;
             right.push(Run {
                 kind: *kind,
@@ -265,7 +282,7 @@ impl Arranged {
             let kind = RunKind::of(slot.item);
             let wide = match kind {
                 RunKind::Seek => PROGRESS_LEAST.min(width),
-                _ => across(kind, &[slot.item], false),
+                _ => across(kind, &[slot.item], false, 0.0),
             };
             let centre = rect.left() + share * width;
             let left = (centre - wide / 2.0)
@@ -406,11 +423,15 @@ pub(super) fn free_share(bar: Rect, across: f32, centre: f32) -> f32 {
 }
 
 /// The bar as arranged in `settings`, made whole: the default for the play
-/// buttons' end until it is arranged.
+/// buttons' end until it is arranged. A phone has no Play bar section to
+/// put a part back with, so there an arrangement carried over from a
+/// computer is left aside and the bar is the default.
 pub(crate) fn slots(settings: &Settings) -> Vec<BarSlot> {
     match &settings.player_bar_layout {
-        Some(saved) => bar_normalized(saved, settings.transport_side),
-        None => bar_default(settings.transport_side),
+        Some(saved) if !cfg!(target_os = "android") => {
+            bar_normalized(saved, settings.transport_side)
+        }
+        _ => bar_default(settings.transport_side),
     }
 }
 
@@ -509,7 +530,8 @@ pub(crate) fn parts_checklist(app: &mut App, ui: &mut egui::Ui) -> bool {
 }
 
 const ARRANGING_ID: &str = "player-bar-arranging";
-/// Where a part being dragged was pressed, across.
+/// Where a part being dragged was pressed, across, and where the pointer
+/// was last seen on the way: a finger lifted gives no place of its own.
 const DRAG_FROM_ID: &str = "player-bar-arrange-from";
 /// How far an outline stands out from its part, and how round it is.
 const OUTLINE_PAD: f32 = 3.0;
@@ -525,7 +547,7 @@ pub(crate) fn arranging(ctx: &egui::Context) -> bool {
 pub(crate) fn set_arranging(ctx: &egui::Context, on: bool) {
     ctx.data_mut(|data| {
         data.insert_temp(egui::Id::new(ARRANGING_ID), on);
-        data.remove::<f32>(egui::Id::new(DRAG_FROM_ID));
+        data.remove::<(f32, f32)>(egui::Id::new(DRAG_FROM_ID));
     });
 }
 
@@ -543,7 +565,8 @@ pub(super) fn overlay(
     let palette = app.palette;
     let snap = app.settings.player_bar_snap;
     let outlines = arranged.outlines();
-    let pointer = ui.input(|input| input.pointer.latest_pos());
+    let (pointer, pressed_at) =
+        ui.input(|input| (input.pointer.latest_pos(), input.pointer.press_origin()));
     let from_id = egui::Id::new(DRAG_FROM_ID);
     let row_without = |item: BarItem| {
         outlines
@@ -573,14 +596,25 @@ pub(super) fn overlay(
             Stroke::new(if lit { 2.0 } else { 1.0 }, palette.accent),
             egui::StrokeKind::Inside,
         );
+        // From where it was pressed, not where the drag was first seen,
+        // past egui's threshold.
         if response.drag_started()
-            && let Some(at) = pointer
+            && let Some(from) = pressed_at.or(pointer)
         {
-            ui.data_mut(|data| data.insert_temp(from_id, at.x));
+            ui.data_mut(|data| data.insert_temp(from_id, (from.x, from.x)));
         }
-        let shift = match (ui.data(|data| data.get_temp::<f32>(from_id)), pointer) {
-            (Some(from), Some(at)) => at.x - from,
-            _ => 0.0,
+        let shift = if response.dragged() || response.drag_stopped() {
+            let held = ui.data(|data| data.get_temp::<(f32, f32)>(from_id));
+            match (held, pointer) {
+                (Some((from, _)), Some(at)) => {
+                    ui.data_mut(|data| data.insert_temp(from_id, (from, at.x)));
+                    at.x - from
+                }
+                (Some((from, last)), None) => last - from,
+                _ => 0.0,
+            }
+        } else {
+            0.0
         };
         if response.dragged() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
@@ -600,7 +634,7 @@ pub(super) fn overlay(
             }
         }
         if response.drag_stopped() {
-            ui.data_mut(|data| data.remove::<f32>(from_id));
+            ui.data_mut(|data| data.remove::<(f32, f32)>(from_id));
             if shift.abs() >= 2.0 {
                 let centre = rect.center().x + shift;
                 next = Some(if snap {
@@ -656,7 +690,20 @@ pub(super) fn panel(app: &mut App, ctx: &egui::Context, bar: Rect) {
                     {
                         changed = true;
                     }
-                    theme::text(ui, snap.as_ref(), theme::regular(13.0), palette.text);
+                    // Its name sets it too, as the checklist's names do.
+                    let name = ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(snap.as_ref())
+                                .font(theme::regular(13.0))
+                                .color(palette.text),
+                        )
+                        .selectable(false)
+                        .sense(Sense::click()),
+                    );
+                    if name.clicked() {
+                        app.settings.player_bar_snap = !app.settings.player_bar_snap;
+                        changed = true;
+                    }
                     ui.add_space(16.0);
                     if theme::soft_button(ui, &palette, None, &reset_label(locale), false).clicked()
                     {
@@ -783,7 +830,9 @@ mod tests {
         let seek = freed(&bar_default(TransportSide::Left), BarItem::Seek, 0.5);
         let narrow = Arranged::of(bar(200.0), &seek, true);
         assert_eq!(run_of(&narrow, BarItem::Seek).rect.width(), 200.0);
-        // The row closes up: the song moves to where the buttons were.
+        // The row closes up: the song moves to where the buttons were, and
+        // the free part lies over it, drawn after the row and taking its own
+        // presses (see `draw_parts`).
         let free = Arranged::of(rect, &left, true);
         assert_eq!(run_of(&free, BarItem::Cover).rect.left(), rect.left());
     }
@@ -838,6 +887,107 @@ mod tests {
             })
             .collect();
         assert!(Arranged::of(rect, &none, false).runs.is_empty());
+    }
+
+    /// Without the seek bar in the row, a narrow bar's words give up room
+    /// rather than run under the parts beside them; with it, as before.
+    #[test]
+    fn a_narrow_bar_without_its_seek_bar_keeps_its_parts_apart() {
+        for side in [TransportSide::Left, TransportSide::Right] {
+            for width in [600.0, 640.0, 700.0, 800.0] {
+                for how in ["hidden", "free"] {
+                    let rect = bar(width);
+                    let mut slots = bar_default(side);
+                    if how == "free" {
+                        slots = freed(&slots, BarItem::Seek, 0.5);
+                    } else {
+                        for slot in slots.iter_mut().filter(|slot| slot.item == BarItem::Seek) {
+                            slot.shown = false;
+                        }
+                    }
+                    let arranged = Arranged::of(rect, &slots, true);
+                    let row = arranged
+                        .runs
+                        .iter()
+                        .filter(|run| !run.free)
+                        .collect::<Vec<_>>();
+                    for run in &row {
+                        assert!(
+                            run.rect.left() >= rect.left() - 1e-3
+                                && run.rect.right() <= rect.right() + 1e-3,
+                            "{side:?} {width} {how}: {run:?}"
+                        );
+                    }
+                    for pair in row.windows(2) {
+                        assert!(
+                            pair[0].rect.right() <= pair[1].rect.left() + 1e-3,
+                            "{side:?} {width} {how}: {:?} runs under {:?}",
+                            pair[0],
+                            pair[1]
+                        );
+                    }
+                    // The words still show, beside the cover.
+                    assert!(arranged.has(BarItem::Words), "{side:?} {width} {how}");
+                    assert!(
+                        !arranged.compact,
+                        "{side:?} {width} {how}: {:?}",
+                        arranged.runs
+                    );
+                }
+            }
+        }
+    }
+
+    /// A part dragged lands where it was let go, measured from where it was
+    /// pressed, even when the drag is first seen past egui's threshold and a
+    /// lifted finger leaves no place of its own.
+    #[test]
+    fn a_dragged_part_lands_from_where_it_was_pressed() {
+        let mut app = super::super::glow_tests::test_app();
+        app.settings.player_bar_snap = false;
+        let rect = bar(1248.0);
+        let slots = bar_default(TransportSide::Left);
+        let arranged = Arranged::of(rect, &slots, true);
+        let (_, outline, _) = arranged
+            .outlines()
+            .into_iter()
+            .find(|(item, _, _)| *item == BarItem::Transport)
+            .expect("drawn");
+        let from = outline.center();
+        let to = from + vec2(300.0, 0.0);
+        let ctx = egui::Context::default();
+        let button = |pos: egui::Pos2, pressed: bool| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        for events in [
+            vec![],
+            vec![egui::Event::PointerMoved(from), button(from, true)],
+            vec![egui::Event::PointerMoved(to)],
+            vec![egui::Event::PointerMoved(to)],
+            vec![button(to, false), egui::Event::PointerGone],
+        ] {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 820.0))),
+                    events,
+                    ..Default::default()
+                },
+                |ui| overlay(&mut app, ui, &arranged, rect, &slots),
+            );
+            output.textures_delta.clear();
+        }
+        let saved = app.settings.player_bar_layout.clone().expect("dropped");
+        let share = saved
+            .iter()
+            .find(|slot| slot.item == BarItem::Transport)
+            .and_then(|slot| slot.free)
+            .expect("left where it was dropped");
+        let expected = free_share(rect, outline.width(), outline.center().x + 300.0);
+        assert!((share - expected).abs() < 1e-4, "{share} {expected}");
+        app.backend.shutdown();
     }
 
     /// Ticking and unticking keeps the default as no arrangement at all,
