@@ -704,6 +704,9 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
                 };
                 let width = ui.available_width();
                 let font_used = font.clone();
+                // A line laid out here (word by word, or right to left) is
+                // hit-tested on the galley drawn.
+                let mut drawn = None;
                 let response = if let Some(sung) = sung {
                     let galley = crate::bidi::layout(
                         ui.painter(),
@@ -715,6 +718,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
                         None,
                     );
                     let response = ui.add(egui::Label::new(galley.clone()).sense(sense));
+                    drawn = Some(galley.clone());
                     paint_sung(
                         ui.painter(),
                         response.rect.min,
@@ -737,6 +741,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
                         usize::MAX,
                         None,
                     );
+                    drawn = Some(galley.clone());
                     ui.add(egui::Label::new(galley).sense(sense))
                 } else {
                     ui.add(
@@ -752,11 +757,18 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
                     // seek never happens.
                     let char = response
                         .interact_pointer_pos()
-                        .map_or(0, |at| {
-                            let galley =
-                                ui.painter()
-                                    .layout(text.to_owned(), font_used, color, width);
-                            usize::from(galley.cursor_from_pos(at - rect.min).index)
+                        .map_or(0, |at| match &drawn {
+                            Some(galley) => {
+                                let index =
+                                    galley.cursor_from_pos(at - label_pos(rect, galley)).index;
+                                same_letter(&line.text, galley.text(), usize::from(index))
+                            }
+                            None => {
+                                let galley =
+                                    ui.painter()
+                                        .layout(text.to_owned(), font_used, color, width);
+                                usize::from(galley.cursor_from_pos(at - rect.min).index)
+                            }
                         })
                         .min(line.text.chars().count());
                     open_editor_at = Some(crate::lyrics_edit::Caret {
@@ -822,13 +834,59 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
     app.lyrics_line_shown = Some(active);
 }
 
+/// Where `egui::Label` paints a galley it was given, in `rect`.
+fn label_pos(rect: Rect, galley: &egui::Galley) -> egui::Pos2 {
+    match galley.job.halign {
+        Align::LEFT => rect.left_top(),
+        Align::Center => rect.center_top(),
+        Align::RIGHT => rect.right_top(),
+    }
+}
+
+/// The letter of `text` at letter `at` of `drawn`, the same words laid out
+/// with their spaces made one (a row break is one too): a letter is found
+/// by how many letters come before it.
+fn same_letter(text: &str, drawn: &str, at: usize) -> usize {
+    let mut letters = drawn
+        .chars()
+        .take(at)
+        .filter(|c| !c.is_whitespace())
+        .count();
+    let before_a_letter = drawn.chars().nth(at).is_some_and(|c| !c.is_whitespace());
+    if letters == 0 && !before_a_letter {
+        return 0;
+    }
+    for (index, c) in text.chars().enumerate() {
+        if c.is_whitespace() {
+            continue;
+        }
+        if letters == 0 {
+            // Just before this letter.
+            return index;
+        }
+        letters -= 1;
+        if letters == 0 && !before_a_letter {
+            // Just after the last letter before the space clicked.
+            return index + 1;
+        }
+    }
+    text.chars().count()
+}
+
+/// How long past its time a click's seek is still made: a frame that came
+/// much later (the pane hidden and shown again, the window asleep) finds a
+/// click no one is waiting on any more.
+const SEEK_LATE: f64 = 1.0;
+
 /// A click on a line seeks once a double click can no longer follow it.
 fn seek_when_due(app: &mut App, ui: &egui::Ui) {
     let Some((at_ms, due)) = app.lyrics_seek_due else {
         return;
     };
     let now = ui.input(|input| input.time);
-    if now > due {
+    if now > due + SEEK_LATE {
+        app.lyrics_seek_due = None;
+    } else if now > due {
         app.lyrics_seek_due = None;
         app.actions.push(Action::Seek(at_ms));
         app.lyrics_following = true;

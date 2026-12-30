@@ -12305,6 +12305,391 @@ mod tests {
         app.backend.shutdown();
     }
 
+    /// The editor's lines as they are now.
+    #[cfg(feature = "demo")]
+    fn edit_texts(app: &App) -> Vec<String> {
+        app.lyrics_edit
+            .as_ref()
+            .unwrap()
+            .record
+            .shown_lines()
+            .into_iter()
+            .map(|line| line.text)
+            .collect()
+    }
+
+    /// Review of round 184: a caret put on a line out of sight (a double
+    /// click low in a long song, Down past the last row on screen) brings
+    /// that line into view, so what is typed can be seen.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn the_caret_brings_its_lyric_line_into_view() {
+        use crate::lyrics_edit::{Caret, Field};
+        use egui::{Key, Modifiers};
+        let (ctx, mut app, mut time) = lyrics_edit_app("lyrics-edit-into-view");
+        let name = |n: usize| format!("Invented line number {n}");
+        app.lyrics = Loadable::Loaded(Some(crate::lyrics::Lyrics {
+            lines: (0..60)
+                .map(|n| crate::lyrics::Line {
+                    at_ms: Some(1_000 + 1_000 * n as u32),
+                    text: name(n),
+                    words: Vec::new(),
+                })
+                .collect(),
+            synced: true,
+            instrumental: false,
+        }));
+        let seen = |output: &egui::FullOutput, n: usize| {
+            painted_galleys(output)
+                .into_iter()
+                .find(|(text, _, _)| *text == name(n))
+                .is_some_and(|(_, pos, galley)| pos.y >= 0.0 && pos.y + galley.size().y <= 800.0)
+        };
+        let settle = |ctx: &egui::Context, app: &mut App, time: &mut f64| {
+            let mut output = lyrics_pane(ctx, app, time, vec![]);
+            for _ in 0..40 {
+                output = lyrics_pane(ctx, app, time, vec![]);
+            }
+            output
+        };
+        app.open_lyrics_editor(Some(Caret {
+            line: 50,
+            field: Field::Text,
+            char: 3,
+        }));
+        let output = settle(&ctx, &mut app, &mut time);
+        assert!(app.lyrics_editing());
+        assert_eq!(caret_at(&ctx, 50), Some(3));
+        assert!(seen(&output, 50), "the line the caret is in is in view");
+        assert!(!seen(&output, 0), "the list is long enough to need it");
+
+        for _ in 51..60 {
+            lyrics_pane(&ctx, &mut app, &mut time, vec![keyboard(Key::ArrowDown, Modifiers::NONE)]);
+            lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        }
+        let output = settle(&ctx, &mut app, &mut time);
+        assert_eq!(caret_at(&ctx, 59), Some(3));
+        assert!(seen(&output, 59), "Down brings the line below into view");
+
+        app.lyrics_edit.as_mut().unwrap().place = Some(Caret {
+            line: 0,
+            field: Field::Text,
+            char: 0,
+        });
+        let output = settle(&ctx, &mut app, &mut time);
+        assert_eq!(caret_at(&ctx, 0), Some(0));
+        assert!(seen(&output, 0));
+        assert!(seeks(&app).is_empty());
+        app.backend.shutdown();
+    }
+
+    /// The lyrics pane with another text box beside it (Search, say).
+    #[cfg(feature = "demo")]
+    fn lyrics_pane_and_box(
+        ctx: &egui::Context,
+        app: &mut App,
+        time: &mut f64,
+        other: &mut String,
+        events: Vec<egui::Event>,
+    ) -> egui::FullOutput {
+        *time += 1.0 / 30.0;
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                time: Some(*time),
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 800.0),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ui| {
+                crate::ui::keys::handle(app, ui.ctx());
+                crate::ui::lyrics::side_panel(app, ui);
+                egui::CentralPanel::default().show(ui, |ui| {
+                    ui.add(egui::TextEdit::singleline(other).id(egui::Id::new("another-box")));
+                });
+            },
+        );
+        output.textures_delta.clear();
+        output
+    }
+
+    /// Review of round 184: Ctrl+Z in another text box while the editor is
+    /// open is that box's, and never takes back an edit of the lyrics; in
+    /// the editor, or with nothing typed in, it is the editor's.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn undo_in_another_text_box_leaves_the_lyrics_edit_alone() {
+        use crate::lyrics_edit::{Caret, Field};
+        use egui::{Key, Modifiers};
+        let (ctx, mut app, mut time) = lyrics_edit_app("lyrics-edit-other-box");
+        let original = sample_lyrics();
+        let edited = "Every xwindow holding someone's evening";
+        let mut other = String::new();
+        app.open_lyrics_editor(Some(Caret {
+            line: 1,
+            field: Field::Text,
+            char: 6,
+        }));
+        for _ in 0..2 {
+            lyrics_pane_and_box(&ctx, &mut app, &mut time, &mut other, vec![]);
+        }
+        lyrics_pane_and_box(
+            &ctx,
+            &mut app,
+            &mut time,
+            &mut other,
+            vec![egui::Event::Text("x".into())],
+        );
+        assert_eq!(shown_lyrics(&app).lines[1].text, edited);
+
+        ctx.memory_mut(|memory| memory.request_focus(egui::Id::new("another-box")));
+        lyrics_pane_and_box(&ctx, &mut app, &mut time, &mut other, vec![]);
+        lyrics_pane_and_box(
+            &ctx,
+            &mut app,
+            &mut time,
+            &mut other,
+            vec![egui::Event::Text("river".into())],
+        );
+        assert_eq!(other, "river");
+        assert_eq!(caret_at(&ctx, 1), None);
+        for keys in [
+            keyboard(Key::Z, Modifiers::COMMAND),
+            keyboard(Key::Y, Modifiers::COMMAND),
+            keyboard(Key::Z, Modifiers::COMMAND | Modifiers::SHIFT),
+            keyboard(Key::Z, Modifiers::COMMAND),
+        ] {
+            lyrics_pane_and_box(&ctx, &mut app, &mut time, &mut other, vec![keys]);
+            assert_eq!(shown_lyrics(&app).lines[1].text, edited, "the other box's");
+        }
+        assert!(app.lyrics_edit.as_ref().unwrap().can_undo());
+
+        // Back in the editor, Ctrl+Z is the editor's again.
+        app.lyrics_edit.as_mut().unwrap().place = Some(Caret {
+            line: 1,
+            field: Field::Text,
+            char: 0,
+        });
+        lyrics_pane_and_box(&ctx, &mut app, &mut time, &mut other, vec![]);
+        lyrics_pane_and_box(&ctx, &mut app, &mut time, &mut other, vec![]);
+        assert_eq!(caret_at(&ctx, 1), Some(0));
+        lyrics_pane_and_box(
+            &ctx,
+            &mut app,
+            &mut time,
+            &mut other,
+            vec![keyboard(Key::Z, Modifiers::COMMAND)],
+        );
+        assert_eq!(shown_lyrics(&app), original);
+        // With nothing typed in, too.
+        lyrics_pane_and_box(&ctx, &mut app, &mut time, &mut other, vec![keyboard(Key::Escape, Modifiers::NONE)]);
+        lyrics_pane_and_box(&ctx, &mut app, &mut time, &mut other, vec![]);
+        assert!(!ctx.text_edit_focused());
+        lyrics_pane_and_box(
+            &ctx,
+            &mut app,
+            &mut time,
+            &mut other,
+            vec![keyboard(Key::Y, Modifiers::COMMAND)],
+        );
+        assert_eq!(shown_lyrics(&app).lines[1].text, edited);
+        app.backend.shutdown();
+    }
+
+    /// Review of round 184: Enter at the very start of a line keeps the
+    /// empty line it puts above; after Backspace joins a line to the one
+    /// above, the line now under its number (here a new empty one) is not
+    /// taken for the line the caret left; Done drops a line emptied, as
+    /// going to another line does.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn enter_backspace_and_done_keep_and_drop_the_right_lyric_lines() {
+        use crate::lyrics_edit::{Caret, Field};
+        use egui::{Key, Modifiers};
+        let (ctx, mut app, mut time) = lyrics_edit_app("lyrics-edit-joins");
+        let original: Vec<String> = sample_lyrics().lines.into_iter().map(|line| line.text).collect();
+        app.open_lyrics_editor(Some(Caret {
+            line: 2,
+            field: Field::Text,
+            char: 0,
+        }));
+        lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        assert_eq!(caret_at(&ctx, 2), Some(0));
+        lyrics_pane(&ctx, &mut app, &mut time, vec![keyboard(Key::Enter, Modifiers::NONE)]);
+        for _ in 0..3 {
+            lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        }
+        let texts = edit_texts(&app);
+        assert_eq!(texts.len(), original.len() + 1, "{texts:?}");
+        assert_eq!(texts[2], "", "the empty line above stays");
+        assert_eq!(texts[3], original[2]);
+        assert_eq!(caret_at(&ctx, 3), Some(0));
+
+        // Straight to the start of line 1, over the empty line, which is
+        // never visited; Backspace joins line 1 to line 0.
+        app.lyrics_edit.as_mut().unwrap().place = Some(Caret {
+            line: 1,
+            field: Field::Text,
+            char: 0,
+        });
+        lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        assert_eq!(caret_at(&ctx, 1), Some(0));
+        lyrics_pane(&ctx, &mut app, &mut time, vec![keyboard(Key::Backspace, Modifiers::NONE)]);
+        for _ in 0..3 {
+            lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        }
+        let texts = edit_texts(&app);
+        assert_eq!(texts.len(), original.len(), "{texts:?}");
+        assert_eq!(texts[0], format!("{} {}", original[0], original[1]));
+        assert_eq!(texts[1], "", "the empty line is still there");
+        assert_eq!(texts[2], original[2]);
+        assert_eq!(caret_at(&ctx, 0), Some(original[0].chars().count() + 1));
+
+        // A line emptied, then Done: it goes.
+        app.lyrics_edit.as_mut().unwrap().place = Some(Caret {
+            line: 2,
+            field: Field::Text,
+            char: 0,
+        });
+        lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        assert_eq!(caret_at(&ctx, 2), Some(0));
+        let session = app.lyrics_edit.as_mut().unwrap();
+        assert!(session.set_text(2, "", 0));
+        app.lyrics_edit_changed();
+        let output = lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        let output = {
+            let _ = output;
+            lyrics_pane(&ctx, &mut app, &mut time, vec![])
+        };
+        assert_eq!(caret_at(&ctx, 2), Some(0));
+        lyrics_pane(&ctx, &mut app, &mut time, click_node(buttons_named(&output, "Done")[0]));
+        assert!(!app.lyrics_editing());
+        let texts = edit_texts(&app);
+        assert_eq!(texts.len(), original.len() - 1, "{texts:?}");
+        assert_eq!(texts[2], original[3]);
+        let shown: Vec<String> = shown_lyrics(&app).lines.into_iter().map(|line| line.text).collect();
+        assert_eq!(shown, texts, "what is shown loses it too");
+        app.backend.shutdown();
+    }
+
+    /// Review of round 184: a double click on a right-to-left line puts the
+    /// caret at the letter clicked, found on the line as it is drawn.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn a_double_click_on_a_right_to_left_lyric_edits_it_at_that_letter() {
+        let (ctx, mut app, mut time) = lyrics_edit_app("lyrics-double-click-rtl");
+        let line = "كل نافذة مضاءة";
+        let mut lyrics = sample_lyrics();
+        lyrics.lines[1].text = line.to_owned();
+        app.lyrics = Loadable::Loaded(Some(lyrics));
+        lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        let output = lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        let at = letter_of(&output, line, 5);
+        let click = pointer_click(at, egui::PointerButton::Primary);
+        lyrics_pane(&ctx, &mut app, &mut time, click.clone());
+        lyrics_pane(&ctx, &mut app, &mut time, click);
+        assert!(app.lyrics_editing());
+        for _ in 0..3 {
+            lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        }
+        assert_eq!(caret_at(&ctx, 1), Some(5), "the caret is at the letter clicked");
+        app.backend.shutdown();
+    }
+
+    /// Review of round 184: a click's seek that a frame finds long past its
+    /// time (the pane was hidden, the window slept) is dropped, not made.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn a_click_seek_on_a_lyric_found_long_after_its_time_is_dropped() {
+        let (ctx, mut app, mut time) = lyrics_edit_app("lyrics-late-seek");
+        let output = lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        let at = letter_of(&output, "Every window holding someone's evening", 3);
+        lyrics_pane(&ctx, &mut app, &mut time, pointer_click(at, egui::PointerButton::Primary));
+        assert!(app.lyrics_seek_due.is_some());
+        time += 5.0;
+        lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        assert!(seeks(&app).is_empty(), "{:?}", app.actions);
+        assert_eq!(app.lyrics_seek_due, None);
+        app.backend.shutdown();
+    }
+
+    /// Review of round 184: the editor is open only while it is drawn.
+    /// Closing the pane, going full screen or closing the lyrics' own window
+    /// closes it, so the app's own Undo and Redo work again; Vacuum turned on
+    /// closes it rather than show the real words. A click's seek still
+    /// waiting goes with the pane.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn the_lyrics_editor_closes_when_the_lyrics_are_no_longer_shown() {
+        let (ctx, mut app, mut time) = lyrics_edit_app("lyrics-edit-hidden");
+        let frame = |ctx: &egui::Context, app: &mut App, time: &mut f64| {
+            *time += 1.0 / 30.0;
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    time: Some(*time),
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1280.0, 800.0),
+                    )),
+                    ..Default::default()
+                },
+                |ui| app.frame_ui(ui),
+            );
+            output.textures_delta.clear();
+        };
+        app.open_lyrics_editor(None);
+        frame(&ctx, &mut app, &mut time);
+        frame(&ctx, &mut app, &mut time);
+        assert!(app.lyrics_editing(), "in the pane, it stays open");
+
+        app.lyrics_seek_due = Some((46_500, time + 0.3));
+        app.actions.push(Action::ToggleLyricsPanel);
+        frame(&ctx, &mut app, &mut time);
+        assert!(!app.show_lyrics_panel);
+        assert!(!app.lyrics_editing(), "the pane closed");
+        assert_eq!(app.lyrics_seek_due, None);
+
+        app.actions.push(Action::ToggleLyricsPanel);
+        frame(&ctx, &mut app, &mut time);
+        assert!(app.show_lyrics_panel);
+        app.open_lyrics_editor(None);
+        frame(&ctx, &mut app, &mut time);
+        assert!(app.lyrics_editing());
+        app.actions.push(Action::SetLyricsFullscreen(true));
+        frame(&ctx, &mut app, &mut time);
+        assert!(app.lyrics_fullscreen.is_some());
+        assert!(!app.lyrics_editing(), "full screen");
+        app.actions.push(Action::SetLyricsFullscreen(false));
+        frame(&ctx, &mut app, &mut time);
+        assert!(app.lyrics_fullscreen.is_none());
+
+        // In the lyrics' own window, then that window closed.
+        app.show_lyrics_panel = false;
+        app.lyrics_popout = true;
+        app.open_lyrics_editor(None);
+        app.keep_lyrics_edit_in_view();
+        assert!(app.lyrics_editing(), "drawn in its own window");
+        app.lyrics_popout = false;
+        app.keep_lyrics_edit_in_view();
+        assert!(!app.lyrics_editing(), "its window closed");
+
+        app.show_lyrics_panel = true;
+        app.open_lyrics_editor(None);
+        frame(&ctx, &mut app, &mut time);
+        assert!(app.lyrics_editing());
+        app.settings.vacuum.on = true;
+        frame(&ctx, &mut app, &mut time);
+        assert!(crate::vacuum::gate::on());
+        assert!(!app.lyrics_editing(), "Vacuum on");
+        assert!(!app.lyrics_editable());
+        app.backend.shutdown();
+    }
+
     fn pointer_click(pos: egui::Pos2, button: egui::PointerButton) -> Vec<egui::Event> {
         vec![
             egui::Event::PointerMoved(pos),

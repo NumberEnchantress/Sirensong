@@ -7,7 +7,8 @@
 //! below; Up and Down go to the line above or below at about the same
 //! letter. Undo and Redo, by button or key, go back over everything done to
 //! the song while it is on show. Escape leaves the line, not the editor.
-//! Nothing here follows the song or scrolls by itself.
+//! Nothing here follows the song or scrolls by itself: it scrolls only to
+//! bring the box the caret goes to into view.
 
 use egui::text::{CCursor, CCursorRange};
 use egui::{Align, Color32, FontId, Frame, Key, Margin, Modifiers, Sense, Stroke};
@@ -147,10 +148,15 @@ enum KeyOp {
     Go(Caret),
 }
 
-/// Undo and Redo, wherever the focus is, then the keys that move between
-/// lines from the box that has the focus. Taken before any box sees them,
-/// so a box's own Undo never runs.
+/// Undo and Redo, unless another text box (Search, a name being changed)
+/// has the focus and keeps them for its own text; then the keys that move
+/// between lines from the box that has the focus. Taken before any of the
+/// editor's boxes sees them, so a box's own Undo never runs.
 fn keys(ctx: &egui::Context, lines: &[EditLine]) -> Option<KeyOp> {
+    let ours = focused(ctx, lines.len());
+    if ctx.text_edit_focused() && ours.is_none() {
+        return None;
+    }
     let (undo, redo) = ctx.input_mut(|input| {
         let redo = input.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z)
             || input.consume_key(Modifiers::COMMAND, Key::Y);
@@ -163,7 +169,7 @@ fn keys(ctx: &egui::Context, lines: &[EditLine]) -> Option<KeyOp> {
     if undo {
         return Some(KeyOp::Undo);
     }
-    let (line, field) = focused(ctx, lines.len())?;
+    let (line, field) = ours?;
     let id = field_id(line, field);
     let range = egui::TextEdit::load_state(ctx, id)
         .and_then(|state| state.cursor.char_range())
@@ -216,10 +222,10 @@ fn focused(ctx: &egui::Context, count: usize) -> Option<(usize, Field)> {
 }
 
 /// Puts the caret where `place` says, if it is in this box: the focus and
-/// the letter.
-fn place_caret(ctx: &egui::Context, place: &mut Option<Caret>, line: usize, field: Field) {
+/// the letter. Says whether it did.
+fn place_caret(ctx: &egui::Context, place: &mut Option<Caret>, line: usize, field: Field) -> bool {
     let Some(caret) = place.filter(|caret| caret.line == line && caret.field == field) else {
-        return;
+        return false;
     };
     *place = None;
     let id = field_id(line, field);
@@ -229,6 +235,16 @@ fn place_caret(ctx: &egui::Context, place: &mut Option<Caret>, line: usize, fiel
         .cursor
         .set_char_range(Some(CCursorRange::one(CCursor::new(caret.char))));
     egui::TextEdit::store_state(ctx, id, state);
+    true
+}
+
+/// A box the caret was just put in, or that took the focus, is scrolled
+/// into view: egui doesn't, and the keys would type where no one can see.
+/// The reader asked for it, so it is not following the song.
+fn into_view(placed: bool, response: &egui::Response) {
+    if placed || response.gained_focus() {
+        response.scroll_to_me(None);
+    }
 }
 
 /// The editor, in the lyrics pane's place.
@@ -353,13 +369,18 @@ fn editor_of(app: &App, session: &mut Session, ui: &mut egui::Ui) -> bool {
                 field,
                 char,
             });
+            session.caret = session.place;
         }
     }
-    session.caret = now.map(|(line, field)| Caret {
-        line,
-        field,
-        char: caret_in(&ctx, line, field).unwrap_or(0),
-    });
+    // An edit this frame that added or took away lines has put the caret
+    // where it goes ([`Session::caret`]); the box it was in is not left.
+    if session.place.is_none() {
+        session.caret = now.map(|(line, field)| Caret {
+            line,
+            field,
+            char: caret_in(&ctx, line, field).unwrap_or(0),
+        });
+    }
     if session.place.is_some() {
         ctx.request_repaint();
     }
@@ -419,7 +440,7 @@ fn row(
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 12.0;
                 let mut time = line.time.clone();
-                place_caret(&ctx, placing, index, Field::Time);
+                let placed = place_caret(&ctx, placing, index, Field::Time);
                 let (fill, edge, color) = match bad {
                     Some(_) => (
                         palette.danger.gamma_multiply(0.12),
@@ -455,6 +476,7 @@ fn row(
                         )
                     })
                     .inner;
+                into_view(placed, &response);
                 if response.changed() {
                     changed |= session.set_time(index, &time);
                 }
@@ -466,7 +488,7 @@ fn row(
                     .as_ref()
                     .map_or(0.0, |galley| galley.size().x + ui.spacing().item_spacing.x);
                 let mut text = line.text.clone();
-                place_caret(&ctx, placing, index, Field::Text);
+                let placed = place_caret(&ctx, placing, index, Field::Text);
                 let id = field_id(index, Field::Text);
                 let response = widgets::text_edit(
                     ui,
@@ -480,6 +502,7 @@ fn row(
                         .desired_rows(1)
                         .desired_width((ui.available_width() - room).max(40.0)),
                 );
+                into_view(placed, &response);
                 if response.changed() {
                     let caret = caret_in(&ctx, index, Field::Text).unwrap_or(0);
                     changed |= session.set_text(index, &text, caret);

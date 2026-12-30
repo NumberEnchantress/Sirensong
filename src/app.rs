@@ -6997,13 +6997,12 @@ impl App {
         self.lyrics_fetched = (source, now);
         if let Some(session) = self.lyrics_edit.as_mut()
             && session.uri() == uri
-            && !session.wins()
         {
-            session.record.original = crate::lyrics_edit::Original {
+            session.replace_original(crate::lyrics_edit::Original {
                 source,
                 fetched_at: now,
                 lyrics: found.cloned(),
-            };
+            });
         }
     }
 
@@ -7021,11 +7020,14 @@ impl App {
     }
 
     /// Whether the lyrics on show can be edited: a song's (not a podcast's),
-    /// on a computer, with Vacuum off (the editor shows the real words).
+    /// on a computer, with Vacuum off (the editor shows the real words),
+    /// and not one whose kept edit couldn't be read in this run.
     pub fn lyrics_editable(&self) -> bool {
         !self.phone
             && !crate::vacuum::gate::on()
-            && self.lyrics_song().is_some()
+            && self
+                .lyrics_song()
+                .is_some_and(|(uri, _)| self.lyrics_edits.writable(&uri))
             && !self.now_playing().is_some_and(|now| now.is_episode)
     }
 
@@ -7035,6 +7037,9 @@ impl App {
         let Some((uri, duration)) = self.lyrics_song() else {
             return;
         };
+        if !self.lyrics_edits.writable(&uri) {
+            return;
+        }
         let shown = match &self.lyrics {
             Loadable::Loaded(found) => found.clone(),
             _ => None,
@@ -7046,9 +7051,7 @@ impl App {
         };
         match self.lyrics_edit.as_mut() {
             Some(session) if session.uri() == uri => {
-                if !session.wins() {
-                    session.record.original = fresh();
-                }
+                session.replace_original(fresh());
                 if duration > 0 {
                     session.record.duration_ms = duration;
                 }
@@ -7071,17 +7074,47 @@ impl App {
         }
     }
 
-    /// Done: the editor closes and the panel follows the song again.
+    /// Done: the editor closes and the panel follows the song again. The
+    /// line the caret was in is left, as when the caret goes to another:
+    /// emptied, it goes.
     pub fn close_lyrics_editor(&mut self) {
+        let mut changed = false;
         if let Some(session) = self.lyrics_edit.as_mut() {
+            if session.editing
+                && !session.show_original
+                && let Some(caret) = session.caret
+            {
+                changed = session.left(caret.line);
+            }
             session.editing = false;
             session.show_original = false;
             session.confirm_reset = false;
             session.caret = None;
             session.place = None;
         }
+        if changed {
+            self.lyrics_edit_changed();
+        }
         self.lyrics_following = true;
         self.lyrics_line_shown = None;
+    }
+
+    /// The editor is open only while it is drawn: in the lyrics pane or
+    /// their own window, on a computer, with Vacuum off. Shown nowhere (the
+    /// pane closed, the window closed, full screen, the skin windows) it
+    /// closes, so it holds no keys from where it can't be seen; with Vacuum
+    /// on it closes rather than show the real words. A click's seek still
+    /// waiting goes with the pane.
+    pub fn keep_lyrics_edit_in_view(&mut self) {
+        let pane = !self.settings.winamp_window
+            && self.lyrics_fullscreen.is_none()
+            && (self.show_lyrics_panel || self.lyrics_popout);
+        if !pane {
+            self.lyrics_seek_due = None;
+        }
+        if self.lyrics_editing() && (!pane || self.phone || crate::vacuum::gate::on()) {
+            self.close_lyrics_editor();
+        }
     }
 
     /// Whether the lyrics on show are an edit, for the "Edited" mark.
@@ -7105,8 +7138,9 @@ impl App {
         };
         session.record.changed_at = jiff::Timestamp::now().as_second();
         self.lyrics = Loadable::Loaded(session.record.lyrics());
-        let (path, bytes) = self.lyrics_edits.save(&session.record);
-        if !self.offline {
+        if let Some((path, bytes)) = self.lyrics_edits.save(&session.record)
+            && !self.offline
+        {
             self.files
                 .write(&path, bytes, fastframe_file::Access::Default);
         }
@@ -25176,6 +25210,7 @@ impl App {
             .note(Instant::now(), &ctx.repaint_causes(), ctx.requested_repaint_last_pass());
         // Before anything draws, so nothing real is drawn first.
         self.sync_vacuum(ctx);
+        self.keep_lyrics_edit_in_view();
         self.folder_pictures.frame(ctx);
         self.open_start_folder();
         self.keep_library_tree(false);
@@ -25253,6 +25288,8 @@ impl App {
         self.refresh_frame_now();
         // An action (Next in the game, say) can change what is hidden.
         self.sync_vacuum(ctx);
+        // The lyrics may no longer be shown where the editor is drawn.
+        self.keep_lyrics_edit_in_view();
         self.sync_media_controls(ctx);
 
         // A notice that stays until dismissed is still once it has faded

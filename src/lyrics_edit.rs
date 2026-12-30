@@ -13,7 +13,7 @@
 //! kept and marked, never changed, and the line is passed over when the
 //! song is followed until it is fixed.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
@@ -23,9 +23,9 @@ use sha1::{Digest, Sha1};
 use crate::lyrics::{Line, Lyrics, Source};
 
 /// The form of the files written here. A file of a later form is left
-/// alone and not read.
+/// alone and not read, and its song can't be edited in this run.
 pub const FORMAT: u32 = 1;
-/// The largest file read: far more than the words of any song.
+/// The largest file read or written: far more than the words of any song.
 const MAX_FILE: u64 = 4 << 20;
 /// How many steps Undo can go back in a song.
 const MAX_STEPS: usize = 2_000;
@@ -401,6 +401,10 @@ pub fn key(uri: &str) -> String {
 pub struct Store {
     dir: PathBuf,
     saved: HashMap<String, Record>,
+    /// Songs whose file is there but couldn't be read (not opened, not
+    /// read through, or of a later form): they can't be edited in this
+    /// run, so their file is never written over.
+    read_only: HashSet<String>,
 }
 
 impl Store {
@@ -408,6 +412,7 @@ impl Store {
         Self {
             dir,
             saved: HashMap::new(),
+            read_only: HashSet::new(),
         }
     }
 
@@ -418,58 +423,119 @@ impl Store {
         self.dir.join(format!("{name}.json"))
     }
 
-    /// `uri`'s edit, if there is one.
-    pub fn load(&self, uri: &str) -> Option<Record> {
-        if let Some(record) = self.saved.get(&key(uri)) {
+    /// `uri`'s edit, if there is one. A file that is there but can't be
+    /// read makes the song read only for this run.
+    pub fn load(&mut self, uri: &str) -> Option<Record> {
+        let wanted = key(uri);
+        if let Some(record) = self.saved.get(&wanted) {
             return Some(record.clone());
         }
-        read_record(&self.path(uri)).filter(|record| key(&record.uri) == key(uri))
+        match read(&self.path(uri)) {
+            Read::Missing => None,
+            Read::Kept(record) if key(&record.uri) == wanted => Some(record),
+            // Another song's file under this name: never written over.
+            Read::Kept(_) | Read::Unreadable => {
+                if self.read_only.insert(wanted) {
+                    log::warn!(
+                        "an edit of lyrics couldn't be read; the song can't be edited until the app starts again"
+                    );
+                }
+                None
+            }
+        }
     }
 
-    /// Keeps `record` as saved and gives the file and the bytes to write.
-    pub fn save(&mut self, record: &Record) -> (PathBuf, Vec<u8>) {
-        self.saved.insert(key(&record.uri), record.clone());
-        let bytes = serde_json::to_vec_pretty(record).unwrap_or_default();
-        (self.path(&record.uri), bytes)
+    /// Whether `uri`'s edit can be written: its file, if there is one, was
+    /// read.
+    pub fn writable(&self, uri: &str) -> bool {
+        !self.read_only.contains(&key(uri))
+    }
+
+    /// Keeps `record` as saved and gives the file and the bytes to write;
+    /// `None` when it can't be written: its song is read only, or it is
+    /// larger than [`MAX_FILE`]. Lines that change nothing are kept as
+    /// none, so the original is shown and fetched lyrics can replace it.
+    pub fn save(&mut self, record: &Record) -> Option<(PathBuf, Vec<u8>)> {
+        if !self.writable(&record.uri) {
+            log::warn!("an edit of lyrics wasn't kept: its file couldn't be read");
+            return None;
+        }
+        let mut record = record.clone();
+        if !record.is_edited() {
+            record.lines = None;
+        }
+        let bytes = serde_json::to_vec_pretty(&record).unwrap_or_default();
+        if bytes.len() as u64 > MAX_FILE {
+            log::warn!(
+                "an edit of lyrics wasn't kept: {} bytes is more than {MAX_FILE}",
+                bytes.len()
+            );
+            return None;
+        }
+        let path = self.path(&record.uri);
+        self.saved.insert(key(&record.uri), record);
+        Some((path, bytes))
     }
 }
 
-/// Reads an edit file, at most [`MAX_FILE`] of it. A file that isn't an
-/// edit is put aside (`.broken`) and ignored; one of a later form is left
-/// alone.
+/// What reading an edit file found.
+#[derive(Debug)]
+pub enum Read {
+    /// There is no file.
+    Missing,
+    Kept(Record),
+    /// A file is there, but it couldn't be opened or read through, or it is
+    /// of a later form: it is left as it is.
+    Unreadable,
+}
+
+/// Reads an edit file, at most [`MAX_FILE`] of it. See [`read`].
 pub fn read_record(path: &Path) -> Option<Record> {
+    match read(path) {
+        Read::Kept(record) => Some(record),
+        Read::Missing | Read::Unreadable => None,
+    }
+}
+
+/// Reads an edit file, at most [`MAX_FILE`] of it. Only a file read through
+/// that isn't an edit (or is larger than one can be) is put aside
+/// (`.broken`); one that couldn't be opened or read, which may be for a
+/// moment, and one of a later form are left alone.
+pub fn read(path: &Path) -> Read {
     let file = match std::fs::File::open(path) {
         Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Read::Missing,
         Err(error) => {
-            if error.kind() != std::io::ErrorKind::NotFound {
-                log::warn!("couldn't read an edit of lyrics: {error}");
-            }
-            return None;
+            log::warn!("couldn't open an edit of lyrics: {}", error.kind());
+            return Read::Unreadable;
         }
     };
     let mut bytes = Vec::new();
-    if file.take(MAX_FILE + 1).read_to_end(&mut bytes).is_err() || bytes.len() as u64 > MAX_FILE
-    {
+    if let Err(error) = file.take(MAX_FILE + 1).read_to_end(&mut bytes) {
+        log::warn!("couldn't read an edit of lyrics: {}", error.kind());
+        return Read::Unreadable;
+    }
+    if bytes.len() as u64 > MAX_FILE {
         set_aside(path);
-        return None;
+        return Read::Missing;
     }
     #[derive(Deserialize)]
     struct Form {
         format: u32,
     }
     match serde_json::from_slice::<Form>(&bytes) {
-        Ok(form) if form.format > FORMAT => return None,
+        Ok(form) if form.format > FORMAT => return Read::Unreadable,
         Ok(_) => {}
         Err(_) => {
             set_aside(path);
-            return None;
+            return Read::Missing;
         }
     }
     match serde_json::from_slice::<Record>(&bytes) {
-        Ok(record) => Some(record),
+        Ok(record) => Read::Kept(record),
         Err(_) => {
             set_aside(path);
-            None
+            Read::Missing
         }
     }
 }
@@ -520,7 +586,9 @@ pub struct Session {
     pub show_original: bool,
     /// Reset is waiting to be confirmed.
     pub confirm_reset: bool,
-    /// Where the caret is, as the editor last saw it.
+    /// Where the caret is, as the editor last saw it, or where an edit
+    /// that added or took away lines moved it: the line the caret leaves
+    /// next ([`Session::left`]).
     pub caret: Option<Caret>,
     /// Where the editor puts the caret on its next frame.
     pub place: Option<Caret>,
@@ -549,6 +617,26 @@ impl Session {
     /// an edit that changes nothing leaves them to be fetched.
     pub fn wins(&self) -> bool {
         self.record.is_edited()
+    }
+
+    /// The lyrics were fetched again, or are begun from what is shown: the
+    /// original of an edit that changes nothing ([`Session::wins`] is
+    /// false). Its lines are let go, as the same as the old original they
+    /// would differ from the new one and become an edit no one made; and
+    /// with a different original, so are Undo's steps, made over the old.
+    pub fn replace_original(&mut self, original: Original) {
+        if self.wins() {
+            return;
+        }
+        if self.record.original.lyrics != original.lyrics {
+            self.undo.clear();
+            self.redo.clear();
+            self.typing = None;
+            self.place = None;
+            self.caret = None;
+        }
+        self.record.original = original;
+        self.record.lines = None;
     }
 
     pub fn can_undo(&self) -> bool {
@@ -629,6 +717,7 @@ impl Session {
                     field: Field::Text,
                     char: 0,
                 });
+                self.caret = self.place;
                 return true;
             }
             let checks = check_times(&lines, self.record.duration_ms);
@@ -660,6 +749,7 @@ impl Session {
                 field: Field::Text,
                 char,
             });
+            self.caret = self.place;
             return true;
         }
         // A pasted text: a line of each piece, blank ones left out, the
@@ -713,6 +803,7 @@ impl Session {
             field: Field::Text,
             char: caret_at.1.min(length),
         });
+        self.caret = self.place;
         true
     }
 
@@ -732,6 +823,9 @@ impl Session {
             field: Field::Text,
             char,
         });
+        // The line the caret was in is gone into the one above: it is not
+        // left, and the line now under its number was never visited.
+        self.caret = self.place;
         true
     }
 
@@ -749,6 +843,7 @@ impl Session {
             field: Field::Text,
             char,
         });
+        self.caret = self.place;
         true
     }
 
@@ -791,6 +886,7 @@ impl Session {
         self.step(None);
         self.record.lines = None;
         self.place = None;
+        self.caret = None;
         true
     }
 
@@ -817,6 +913,8 @@ impl Session {
         self.typing = None;
         let count = self.record.shown_lines().len();
         self.place = snapshot.caret.filter(|caret| caret.line < count);
+        // Lines may have come or gone: the caret is where it is put back.
+        self.caret = self.place;
     }
 }
 
@@ -1163,12 +1261,12 @@ mod tests {
         let mut store = Store::new(dir.clone());
         let mut session = Session::new(timed());
         assert!(session.set_text(3, "Waving at the train", 19));
-        let (path, bytes) = store.save(&session.record);
+        let (path, bytes) = store.save(&session.record).expect("kept");
         fastframe_file::write(&path, &bytes).unwrap();
         // Plain JSON: the original, where it came from, and the edit.
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.contains("\"source\": \"lrclib\"") && text.contains("Waving at the train"));
-        let fresh = Store::new(dir.clone());
+        let mut fresh = Store::new(dir.clone());
         assert_eq!(
             fresh.load(&session.record.uri).as_ref(),
             Some(&session.record)
@@ -1181,14 +1279,113 @@ mod tests {
         let mut aside = path.as_os_str().to_owned();
         aside.push(".broken");
         assert!(std::path::Path::new(&aside).exists());
-        // A file from a later version is left alone.
-        std::fs::write(&path, br#"{"format": 99}"#).unwrap();
-        assert_eq!(fresh.load(&session.record.uri), None);
-        assert!(path.exists());
+        assert!(
+            fresh.writable(&session.record.uri),
+            "a broken file is no reason not to edit"
+        );
         // An oversized one is not read.
         std::fs::write(&path, vec![b' '; MAX_FILE as usize + 10]).unwrap();
         assert_eq!(fresh.load(&session.record.uri), None);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A file that is there but can't be read, for a moment or for good, or
+    /// is of a later form, is left as it is, and its song can't be edited
+    /// in this run, so nothing is written over it. Nothing larger than a
+    /// file can be is written.
+    #[test]
+    fn a_file_that_cant_be_read_keeps_its_song_read_only() {
+        let dir = std::env::temp_dir().join(format!("lyrics-edits-ro-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut session = Session::new(timed());
+        assert!(session.set_text(3, "Waving at the train", 19));
+        let uri = session.record.uri.clone();
+
+        // A later form.
+        let mut store = Store::new(dir.clone());
+        let path = store.path(&uri);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&path, br#"{"format": 99, "uri": "x"}"#).unwrap();
+        assert_eq!(store.load(&uri), None);
+        assert!(!store.writable(&uri));
+        assert_eq!(store.save(&session.record), None);
+        assert_eq!(store.load(&uri), None, "nothing was kept in its place");
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            br#"{"format": 99, "uri": "x"}"#
+        );
+        assert!(store.writable("spotify:track:another"));
+
+        // One that can't be opened or read (here a folder in its place) is
+        // not put aside.
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir_all(&path).unwrap();
+        let mut store = Store::new(dir.clone());
+        assert!(matches!(read(&path), Read::Unreadable));
+        assert_eq!(store.load(&uri), None);
+        assert!(!store.writable(&uri));
+        assert_eq!(store.save(&session.record), None);
+        assert!(path.is_dir());
+        let mut aside = path.as_os_str().to_owned();
+        aside.push(".broken");
+        assert!(!std::path::Path::new(&aside).exists());
+
+        // A missing file is no edit, and the song can be edited.
+        std::fs::remove_dir(&path).unwrap();
+        let mut store = Store::new(dir.clone());
+        assert!(matches!(read(&path), Read::Missing));
+        assert_eq!(store.load(&uri), None);
+        assert!(store.writable(&uri));
+        assert!(store.save(&session.record).is_some());
+
+        // Larger than a file can be: not kept.
+        let mut store = Store::new(dir.clone());
+        let mut huge = Session::new(timed());
+        assert!(huge.set_text(0, &"la ".repeat(1_500_000), 0));
+        assert_eq!(store.save(&huge.record), None);
+        assert_eq!(store.load(&uri), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Lines that change nothing (a letter typed and taken away, a split
+    /// joined again) are not an edit: kept as none, and when the lyrics
+    /// are fetched again they are the new ones', not the old ones'.
+    #[test]
+    fn an_edit_that_changes_nothing_never_outlives_its_original() {
+        let mut session = Session::new(timed());
+        assert!(session.set_text(1, "Racing to the drainx", 20));
+        assert!(session.set_text(1, "Racing to the drain", 19));
+        assert!(session.record.lines.is_some());
+        assert!(!session.wins());
+        let mut store = Store::new(PathBuf::from("edits-never-written"));
+        let (_, bytes) = store.save(&session.record).expect("kept");
+        let kept: Record = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(kept.lines, None, "kept as the original");
+        assert_eq!(store.load(&session.record.uri).unwrap().lines, None);
+
+        let fresh = Original {
+            source: Source::Spotify,
+            fetched_at: 1_767_000_100,
+            lyrics: Some(Lyrics {
+                lines: vec![line(12_000, "Paper boats along the river")],
+                synced: true,
+                instrumental: false,
+            }),
+        };
+        session.replace_original(fresh.clone());
+        assert!(!session.wins());
+        assert_eq!(session.record.lines, None);
+        assert_eq!(session.record.lyrics(), fresh.lyrics);
+        assert!(!session.can_undo(), "steps over the old lyrics are let go");
+
+        // A real edit is never replaced.
+        assert!(session.set_text(0, "Paper boats along the canal", 27));
+        let edited = session.record.clone();
+        session.replace_original(Original {
+            lyrics: None,
+            ..fresh
+        });
+        assert_eq!(session.record, edited);
     }
 
     #[test]
