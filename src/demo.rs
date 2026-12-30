@@ -10750,10 +10750,12 @@ mod tests {
             // Shuffle to Repeat, the progress, mute and devices; the
             // volume where there's room, and a phone's pane tiles.
             assert!(found.len() >= 8, "{width}: {found:?}");
-            // A computer's sleep timer is in the top bar, not here.
+            // A computer's sleep timer stands under its mute tile, here
+            // (round 183).
             if width >= 760.0 {
-                assert!(
-                    !found.iter().any(|(label, _)| label == "Sleep timer"),
+                assert_eq!(
+                    found.iter().filter(|(label, _)| label == "Sleep timer").count(),
+                    1,
                     "{width}: {found:?}"
                 );
             }
@@ -11015,6 +11017,304 @@ mod tests {
         );
         accessible_frame(&ctx, &mut app, vec![]);
         assert_eq!(app.now_playing().unwrap().volume_percent, before);
+        app.backend.shutdown();
+    }
+
+    /// Round 183: on a computer's bar the sleep timer's moon stands under
+    /// the mute tile, the same size, their middles in line, a gap on the
+    /// bar's scale between their drawn edges, both inside the bar, whose
+    /// height stays as chosen: at her bar (153.25 points at 0.8 pixels a
+    /// point, the waveform left or centred), at the least, usual and most
+    /// heights, and in a narrow window's one-row bar. The top bar has no
+    /// moon then; with the mute tile hidden the moon is back in the top
+    /// bar. A stacked bar, a window too narrow for one row, keeps the moon
+    /// beside the mute tile. Arranged, the mute tile's outline holds both.
+    /// The moon still opens its menu, above it, and is lit while it runs.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn the_moon_stands_under_the_mute_tile() {
+        use crate::settings::{BarItem, BarSlot, WaveformPlace};
+        use crate::ui::player_bar::GAP;
+        // Each frame's labelled nodes and what it drew, by their bounds.
+        fn walk(shape: &egui::epaint::Shape, placed: &mut Vec<egui::Rect>) {
+            match shape {
+                egui::epaint::Shape::Vec(shapes) => shapes.iter().for_each(|shape| walk(shape, placed)),
+                egui::epaint::Shape::Noop => {}
+                shape => placed.push(shape.visual_bounding_rect()),
+            }
+        }
+        let frame = |ctx: &egui::Context, app: &mut App, screen: egui::Vec2, events: Vec<egui::Event>| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, screen)),
+                    events,
+                    ..Default::default()
+                },
+                |ui| app.frame_ui(ui),
+            );
+            output.textures_delta.clear();
+            let mut drawn = Vec::new();
+            for clipped in &output.shapes {
+                walk(&clipped.shape, &mut drawn);
+            }
+            let tree = output.platform_output.accesskit_update.take().expect("tree");
+            (tree, drawn)
+        };
+        // What a tile drew: everything inside its press, together.
+        let ink = |drawn: &[egui::Rect], press: egui::Rect| {
+            drawn
+                .iter()
+                .filter(|rect| rect.is_positive() && press.expand(0.01).contains_rect(**rect))
+                .copied()
+                .reduce(|a, b| a.union(b))
+                .unwrap_or_else(|| panic!("nothing drawn in {press:?}"))
+        };
+        let one = |tree: &egui::accesskit::TreeUpdate, label: &str, case: &str| {
+            let found = labelled_nodes(tree, label);
+            assert_eq!(found.len(), 1, "{case}: one {label}: {found:?}");
+            found[0].1
+        };
+        // The stack, checked: `screen` points across and tall, `ppp`.
+        let stacked_right = |ctx: &egui::Context, app: &mut App, screen: egui::Vec2, ppp: f32, case: &str| {
+            for _ in 0..2 {
+                frame(ctx, app, screen, vec![]);
+            }
+            let (tree, drawn) = frame(ctx, app, screen, vec![]);
+            let height = crate::ui::player_bar::height(app, ctx);
+            assert_eq!(height, app.settings.player_bar_height, "{case}: the bar keeps its height");
+            let bar = egui::Rect::from_min_max(egui::pos2(0.0, screen.y - height), screen.to_pos2());
+            let mute = one(&tree, "Mute", case);
+            let moon = one(&tree, "Sleep timer", case);
+            let (mute_ink, moon_ink) = (ink(&drawn, mute), ink(&drawn, moon));
+            let half_pixel = 0.5 / ppp + 1e-3;
+            for (name, rect) in [("mute", mute_ink), ("moon", moon_ink)] {
+                assert!(bar.contains_rect(rect), "{case}: the {name} {rect:?} outside {bar:?}");
+            }
+            assert!(
+                (mute_ink.width() - moon_ink.width()).abs() <= half_pixel
+                    && (mute_ink.height() - moon_ink.height()).abs() <= half_pixel,
+                "{case}: the same size: {mute_ink:?} {moon_ink:?}"
+            );
+            assert!(
+                (mute_ink.center().x - moon_ink.center().x).abs() <= half_pixel,
+                "{case}: in line: {mute_ink:?} {moon_ink:?}"
+            );
+            let apart = moon_ink.top() - mute_ink.bottom();
+            assert!((apart - GAP).abs() <= half_pixel, "{case}: {apart} apart, not {GAP}");
+            (tree, mute, moon)
+        };
+
+        // Her bar, the waveform at the left and in the centre.
+        for place in [WaveformPlace::Left, WaveformPlace::Center] {
+            let ppp = 0.8_f32;
+            let screen = egui::vec2(1920.0, 1040.0) / ppp;
+            let (ctx, mut app) = accessible_app("moon-under-mute");
+            ctx.set_pixels_per_point(ppp);
+            apply_flags(&mut app, Some("home"), Some("player-bar-waveform"));
+            app.show_queue_panel = false;
+            app.show_lyrics_panel = false;
+            app.show_friends_panel = false;
+            app.settings.player_bar_height = 153.25;
+            app.settings.player_bar_boxes = true;
+            app.settings.player_bar_snap = true;
+            app.settings.waveform_seek = true;
+            app.settings.waveform_full_width = false;
+            app.settings.waveform_place = place;
+            app.settings.player_bar_vis = crate::settings::PlayerBarVis::Off;
+            let case = format!("her bar, {place:?}");
+            let (_, mute, moon) = stacked_right(&ctx, &mut app, screen, ppp, &case);
+            // Whole tiles in her bar, the mute tile where it stood.
+            assert!((mute.width() - 36.0).abs() < 0.5, "{case}: {mute:?}");
+            // The moon opens its menu above it, and lights while it runs.
+            let (tree, _) = frame(&ctx, &mut app, screen, vec![]);
+            let (id, ..) = labelled_nodes(&tree, "Sleep timer")[0];
+            frame(
+                &ctx,
+                &mut app,
+                screen,
+                vec![accessible_action(id, egui::accesskit::Action::Click, None)],
+            );
+            let (tree, _) = frame(&ctx, &mut app, screen, vec![]);
+            let (_, item, _) = labelled_nodes(&tree, "15 minutes")
+                .first()
+                .copied()
+                .unwrap_or_else(|| panic!("{case}: the menu opened"));
+            assert!(item.bottom() <= moon.top(), "{case}: the menu above: {item:?} {moon:?}");
+            egui::Popup::close_all(&ctx);
+            frame(&ctx, &mut app, screen, vec![]);
+            assert!(!egui::Popup::is_any_open(&ctx), "{case}: the menu closed");
+            app.set_sleep_minutes(15);
+            let (tree, _) = frame(&ctx, &mut app, screen, vec![]);
+            let lit = tree
+                .nodes
+                .iter()
+                .filter(|(_, node)| node.label().is_some_and(|label| label.starts_with("Stops in")))
+                .filter_map(|(_, node)| node.bounds())
+                .collect::<Vec<_>>();
+            assert_eq!(lit.len(), 1, "{case}: the moon says when it stops: {lit:?}");
+            assert!(
+                (lit[0].y0 as f32 - moon.top()).abs() < 0.5,
+                "{case}: the same moon: {lit:?} {moon:?}"
+            );
+            app.clear_sleep_timer();
+            app.backend.shutdown();
+        }
+
+        // The least, usual and most heights, wide and in a narrow window's
+        // one-row bar; the top bar has no moon.
+        let (least, most) = {
+            let heights = crate::settings::PLAYER_BAR_HEIGHTS.1;
+            (*heights.start(), *heights.end())
+        };
+        let (ctx, mut app) = accessible_app("moon-under-mute-heights");
+        for width in [1280.0, 900.0, 760.0] {
+            for height in [least, 112.0, most] {
+                // A third of the window at most: tall enough for the most.
+                let screen = egui::vec2(width, 3.0 * most);
+                app.settings.player_bar_height = height;
+                let case = format!("{width} x {height}");
+                let (tree, mute, moon) = stacked_right(&ctx, &mut app, screen, 1.0, &case);
+                // Kept clear of the bar's other controls: the bar alone, as
+                // `the_player_bar_controls_never_overlap` draws it.
+                let _ = tree;
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, screen)),
+                        ..Default::default()
+                    },
+                    |ui| crate::ui::player_bar::show(&mut app, ui),
+                );
+                output.textures_delta.clear();
+                let tree = output.platform_output.accesskit_update.expect("tree");
+                for (_, node) in &tree.nodes {
+                    let Some(bounds) = node.bounds() else { continue };
+                    let rect = egui::Rect::from_min_max(
+                        egui::pos2(bounds.x0 as f32, bounds.y0 as f32),
+                        egui::pos2(bounds.x1 as f32, bounds.y1 as f32),
+                    );
+                    let label = node.label().unwrap_or_default();
+                    if label.is_empty() || rect == mute || rect == moon {
+                        continue;
+                    }
+                    for (name, tile) in [("mute", mute), ("moon", moon)] {
+                        let both = rect.intersect(tile);
+                        assert!(
+                            both.width() <= 0.5 || both.height() <= 0.5,
+                            "{case}: the {name} {tile:?} under {label} {rect:?}"
+                        );
+                    }
+                }
+            }
+        }
+
+        // A device that keeps its own volume greys the mute tile, not the
+        // moon, whose menu still opens.
+        let screen = egui::vec2(1280.0, 800.0);
+        app.settings.player_bar_height = 112.0;
+        let local = app.local_ready;
+        app.local_ready = false;
+        let device = app.remote.as_mut().and_then(|remote| remote.state.device.as_mut());
+        device.expect("the demo's device").supports_volume = Some(false);
+        for _ in 0..2 {
+            frame(&ctx, &mut app, screen, vec![]);
+        }
+        let (tree, _) = frame(&ctx, &mut app, screen, vec![]);
+        assert!(!app.now_playing().expect("a song").can_set_volume);
+        let (_, _, mute_greyed) = labelled_nodes(&tree, "Mute")[0];
+        let (moon_id, _, moon_greyed) = labelled_nodes(&tree, "Sleep timer")[0];
+        assert!(mute_greyed && !moon_greyed, "fixed volume: mute greyed, moon not");
+        frame(
+            &ctx,
+            &mut app,
+            screen,
+            vec![accessible_action(moon_id, egui::accesskit::Action::Click, None)],
+        );
+        let (tree, _) = frame(&ctx, &mut app, screen, vec![]);
+        assert!(!labelled_nodes(&tree, "15 minutes").is_empty(), "fixed volume: the menu opens");
+        egui::Popup::close_all(&ctx);
+        app.remote
+            .as_mut()
+            .and_then(|remote| remote.state.device.as_mut())
+            .expect("the demo's device")
+            .supports_volume = None;
+        app.local_ready = local;
+
+        // The mute tile hidden: the moon is in the top bar again, once.
+        let screen = egui::vec2(1280.0, 800.0);
+        app.settings.player_bar_height = 112.0;
+        let mut slots = crate::settings::bar_default(crate::settings::TransportSide::Left);
+        for slot in &mut slots {
+            if slot.item == BarItem::Mute {
+                slot.shown = false;
+            }
+        }
+        app.settings.player_bar_layout = Some(slots);
+        frame(&ctx, &mut app, screen, vec![]);
+        let (tree, _) = frame(&ctx, &mut app, screen, vec![]);
+        assert!(labelled_nodes(&tree, "Mute").is_empty(), "the mute tile hidden");
+        let moon = one(&tree, "Sleep timer", "mute hidden");
+        assert!(moon.bottom() < 120.0, "in the top bar: {moon:?}");
+        app.settings.player_bar_layout = None;
+
+        // Arranged: the mute tile's outline holds both, clear of its
+        // neighbours' outlines; Escape still ends arranging.
+        let mut slots = crate::settings::bar_default(crate::settings::TransportSide::Left);
+        let mute = slots.iter().position(|slot| slot.item == BarItem::Mute);
+        slots.remove(mute.expect("the mute tile"));
+        slots.insert(0, BarSlot::new(BarItem::Mute));
+        for moved in [None, Some(slots)] {
+            app.settings.player_bar_layout = moved.clone();
+            crate::ui::player_bar::set_arranging(&ctx, true);
+            frame(&ctx, &mut app, screen, vec![]);
+            let (tree, _) = frame(&ctx, &mut app, screen, vec![]);
+            let case = format!("arranged, moved {}", moved.is_some());
+            // In the bar; the arrange panel's checklist names it too.
+            let outline = labelled_nodes(&tree, "Mute button")
+                .into_iter()
+                .map(|(_, rect, _)| rect)
+                .filter(|rect| rect.top() >= screen.y - 112.0 - 0.5)
+                .collect::<Vec<_>>();
+            assert_eq!(outline.len(), 1, "{case}: one outline: {outline:?}");
+            let outline = outline[0];
+            let mute = one(&tree, "Mute", &case);
+            let moon = one(&tree, "Sleep timer", &case);
+            assert!(
+                outline.contains_rect(mute) && outline.contains_rect(moon),
+                "{case}: {outline:?} holds {mute:?} and {moon:?}"
+            );
+            assert!(moon.top() > mute.bottom(), "{case}: the moon under the mute tile");
+            for other in ["Volume triangle", "Percent box", "Play buttons", "Seek bar"] {
+                for (_, rect, _) in labelled_nodes(&tree, other)
+                    .into_iter()
+                    .filter(|(_, rect, _)| rect.top() >= screen.y - 112.0 - 0.5)
+                {
+                    let both = rect.intersect(outline);
+                    assert!(
+                        both.width() <= 0.0 || both.height() <= 0.0,
+                        "{case}: {other} {rect:?} over {outline:?}"
+                    );
+                }
+            }
+            frame(&ctx, &mut app, screen, vec![keyboard(egui::Key::Escape, egui::Modifiers::NONE)]);
+            assert!(!crate::ui::player_bar::arranging(&ctx), "{case}: Escape ends arranging");
+        }
+        app.settings.player_bar_layout = None;
+
+        // A window too narrow for one row stacks the bar: the moon beside
+        // the mute tile, in its row, clear of it, and not in the top bar.
+        for width in [599.0, 411.0] {
+            let screen = egui::vec2(width, 800.0);
+            for _ in 0..2 {
+                frame(&ctx, &mut app, screen, vec![]);
+            }
+            let (tree, _) = frame(&ctx, &mut app, screen, vec![]);
+            let case = format!("stacked {width}");
+            let mute = one(&tree, "Mute", &case);
+            let moon = one(&tree, "Sleep timer", &case);
+            assert!((mute.center().y - moon.center().y).abs() < 0.5, "{case}: one row");
+            assert!(moon.right() <= mute.left(), "{case}: beside: {moon:?} {mute:?}");
+            assert!(moon.top() > 800.0 - 200.0, "{case}: in the player bar: {moon:?}");
+        }
         app.backend.shutdown();
     }
 
@@ -15631,6 +15931,65 @@ mod tests {
         }
     }
 
+    /// Not a test: round 183's pictures of the computer's bar at her
+    /// settings (1920 by 1040 pixels at zoom 0.8, 153.25 points tall, the
+    /// waveform visualizer faded around the waveform seek bar, boxes and
+    /// snap on, dark): as it comes, in the narrowest main window, arranging,
+    /// and in a window narrow enough for the stacked bar. Needs SHOT_DUMP.
+    #[test]
+    #[ignore]
+    #[cfg(feature = "demo")]
+    fn dump_the_sleep_stack() {
+        use crate::settings::{PlayerBarVis, ThemeChoice, VisWithWave, WaveformPlace};
+        let Some(dir) = std::env::var_os("SHOT_DUMP") else {
+            return;
+        };
+        let dir = std::path::PathBuf::from(dir);
+        let ppp = 0.8_f32;
+        let tall = 1040.0 / ppp;
+        for (name, width) in [
+            ("stack-her", 1920.0 / ppp),
+            ("stack-narrow", 760.0),
+            ("stack-arrange", 1920.0 / ppp),
+            ("stack-stacked", 599.0),
+        ] {
+            let (ctx, mut app) = accessible_app("sleep-stack");
+            ctx.set_pixels_per_point(ppp);
+            apply_flags(&mut app, Some("home"), Some("player-bar-both"));
+            app.show_queue_panel = false;
+            app.show_lyrics_panel = false;
+            app.show_friends_panel = false;
+            app.settings.theme = ThemeChoice::Dark;
+            app.settings.player_bar_height = 153.25;
+            app.settings.player_bar_boxes = true;
+            app.settings.player_bar_snap = true;
+            app.settings.waveform_seek = true;
+            app.settings.waveform_full_width = false;
+            app.settings.vis_with_wave = VisWithWave::Fade;
+            app.settings.visualizer_fps = 60;
+            app.settings.waveform_place = WaveformPlace::Center;
+            app.settings.player_bar_vis = PlayerBarVis::Waveform;
+            if let Some(now) = app.now_playing() {
+                let recorder = &app.winamp.tap.wave;
+                recorder.set_on(true);
+                recorder.mark(crate::waveform::Mark::Track {
+                    uri: now.uri.clone(),
+                    duration_ms: now.duration_ms,
+                });
+                recorder.mark(crate::waveform::Mark::At { position_ms: 0 });
+                let sound = demo_sound();
+                for _ in 0..240 {
+                    recorder.record(&sound, 1.0);
+                }
+            }
+            if name == "stack-arrange" {
+                crate::ui::player_bar::set_arranging(&ctx, true);
+            }
+            dump_frames(&ctx, &mut app, &dir, name, ppp, egui::vec2(width, tall));
+            app.backend.shutdown();
+        }
+    }
+
     /// Not a test: the computer's bar for round 181's measured gaps, at
     /// her window (1920 by 1040 pixels at zoom 0.8): as she uses it (153.25
     /// points tall, the waveform visualizer faded around the waveform seek
@@ -18364,6 +18723,15 @@ mod tests {
         app.demo_windows_controls = true;
         app.settings.custom_titlebar = true;
         app.settings.show_version = true;
+        // The moon is in the top bar only while the player bar's mute tile
+        // is hidden; otherwise it stands under that tile (round 183).
+        let mut slots = crate::settings::bar_default(crate::settings::TransportSide::Left);
+        for slot in &mut slots {
+            if slot.item == crate::settings::BarItem::Mute {
+                slot.shown = false;
+            }
+        }
+        app.settings.player_bar_layout = Some(slots);
         let versions = crate::app::FORK_VERSION.to_owned();
         const FIELD: &str = "What do you want to play?";
         // Each control in the top bar, by what its label starts with, and
@@ -18452,6 +18820,17 @@ mod tests {
             let found = place(&mut app, 1280.0);
             let why = format!("swapped {swapped}");
             apart(&found, 1280.0, &why);
+            // With the mute tile shown the top bar has no moon.
+            let hidden = app.settings.player_bar_layout.take();
+            for _ in 0..2 {
+                place(&mut app, 1280.0);
+            }
+            let shown = place(&mut app, 1280.0);
+            assert!(at(&shown, "Sleep timer").is_none(), "{why}: {shown:?}");
+            app.settings.player_bar_layout = hidden;
+            for _ in 0..2 {
+                place(&mut app, 1280.0);
+            }
             let x0 = |name: &str| at(&found, name).map(|(x0, _)| x0);
             let version = x0(&versions).expect("the version is in a wide bar");
             let mini = x0("Mini player").expect("the mini player button");

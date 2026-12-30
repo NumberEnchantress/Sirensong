@@ -71,6 +71,14 @@ pub(super) fn stacked(width: f32) -> bool {
     width < STACKED_BELOW
 }
 
+/// Whether the bar holds the sleep timer's moon: a stacked bar beside its
+/// mute tile, a computer's under it (round 183). With the mute tile hidden
+/// from a computer's bar, the moon is in the top bar, where it was before.
+pub(super) fn moon_in_bar(app: &App, ctx: &egui::Context) -> bool {
+    stacked(ctx.content_rect().width())
+        || arrange::shown(&app.settings, crate::settings::BarItem::Mute)
+}
+
 /// The bar's height in a window `size` points across and tall, with
 /// `chosen` the height dragged to: kept to the least and most, and to a
 /// third of the window. A phone's bar keeps the height it always had, with
@@ -2629,7 +2637,7 @@ const VOLUME_BOX_ROOM: f32 = VOLUME_BOX + GAP;
 /// The number's own width, room for 100 with nothing around it.
 const VOLUME_NUMBER: f32 = 26.0;
 /// The mute tile, right of the volume triangle (round 177), and its gap.
-/// The sleep timer's moon is in the top bar.
+/// The sleep timer's moon stands under it, in the same room (round 183).
 const MUTE_ROOM: f32 = TILE + GAP;
 /// The least the seek bar is given with the times beside it; narrower, the
 /// volume slider gives way, then the song's words, which go over it.
@@ -3283,11 +3291,13 @@ fn desktop_volume(
     ui.spacing_mut().item_spacing.x = GAP;
     let palette = app.palette;
     let (shown, adjustable) = volume_now(app, now);
+    // Where the moon goes, under the mute tile (round 183).
+    let mut moon = None;
     let controls = ui.add_enabled_ui(adjustable, |ui| {
         for part in parts.iter().rev() {
             match part {
                 BarItem::Percent => volume_box(app, ui, shown),
-                BarItem::Mute => mute_tile(app, ui, shown, TILE),
+                BarItem::Mute => moon = Some(mute_stack(app, ui, shown)),
                 BarItem::Volume => {
                     let label = gettext(app.locale, "Volume (%)");
                     let event = super::widgets::volume_triangle(
@@ -3310,6 +3320,61 @@ fn desktop_volume(
         // Each volume run its own: they may stand apart, as arranged.
         volume_fixed_note(app, ui, controls.response.rect, parts.first());
     }
+    // The moon stays usable when the device keeps its volume: it is drawn
+    // after the note, so over it the moon alone is hovered.
+    if let Some(cell) = moon {
+        let mut cell_ui = ui.new_child(
+            UiBuilder::new()
+                .max_rect(cell)
+                .layout(Layout::top_down(Align::Center)),
+        );
+        sleep_tile(app, &mut cell_ui, cell.width());
+    }
+}
+
+/// The sleep timer's moon stands under the mute tile on a computer's bar,
+/// the two one stack in the mute tile's room, centred where it stood
+/// (round 183): a gap on the bar's scale between them and as much clear
+/// above and below, both smaller only in a bar too short for two whole
+/// tiles. The stack goes wherever the mute tile is arranged.
+const STACK_GAP: f32 = GAP;
+const STACK_CLEAR: f32 = GAP;
+
+/// The stack's tiles' side in a bar `height` tall, whole points, and the
+/// stack's height.
+fn stack_size(height: f32) -> (f32, f32) {
+    let tile = ((height - 2.0 * STACK_CLEAR - STACK_GAP) / 2.0)
+        .floor()
+        .clamp(0.0, TILE);
+    (tile, 2.0 * tile + STACK_GAP)
+}
+
+/// The mute tile's and the moon's places in a stack in the mute tile's
+/// room `column`, the bar's height: the moon under the mute tile.
+fn stack_cells(column: Rect) -> (Rect, Rect) {
+    let (tile, tall) = stack_size(column.height());
+    let top = column.center().y - tall / 2.0;
+    let x = column.center().x;
+    (
+        Rect::from_center_size(pos2(x, top + tile / 2.0), Vec2::splat(tile)),
+        Rect::from_center_size(pos2(x, top + tall - tile / 2.0), Vec2::splat(tile)),
+    )
+}
+
+/// A computer's mute tile in its room in `ui`, laid from the right, with
+/// room under it for the moon, whose place it gives back.
+fn mute_stack(app: &mut App, ui: &mut egui::Ui, shown: u8) -> Rect {
+    let bar = ui.max_rect();
+    let (_, tall) = stack_size(bar.height());
+    let (_, room) = ui.allocate_space(vec2(TILE, tall));
+    let (mute, moon) = stack_cells(Rect::from_x_y_ranges(room.x_range(), bar.y_range()));
+    let mut cell = ui.new_child(
+        UiBuilder::new()
+            .max_rect(mute)
+            .layout(Layout::top_down(Align::Center)),
+    );
+    mute_tile(app, &mut cell, shown, mute.width());
+    moon
 }
 
 /// The mute tile: its icon shows the volume, lit while muted, and a click
@@ -3534,8 +3599,12 @@ pub(super) fn sleep_tile(app: &mut App, ui: &mut egui::Ui, tile: f32) {
         &tip,
     );
     moon.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), &tip));
+    // Beside the moon, away from the nearest edges: above it in the player
+    // bar, below it in the top bar.
+    let align = super::widgets::beside_align(moon.rect, ui.ctx().content_rect());
     egui::Popup::menu(&moon)
         .id(ui.id().with("sleep-timer"))
+        .align(align)
         .frame(super::widgets::menu_frame(&palette))
         .show(|ui| {
             if let Some(status) = &status {

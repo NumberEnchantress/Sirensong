@@ -536,12 +536,11 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     0.0
                 };
 
-            let controls = controls
-                + if super::player_bar::stacked(width) {
-                    0.0
-                } else {
-                    SLEEP_WIDTH
-                };
+            // A computer's sleep timer stands under the player bar's mute
+            // tile; with that tile hidden, it is here after the pane tiles.
+            // A phone's, and a narrow window's, stays in the player bar.
+            let moon = !super::player_bar::moon_in_bar(app, ui.ctx());
+            let controls = controls + if moon { SLEEP_WIDTH } else { 0.0 };
             let search_room = (ui.available_width() - window_controls.topbar_width).max(0.0);
             // A phone's player bar holds the pane tiles instead.
             let panes = if super::player_bar::stacked(width) {
@@ -554,9 +553,6 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             } else {
                 panes
             };
-            // A computer's sleep timer sits after the pane tiles; a phone's,
-            // and a narrow window's, stays in the player bar.
-            let moon = !super::player_bar::stacked(width);
             let controls = controls + pane_tiles_width(shown_panes);
             // What sits before the field: the page padding, the navigation
             // buttons, and any window buttons. The panels beside the page
@@ -670,9 +666,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 }
             }
 
-            // The pane tiles follow the field, the devices last, then the
-            // sleep timer's moon after a gap; the rest of the buttons sit at
-            // the right end.
+            // The pane tiles follow the field, the devices last, then, with
+            // the player bar's mute tile hidden, the sleep timer's moon after
+            // a gap; the rest of the buttons sit at the right end.
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                 if shown_panes > 0 {
                     ui.add_space(PANE_TILES_GAP);

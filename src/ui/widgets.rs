@@ -783,6 +783,20 @@ pub fn beside(button: egui::Rect, screen: egui::Rect) -> (egui::Pos2, egui::Alig
     (egui::pos2(x, y), corner)
 }
 
+/// How an [`egui::Popup`] menu stands to `button` in `screen`, as
+/// [`beside`] places one by hand: below it in the top half, above it in
+/// the bottom half, lined up with the edge nearer the window's side.
+pub fn beside_align(button: egui::Rect, screen: egui::Rect) -> egui::RectAlign {
+    let below = button.center().y < screen.center().y;
+    let right = button.center().x > screen.center().x;
+    match (right, below) {
+        (false, true) => egui::RectAlign::BOTTOM_START,
+        (true, true) => egui::RectAlign::BOTTOM_END,
+        (false, false) => egui::RectAlign::TOP_START,
+        (true, false) => egui::RectAlign::TOP_END,
+    }
+}
+
 pub fn menu_frame(palette: &Palette) -> egui::Frame {
     egui::Frame::new()
         .fill(palette.overlay)

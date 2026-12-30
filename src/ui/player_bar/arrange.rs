@@ -15,7 +15,8 @@ use crate::theme;
 
 use super::{
     COVER_AND_HEART, GAP, MAIN_TILE, MUTE_ROOM, PART_GAP, PROGRESS_LEAST, PROGRESS_PAD, SONG_WIDTHS,
-    SongLook, SongPiece, VOLUME_BOX_ROOM, VOLUME_ROOM, seek_inset, song_slots, transport_width,
+    SongLook, SongPiece, VOLUME_BOX_ROOM, VOLUME_ROOM, seek_inset, song_slots, stack_size,
+    transport_width,
 };
 
 /// What a part is laid out with: the song's pieces side by side go
@@ -359,11 +360,18 @@ impl Arranged {
                     let mut x = run.rect.left();
                     for &item in &run.items {
                         let wide = volume_room(item);
+                        // The mute tile's outline holds the moon under it
+                        // too: they move as one (round 183).
+                        let tall = if item == BarItem::Mute {
+                            stack_size(self.height).1.max(MAIN_TILE)
+                        } else {
+                            MAIN_TILE
+                        };
                         outlines.push((
                             item,
                             Rect::from_min_max(
-                                pos2(x, middle - MAIN_TILE / 2.0),
-                                pos2(x + (wide - GAP).max(0.0), middle + MAIN_TILE / 2.0),
+                                pos2(x, middle - tall / 2.0),
+                                pos2(x + (wide - GAP).max(0.0), middle + tall / 2.0),
                             ),
                             run.free,
                         ));
@@ -1112,5 +1120,71 @@ mod tests {
         reset(&mut settings);
         assert!(settings.volume_box && settings.player_bar_layout.is_none());
         assert!(BarItem::ALL.iter().all(|item| shown(&settings, *item)));
+    }
+
+    /// Round 183: the mute tile's outline holds the moon under it, so the
+    /// two move as one; the stack stands inside the bar with the bar's gap
+    /// between the tiles and as much clear above and below, and its outline
+    /// in the row lies over no other, as it comes, moved and dropped, at the
+    /// least, her and the most bar height.
+    #[test]
+    fn the_mute_outline_holds_the_moon_under_it() {
+        use super::super::{STACK_CLEAR, STACK_GAP, TILE, stack_cells};
+        let (least, most) = {
+            let heights = crate::settings::PLAYER_BAR_HEIGHTS.1;
+            (*heights.start(), *heights.end())
+        };
+        let all = bar_default(TransportSide::Left);
+        let arrangements = [
+            all.clone(),
+            moved(&all, BarItem::Mute, Some(BarItem::Seek)),
+            freed(&all, BarItem::Mute, 0.4),
+        ];
+        for height in [least, 88.0, 112.0, 153.25, most] {
+            for width in [1888.0, 1248.0, 728.0] {
+                let rect = Rect::from_min_size(pos2(16.0, 700.0), vec2(width, height));
+                for slots in &arrangements {
+                    let arranged = Arranged::of(rect, slots, true);
+                    let column = run_of(&arranged, BarItem::Mute);
+                    // The mute tile's room in its run: the run's last part
+                    // but for the percent box after it.
+                    let outlines = arranged.outlines();
+                    let (_, outline, _) = outlines
+                        .iter()
+                        .find(|(item, ..)| *item == BarItem::Mute)
+                        .copied()
+                        .expect("the mute outline");
+                    let room = Rect::from_x_y_ranges(outline.x_range(), column.rect.y_range());
+                    let (mute, moon) = stack_cells(room);
+                    let case = format!("{height} {width} {:?}", column.items);
+                    assert!(outline.contains_rect(mute) && outline.contains_rect(moon), "{case}");
+                    assert_eq!(mute.size(), moon.size(), "{case}");
+                    assert_eq!(mute.center().x, moon.center().x, "{case}");
+                    assert!((moon.top() - mute.bottom() - STACK_GAP).abs() < 1e-3, "{case}");
+                    assert!(mute.top() >= rect.top() + STACK_CLEAR - 1e-3, "{case}");
+                    assert!(moon.bottom() <= rect.bottom() - STACK_CLEAR + 1e-3, "{case}");
+                    // Whole tiles once the bar has room for them.
+                    if height >= 2.0 * TILE + STACK_GAP + 2.0 * STACK_CLEAR {
+                        assert_eq!(mute.width(), TILE, "{case}");
+                    }
+                    // The stack's outline in the row clear of the others';
+                    // one dropped where it is may lie over another, by
+                    // design, as words gone over the seek bar do.
+                    let row = outlines.iter().filter(|(.., free)| !free).collect::<Vec<_>>();
+                    let others = |item: &BarItem| {
+                        *item != BarItem::Mute && !(arranged.compact && *item == BarItem::Words)
+                    };
+                    for (a, first, _) in row.iter().filter(|(item, ..)| *item == BarItem::Mute) {
+                        for (b, second, _) in row.iter().filter(|(item, ..)| others(item)) {
+                            let both = first.intersect(*second);
+                            assert!(
+                                both.width() <= 0.0 || both.height() <= 0.0,
+                                "{case}: {a:?} {first:?} lies over {b:?} {second:?}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
     }
 }
