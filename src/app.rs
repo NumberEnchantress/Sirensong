@@ -10629,8 +10629,24 @@ impl App {
     /// The answer to the recycling bin request numbered `request`. It
     /// settles only that request's wait: an answer to another, as one
     /// refused for being a second, or one for an account since signed out,
-    /// changes nothing (round 178).
+    /// changes nothing (round 178). An answer to a request this app no
+    /// longer knows, as one from before signing in again, may still have
+    /// changed the Library and the bin, so both are read again, with no
+    /// notice (round 178 third review).
     fn answered_bin(&mut self, request: u64, answer: ApiResponse) {
+        let known = self
+            .recycling
+            .values()
+            .any(|recycling| recycling.request == request)
+            || self
+                .restoring
+                .values()
+                .any(|restoring| restoring.request == request);
+        if !known {
+            self.load_playlists();
+            self.load_recycle_bin();
+            return;
+        }
         let recycles = |app: &Self, id: &str| {
             app.recycling
                 .get(id)
@@ -29417,6 +29433,44 @@ mod tests {
             ),
             "Restore asks again"
         );
+    }
+
+    /// Round 178 third review: the answer to a recycling bin request the
+    /// app no longer knows, as one from before signing in again, still
+    /// had its effect: the Library and the bin are read again, with no
+    /// notice, so neither shows a playlist where it no longer is.
+    #[test]
+    fn an_answer_to_a_bin_request_no_longer_known_reads_the_library_and_bin_again() {
+        let mut app = listener_app();
+        let ctx = egui::Context::default();
+        let mut playlists = cached_playlists(&["a", "b"]).unwrap();
+        playlists[0].owner.id = Some("alice".into());
+        app.receive_account_caches("alice", 7, Some(playlists), None);
+        app.apply(Action::DeletePlaylist("a".into()), &ctx);
+        let request = app.recycling["a"].request;
+        // Let go of, as signing in again does.
+        app.recycling.clear();
+        app.bin_waits.clear();
+        app.toasts.clear();
+        let library = app.library.playlists_generation;
+        let bin = app.recycle_bin_generation;
+        app.handle_api(bin_answer(
+            request,
+            ApiResponse::PlaylistFollowChanged {
+                id: "a".into(),
+                followed: false,
+                result: Ok(()),
+            },
+        ));
+        assert!(app.library.playlists_generation > library, "the Library read again");
+        assert!(app.recycle_bin_generation > bin, "the bin read again");
+        assert!(app.toasts.is_empty(), "no notice");
+        let library = app.library.playlists_generation;
+        let bin = app.recycle_bin_generation;
+        app.handle_api(bin_answer(request, ApiResponse::BinUnanswered));
+        assert!(app.library.playlists_generation > library);
+        assert!(app.recycle_bin_generation > bin);
+        assert!(app.toasts.is_empty());
     }
 
     /// Round 178 second review: a playlist refused for going in a second

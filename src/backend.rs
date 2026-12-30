@@ -6536,6 +6536,7 @@ impl Worker {
                         bin_request_number(&request),
                         self.events.clone(),
                         self.waker.clone(),
+                        (session.clone(), generation),
                     )
                 }),
             )
@@ -6551,18 +6552,25 @@ impl Worker {
                         let Some(mut claim) = claim else {
                             return (bin_refusal(number, &request), Vec::new());
                         };
-                        let route = BinRoute {
-                            api: &api,
-                            made_for_you: &made_for_you,
-                            new_releases: &new_releases,
-                            connect: &connect,
-                            engine: engine.as_deref(),
-                            background_session: &background_session,
-                            art,
-                            expired: std::sync::Mutex::new(Vec::new()),
+                        // Each call goes only while the account this
+                        // began on is still the one signed in.
+                        let account = api.account();
+                        let route = OnAccount {
+                            route: BinRoute {
+                                api: &api,
+                                made_for_you: &made_for_you,
+                                new_releases: &new_releases,
+                                connect: &connect,
+                                engine: engine.as_deref(),
+                                background_session: &background_session,
+                                art,
+                                expired: std::sync::Mutex::new(Vec::new()),
+                            },
+                            account: account.clone(),
+                            current: || api.account(),
                         };
-                        let response = bin_request(&route, &dirs, api.account(), request).await;
-                        let expired = route.expired.into_inner().unwrap_or_default();
+                        let response = bin_request(&route, &dirs, account, request).await;
+                        let expired = route.route.expired.into_inner().unwrap_or_default();
                         // `ApiFinished` passes the answer on whatever the
                         // grants did meanwhile.
                         claim.answered();
@@ -6655,10 +6663,11 @@ impl Worker {
         let events = self.events.clone();
         let waker = self.waker.clone();
         let number = bin_request_number(&request);
+        let session = (self.session.subscribe(), *self.session.borrow());
         let claim = self
             .bin_busy
             .claim(&request)
-            .map(|claim| claim.until_answered(number, events.clone(), waker.clone()));
+            .map(|claim| claim.until_answered(number, events.clone(), waker.clone(), session));
         tokio::spawn(async move {
             let Some(mut claim) = claim else {
                 let _ = events.send(Event::Api(Box::new(bin_refusal(number, &request))));
@@ -6796,6 +6805,87 @@ impl crate::recycle_bin::Route for BinRoute<'_> {
     }
 }
 
+/// A recycling bin route that asks nothing more of Spotify once the account
+/// signed in is no longer `account`, the one the request began on (round 178
+/// third review). A request waiting, as on a rate limit, while another
+/// account signs in, so never follows, makes or adds to a playlist there:
+/// each call it would make then fails as not signed in.
+struct OnAccount<R, F> {
+    route: R,
+    account: Option<AccountId>,
+    /// The account signed in now.
+    current: F,
+}
+
+impl<R, F> crate::recycle_bin::Route for OnAccount<R, F>
+where
+    R: crate::recycle_bin::Route,
+    F: Fn() -> Option<AccountId> + Sync,
+{
+    async fn call(&self, request: ApiRequest) -> ApiResponse {
+        if self.account.is_none() || (self.current)() != self.account {
+            log::debug!("a recycling bin request outlived its account; nothing more is asked");
+            return not_on_account(request);
+        }
+        self.route.call(request).await
+    }
+
+    async fn cover(&self, url: &str) -> Option<Arc<[u8]>> {
+        self.route.cover(url).await
+    }
+}
+
+/// The answer to a recycling bin call not made, as its account is no
+/// longer signed in.
+fn not_on_account(request: ApiRequest) -> ApiResponse {
+    let error = ApiError::NotSignedIn;
+    match request {
+        ApiRequest::FollowPlaylist { id, follow } => ApiResponse::PlaylistFollowChanged {
+            id,
+            followed: follow,
+            result: Err(error),
+        },
+        ApiRequest::Playlist { id, generation } => ApiResponse::Playlist {
+            id,
+            generation,
+            result: Err(error),
+        },
+        ApiRequest::PlaylistItems {
+            id,
+            offset,
+            generation,
+        } => ApiResponse::PlaylistItems {
+            id,
+            offset,
+            generation,
+            result: Err(error),
+        },
+        ApiRequest::AddToPlaylist {
+            playlist_id, write, ..
+        } => ApiResponse::PlaylistItemsChanged {
+            id: playlist_id,
+            write,
+            message: String::new(),
+            result: Err(error),
+        },
+        ApiRequest::UploadPlaylistCover {
+            id,
+            request,
+            previous_urls,
+            cover,
+        } => ApiResponse::PlaylistCoverUploaded {
+            id,
+            request,
+            previous_urls,
+            cover,
+            result: Err(error),
+        },
+        // Making a playlist, and anything else, which the bin reads as
+        // failed.
+        _ => ApiResponse::PlaylistCreated(Err(error)),
+    }
+}
+
 /// Whether a request is the recycling bin's own, kept apart from the rest.
 fn is_bin_request(request: &ApiRequest) -> bool {
     matches!(
@@ -6891,23 +6981,42 @@ impl BinBusy {
 struct BinClaim {
     busy: BinBusy,
     holds: Vec<String>,
-    /// Until the answer is on its way: the request's number, and where to
-    /// say it ended without one.
-    unanswered: Option<(u64, std::sync::mpsc::Sender<Event>, Waker)>,
+    /// Until the answer is on its way: where to say it ended without one.
+    unanswered: Option<Unanswered>,
+}
+
+/// Where a recycling bin request that ends with no answer says so.
+struct Unanswered {
+    /// The request's number.
+    number: u64,
+    events: std::sync::mpsc::Sender<Event>,
+    waker: Waker,
+    /// The session it was asked in, and that session's number then.
+    session: watch::Receiver<u64>,
+    generation: u64,
 }
 
 impl BinClaim {
     /// Dropped before `answered`, as when its task stops partway or
     /// panics, the claim tells the app that request `number` ended with no
     /// answer, once it holds nothing any more, so the app never waits on it
-    /// for ever (round 178 review).
+    /// for ever (round 178 review). One stopped by a sign-out, so after
+    /// the session it was asked in, says nothing: the app let go of its
+    /// waits with that account (round 178 third review).
     fn until_answered(
         mut self,
         number: u64,
         events: std::sync::mpsc::Sender<Event>,
         waker: Waker,
+        (session, generation): (watch::Receiver<u64>, u64),
     ) -> Self {
-        self.unanswered = Some((number, events, waker));
+        self.unanswered = Some(Unanswered {
+            number,
+            events,
+            waker,
+            session,
+            generation,
+        });
         self
     }
 
@@ -6929,12 +7038,14 @@ impl Drop for BinClaim {
                 busy.remove(held);
             }
         }
-        if let Some((number, events, waker)) = self.unanswered.take() {
-            let _ = events.send(Event::Api(Box::new(bin_answer(
-                number,
+        if let Some(unanswered) = self.unanswered.take()
+            && *unanswered.session.borrow() == unanswered.generation
+        {
+            let _ = unanswered.events.send(Event::Api(Box::new(bin_answer(
+                unanswered.number,
                 ApiResponse::BinUnanswered,
             ))));
-            waker.wake();
+            unanswered.waker.wake();
         }
     }
 }
@@ -13231,6 +13342,7 @@ mod tests {
             .unwrap();
         let busy = BinBusy::default();
         let (events, received) = std::sync::mpsc::channel();
+        let (session, generation) = watch::channel(0u64);
         let restore = |request: u64| ApiRequest::RestoreFromBin {
             request,
             key: "c-1".into(),
@@ -13242,6 +13354,7 @@ mod tests {
                 request,
                 events.clone(),
                 Waker::default(),
+                (generation.clone(), *generation.borrow()),
             )
         };
 
@@ -13269,6 +13382,99 @@ mod tests {
         drop(next);
         assert!(received.try_recv().is_err(), "answered, so nothing more");
         assert!(busy.claim(&restore(3)).is_some());
+
+        // Stopped by a sign-out: the session it was asked in is over, so
+        // it says nothing, and still holds nothing.
+        let held = claim(4);
+        session.send_modify(|generation| *generation += 1);
+        drop(held);
+        assert!(received.try_recv().is_err(), "nothing after a sign-out");
+        assert!(busy.claim(&restore(5)).is_some());
+    }
+
+    /// Round 178 third review: a recycling bin request whose account is
+    /// signed out, and another signed in, while it goes on asks nothing
+    /// more of Spotify. Here a playlist made again is made, then another
+    /// account signs in: its songs and cover never go to the other
+    /// account, and the copy stays, noted as made, for its own account.
+    #[test]
+    fn a_bin_request_asks_nothing_more_once_its_account_is_gone() {
+        struct Spotify {
+            asked: std::sync::Mutex<Vec<ApiRequest>>,
+            signed_in: Arc<std::sync::Mutex<Option<AccountId>>>,
+        }
+        impl crate::recycle_bin::Route for Spotify {
+            async fn call(&self, request: ApiRequest) -> ApiResponse {
+                self.asked.lock().unwrap().push(request.clone());
+                match request {
+                    ApiRequest::CreatePlaylist { name, .. } => {
+                        // Another account signs in meanwhile.
+                        *self.signed_in.lock().unwrap() = Some(AccountId::new("bob"));
+                        ApiResponse::PlaylistCreated(Ok(crate::api::models::Playlist {
+                            id: "new".into(),
+                            uri: "spotify:playlist:new".into(),
+                            name,
+                            ..Default::default()
+                        }))
+                    }
+                    request => panic!("asked of the other account: {request:?}"),
+                }
+            }
+            async fn cover(&self, _url: &str) -> Option<Arc<[u8]>> {
+                None
+            }
+        }
+
+        let dir = std::env::temp_dir().join(format!("spotifast-bin-account-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let entry = crate::recycle_bin::Entry {
+            id: "p".into(),
+            account: "alice".into(),
+            name: "Kept".into(),
+            songs: vec![crate::recycle_bin::Song {
+                uri: "spotify:track:one".into(),
+                ..Default::default()
+            }],
+            total: 1,
+            ..Default::default()
+        };
+        crate::recycle_bin::keep(&dir, "p-1", &entry, None).unwrap();
+        let alice = Some(AccountId::new("alice"));
+        let signed_in = Arc::new(std::sync::Mutex::new(alice.clone()));
+        let route = OnAccount {
+            route: Spotify {
+                asked: std::sync::Mutex::default(),
+                signed_in: Arc::clone(&signed_in),
+            },
+            account: alice,
+            current: || signed_in.lock().unwrap().clone(),
+        };
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let answer = runtime.block_on(crate::recycle_bin::recreate(
+            &route,
+            &dir,
+            "p-1".into(),
+            "alice",
+        ));
+        let ApiResponse::BinRecreated {
+            result: Ok(recreated),
+            ..
+        } = answer
+        else {
+            panic!("made, then stopped: {answer:?}");
+        };
+        assert_eq!(recreated.added, 0);
+        assert!(matches!(recreated.error, Some(ApiError::NotSignedIn)));
+        let asked = route.route.asked.lock().unwrap();
+        assert_eq!(asked.len(), 1, "only the playlist made on its own account");
+        assert!(matches!(asked[0], ApiRequest::CreatePlaylist { .. }));
+        let kept = crate::recycle_bin::read(&dir, "p-1").unwrap();
+        assert_eq!(kept.remade_as.map(|playlist| playlist.id).as_deref(), Some("new"));
+        assert_eq!(kept.songs_added, 0);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Picked songs are copied under their own names; a song already there
