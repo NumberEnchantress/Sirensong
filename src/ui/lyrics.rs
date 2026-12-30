@@ -148,6 +148,8 @@ fn scaled(galley: std::sync::Arc<egui::Galley>, scale: f32) -> std::sync::Arc<eg
 const PANEL_WIDTH: std::ops::RangeInclusive<f32> = 140.0..=2400.0;
 /// The panel's inner width under which its buttons take the title's room.
 const TITLE_MIN_WIDTH: f32 = 220.0;
+/// The panel's inner width under which its top bar's buttons stand closer.
+const TITLE_TIGHT_WIDTH: f32 = 300.0;
 
 pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
@@ -190,8 +192,17 @@ pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
             } else {
                 ui.spacing_mut().item_spacing.x = 2.0;
             }
-            edited_mark(app, ui);
+            // Near the narrowest, Follow takes the mark's room while it shows.
+            if room >= TITLE_TIGHT_WIDTH || app.lyrics_following {
+                edited_mark(app, ui);
+            }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                // Near the narrowest the buttons stand closer, so the
+                // pencil fits beside the title and Follow (the icons'
+                // own padding still keeps them apart).
+                if room < TITLE_TIGHT_WIDTH {
+                    ui.spacing_mut().item_spacing.x = 2.0;
+                }
                 // A phone's pane is left by swiping, not closed.
                 if !super::phone::panes::enabled()
                     && theme::icon_button(
