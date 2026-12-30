@@ -39,9 +39,17 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
     // its caret.
     let editing_text = ctx.text_edit_focused();
     let lyrics_editing = app.lyrics_editing();
+    // Alt+Left and Right nudge the chosen line's time only where they can:
+    // in the window the editor is drawn in, with a chosen line whose time
+    // is good. Anywhere else they stay Back and Forward.
     let lyrics_nudging = lyrics_editing
+        && super::lyrics::drawn_in(app, ctx)
         && app.lyrics_edit.as_ref().is_some_and(|session| {
-            session.chosen.is_some() && session.tapping.is_none() && !session.show_original
+            session.tapping.is_none()
+                && !session.show_original
+                && session
+                    .chosen
+                    .is_some_and(|line| session.good_time(line).is_some())
         });
     // While the player bar is arranged its parts rest, and so do the keys
     // that would play, seek, change the volume, like or step the visualizer
@@ -266,6 +274,19 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
     // go of it.
     let (typed, typing) = typing_at_escape(ctx);
     if ctx.input(|input| input.key_pressed(Key::Escape)) {
+        // What takes this Escape before the lyrics editor's tap run, said
+        // before any of it closes ([`escape_taken`]).
+        if typed
+            || typing
+            || app.dialog.is_some()
+            || super::item_colour::shown(ctx)
+            || app.show_devices
+            || app.lyrics_fullscreen.is_some()
+            || egui::Popup::is_any_open(ctx)
+        {
+            let (id, frame) = (escape_taken_id(ctx), ctx.cumulative_frame_nr());
+            ctx.data_mut(|data| data.insert_temp(id, frame));
+        }
         if app.dialog.is_some() {
             app.actions.push(Action::CloseDialog);
         } else if super::item_colour::shown(ctx) {
@@ -281,6 +302,27 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
             super::player_bar::set_arranging(ctx, false);
         }
     }
+}
+
+fn escape_taken_id(ctx: &egui::Context) -> egui::Id {
+    egui::Id::new("escape-taken").with(ctx.viewport_id())
+}
+
+/// Whether this frame's Escape is for something before the lyrics editor's
+/// tap run (round 185): a text box it leaves, a dialog, the color panel,
+/// the devices, full screen lyrics, a menu. In the main window [`handle`]
+/// has run first, and may have closed it already: it said so then. In the
+/// lyrics' own window the editor comes first, and looks for itself.
+pub(super) fn escape_taken(app: &App, ctx: &egui::Context) -> bool {
+    let (typed, typing) = typing_at_escape(ctx);
+    let (id, frame) = (escape_taken_id(ctx), ctx.cumulative_frame_nr());
+    typed
+        || typing
+        || app.dialog.is_some()
+        || super::item_colour::shown(ctx)
+        || app.show_devices
+        || egui::Popup::is_any_open(ctx)
+        || ctx.data(|data| data.get_temp::<u64>(id)) == Some(frame)
 }
 
 /// Whether a text box had the keys in the frame before and has them now,
@@ -485,6 +527,26 @@ pub fn shortcuts(locale: Locale) -> Vec<(Cow<'static, str>, Cow<'static, str>)> 
             gettext(locale, "Show or hide pane 2"),
         ),
         (keys("Alt+←  /  Alt+→"), gettext(locale, "Back or forward")),
+        (
+            keys("Alt+←  /  Alt+→"),
+            // Translators: Shortcuts list: in the lyrics editor, the time of the line chosen moves a tenth of a second. s is seconds.
+            gettext(locale, "Lyrics editor: the chosen line's time 0.1 s earlier or later"),
+        ),
+        (
+            keys("Shift+Alt+←  /  Shift+Alt+→"),
+            // Translators: Shortcuts list: in the lyrics editor, the time of the line chosen moves a hundredth of a second. s is seconds.
+            gettext(locale, "Lyrics editor: the chosen line's time 0.01 s earlier or later"),
+        ),
+        (
+            keys("T"),
+            // Translators: Shortcuts list: while Tap timing is on in the lyrics editor, T gives the next line the song's position as its time.
+            gettext(locale, "Lyrics editor, Tap timing: the next line starts now"),
+        ),
+        (
+            keys("Backspace  /  Esc"),
+            // Translators: Shortcuts list: while Tap timing is on in the lyrics editor, Backspace takes back the last tap and Esc ends Tap timing.
+            gettext(locale, "Lyrics editor, Tap timing: step back or stop"),
+        ),
         (
             keys(platform_shortcut(
                 "Ctrl+Z  /  Ctrl+Y  /  Ctrl+Shift+Z",

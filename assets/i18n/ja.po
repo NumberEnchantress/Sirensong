@@ -7847,3 +7847,23 @@ msgstr "行の時間を動かしたら、新しい時間から再生"
 #: src/ui/settings.rs:1597
 msgid "In the lyrics editor, letting go of a line's marker on the seek bar goes back to a moment before the line's new time, to hear it. A paused song stays paused."
 msgstr "歌詞エディターでシークバー上の行のマーカーを離すと、その行の新しい時間の少し前に戻り、確認できます。一時停止中の曲は一時停止のままです。"
+
+#. Translators: Shortcuts list: in the lyrics editor, the time of the line chosen moves a tenth of a second. s is seconds.
+#: src/ui/keys.rs:533
+msgid "Lyrics editor: the chosen line's time 0.1 s earlier or later"
+msgstr "歌詞エディター：選んだ行の時間を 0.1 秒早く／遅く"
+
+#. Translators: Shortcuts list: in the lyrics editor, the time of the line chosen moves a hundredth of a second. s is seconds.
+#: src/ui/keys.rs:538
+msgid "Lyrics editor: the chosen line's time 0.01 s earlier or later"
+msgstr "歌詞エディター：選んだ行の時間を 0.01 秒早く／遅く"
+
+#. Translators: Shortcuts list: while Tap timing is on in the lyrics editor, T gives the next line the song's position as its time. Tap timing is the editor's button of that name.
+#: src/ui/keys.rs:543
+msgid "Lyrics editor, Tap timing: the next line starts now"
+msgstr "歌詞エディター、タップで時間設定：次の行をここから始める"
+
+#. Translators: Shortcuts list: while Tap timing is on in the lyrics editor, Backspace takes back the last tap and Esc ends Tap timing. Tap timing is the editor's button of that name.
+#: src/ui/keys.rs:548
+msgid "Lyrics editor, Tap timing: step back or stop"
+msgstr "歌詞エディター、タップで時間設定：1つ戻る／終了"

@@ -12872,6 +12872,116 @@ mod tests {
         app.backend.shutdown();
     }
 
+    /// Presses the marker and drags it by `by` without letting go.
+    #[cfg(feature = "demo")]
+    fn hold_marker_by(ctx: &egui::Context, app: &mut App, time: &mut f64, by: f32) {
+        let output = bar_and_pane(ctx, app, time, vec![]);
+        let from = marker_at(&output).expect("the marker is on the seek bar");
+        let bar = bounds_named(&output, "Playback position (%)").expect("the seek bar");
+        let duration = app.now_playing().unwrap().duration_ms as f32;
+        let by = bar.width() * by / duration;
+        bar_and_pane(ctx, app, time, vec![egui::Event::PointerMoved(from), pointer_button(from, true)]);
+        let from = from + egui::vec2(0.0, 8.0);
+        bar_and_pane(ctx, app, time, vec![egui::Event::PointerMoved(from)]);
+        for step in 1..=3 {
+            let at = from + egui::vec2(by * step as f32 / 3.0, 0.0);
+            bar_and_pane(ctx, app, time, vec![egui::Event::PointerMoved(at)]);
+        }
+    }
+
+    /// The time of line `line` as kept for the song playing, if kept.
+    #[cfg(feature = "demo")]
+    fn kept_time(app: &mut App, line: usize) -> Option<String> {
+        let uri = app.now_playing().unwrap().uri;
+        app.lyrics_edits
+            .load(&uri)
+            .and_then(|record| record.lines)
+            .map(|lines| lines[line].time.clone())
+    }
+
+    /// Review of round 185: a drag of the marker that ends without being
+    /// let go (the marker went while held, the editor closed) is kept as
+    /// letting go would keep it, and is still one step of Undo.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn a_marker_drag_cut_short_is_kept() {
+        // The marker goes while held: here the original is shown, as when
+        // the song ends or the line goes.
+        let (ctx, mut app, mut time) = timing_app("lyrics-marker-cut", 2);
+        hold_marker_by(&ctx, &mut app, &mut time, 3_000.0);
+        let moved = line_time(&app, 2);
+        assert_ne!(moved, "0:53.00", "the drag moved it");
+        assert_eq!(kept_time(&mut app, 2), None, "not kept while held");
+        app.lyrics_edit.as_mut().unwrap().show_original = true;
+        bar_and_pane(&ctx, &mut app, &mut time, vec![]);
+        assert_eq!(kept_time(&mut app, 2).as_deref(), Some(moved.as_str()), "kept once the marker went");
+        bar_and_pane(&ctx, &mut app, &mut time, vec![pointer_button(egui::pos2(0.0, 0.0), false)]);
+        app.backend.shutdown();
+
+        // The pane closes while the marker is held.
+        let (ctx, mut app, mut time) = timing_app("lyrics-marker-closed", 2);
+        hold_marker_by(&ctx, &mut app, &mut time, 3_000.0);
+        let moved = line_time(&app, 2);
+        assert_ne!(moved, "0:53.00");
+        assert_eq!(kept_time(&mut app, 2), None);
+        app.show_lyrics_panel = false;
+        app.keep_lyrics_edit_in_view();
+        assert!(!app.lyrics_editing());
+        assert_eq!(kept_time(&mut app, 2).as_deref(), Some(moved.as_str()), "kept as the editor closed");
+        let session = app.lyrics_edit.as_mut().unwrap();
+        assert!(session.undo());
+        assert_eq!(line_time(&app, 2), "0:53.00", "the drag is one step");
+        assert!(!app.lyrics_edit.as_ref().unwrap().can_undo());
+        app.backend.shutdown();
+    }
+
+    /// Review of round 185: Alt+Left and Right are Back and Forward
+    /// wherever they can't nudge: a chosen line with no good time, or the
+    /// editor in the lyrics' own window, not this one.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn alt_arrows_go_back_and_forward_when_there_is_nothing_to_nudge() {
+        use egui::{Key, Modifiers};
+        let (ctx, mut app, mut time) = timing_app("lyrics-nudge-none", 2);
+        bar_and_pane(&ctx, &mut app, &mut time, vec![keyboard(Key::Escape, Modifiers::NONE)]);
+        bar_and_pane(&ctx, &mut app, &mut time, vec![]);
+        assert_eq!(app.lyrics_edit.as_ref().unwrap().chosen, Some(2));
+        assert!(app.lyrics_edit.as_mut().unwrap().set_time(2, "9:99:99"));
+        app.actions.clear();
+        bar_and_pane(&ctx, &mut app, &mut time, vec![keyboard(Key::ArrowLeft, Modifiers::ALT)]);
+        assert!(app.actions.iter().any(|action| matches!(action, Action::Back)), "Back");
+        assert_eq!(line_time(&app, 2), "9:99:99");
+        // A good time again, but the editor is in the lyrics' own window.
+        assert!(app.lyrics_edit.as_mut().unwrap().set_time(2, "0:53.00"));
+        app.show_lyrics_panel = false;
+        app.lyrics_popout = true;
+        app.actions.clear();
+        bar_and_pane(&ctx, &mut app, &mut time, vec![keyboard(Key::ArrowRight, Modifiers::ALT)]);
+        assert!(app.actions.iter().any(|action| matches!(action, Action::Forward)), "Forward");
+        app.backend.shutdown();
+    }
+
+    /// Review of round 185: Escape that closes something else (the
+    /// devices) doesn't also stop tapping; the next one does.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn escape_for_something_else_leaves_tapping_on() {
+        use egui::{Key, Modifiers};
+        let (ctx, mut app, mut time) = timing_app("lyrics-tap-escape", 1);
+        app.lyrics_edit.as_mut().unwrap().start_tapping();
+        ctx.memory_mut(|memory| memory.stop_text_input());
+        bar_and_pane(&ctx, &mut app, &mut time, vec![]);
+        bar_and_pane(&ctx, &mut app, &mut time, vec![]);
+        app.show_devices = true;
+        bar_and_pane(&ctx, &mut app, &mut time, vec![]);
+        bar_and_pane(&ctx, &mut app, &mut time, vec![keyboard(Key::Escape, Modifiers::NONE)]);
+        assert!(!app.show_devices, "the devices closed");
+        assert!(app.lyrics_tapping(), "tapping goes on");
+        bar_and_pane(&ctx, &mut app, &mut time, vec![keyboard(Key::Escape, Modifiers::NONE)]);
+        assert!(!app.lyrics_tapping(), "the next Escape stops it");
+        app.backend.shutdown();
+    }
+
     /// Review of round 184: a caret put on a line out of sight (a double
     /// click low in a long song, Down past the last row on screen) brings
     /// that line into view, so what is typed can be seen.

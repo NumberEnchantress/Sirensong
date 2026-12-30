@@ -194,11 +194,18 @@ enum KeyOp {
 
 /// Undo and Redo, unless another text box (Search, a name being changed)
 /// has the focus and keeps them for its own text; while tapping, the tap
-/// key, Backspace and Escape; the nudges of the chosen line's time, unless
-/// its words are being typed in; then the keys that move between lines
-/// from the box that has the focus. Taken before any of the editor's boxes
-/// sees them, so a box's own Undo never runs.
-fn keys(ctx: &egui::Context, session: &Session, lines: &[EditLine]) -> Option<KeyOp> {
+/// key, Backspace and Escape, unless Escape is another's (`escape_free`
+/// false: it leaves a text box, closes a dialog or a menu); the nudges of
+/// the chosen line's time, when it has a good one, unless its words are
+/// being typed in; then the keys that move between lines from the box that
+/// has the focus. Taken before any of the editor's boxes sees them, so a
+/// box's own Undo never runs.
+fn keys(
+    ctx: &egui::Context,
+    session: &Session,
+    lines: &[EditLine],
+    escape_free: bool,
+) -> Option<KeyOp> {
     let ours = focused(ctx, lines.len());
     if ctx.text_edit_focused() && ours.is_none() {
         return None;
@@ -221,14 +228,18 @@ fn keys(ctx: &egui::Context, session: &Session, lines: &[EditLine]) -> Option<Ke
                 Some(KeyOp::Tap)
             } else if input.consume_key(Modifiers::NONE, Key::Backspace) {
                 Some(KeyOp::TapBack)
-            } else if input.consume_key(Modifiers::NONE, Key::Escape) {
+            } else if escape_free && input.consume_key(Modifiers::NONE, Key::Escape) {
                 Some(KeyOp::TapStop)
             } else {
                 None
             }
         });
     }
-    if let Some(chosen) = session.chosen.filter(|line| *line < lines.len())
+    // A line with no good time has nothing to nudge: the keys are left
+    // for Back and Forward.
+    if let Some(chosen) = session
+        .chosen
+        .filter(|line| *line < lines.len() && session.good_time(*line).is_some())
         && ours.is_none_or(|(_, field)| field == Field::Time)
     {
         let nudge = ctx.input_mut(|input| {
@@ -357,7 +368,8 @@ fn editor_of(app: &App, session: &mut Session, ui: &mut egui::Ui) -> bool {
         .now_playing()
         .filter(|now| now.uri == session.uri())
         .map(|now| (now.position_ms, now.playing));
-    match keys(&ctx, session, &session.record.shown_lines()) {
+    let escape_free = !super::keys::escape_taken(app, &ctx);
+    match keys(&ctx, session, &session.record.shown_lines(), escape_free) {
         Some(KeyOp::Undo) => changed |= session.undo(),
         Some(KeyOp::Redo) => changed |= session.redo(),
         Some(KeyOp::Nudge(line, by)) => changed |= session.nudge(line, by),

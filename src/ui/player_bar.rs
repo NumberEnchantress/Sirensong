@@ -3232,7 +3232,10 @@ fn lyrics_marker(
 ) -> MarkerDrawn {
     let id = egui::Id::new(LYRICS_MARKER_ID);
     let Some(line) = app.lyrics_marker_line() else {
+        // Gone while held (the song ended or changed, the editor closed,
+        // the line went): what the drag moved is kept, as letting go would.
         ui.data_mut(|data| data.remove::<(u64, f32)>(id));
+        app.keep_lyrics_drag();
         return MarkerDrawn::default();
     };
     let palette = app.palette;

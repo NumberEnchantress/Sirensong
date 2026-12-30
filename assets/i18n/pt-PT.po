@@ -7890,3 +7890,23 @@ msgstr "Reproduzir a partir do novo tempo de uma linha depois de a mover"
 #: src/ui/settings.rs:1597
 msgid "In the lyrics editor, letting go of a line's marker on the seek bar goes back to a moment before the line's new time, to hear it. A paused song stays paused."
 msgstr "No editor de letras, largar o marcador de uma linha na barra de progresso volta a um momento antes do novo tempo da linha, para a ouvir. Uma música em pausa continua em pausa."
+
+#. Translators: Shortcuts list: in the lyrics editor, the time of the line chosen moves a tenth of a second. s is seconds.
+#: src/ui/keys.rs:533
+msgid "Lyrics editor: the chosen line's time 0.1 s earlier or later"
+msgstr "Editor de letra: o tempo da linha escolhida 0,1 s antes ou depois"
+
+#. Translators: Shortcuts list: in the lyrics editor, the time of the line chosen moves a hundredth of a second. s is seconds.
+#: src/ui/keys.rs:538
+msgid "Lyrics editor: the chosen line's time 0.01 s earlier or later"
+msgstr "Editor de letra: o tempo da linha escolhida 0,01 s antes ou depois"
+
+#. Translators: Shortcuts list: while Tap timing is on in the lyrics editor, T gives the next line the song's position as its time. Tap timing is the editor's button of that name.
+#: src/ui/keys.rs:543
+msgid "Lyrics editor, Tap timing: the next line starts now"
+msgstr "Editor de letra, Marcar tempos: a linha seguinte começa agora"
+
+#. Translators: Shortcuts list: while Tap timing is on in the lyrics editor, Backspace takes back the last tap and Esc ends Tap timing. Tap timing is the editor's button of that name.
+#: src/ui/keys.rs:548
+msgid "Lyrics editor, Tap timing: step back or stop"
+msgstr "Editor de letra, Marcar tempos: recuar um passo ou terminar"

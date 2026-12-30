@@ -619,6 +619,10 @@ pub struct Session {
     pub tapping: Option<Tapping>,
     /// Shift all is waiting for its amount, from this line on.
     pub shift_from: Option<usize>,
+    /// A drag of the seek bar's marker moved a time that is not kept yet:
+    /// it is kept when the marker is let go, or when the drag ends any
+    /// other way ([`crate::app::App::keep_lyrics_drag`]).
+    pub unsaved: bool,
 }
 
 impl Session {
@@ -637,6 +641,7 @@ impl Session {
             chosen: None,
             tapping: None,
             shift_from: None,
+            unsaved: false,
         }
     }
 
@@ -908,6 +913,27 @@ impl Session {
         }
         self.lines_mut().remove(index);
         self.merge = None;
+        // The chosen line and the line to tap follow the lines that moved
+        // up; the chosen line itself is gone, and nothing is chosen.
+        self.chosen = match self.chosen {
+            Some(chosen) if chosen == index => None,
+            Some(chosen) if chosen > index => Some(chosen - 1),
+            chosen => chosen,
+        };
+        let count = self.record.shown_lines().len();
+        if let Some(tapping) = self.tapping.as_mut() {
+            if tapping.next > index {
+                tapping.next -= 1;
+            }
+            tapping.next = tapping.next.min(count);
+            // A tap of the line that went has nothing to take back.
+            tapping.taps.retain(|(line, _)| *line != index);
+            for (line, _) in &mut tapping.taps {
+                if *line > index {
+                    *line -= 1;
+                }
+            }
+        }
         true
     }
 
@@ -921,6 +947,12 @@ impl Session {
         self.record.lines = None;
         self.place = None;
         self.caret = None;
+        // A tap run's steps were taken over lines that are gone: Reset ends
+        // the run, as Undo does, and Shift all waiting.
+        self.tapping = None;
+        self.shift_from = None;
+        let count = self.record.shown_lines().len();
+        self.chosen = self.chosen.filter(|line| *line < count);
         true
     }
 
@@ -1022,6 +1054,7 @@ impl Session {
         }
         self.step(drag.map(Merge::Drag));
         self.lines_mut()[index].time = time;
+        self.unsaved |= drag.is_some();
         Some(ms)
     }
 
@@ -1141,7 +1174,7 @@ impl Session {
             // As the run began: nothing to undo.
             self.record.lines = snapshot.lines;
             self.merge = None;
-        } else {
+        } else if line < self.record.shown_lines().len() {
             self.lines_mut()[line].time = before;
         }
         true
@@ -1803,6 +1836,83 @@ mod tests {
         assert_eq!(time_of(&session, 2), "0:30.00");
         assert!(!session.can_undo());
         assert!(!session.record.is_edited());
+    }
+
+    /// Review of round 185: Reset during a tap run ends the run, so a step
+    /// back never reaches into the lyrics put back: not a line they don't
+    /// have, nor a time they never had.
+    #[test]
+    fn reset_ends_a_tap_run_and_a_step_back_leaves_the_original_alone() {
+        let mut session = Session::new(timed());
+        for words in ["Puddles keeping every cloud", "Nobody waves goodbye"] {
+            assert!(session.add_line());
+            let last = session.record.shown_lines().len() - 1;
+            assert!(session.set_text(last, words, 0));
+        }
+        session.chosen = Some(5);
+        session.start_tapping();
+        assert!(session.tap(50_000, true));
+        session.confirm_reset = true;
+        assert!(session.reset());
+        assert!(session.tapping.is_none(), "Reset ends the run");
+        assert!(session.shift_from.is_none());
+        assert_eq!(session.chosen, None, "line 5 is gone with the edit");
+        assert!(!session.tap_back(), "nothing to step back to");
+        assert_eq!(session.record.lines, None);
+
+        // Fewer lines: the time a line had before its tap is not written
+        // into the original.
+        let mut session = Session::new(timed());
+        assert!(session.set_time(1, "0:22.00"));
+        session.chosen = Some(1);
+        session.start_tapping();
+        assert!(session.tap(21_000, true));
+        assert!(session.reset());
+        assert!(!session.tap_back());
+        assert_eq!(session.record.lines, None);
+        assert!(!session.record.is_edited());
+        assert_eq!(time_of(&session, 1), "0:20.00");
+        // Undo brings the edit back, as before Reset.
+        assert!(session.undo());
+        assert_eq!(time_of(&session, 1), "0:21.00");
+    }
+
+    /// Review of round 185: an emptied line that goes when the caret
+    /// leaves it takes the chosen line along only when it was the chosen
+    /// one; a chosen line below it, and the line to tap, move up with their
+    /// words.
+    #[test]
+    fn the_chosen_line_and_the_line_to_tap_follow_a_line_that_goes() {
+        let mut session = Session::new(timed());
+        session.chosen = Some(3);
+        assert!(session.set_text(1, "", 0));
+        assert!(session.left(1));
+        assert_eq!(session.chosen, Some(2), "the same words, a line up");
+        assert_eq!(texts(&session)[2], "Waving at the rain");
+        session.chosen = Some(1);
+        assert!(session.set_text(1, "", 0));
+        assert!(session.left(1));
+        assert_eq!(session.chosen, None, "the chosen line went: none is chosen");
+        session.chosen = Some(0);
+        assert!(session.set_text(1, "", 0));
+        assert!(session.left(1));
+        assert_eq!(session.chosen, Some(0), "a line above stays");
+
+        let mut session = Session::new(timed());
+        assert!(session.set_text(1, "", 0));
+        session.chosen = Some(3);
+        session.start_tapping();
+        assert!(session.left(1));
+        assert_eq!(session.tapping.as_ref().unwrap().next, 2);
+        assert_eq!(texts(&session)[2], "Waving at the rain");
+        // Tap timing begun from the emptied line: the line after it is next.
+        let mut session = Session::new(timed());
+        assert!(session.set_text(2, "", 0));
+        session.chosen = Some(2);
+        session.start_tapping();
+        assert!(session.left(2));
+        assert_eq!(session.tapping.as_ref().unwrap().next, 2);
+        assert_eq!(texts(&session)[2], "Waving at the rain");
     }
 
     #[test]

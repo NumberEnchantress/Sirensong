@@ -17,6 +17,16 @@ const LATE_GRACE_MS: u32 = 30_000;
 /// How often the cache is looked in for the cover whose colours are read.
 const COLOUR_CHECK: std::time::Duration = std::time::Duration::from_millis(250);
 
+/// When the first sung line of synced lyrics starts: the first with words
+/// and a time. An edit can leave lines untimed among timed ones (round
+/// 185), and an untimed first line must not hide the timed ones after it.
+fn first_timed_line(lyrics: &crate::lyrics::Lyrics) -> Option<u32> {
+    lyrics
+        .lines
+        .iter()
+        .find_map(|line| (!line.text.trim().is_empty()).then_some(line.at_ms).flatten())
+}
+
 /// When the guessing stops for a round that began at `started_ms`: the
 /// first lyric, or a fifth of the song; a song joined late, midway, still
 /// gets half a minute.
@@ -298,11 +308,7 @@ impl App {
         // The first synced lyric, once the lyrics arrive.
         let first_line = match (&self.lyrics, &self.lyrics_uri) {
             (Loadable::Loaded(Some(lyrics)), Some(uri)) if *uri == now.uri && lyrics.synced => {
-                lyrics
-                    .lines
-                    .iter()
-                    .find(|line| !line.text.trim().is_empty())
-                    .and_then(|line| line.at_ms)
+                first_timed_line(lyrics)
             }
             _ => None,
         };
@@ -585,5 +591,30 @@ mod tests {
             "joined a minute in"
         );
         assert_eq!(round_deadline(Some(100_000), 200_000, 60_000), 100_000);
+    }
+
+    /// Review of round 185: an edit's untimed first lines don't keep the
+    /// round from being timed by the first line that has a time.
+    #[test]
+    fn the_first_timed_line_with_words_times_the_round() {
+        let line = |at_ms: Option<u32>, text: &str| crate::lyrics::Line {
+            at_ms,
+            text: text.to_owned(),
+            words: Vec::new(),
+        };
+        let lyrics = |lines| crate::lyrics::Lyrics {
+            lines,
+            synced: true,
+            instrumental: false,
+        };
+        let edited = lyrics(vec![
+            line(Some(1_000), "  "),
+            line(None, "Lanterns hung along the pier"),
+            line(Some(14_500), "Gulls asleep on every post"),
+            line(Some(19_000), "Nets left drying in the dark"),
+        ]);
+        assert_eq!(first_timed_line(&edited), Some(14_500));
+        let untimed = lyrics(vec![line(None, "Lanterns hung along the pier")]);
+        assert_eq!(first_timed_line(&untimed), None);
     }
 }

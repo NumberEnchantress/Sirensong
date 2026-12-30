@@ -269,6 +269,23 @@ const POPOUT_SIZE: egui::Vec2 = vec2(380.0, 620.0);
 /// The smallest it can be made.
 const POPOUT_MIN_SIZE: egui::Vec2 = vec2(220.0, 180.0);
 
+/// The lyrics' own window.
+fn popout_viewport() -> egui::ViewportId {
+    egui::ViewportId::from_hash_of("lyrics-popout")
+}
+
+/// Whether the lyrics, and so their editor, are drawn in `ctx`'s window:
+/// the main window's side panel, or their own window. The editor reads its
+/// keys there (round 185).
+pub(super) fn drawn_in(app: &App, ctx: &egui::Context) -> bool {
+    let viewport = ctx.viewport_id();
+    if viewport == egui::ViewportId::ROOT {
+        app.show_lyrics_panel
+    } else {
+        app.lyrics_popout && viewport == popout_viewport()
+    }
+}
+
 /// The lyrics in a window of their own. Closing it closes them; its button
 /// puts them back in the side panel. It opens where it was last left.
 pub fn popout(app: &mut App, ctx: &egui::Context) {
@@ -279,7 +296,7 @@ pub fn popout(app: &mut App, ctx: &egui::Context) {
             .with_min_inner_size(POPOUT_MIN_SIZE),
     );
     ctx.show_viewport_immediate(
-        egui::ViewportId::from_hash_of("lyrics-popout"),
+        popout_viewport(),
         builder,
         |ui, _class| {
             let window = ui.ctx().clone();

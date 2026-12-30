@@ -6932,7 +6932,9 @@ impl App {
         }
         if self.lyrics_uri.as_deref() != Some(now.uri.as_str()) {
             // Another song: its own edit, if it has one. The editor closes;
-            // what was edited is already kept.
+            // what was edited is already kept, a drag of the marker cut
+            // short by the song's change too.
+            self.keep_lyrics_drag();
             self.lyrics_seek_due = None;
             self.lyrics_fetched = (crate::lyrics::Source::Nowhere, 0);
             self.lyrics_edit = if now.is_episode {
@@ -7078,6 +7080,8 @@ impl App {
     /// line the caret was in is left, as when the caret goes to another:
     /// emptied, it goes.
     pub fn close_lyrics_editor(&mut self) {
+        // A drag of the marker the closing cut short is kept.
+        self.keep_lyrics_drag();
         let mut changed = false;
         if let Some(session) = self.lyrics_edit.as_mut() {
             if session.editing
@@ -7140,6 +7144,7 @@ impl App {
             return;
         };
         session.record.changed_at = jiff::Timestamp::now().as_second();
+        session.unsaved = false;
         self.lyrics = Loadable::Loaded(session.record.lyrics());
         if let Some((path, bytes)) = self.lyrics_edits.save(&session.record)
             && !self.offline
@@ -7155,6 +7160,20 @@ impl App {
     pub fn lyrics_edit_moved(&mut self) {
         if let Some(session) = self.lyrics_edit.as_ref() {
             self.lyrics = Loadable::Loaded(session.record.lyrics());
+        }
+    }
+
+    /// A drag of the seek bar's marker ended without being let go: the
+    /// marker went (the song ended or changed, the editor closed, the line
+    /// went) while it was held. What it moved is kept, as letting go keeps
+    /// it; the drag stays one step of Undo.
+    pub fn keep_lyrics_drag(&mut self) {
+        if self
+            .lyrics_edit
+            .as_ref()
+            .is_some_and(|session| session.unsaved)
+        {
+            self.lyrics_edit_changed();
         }
     }
 
