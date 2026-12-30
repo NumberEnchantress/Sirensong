@@ -7346,11 +7346,6 @@ msgstr "目前沒有可清空的內容"
 msgid "Every playlist in the recycling bin is being restored, so there is nothing to delete yet."
 msgstr "資源回收筒中的所有播放清單都在還原，目前沒有可刪除的內容。"
 
-#. Translators: A playlist was to be deleted, or taken out of the
-#: src/app.rs:10362
-msgid "No answer about moving “{name}” to the recycling bin, so it stays in the Library. Try again later."
-msgstr "將「{name}」移到資源回收筒沒有收到回應，所以它仍留在音樂庫中。請稍後再試。"
-
 #. Translators: What the setting Device name is, on a phone.
 #: src/ui/settings.rs:1094
 msgid "How this phone appears in Spotify Connect."
@@ -7365,3 +7360,23 @@ msgstr "仍在等待將「{name}」移到資源回收筒的回應。"
 #: src/app.rs:10439
 msgid "No answer yet about restoring “{name}”. Restore can be tried again once one comes."
 msgstr "還原「{name}」尚未收到回應。收到回應後即可再次還原。"
+
+#. Translators: A playlist was to be deleted, or taken out of the
+#: src/app.rs:10408
+msgid "No answer yet about moving “{name}” to the recycling bin, so it's back in the Library for now. It can be tried again once an answer comes."
+msgstr "將「{name}」移到資源回收筒尚未收到回應，所以它暫時回到了音樂庫中。收到回應後即可再試。"
+
+#. Translators: A playlist was to be deleted, or taken out of the
+#: src/app.rs:10487
+msgid "Moving “{name}” to the recycling bin stopped without an answer. It can be tried again."
+msgstr "將「{name}」移到資源回收筒的操作未收到回應就停止了。可以再試一次。"
+
+#. Translators: A playlist was to be put back from the recycling bin,
+#: src/app.rs:10509
+msgid "Restoring “{name}” stopped without an answer. Restore can be tried again."
+msgstr "還原「{name}」未收到回應就停止了。可以再次還原。"
+
+#. Translators: A playlist was to be deleted, or taken out of the
+#: src/app.rs:10780
+msgid "An earlier request to move “{name}” to the recycling bin may still be going, so this one wasn't sent. Try again in a while."
+msgstr "先前將「{name}」移到資源回收筒的要求可能仍在進行，所以這次沒有傳送。請稍後再試。"

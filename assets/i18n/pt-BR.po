@@ -7506,11 +7506,6 @@ msgstr "Nada para esvaziar ainda"
 msgid "Every playlist in the recycling bin is being restored, so there is nothing to delete yet."
 msgstr "Todas as playlists da lixeira estão sendo restauradas, então ainda não há nada para excluir."
 
-#. Translators: A playlist was to be deleted, or taken out of the
-#: src/app.rs:10362
-msgid "No answer about moving “{name}” to the recycling bin, so it stays in the Library. Try again later."
-msgstr "Sem resposta ao mover “{name}” para a lixeira, então ela continua na Biblioteca. Tente novamente mais tarde."
-
 #. Translators: What the setting Device name is, on a phone.
 #: src/ui/settings.rs:1094
 msgid "How this phone appears in Spotify Connect."
@@ -7525,3 +7520,23 @@ msgstr "Ainda aguardando uma resposta sobre mover “{name}” para a lixeira."
 #: src/app.rs:10439
 msgid "No answer yet about restoring “{name}”. Restore can be tried again once one comes."
 msgstr "Ainda sem resposta ao restaurar “{name}”. Você poderá tentar de novo assim que ela chegar."
+
+#. Translators: A playlist was to be deleted, or taken out of the
+#: src/app.rs:10408
+msgid "No answer yet about moving “{name}” to the recycling bin, so it's back in the Library for now. It can be tried again once an answer comes."
+msgstr "Ainda sem resposta ao mover “{name}” para a lixeira, então por enquanto ela voltou para a Biblioteca. Você poderá tentar de novo assim que chegar uma resposta."
+
+#. Translators: A playlist was to be deleted, or taken out of the
+#: src/app.rs:10487
+msgid "Moving “{name}” to the recycling bin stopped without an answer. It can be tried again."
+msgstr "Mover “{name}” para a lixeira parou sem resposta. Você pode tentar de novo."
+
+#. Translators: A playlist was to be put back from the recycling bin,
+#: src/app.rs:10509
+msgid "Restoring “{name}” stopped without an answer. Restore can be tried again."
+msgstr "Restaurar “{name}” parou sem resposta. Você pode tentar restaurar de novo."
+
+#. Translators: A playlist was to be deleted, or taken out of the
+#: src/app.rs:10780
+msgid "An earlier request to move “{name}” to the recycling bin may still be going, so this one wasn't sent. Try again in a while."
+msgstr "Uma solicitação anterior para mover “{name}” para a lixeira ainda pode estar em andamento, então esta não foi enviada. Tente de novo daqui a pouco."

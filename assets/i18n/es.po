@@ -7521,11 +7521,6 @@ msgstr "Aún no hay nada que vaciar"
 msgid "Every playlist in the recycling bin is being restored, so there is nothing to delete yet."
 msgstr "Todas las playlists de la papelera de reciclaje se están restaurando, así que aún no hay nada que eliminar."
 
-#. Translators: A playlist was to be deleted, or taken out of the
-#: src/app.rs:10362
-msgid "No answer about moving “{name}” to the recycling bin, so it stays in the Library. Try again later."
-msgstr "No hubo respuesta al mover «{name}» a la papelera de reciclaje, así que se queda en la Biblioteca. Inténtalo más tarde."
-
 #. Translators: What the setting Device name is, on a phone.
 #: src/ui/settings.rs:1094
 msgid "How this phone appears in Spotify Connect."
@@ -7540,3 +7535,23 @@ msgstr "Todavía se espera una respuesta sobre mover «{name}» a la papelera de
 #: src/app.rs:10439
 msgid "No answer yet about restoring “{name}”. Restore can be tried again once one comes."
 msgstr "Aún no hay respuesta sobre restaurar «{name}». Podrás volver a restaurarla cuando llegue."
+
+#. Translators: A playlist was to be deleted, or taken out of the
+#: src/app.rs:10408
+msgid "No answer yet about moving “{name}” to the recycling bin, so it's back in the Library for now. It can be tried again once an answer comes."
+msgstr "Aún no hay respuesta sobre mover «{name}» a la papelera de reciclaje, así que por ahora vuelve a estar en la Biblioteca. Podrás volver a intentarlo cuando llegue una respuesta."
+
+#. Translators: A playlist was to be deleted, or taken out of the
+#: src/app.rs:10487
+msgid "Moving “{name}” to the recycling bin stopped without an answer. It can be tried again."
+msgstr "Mover «{name}» a la papelera de reciclaje se detuvo sin respuesta. Puedes volver a intentarlo."
+
+#. Translators: A playlist was to be put back from the recycling bin,
+#: src/app.rs:10509
+msgid "Restoring “{name}” stopped without an answer. Restore can be tried again."
+msgstr "Restaurar «{name}» se detuvo sin respuesta. Puedes volver a restaurarla."
+
+#. Translators: A playlist was to be deleted, or taken out of the
+#: src/app.rs:10780
+msgid "An earlier request to move “{name}” to the recycling bin may still be going, so this one wasn't sent. Try again in a while."
+msgstr "Puede que una solicitud anterior para mover «{name}» a la papelera de reciclaje siga en curso, así que esta no se envió. Inténtalo de nuevo dentro de un rato."

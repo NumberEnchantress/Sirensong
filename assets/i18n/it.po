@@ -7522,11 +7522,6 @@ msgstr "Ancora niente da svuotare"
 msgid "Every playlist in the recycling bin is being restored, so there is nothing to delete yet."
 msgstr "Tutte le playlist nel cestino sono in fase di ripristino, quindi non c’è ancora niente da eliminare."
 
-#. Translators: A playlist was to be deleted, or taken out of the
-#: src/app.rs:10362
-msgid "No answer about moving “{name}” to the recycling bin, so it stays in the Library. Try again later."
-msgstr "Nessuna risposta sullo spostamento di “{name}” nel cestino, quindi resta nella Libreria. Riprova più tardi."
-
 #. Translators: What the setting Device name is, on a phone.
 #: src/ui/settings.rs:1094
 msgid "How this phone appears in Spotify Connect."
@@ -7541,3 +7536,23 @@ msgstr "Si attende ancora una risposta sullo spostamento di “{name}” nel ces
 #: src/app.rs:10439
 msgid "No answer yet about restoring “{name}”. Restore can be tried again once one comes."
 msgstr "Ancora nessuna risposta sul ripristino di “{name}”. Potrai riprovare appena arriva."
+
+#. Translators: A playlist was to be deleted, or taken out of the
+#: src/app.rs:10408
+msgid "No answer yet about moving “{name}” to the recycling bin, so it's back in the Library for now. It can be tried again once an answer comes."
+msgstr "Ancora nessuna risposta sullo spostamento di “{name}” nel cestino, quindi per ora è di nuovo nella Libreria. Potrai riprovare appena arriva una risposta."
+
+#. Translators: A playlist was to be deleted, or taken out of the
+#: src/app.rs:10487
+msgid "Moving “{name}” to the recycling bin stopped without an answer. It can be tried again."
+msgstr "Lo spostamento di “{name}” nel cestino si è interrotto senza risposta. Puoi riprovare."
+
+#. Translators: A playlist was to be put back from the recycling bin,
+#: src/app.rs:10509
+msgid "Restoring “{name}” stopped without an answer. Restore can be tried again."
+msgstr "Il ripristino di “{name}” si è interrotto senza risposta. Puoi riprovare a ripristinarla."
+
+#. Translators: A playlist was to be deleted, or taken out of the
+#: src/app.rs:10780
+msgid "An earlier request to move “{name}” to the recycling bin may still be going, so this one wasn't sent. Try again in a while."
+msgstr "Una richiesta precedente di spostare “{name}” nel cestino potrebbe essere ancora in corso, quindi questa non è stata inviata. Riprova tra un po’."

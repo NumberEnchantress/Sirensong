@@ -6612,6 +6612,33 @@ mod tests {
             crate::model::Action::ShowDialog(Dialog::ConfirmDeleteFromBin { key, id, .. })
                 if key == "new-1" && id == "new"
         )));
+        // Not while it is being put back, also with its answer late: the
+        // copy stays until that is done (round 178 second review).
+        let shown = app.recycle_bin[0].clone();
+        app.ask_restore("new-1", shown);
+        let painted = view_frame(&ctx, &mut app, vec![], crate::ui::settings::show);
+        let delete_now = painted
+            .iter()
+            .find(|(text, _)| text == "Delete from bin")
+            .unwrap()
+            .1
+            .center();
+        app.actions.clear();
+        view_frame(
+            &ctx,
+            &mut app,
+            pointer_click(delete_now, egui::PointerButton::Primary),
+            crate::ui::settings::show,
+        );
+        assert!(
+            !app.actions.iter().any(|action| matches!(
+                action,
+                crate::model::Action::ShowDialog(Dialog::ConfirmDeleteFromBin { .. })
+            )),
+            "{:?}",
+            app.actions
+        );
+        app.restoring.clear();
         let painted = view_frame(&ctx, &mut app, vec![], crate::ui::settings::show);
         // The row's title says it too; the button is the last.
         let empty = painted
@@ -6895,6 +6922,7 @@ mod tests {
     /// the page's own, with no list scrolling inside it to keep a drag.
     /// The round 178 review: in a page shorter than its rows, only the
     /// rows in view are drawn, and the page is as tall as with all of them.
+    #[cfg(feature = "demo")]
     #[test]
     fn the_colors_page_has_no_list_of_its_own_to_scroll_on_a_phone() {
         fn items(app: &mut App, ui: &mut egui::Ui) {

@@ -7555,11 +7555,6 @@ msgstr "Rien à vider pour l’instant"
 msgid "Every playlist in the recycling bin is being restored, so there is nothing to delete yet."
 msgstr "Toutes les playlists de la corbeille sont en cours de restauration : il n’y a encore rien à supprimer."
 
-#. Translators: A playlist was to be deleted, or taken out of the
-#: src/app.rs:10362
-msgid "No answer about moving “{name}” to the recycling bin, so it stays in the Library. Try again later."
-msgstr "Pas de réponse pour le déplacement de « {name} » vers la corbeille : la playlist reste dans la Bibliothèque. Réessayez plus tard."
-
 #. Translators: What the setting Device name is, on a phone.
 #: src/ui/settings.rs:1094
 msgid "How this phone appears in Spotify Connect."
@@ -7574,3 +7569,23 @@ msgstr "Toujours en attente d’une réponse pour le déplacement de « {name} �
 #: src/app.rs:10439
 msgid "No answer yet about restoring “{name}”. Restore can be tried again once one comes."
 msgstr "Pas encore de réponse pour la restauration de « {name} ». Vous pourrez réessayer dès qu’elle arrivera."
+
+#. Translators: A playlist was to be deleted, or taken out of the
+#: src/app.rs:10408
+msgid "No answer yet about moving “{name}” to the recycling bin, so it's back in the Library for now. It can be tried again once an answer comes."
+msgstr "Pas encore de réponse pour le déplacement de « {name} » vers la corbeille : la playlist est de retour dans la Bibliothèque pour l’instant. Vous pourrez réessayer dès qu’une réponse arrivera."
+
+#. Translators: A playlist was to be deleted, or taken out of the
+#: src/app.rs:10487
+msgid "Moving “{name}” to the recycling bin stopped without an answer. It can be tried again."
+msgstr "Le déplacement de « {name} » vers la corbeille s’est arrêté sans réponse. Vous pouvez réessayer."
+
+#. Translators: A playlist was to be put back from the recycling bin,
+#: src/app.rs:10509
+msgid "Restoring “{name}” stopped without an answer. Restore can be tried again."
+msgstr "La restauration de « {name} » s’est arrêtée sans réponse. Vous pouvez réessayer de la restaurer."
+
+#. Translators: A playlist was to be deleted, or taken out of the
+#: src/app.rs:10780
+msgid "An earlier request to move “{name}” to the recycling bin may still be going, so this one wasn't sent. Try again in a while."
+msgstr "Une demande précédente de déplacement de « {name} » vers la corbeille est peut-être encore en cours, celle-ci n’a donc pas été envoyée. Réessayez dans un moment."

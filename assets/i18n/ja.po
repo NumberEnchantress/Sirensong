@@ -7478,11 +7478,6 @@ msgstr "まだ空にするものはありません"
 msgid "Every playlist in the recycling bin is being restored, so there is nothing to delete yet."
 msgstr "ごみ箱のプレイリストはすべて復元中のため、まだ削除するものはありません。"
 
-#. Translators: A playlist was to be deleted, or taken out of the
-#: src/app.rs:10362
-msgid "No answer about moving “{name}” to the recycling bin, so it stays in the Library. Try again later."
-msgstr "「{name}」をごみ箱に移す応答がなかったため、ライブラリに残します。後でもう一度お試しください。"
-
 #. Translators: What the setting Device name is, on a phone.
 #: src/ui/settings.rs:1094
 msgid "How this phone appears in Spotify Connect."
@@ -7497,3 +7492,23 @@ msgstr "「{name}」をごみ箱に移す件の応答をまだ待っています
 #: src/app.rs:10439
 msgid "No answer yet about restoring “{name}”. Restore can be tried again once one comes."
 msgstr "「{name}」の復元にまだ応答がありません。応答が届いたら、もう一度復元できます。"
+
+#. Translators: A playlist was to be deleted, or taken out of the
+#: src/app.rs:10408
+msgid "No answer yet about moving “{name}” to the recycling bin, so it's back in the Library for now. It can be tried again once an answer comes."
+msgstr "「{name}」をごみ箱に移す件にまだ応答がないため、いったんライブラリに戻しました。応答が届いたら、もう一度お試しいただけます。"
+
+#. Translators: A playlist was to be deleted, or taken out of the
+#: src/app.rs:10487
+msgid "Moving “{name}” to the recycling bin stopped without an answer. It can be tried again."
+msgstr "「{name}」をごみ箱に移す処理が応答のないまま止まりました。もう一度お試しいただけます。"
+
+#. Translators: A playlist was to be put back from the recycling bin,
+#: src/app.rs:10509
+msgid "Restoring “{name}” stopped without an answer. Restore can be tried again."
+msgstr "「{name}」の復元が応答のないまま止まりました。もう一度復元できます。"
+
+#. Translators: A playlist was to be deleted, or taken out of the
+#: src/app.rs:10780
+msgid "An earlier request to move “{name}” to the recycling bin may still be going, so this one wasn't sent. Try again in a while."
+msgstr "「{name}」をごみ箱に移す以前のリクエストがまだ処理中の可能性があるため、今回は送信しませんでした。しばらくしてからもう一度お試しください。"

@@ -10397,23 +10397,15 @@ impl App {
                     let listed = recycling.listed.clone();
                     let name = crate::vacuum::gate::playlist(&id, None, &recycling.shown.name)
                         .into_owned();
-                    let uri = format!("spotify:playlist:{id}");
-                    self.settle_playlist_edit(&uri, false);
-                    self.saved.insert(uri.clone(), true);
-                    if let Some(playlist) = listed
-                        && let Some(playlists) = self.library.playlists.get_mut()
-                        && !playlists.iter().any(|shown| shown.uri == uri)
-                    {
-                        playlists.insert(0, playlist);
-                        self.apply_detail_changes();
-                    }
-                    self.load_playlists();
+                    self.list_again(&id, listed);
                     self.toast_error(
                         // Translators: A playlist was to be deleted, or taken out of the
-                        // Library, and no answer came in time. {name} is a playlist name.
+                        // Library, and no answer came in time. It shows in the Library
+                        // until the answer comes; only then can it be deleted again.
+                        // {name} is a playlist name.
                         gettext(
                             self.locale,
-                            "No answer about moving “{name}” to the recycling bin, so it stays in the Library. Try again later.",
+                            "No answer yet about moving “{name}” to the recycling bin, so it's back in the Library for now. It can be tried again once an answer comes.",
                         )
                         .replace("{name}", &name),
                     );
@@ -10447,6 +10439,78 @@ impl App {
             .values()
             .map(|(_, asked)| BIN_ANSWER_WAIT.saturating_sub(now.saturating_duration_since(*asked)))
             .min()
+    }
+
+    /// Lists a playlist on its way into the recycling bin again, as the
+    /// Library showed it, while its request has no answer.
+    fn list_again(&mut self, id: &str, listed: Option<Playlist>) {
+        let uri = format!("spotify:playlist:{id}");
+        self.settle_playlist_edit(&uri, false);
+        self.saved.insert(uri.clone(), true);
+        if let Some(playlist) = listed
+            && let Some(playlists) = self.library.playlists.get_mut()
+            && !playlists.iter().any(|shown| shown.uri == uri)
+        {
+            playlists.insert(0, playlist);
+            self.apply_detail_changes();
+        }
+        self.load_playlists();
+    }
+
+    /// The recycling bin request numbered `request` ended with no answer,
+    /// and none will come: the backend holds nothing for it any more. A
+    /// playlist going in can be deleted again, and a copy being put back
+    /// offers Restore again (round 178 review).
+    fn unanswered_bin(&mut self, request: u64) {
+        self.bin_waits.remove(&request);
+        let recycled = self
+            .recycling
+            .iter()
+            .find(|(_, recycling)| recycling.request == request)
+            .map(|(id, _)| id.clone());
+        if let Some(id) = recycled
+            && let Some(recycling) = self.recycling.remove(&id)
+        {
+            if !recycling.late {
+                self.list_again(&id, recycling.listed);
+            }
+            // A copy may have been kept before it stopped.
+            self.load_recycle_bin();
+            let name =
+                crate::vacuum::gate::playlist(&id, None, &recycling.shown.name).into_owned();
+            self.toast_error(
+                // Translators: A playlist was to be deleted, or taken out of the
+                // Library, and that stopped partway with no answer. It can be
+                // deleted again. {name} is a playlist name.
+                gettext(
+                    self.locale,
+                    "Moving “{name}” to the recycling bin stopped without an answer. It can be tried again.",
+                )
+                .replace("{name}", &name),
+            );
+            return;
+        }
+        let restored = self
+            .restoring
+            .iter()
+            .find(|(_, restoring)| restoring.request == request)
+            .map(|(key, _)| key.clone());
+        if let Some(key) = restored
+            && let Some(restoring) = self.restoring.remove(&key)
+        {
+            self.load_recycle_bin();
+            let shown = &restoring.shown;
+            let name = crate::vacuum::gate::playlist(&shown.id, None, &shown.name).into_owned();
+            self.toast_error(
+                // Translators: A playlist was to be put back from the recycling bin,
+                // and that stopped partway with no answer. {name} is a playlist name.
+                gettext(
+                    self.locale,
+                    "Restoring “{name}” stopped without an answer. Restore can be tried again.",
+                )
+                .replace("{name}", &name),
+            );
+        }
     }
 
     fn answered_restore(
@@ -10591,6 +10655,7 @@ impl App {
             ApiResponse::BinRecreated { key, result } => {
                 self.answered_recreate(request, key, result);
             }
+            ApiResponse::BinUnanswered => self.unanswered_bin(request),
             _ => {}
         }
     }
@@ -10695,14 +10760,29 @@ impl App {
     /// `request`, so the playlist stays.
     fn not_recycled(&mut self, request: u64, id: String, error: &str) {
         self.bin_waits.remove(&request);
-        let owned = self
-            .recycling
-            .remove(&id)
-            .is_some_and(|recycling| recycling.owned);
+        let recycling = self.recycling.remove(&id);
+        let owned = recycling.as_ref().is_some_and(|recycling| recycling.owned);
         let uri = format!("spotify:playlist:{id}");
         self.settle_playlist_edit(&uri, false);
         self.saved.insert(uri, true);
         self.load_playlists();
+        // Refused before asking Spotify: an earlier request for it, as one
+        // from before a reconnect, may still take it out.
+        if error == crate::api::ApiError::Busy.to_string() {
+            let name = recycling.map(|recycling| recycling.shown.name).unwrap_or_default();
+            let name = crate::vacuum::gate::playlist(&id, None, &name).into_owned();
+            self.toast_error(
+                // Translators: A playlist was to be deleted, or taken out of the
+                // Library, again while an earlier try may still be going, so
+                // nothing was asked this time. {name} is a playlist name.
+                gettext(
+                    self.locale,
+                    "An earlier request to move “{name}” to the recycling bin may still be going, so this one wasn't sent. Try again in a while.",
+                )
+                .replace("{name}", &name),
+            );
+            return;
+        }
         let message = if owned {
             // Translators: A playlist was not deleted because Sirensong
             // could not keep a copy of it first. {error} is an error message.
@@ -14588,7 +14668,8 @@ impl App {
             // The recycling bin's answers come numbered, as `BinAnswer`.
             ApiResponse::PlaylistNotRecycled { .. }
             | ApiResponse::BinRestored { .. }
-            | ApiResponse::BinRecreated { .. } => {}
+            | ApiResponse::BinRecreated { .. }
+            | ApiResponse::BinUnanswered => {}
             ApiResponse::SavedTracks {
                 offset,
                 generation,
@@ -21576,10 +21657,19 @@ impl App {
                 self.dialog = None;
                 // A copy being put back stays until that is done, also one
                 // whose answer is late.
+                let asked = keys.len();
                 let keys: Vec<String> = keys
                     .into_iter()
                     .filter(|key| !self.restoring.contains_key(key))
                     .collect();
+                if asked > 0 && keys.is_empty() {
+                    self.toast_error(
+                        // Translators: Delete from bin was confirmed for a playlist
+                        // being restored, so nothing was deleted.
+                        gettext(self.locale, "Any playlist being restored stays in the recycling bin.")
+                            .into_owned(),
+                    );
+                }
                 // On disk only, so the account signed in last will do.
                 if let Some(account) = self.bin_account()
                     && !keys.is_empty()
@@ -28985,7 +29075,7 @@ mod tests {
         assert_eq!(
             errors(&app),
             [
-                "No answer about moving “Road songs” to the recycling bin, so it stays in the Library. Try again later."
+                "No answer yet about moving “Road songs” to the recycling bin, so it's back in the Library for now. It can be tried again once an answer comes."
             ]
         );
 
@@ -29220,6 +29310,140 @@ mod tests {
             app.toasts
                 .iter()
                 .any(|toast| toast.message == "Moved to the recycling bin")
+        );
+    }
+
+    /// Round 178 second review: a recycling bin request that ends with no
+    /// answer, as one whose task stopped partway, is never waited on for
+    /// ever. Only its own notice ends its wait: a playlist going in, late or
+    /// not, is listed and can be deleted again, and a copy being put back
+    /// offers Restore again, each with a plain message.
+    #[test]
+    fn a_bin_request_that_ends_without_an_answer_is_not_waited_on() {
+        let mut app = listener_app();
+        let ctx = egui::Context::default();
+        let errors = |app: &App| {
+            app.toasts
+                .iter()
+                .filter(|toast| matches!(toast.kind, ToastKind::Error))
+                .map(|toast| toast.message.clone())
+                .collect::<Vec<_>>()
+        };
+        let mut playlists = cached_playlists(&["a", "b"]).unwrap();
+        playlists[0].name = "Road songs".into();
+        playlists[0].owner.id = Some("alice".into());
+        app.receive_account_caches("alice", 7, Some(playlists), None);
+        app.backend.take_bin_requests();
+
+        // A playlist going in, before its time is up.
+        app.apply(Action::DeletePlaylist("a".into()), &ctx);
+        assert_eq!(listed_playlists(&app), playlist_ids(&["b"]));
+        let request = app.recycling["a"].request;
+        app.backend.take_bin_requests();
+        app.handle_api(bin_answer(request + 1, ApiResponse::BinUnanswered));
+        assert!(app.recycling.contains_key("a"), "another's notice");
+        app.handle_api(bin_answer(request, ApiResponse::BinUnanswered));
+        assert!(app.recycling.is_empty());
+        assert_eq!(listed_playlists(&app), playlist_ids(&["a", "b"]));
+        assert_eq!(app.saved.get("spotify:playlist:a"), Some(&true));
+        assert_eq!(app.expire_bin_waits(Instant::now()), None, "no wait left");
+        assert_eq!(
+            errors(&app),
+            ["Moving “Road songs” to the recycling bin stopped without an answer. It can be tried again."]
+        );
+
+        // Late, so already listed again and refused: the notice frees it.
+        app.toasts.clear();
+        app.apply(Action::DeletePlaylist("a".into()), &ctx);
+        let requests = app.backend.take_bin_requests();
+        let [ApiRequest::RecyclePlaylist { request: late, .. }] = requests.as_slice() else {
+            panic!("deleted again: {requests:?}");
+        };
+        let late = *late;
+        assert_ne!(late, request);
+        let due = Instant::now() + BIN_ANSWER_WAIT + Duration::from_secs(1);
+        assert_eq!(app.expire_bin_waits(due), None);
+        assert!(app.recycling["a"].late);
+        app.apply(Action::DeletePlaylist("a".into()), &ctx);
+        assert!(app.backend.take_bin_requests().is_empty(), "still waited on");
+        app.handle_api(bin_answer(late, ApiResponse::BinUnanswered));
+        assert!(app.recycling.is_empty());
+        assert_eq!(listed_playlists(&app), playlist_ids(&["a", "b"]));
+        app.apply(Action::DeletePlaylist("a".into()), &ctx);
+        assert!(
+            matches!(
+                app.backend.take_bin_requests().as_slice(),
+                [ApiRequest::RecyclePlaylist { .. }]
+            ),
+            "it can be deleted again"
+        );
+
+        // A copy being put back, late: Delete from bin says why it stays,
+        // and the notice offers Restore again.
+        app.toasts.clear();
+        app.recycle_bin = vec![binned("c", None)];
+        app.apply(Action::RestoreFromBin("c-1".into()), &ctx);
+        let restore = app.restoring["c-1"].request;
+        app.backend.take_bin_requests();
+        assert_eq!(app.expire_bin_waits(due), None);
+        assert!(app.restoring["c-1"].late);
+        app.toasts.clear();
+        app.backend.take_bin_commands();
+        app.apply(Action::DeleteFromBin(vec!["c-1".into()]), &ctx);
+        assert!(
+            !app.backend
+                .take_bin_commands()
+                .iter()
+                .any(|command| matches!(command, BinCommand::Delete(_)))
+        );
+        assert_eq!(
+            errors(&app),
+            ["Any playlist being restored stays in the recycling bin."]
+        );
+        app.toasts.clear();
+        app.handle_api(bin_answer(restore + 100, ApiResponse::BinUnanswered));
+        assert!(app.restoring.contains_key("c-1"), "another's notice");
+        app.handle_api(bin_answer(restore, ApiResponse::BinUnanswered));
+        assert!(app.restoring.is_empty());
+        assert_eq!(
+            errors(&app),
+            ["Restoring “Road songs” stopped without an answer. Restore can be tried again."]
+        );
+        app.apply(Action::RestoreFromBin("c-1".into()), &ctx);
+        assert!(
+            matches!(
+                app.backend.take_bin_requests().as_slice(),
+                [ApiRequest::RestoreFromBin { .. }]
+            ),
+            "Restore asks again"
+        );
+    }
+
+    /// Round 178 second review: a playlist refused for going in a second
+    /// time, as after a reconnect while the first request goes on, isn't
+    /// said to have stayed: the first may still take it out.
+    #[test]
+    fn a_second_recycle_refused_as_busy_says_the_first_may_still_go() {
+        let mut app = listener_app();
+        let ctx = egui::Context::default();
+        let mut playlists = cached_playlists(&["a", "b"]).unwrap();
+        playlists[0].name = "Road songs".into();
+        playlists[0].owner.id = Some("alice".into());
+        app.receive_account_caches("alice", 7, Some(playlists), None);
+        app.apply(Action::DeletePlaylist("a".into()), &ctx);
+        app.handle_api(recycled(
+            &app,
+            "a",
+            ApiResponse::PlaylistNotRecycled {
+                id: "a".into(),
+                error: crate::api::ApiError::Busy.to_string(),
+            },
+        ));
+        assert!(app.recycling.is_empty());
+        let messages: Vec<&str> = app.toasts.iter().map(|toast| toast.message.as_str()).collect();
+        assert_eq!(
+            messages,
+            ["An earlier request to move “Road songs” to the recycling bin may still be going, so this one wasn't sent. Try again in a while."]
         );
     }
 

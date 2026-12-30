@@ -6112,7 +6112,23 @@ fn bin_entry(app: &mut App, ui: &mut egui::Ui, palette: &Palette, index: usize) 
         {
             app.actions.push(Action::RestoreFromBin(shown.key.clone()));
         }
-        if theme::soft_button(ui, palette, Some(Icon::Trash), &delete, false).clicked() {
+        // A copy being put back stays until that is done, also one whose
+        // answer is late (round 178 review).
+        let deleting = ui
+            .add_enabled_ui(!restoring, |ui| {
+                theme::soft_button(ui, palette, Some(Icon::Trash), &delete, false)
+            })
+            .inner
+            .on_disabled_hover_text(
+                // Translators: Why Delete from bin can't be chosen for a playlist
+                // in the recycling bin while it is being restored.
+                gettext(
+                    locale,
+                    "Any playlist being restored stays in the recycling bin.",
+                )
+                .as_ref(),
+            );
+        if deleting.clicked() && !restoring {
             app.actions
                 .push(Action::ShowDialog(Dialog::ConfirmDeleteFromBin {
                     key: shown.key.clone(),

@@ -7546,11 +7546,6 @@ msgstr "Пока нечего очищать"
 msgid "Every playlist in the recycling bin is being restored, so there is nothing to delete yet."
 msgstr "Все плейлисты в корзине сейчас восстанавливаются, поэтому удалять пока нечего."
 
-#. Translators: A playlist was to be deleted, or taken out of the
-#: src/app.rs:10362
-msgid "No answer about moving “{name}” to the recycling bin, so it stays in the Library. Try again later."
-msgstr "Нет ответа о перемещении «{name}» в корзину, поэтому плейлист остаётся в Медиатеке. Повторите попытку позже."
-
 #. Translators: What the setting Device name is, on a phone.
 #: src/ui/settings.rs:1094
 msgid "How this phone appears in Spotify Connect."
@@ -7565,3 +7560,23 @@ msgstr "Всё ещё ждём ответа о перемещении «{name}»
 #: src/app.rs:10439
 msgid "No answer yet about restoring “{name}”. Restore can be tried again once one comes."
 msgstr "Пока нет ответа о восстановлении «{name}». Восстановить снова можно будет, когда он придёт."
+
+#. Translators: A playlist was to be deleted, or taken out of the
+#: src/app.rs:10408
+msgid "No answer yet about moving “{name}” to the recycling bin, so it's back in the Library for now. It can be tried again once an answer comes."
+msgstr "Пока нет ответа о перемещении «{name}» в корзину, поэтому плейлист пока снова в Медиатеке. Попробовать снова можно будет, когда придёт ответ."
+
+#. Translators: A playlist was to be deleted, or taken out of the
+#: src/app.rs:10487
+msgid "Moving “{name}” to the recycling bin stopped without an answer. It can be tried again."
+msgstr "Перемещение «{name}» в корзину остановилось без ответа. Можно попробовать снова."
+
+#. Translators: A playlist was to be put back from the recycling bin,
+#: src/app.rs:10509
+msgid "Restoring “{name}” stopped without an answer. Restore can be tried again."
+msgstr "Восстановление «{name}» остановилось без ответа. Можно восстановить снова."
+
+#. Translators: A playlist was to be deleted, or taken out of the
+#: src/app.rs:10780
+msgid "An earlier request to move “{name}” to the recycling bin may still be going, so this one wasn't sent. Try again in a while."
+msgstr "Предыдущий запрос на перемещение «{name}» в корзину, возможно, ещё выполняется, поэтому этот не отправлен. Повторите попытку чуть позже."

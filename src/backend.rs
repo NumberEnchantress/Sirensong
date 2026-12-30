@@ -801,6 +801,10 @@ pub enum ApiResponse {
         request: u64,
         answer: Box<ApiResponse>,
     },
+    /// Inside a `BinAnswer`: the request ended with no answer, as when its
+    /// task stopped partway. It holds nothing any more, so it can be asked
+    /// again (round 178 review).
+    BinUnanswered,
     SavedTracks {
         offset: u32,
         generation: u64,
@@ -3524,6 +3528,11 @@ impl Worker {
                             !personal_lease.current()
                         }
                     }) {
+                        // A recycling bin answer still goes out: what it did
+                        // to the account is done, and the app waits on it.
+                        if matches!(response.as_ref(), ApiResponse::BinAnswer { .. }) {
+                            self.emit(Event::Api(response));
+                        }
                         continue;
                     }
                     for source in expired {
@@ -6522,7 +6531,13 @@ impl Worker {
             (
                 self.dirs.clone(),
                 self.art.clone(),
-                self.bin_busy.claim(&request),
+                self.bin_busy.claim(&request).map(|claim| {
+                    claim.until_answered(
+                        bin_request_number(&request),
+                        self.events.clone(),
+                        self.waker.clone(),
+                    )
+                }),
             )
         });
         tokio::spawn(async move {
@@ -6531,8 +6546,9 @@ impl Worker {
                 result = async {
                     if let Some((dirs, art, claim)) = bin {
                         let number = bin_request_number(&request);
-                        // Held until this one is done, or dropped with it.
-                        let Some(_claim) = claim else {
+                        // Held until this one is done, or dropped with it;
+                        // dropped with no answer, it says so.
+                        let Some(mut claim) = claim else {
                             return (bin_refusal(number, &request), Vec::new());
                         };
                         let route = BinRoute {
@@ -6547,6 +6563,9 @@ impl Worker {
                         };
                         let response = bin_request(&route, &dirs, api.account(), request).await;
                         let expired = route.expired.into_inner().unwrap_or_default();
+                        // `ApiFinished` passes the answer on whatever the
+                        // grants did meanwhile.
+                        claim.answered();
                         return (bin_answer(number, response), expired);
                     }
                     if let Some(soloist) = soloist && let Some(response) = soloist.dispatch(&request).await {
@@ -6635,10 +6654,13 @@ impl Worker {
         let dirs = self.dirs.clone();
         let events = self.events.clone();
         let waker = self.waker.clone();
-        let claim = self.bin_busy.claim(&request);
+        let number = bin_request_number(&request);
+        let claim = self
+            .bin_busy
+            .claim(&request)
+            .map(|claim| claim.until_answered(number, events.clone(), waker.clone()));
         tokio::spawn(async move {
-            let number = bin_request_number(&request);
-            let Some(_claim) = claim else {
+            let Some(mut claim) = claim else {
                 let _ = events.send(Event::Api(Box::new(bin_refusal(number, &request))));
                 waker.wake();
                 return;
@@ -6664,6 +6686,7 @@ impl Worker {
             let signed_in = (!account.is_empty()).then(|| AccountId::new(account));
             let route = DemoBinRoute { entry };
             let response = bin_request(&route, &dirs, signed_in, request).await;
+            claim.answered();
             let _ = events.send(Event::Api(Box::new(bin_answer(number, response))));
             waker.wake();
         });
@@ -6858,6 +6881,7 @@ impl BinBusy {
         Some(BinClaim {
             busy: self.clone(),
             holds,
+            unanswered: None,
         })
     }
 }
@@ -6867,17 +6891,50 @@ impl BinBusy {
 struct BinClaim {
     busy: BinBusy,
     holds: Vec<String>,
+    /// Until the answer is on its way: the request's number, and where to
+    /// say it ended without one.
+    unanswered: Option<(u64, std::sync::mpsc::Sender<Event>, Waker)>,
+}
+
+impl BinClaim {
+    /// Dropped before `answered`, as when its task stops partway or
+    /// panics, the claim tells the app that request `number` ended with no
+    /// answer, once it holds nothing any more, so the app never waits on it
+    /// for ever (round 178 review).
+    fn until_answered(
+        mut self,
+        number: u64,
+        events: std::sync::mpsc::Sender<Event>,
+        waker: Waker,
+    ) -> Self {
+        self.unanswered = Some((number, events, waker));
+        self
+    }
+
+    /// The answer is on its way to the app.
+    fn answered(&mut self) {
+        self.unanswered = None;
+    }
 }
 
 impl Drop for BinClaim {
     fn drop(&mut self) {
-        let mut busy = self
-            .busy
-            .0
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        for held in &self.holds {
-            busy.remove(held);
+        {
+            let mut busy = self
+                .busy
+                .0
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            for held in &self.holds {
+                busy.remove(held);
+            }
+        }
+        if let Some((number, events, waker)) = self.unanswered.take() {
+            let _ = events.send(Event::Api(Box::new(bin_answer(
+                number,
+                ApiResponse::BinUnanswered,
+            ))));
+            waker.wake();
         }
     }
 }
@@ -11206,6 +11263,56 @@ mod authorization_tests {
         }
     }
 
+    /// Round 178 second review: a recycling bin answer goes to the app even
+    /// when a grant it ran under was renewed meanwhile, which drops other
+    /// answers: what it did to the account is done, and the app waits on it.
+    #[test]
+    fn a_bin_answer_goes_out_after_its_grant_was_renewed() {
+        let (runtime, mut worker, events) = worker("bin-answer-renewed");
+        let _entered = runtime.enter();
+        worker
+            .api
+            .install(ApiSource::Shared, AccountId::new("alice"))
+            .unwrap();
+        let shared_lease = worker.credentials.lease(CredentialSlot::Shared);
+        let personal_lease = worker.credentials.lease(CredentialSlot::Personal);
+        worker.credentials.invalidate(CredentialSlot::Shared);
+        let (commands, receiver) = mpsc::unbounded_channel();
+        commands
+            .send(Command::ApiFinished {
+                generation: *worker.session.borrow(),
+                home_account: None,
+                response: Box::new(bin_answer(
+                    4,
+                    ApiResponse::BinRestored {
+                        key: "c-1".into(),
+                        result: Err(ApiError::SignInExpired {
+                            api_source: ApiSource::Shared,
+                        }),
+                    },
+                )),
+                expired: vec![ApiSource::Shared],
+                shared_lease,
+                personal_lease,
+            })
+            .unwrap();
+        commands.send(Command::Shutdown).unwrap();
+        runtime.block_on(worker.run(receiver));
+        let events: Vec<Event> = events.try_iter().collect();
+        assert!(events.iter().any(|event| matches!(
+            event,
+            Event::Api(response) if matches!(response.as_ref(),
+                ApiResponse::BinAnswer { request: 4, answer }
+                    if matches!(answer.as_ref(), ApiResponse::BinRestored { key, .. } if key == "c-1"))
+        )));
+        // The renewed grant stays: the expiry was the old one's.
+        assert!(
+            events
+                .iter()
+                .all(|event| !matches!(event, Event::SharedGrant(false) | Event::Auth(_)))
+        );
+    }
+
     /// Top mixes open like Made for you cards once a Home answer names their owner.
     #[test]
     fn home_answers_record_top_mix_ownership() {
@@ -13109,6 +13216,59 @@ mod tests {
         );
         drop((other, going));
         assert!(busy.claim(&recycle(8, "p-3")).is_some());
+    }
+
+    /// Round 178 second review: a recycling bin request whose task stops
+    /// before its answer, as one cancelled or panicking, tells the app it
+    /// ended with none, under its own number, and only once it holds
+    /// nothing, so a request the app sends then is not refused. One whose
+    /// answer is on its way says nothing more.
+    #[test]
+    fn a_bin_request_stopped_before_its_answer_says_it_ended() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let busy = BinBusy::default();
+        let (events, received) = std::sync::mpsc::channel();
+        let restore = |request: u64| ApiRequest::RestoreFromBin {
+            request,
+            key: "c-1".into(),
+            id: "c".into(),
+            account: "alice".into(),
+        };
+        let claim = |request: u64| {
+            busy.claim(&restore(request)).expect("free").until_answered(
+                request,
+                events.clone(),
+                Waker::default(),
+            )
+        };
+
+        // Stopped partway: its task is cancelled while it waits.
+        let held = claim(1);
+        let task = runtime.spawn(async move {
+            let _held = held;
+            std::future::pending::<()>().await;
+        });
+        task.abort();
+        assert!(runtime.block_on(task).unwrap_err().is_cancelled());
+        let Ok(Event::Api(response)) = received.try_recv() else {
+            panic!("told");
+        };
+        let ApiResponse::BinAnswer { request, answer } = *response else {
+            panic!("numbered");
+        };
+        assert_eq!(request, 1);
+        assert!(matches!(*answer, ApiResponse::BinUnanswered));
+        assert!(received.try_recv().is_err(), "once");
+
+        // It holds nothing: the next request for the copy goes.
+        let mut next = claim(2);
+        next.answered();
+        drop(next);
+        assert!(received.try_recv().is_err(), "answered, so nothing more");
+        assert!(busy.claim(&restore(3)).is_some());
     }
 
     /// Picked songs are copied under their own names; a song already there
