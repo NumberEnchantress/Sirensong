@@ -7091,6 +7091,9 @@ impl App {
             session.confirm_reset = false;
             session.caret = None;
             session.place = None;
+            session.chosen = None;
+            session.tapping = None;
+            session.shift_from = None;
         }
         if changed {
             self.lyrics_edit_changed();
@@ -7144,6 +7147,41 @@ impl App {
             self.files
                 .write(&path, bytes, fastframe_file::Access::Default);
         }
+    }
+
+    /// The edit changed while the seek bar's marker is dragged: what is
+    /// shown and followed becomes it, every frame, and it is kept once let
+    /// go ([`App::lyrics_edit_changed`]), not on every frame of the drag.
+    pub fn lyrics_edit_moved(&mut self) {
+        if let Some(session) = self.lyrics_edit.as_ref() {
+            self.lyrics = Loadable::Loaded(session.record.lyrics());
+        }
+    }
+
+    /// Whether Tap timing is on in the lyrics editor.
+    pub fn lyrics_tapping(&self) -> bool {
+        self.lyrics_edit
+            .as_ref()
+            .is_some_and(|session| session.editing && session.tapping.is_some())
+    }
+
+    /// The line of the lyrics editor whose time the seek bar's marker
+    /// shows, and its session: while the editor is open on a computer, not
+    /// showing the original or tapping, for the song playing, with a line
+    /// chosen whose time is good.
+    pub fn lyrics_marker_line(&self) -> Option<usize> {
+        let session = self.lyrics_edit.as_ref()?;
+        let now = self.now_playing()?;
+        if self.phone
+            || !session.editing
+            || session.show_original
+            || session.tapping.is_some()
+            || session.uri() != now.uri
+        {
+            return None;
+        }
+        let line = session.chosen?;
+        session.good_time(line).map(|_| line)
     }
 
     /// Whether the mini player is on screen, as the window or beside it.
@@ -22453,6 +22491,10 @@ impl App {
                 self.settings.lyrics_word_fill = on;
                 self.settings_dirty = true;
             }
+            Action::SetLyricsPlayFromMoved(on) => {
+                self.settings.lyrics_play_from_moved = on;
+                self.settings_dirty = true;
+            }
             Action::PlaceSidePanel { panel, edge, index } => {
                 let index = self.place_among_all(panel, edge, index);
                 self.settings.side_panels = crate::settings::place_side_panel(
@@ -26215,7 +26257,7 @@ pub(crate) fn apply_press_timing(ctx: &egui::Context, phone: bool) {
     }
 }
 
-pub const FORK_VERSION: &str = "v184";
+pub const FORK_VERSION: &str = "v185";
 
 #[cfg(test)]
 #[test]
@@ -28394,6 +28436,24 @@ mod tests {
         let kept: Settings =
             serde_json::from_str(&serde_json::to_string(&app.settings).unwrap()).unwrap();
         assert!(!kept.lyrics_word_fill);
+        app.backend.shutdown();
+    }
+
+    /// Playing from a moved lyric line's new time is on by default, older
+    /// settings included, and kept (round 185).
+    #[test]
+    fn playing_from_a_moved_lines_time_is_on_until_turned_off() {
+        let older: Settings = serde_json::from_str("{}").unwrap();
+        assert!(older.lyrics_play_from_moved);
+        let mut app = headless_app();
+        let ctx = egui::Context::default();
+        app.settings_dirty = false;
+        app.apply(Action::SetLyricsPlayFromMoved(false), &ctx);
+        assert!(!app.settings.lyrics_play_from_moved);
+        assert!(app.settings_dirty, "the choice is kept");
+        let kept: Settings =
+            serde_json::from_str(&serde_json::to_string(&app.settings).unwrap()).unwrap();
+        assert!(!kept.lyrics_play_from_moved);
         app.backend.shutdown();
     }
 

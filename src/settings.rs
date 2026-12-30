@@ -1480,6 +1480,11 @@ pub struct Settings {
     /// sung: by their own times where the lyrics give them, or else spread
     /// over the line's. Off, the whole line lights at once. On by default.
     pub lyrics_word_fill: bool,
+    /// Letting go of the seek bar's marker for a lyric line's time, in
+    /// the lyrics editor, plays from a moment before the line's new time,
+    /// to hear it: the song's position moves, a paused song stays paused
+    /// (round 185). On by default.
+    pub lyrics_play_from_moved: bool,
     /// Explicit order per Library shelf. Missing shelves keep their previous
     /// behaviour; selecting another order never deletes the local arrangement.
     pub library_sort: std::collections::BTreeMap<LibraryShelf, LibrarySort>,
@@ -1754,6 +1759,7 @@ impl Default for Settings {
             lyrics_scale: 1.0,
             lyrics_from_lrclib: true,
             lyrics_word_fill: true,
+            lyrics_play_from_moved: true,
             menu_items: MenuItems::default(),
             start_in_folder: false,
             start_folder: None,

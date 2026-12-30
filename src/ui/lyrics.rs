@@ -339,12 +339,12 @@ fn popout_window(app: &mut App, ui: &mut egui::Ui) {
 }
 
 /// The pane's top bar while the lyrics are edited: the title where there
-/// is room for it, then Undo, Show original, Reset and Done, on a second
-/// row in a narrow pane.
+/// is room for it, then Tap timing, Undo, Show original, Reset and Done,
+/// on a second row in a narrow pane.
 fn edit_header(app: &mut App, ui: &mut egui::Ui, title: bool) {
     let palette = app.palette;
-    // The four buttons' room, about.
-    const BAR_WIDTH: f32 = 330.0;
+    // The five buttons' room, about.
+    const BAR_WIDTH: f32 = 430.0;
     let room = ui.available_width();
     let titled = title && room >= BAR_WIDTH + 90.0;
     if titled || room >= BAR_WIDTH {
@@ -364,8 +364,11 @@ fn edit_header(app: &mut App, ui: &mut egui::Ui, title: bool) {
             });
         });
     } else {
-        ui.with_layout(
-            Layout::right_to_left(Align::Center).with_main_wrap(true),
+        // As tall as its rows: a wrapping layout of the pane's own would
+        // take all its height and centre the buttons in it.
+        ui.allocate_ui_with_layout(
+            vec2(room, 0.0),
+            Layout::right_to_left(Align::Min).with_main_wrap(true),
             |ui| {
                 ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
                 super::lyrics_edit::bar(app, ui);

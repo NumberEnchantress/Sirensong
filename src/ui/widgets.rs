@@ -4541,6 +4541,17 @@ pub fn chip_row(
 
 /// A text input with the native clipboard actions and a selection-aware menu.
 pub fn text_edit(ui: &mut Ui, locale: Locale, edit: egui::TextEdit<'_>) -> egui::Response {
+    text_edit_with_menu(ui, locale, edit, None)
+}
+
+/// [`text_edit`] with `more` at the end of its menu, after a separator: a
+/// field has only the one menu.
+pub fn text_edit_with_menu(
+    ui: &mut Ui,
+    locale: Locale,
+    edit: egui::TextEdit<'_>,
+    more: Option<&mut dyn FnMut(&mut Ui)>,
+) -> egui::Response {
     let mut output = edit.show(ui);
     let response = &output.response;
     let selection_id = response.id.with("edit-menu-selection");
@@ -4607,6 +4618,10 @@ pub fn text_edit(ui: &mut Ui, locale: Locale, edit: egui::TextEdit<'_>) -> egui:
             output.state.clone().store(ui.ctx(), response.id);
             response.request_focus();
             ui.close();
+        }
+        if let Some(more) = more {
+            ui.separator();
+            more(ui);
         }
     });
     output.response.response

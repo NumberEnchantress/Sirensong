@@ -1,9 +1,9 @@
 //! The now-playing bar along the bottom of the window.
 
-use egui::{Align, Color32, Frame, Layout, Margin, Rect, Sense, UiBuilder, Vec2, pos2, vec2};
+use egui::{Align, Color32, FontId, Frame, Layout, Margin, Rect, Sense, Stroke, UiBuilder, Vec2, pos2, vec2};
 
 use crate::app::{App, NowPlaying};
-use crate::i18n::{gettext, ngettext};
+use crate::i18n::{gettext, ngettext, pgettext};
 use crate::model::{Action, DragTrack, Page};
 use crate::player::RepeatMode;
 use crate::theme::{self, Icon};
@@ -3151,20 +3151,32 @@ fn progress_in(
         }
         SliderEvent::None => {}
     }
+    // After the seek bar, so the marker takes the pointer over itself and
+    // the seek bar everywhere else.
+    let mut marker = MarkerDrawn::default();
+    if duration > 0 {
+        let inside = room.map_or(ui.clip_rect(), |room| room.bar);
+        marker = lyrics_marker(app, ui, slider_rect, drawn, inside, duration, &font);
+    }
     // Only a computer's bar, whose seek bar takes the pointer around it,
     // says where a press would go; a phone's finger hides the spot anyway.
+    // Not while a lyric line's marker has it, nor over the marker's own
+    // time: the marker says its time, and one number sits there, not two.
     if let Some(room) = room
         && duration > 0
+        && !marker.held
         && let Some(along) = hover
     {
-        hover_time(ui, &palette, drawn, room.bar, along, duration, &font);
+        hover_time(ui, &palette, drawn, room.bar, along, duration, &font, marker.label);
     }
     SeekDrawn { used, veiled }
 }
 
 /// A small time just over the seek bar as `slider` draws it, at `along` of
 /// the way across, on a rounded box of its own, kept `inside` the bar: where
-/// a press would seek to.
+/// a press would seek to. Not drawn where it would sit on `avoid`, the
+/// lyrics marker's time.
+#[allow(clippy::too_many_arguments)]
 fn hover_time(
     ui: &egui::Ui,
     palette: &theme::Palette,
@@ -3173,6 +3185,7 @@ fn hover_time(
     along: f32,
     duration: u32,
     font: &egui::FontId,
+    avoid: Option<Rect>,
 ) {
     let text = util::format_duration_ms((along * duration as f32) as u32);
     let galley = ui
@@ -3190,10 +3203,182 @@ fn hover_time(
         (inside.top() - place.top()).max(0.0) + (inside.bottom() - place.bottom()).min(0.0),
     );
     place = place.translate(shift);
+    if avoid.is_some_and(|avoid| avoid.intersects(place)) {
+        return;
+    }
     ui.painter().rect_filled(place, HOVER_RADIUS, palette.surface);
     ui.painter()
         .galley(place.min + HOVER_PAD, galley, palette.text);
 }
+
+/// The seek bar's marker for the lyrics editor's chosen line (round 185):
+/// a hollow diamond on an upright in the accent's outline, unlike the play
+/// head, its time over it as the line's time box shows it, and faint marks
+/// for the lines above and below. Dragging it moves the line's time live,
+/// short of those lines and within the song, and never seeks; letting go
+/// plays from [`PLAY_BEFORE_MS`] before the new time when the setting says
+/// to, a paused song staying paused. `slider` maps times across as the
+/// seek bar does; `drawn` is the bar as drawn; the time keeps `inside`.
+/// Says whether the pointer is on it, dragging it or just let go of it, and
+/// where its time was drawn.
+fn lyrics_marker(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    slider: Rect,
+    drawn: Rect,
+    inside: Rect,
+    duration: u32,
+    font: &egui::FontId,
+) -> MarkerDrawn {
+    let id = egui::Id::new(LYRICS_MARKER_ID);
+    let Some(line) = app.lyrics_marker_line() else {
+        ui.data_mut(|data| data.remove::<(u64, f32)>(id));
+        return MarkerDrawn::default();
+    };
+    let palette = app.palette;
+    let Some(session) = app.lyrics_edit.as_ref() else {
+        return MarkerDrawn::default();
+    };
+    let (Some(at), Some(range)) = (session.good_time(line), session.time_range(line)) else {
+        return MarkerDrawn::default();
+    };
+    let x_of = |ms: u32| slider.left() + slider.width() * (ms.min(duration) as f32 / duration as f32);
+    // The lines either side, faintly.
+    for neighbour in [range.above, range.below].into_iter().flatten() {
+        let x = x_of(neighbour);
+        ui.painter().line_segment(
+            [pos2(x, drawn.top() + 2.0), pos2(x, drawn.bottom() - 2.0)],
+            Stroke::new(1.5, palette.secondary.gamma_multiply(0.55)),
+        );
+    }
+    let x = x_of(at);
+    let galley = ui.painter().layout_no_wrap(
+        crate::lyrics_edit::format_time(at),
+        FontId::monospace(font.size),
+        palette.window,
+    );
+    let size = galley.size() + 2.0 * HOVER_PAD;
+    let mut label = Rect::from_min_size(
+        pos2(x - size.x / 2.0, drawn.top() - HOVER_GAP - size.y),
+        size,
+    );
+    label = label.translate(vec2(
+        (inside.left() - label.left()).max(0.0) + (inside.right() - label.right()).min(0.0),
+        (inside.top() - label.top()).max(0.0),
+    ));
+    let centre = pos2(x, drawn.center().y);
+    let half = MARKER_SIZE / 2.0;
+    let grab = Rect::from_center_size(centre, vec2(MARKER_SIZE + 6.0, drawn.height().max(MARKER_SIZE + 6.0)))
+        .union(label);
+    let response = ui.interact(grab, id, Sense::click_and_drag());
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::WidgetType::Slider,
+            true,
+            pgettext(app.locale, "lyrics edit", "Line's time"),
+        )
+    });
+    if response.hovered() || response.dragged() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+    }
+    let pointer = response.interact_pointer_pos();
+    if response.drag_started() {
+        let run = app
+            .lyrics_edit
+            .as_mut()
+            .map_or(0, |session| session.begin_drag());
+        // Where on the marker it was taken, so it doesn't jump there.
+        let origin = ui
+            .input(|input| input.pointer.press_origin())
+            .or(pointer)
+            .map_or(0.0, |pos| pos.x - x);
+        ui.data_mut(|data| data.insert_temp(id, (run, origin)));
+    }
+    let held = ui.data(|data| data.get_temp::<(u64, f32)>(id));
+    let mut moved_to = at;
+    if (response.dragged() || response.drag_stopped())
+        && let (Some((run, origin)), Some(pointer)) = (held, pointer)
+    {
+        let along = ((pointer.x - origin - slider.left()) / slider.width()).clamp(0.0, 1.0);
+        let ms = (along as f64 * f64::from(duration)).round() as u32;
+        if let Some(session) = app.lyrics_edit.as_mut()
+            && let Some(to) = session.move_time(line, ms, Some(run))
+        {
+            moved_to = to;
+            app.lyrics_edit_moved();
+        }
+    }
+    if response.drag_stopped() {
+        ui.data_mut(|data| data.remove::<(u64, f32)>(id));
+        app.lyrics_edit_changed();
+        if app.settings.lyrics_play_from_moved {
+            let to = app
+                .lyrics_edit
+                .as_ref()
+                .and_then(|session| session.good_time(line))
+                .unwrap_or(moved_to);
+            app.actions
+                .push(Action::Seek(to.saturating_sub(PLAY_BEFORE_MS)));
+        }
+    }
+    // Drawn where it now is, this frame.
+    let (centre, label, galley) = if moved_to == at {
+        (centre, label, galley)
+    } else {
+        let shift = vec2(x_of(moved_to) - x, 0.0);
+        let galley = ui.painter().layout_no_wrap(
+            crate::lyrics_edit::format_time(moved_to),
+            FontId::monospace(font.size),
+            palette.window,
+        );
+        (centre + shift, label.translate(shift), galley)
+    };
+    let accent = palette.accent;
+    let active = response.hovered() || response.dragged();
+    ui.painter().line_segment(
+        [pos2(centre.x, drawn.top()), pos2(centre.x, drawn.bottom())],
+        Stroke::new(2.0, accent),
+    );
+    let diamond = vec![
+        centre + vec2(0.0, -half),
+        centre + vec2(half, 0.0),
+        centre + vec2(0.0, half),
+        centre + vec2(-half, 0.0),
+    ];
+    ui.painter().add(egui::Shape::convex_polygon(
+        diamond,
+        if active { accent } else { palette.surface },
+        Stroke::new(2.0, accent),
+    ));
+    ui.painter().rect_filled(label, HOVER_RADIUS, palette.text);
+    ui.painter().rect_stroke(
+        label,
+        HOVER_RADIUS,
+        Stroke::new(1.5, accent),
+        egui::StrokeKind::Outside,
+    );
+    ui.painter()
+        .galley(label.min + HOVER_PAD, galley, palette.window);
+    MarkerDrawn {
+        // The frame it is let go still belongs to the drag.
+        held: active || response.drag_stopped(),
+        label: Some(label),
+    }
+}
+
+/// What [`lyrics_marker`] drew: whether it has the pointer, and where its
+/// time stands over the seek bar.
+#[derive(Default)]
+struct MarkerDrawn {
+    held: bool,
+    label: Option<Rect>,
+}
+
+/// The seek bar's marker for a lyric line's time: its id, its size, and
+/// how long before a moved line's new time letting go of it plays from.
+const LYRICS_MARKER_ID: &str = "lyrics-line-marker";
+const MARKER_SIZE: f32 = 12.0;
+pub(crate) const PLAY_BEFORE_MS: u32 = 1_500;
 
 /// The hover time's room around its words, how far over the seek bar it
 /// stands, and how round its box is.

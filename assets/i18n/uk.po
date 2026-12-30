@@ -7856,3 +7856,73 @@ msgstr "Повернути текст пісні в тому вигляді, в 
 msgctxt "lyrics edit"
 msgid "The lyrics as they were found"
 msgstr "Текст пісні в тому вигляді, в якому його знайдено"
+
+#. Translators: Button on the lyrics editor's top bar: while the song plays, a key is pressed as each line starts, to give the lines their times.
+#: src/ui/lyrics_edit.rs:77
+msgctxt "lyrics edit"
+msgid "Tap timing"
+msgstr "Розставити час натисканням"
+
+#. Translators: Under the pointer on the Tap timing button of the lyrics editor. Keep the letter T as written: it is the key to press. Backspace and Esc are keys.
+#: src/ui/lyrics_edit.rs:84
+msgctxt "lyrics edit"
+msgid "Time the lines as the song plays: press T as each line starts. Backspace steps back, Esc stops."
+msgstr "Розставте час рядків під час відтворення: натискайте T на початку кожного рядка. Backspace — крок назад, Esc — завершити."
+
+#. Translators: One-line hint above the lines of the lyrics editor while Tap timing is on. Keep the letter T as written: it is the key to press. Backspace and Esc are keys.
+#: src/ui/lyrics_edit.rs:726
+msgctxt "lyrics edit"
+msgid "Tapping: press T as each line starts. Backspace steps back, Esc stops."
+msgstr "Розстановка: натискайте T на початку кожного рядка. Backspace — крок назад, Esc — завершити."
+
+#. Translators: In the menu of a line's time box in the lyrics editor: gives the line the song's current position as its time.
+#: src/ui/lyrics_edit.rs:680
+msgctxt "lyrics edit"
+msgid "Set to now"
+msgstr "Встановити на поточний момент"
+
+#. Translators: In the menu of a line's time box in the lyrics editor: moves the line's time a tenth of a second earlier. s is seconds.
+#: src/ui/lyrics_edit.rs:687
+msgctxt "lyrics edit"
+msgid "Earlier 0.1 s"
+msgstr "На 0,1 с раніше"
+
+#. Translators: In the menu of a line's time box in the lyrics editor: moves the line's time a tenth of a second later. s is seconds.
+#: src/ui/lyrics_edit.rs:692
+msgctxt "lyrics edit"
+msgid "Later 0.1 s"
+msgstr "На 0,1 с пізніше"
+
+#. Translators: In the menu of a line's time box in the lyrics editor: asks for an amount of seconds and moves the times of this line and every later line together by it.
+#: src/ui/lyrics_edit.rs:697
+msgctxt "lyrics edit"
+msgid "Shift all from here..."
+msgstr "Зсунути все звідси…"
+
+#. Translators: Above a box in the lyrics editor where an amount of seconds is typed, such as +0.5 or -1.2.
+#: src/ui/lyrics_edit.rs:767
+msgctxt "lyrics edit"
+msgid "Move the times of the chosen line and every line after it, all together, by (seconds):"
+msgstr "Зсунути час вибраного рядка та всіх наступних разом на (секунд):"
+
+#. Translators: Button beside the box of seconds in the lyrics editor: moves the times by the amount typed.
+#: src/ui/lyrics_edit.rs:800
+msgctxt "lyrics edit"
+msgid "Shift"
+msgstr "Зсунути"
+
+#. Translators: What a screen reader says for the marker on the seek bar that shows, and moves, the time of the chosen line of lyrics in the editor.
+#: src/ui/player_bar.rs:3266
+msgctxt "lyrics edit"
+msgid "Line's time"
+msgstr "Час рядка"
+
+#. Translators: A setting of the lyrics editor: after a lyric line's time is moved by dragging its marker on the seek bar, the song plays from a moment before that new time.
+#: src/ui/settings.rs:1232
+msgid "Play from a line's new time after moving it"
+msgstr "Відтворювати з нового часу рядка після його зсуву"
+
+#. Translators: Explains the setting Play from a line's new time after moving it.
+#: src/ui/settings.rs:1597
+msgid "In the lyrics editor, letting go of a line's marker on the seek bar goes back to a moment before the line's new time, to hear it. A paused song stays paused."
+msgstr "У редакторі тексту, якщо відпустити позначку рядка на смузі перемотування, відтворення повернеться трохи раніше нового часу рядка, щоб його почути. Пісня на паузі залишається на паузі."

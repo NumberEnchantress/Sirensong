@@ -9,6 +9,14 @@
 //! the song while it is on show. Escape leaves the line, not the editor.
 //! Nothing here follows the song or scrolls by itself: it scrolls only to
 //! bring the box the caret goes to into view.
+//!
+//! Round 185 times lines. The chosen line (the one the caret was last in)
+//! has a marker on the seek bar to drag ([`super::player_bar`]); Alt+Left
+//! and Alt+Right nudge its time by a tenth of a second, with Shift by a
+//! hundredth; its time box's menu sets it to now, nudges it, or shifts it
+//! and every time after it together. Tap timing ([`TAP_KEY`]) times line
+//! after line as the song plays: then the words can't be changed, and the
+//! editor follows the line to be tapped.
 
 use egui::text::{CCursor, CCursorRange};
 use egui::{Align, Color32, FontId, Frame, Key, Margin, Modifiers, Sense, Stroke};
@@ -16,8 +24,15 @@ use egui::{Align, Color32, FontId, Frame, Key, Margin, Modifiers, Sense, Stroke}
 use super::widgets;
 use crate::app::App;
 use crate::i18n::{gettext, pgettext};
-use crate::lyrics_edit::{Caret, EditLine, Field, Problem, Session, TimeCheck, check_times};
+use crate::lyrics_edit::{
+    Caret, EditLine, FINE_NUDGE_MS, Field, NUDGE_MS, Problem, Session, TimeCheck, check_times,
+    parse_shift,
+};
 use crate::theme::{self, Palette};
+
+/// The key that taps while Tap timing is on: not Space, which plays and
+/// pauses, nor Enter, which presses the button that has the focus.
+pub(crate) const TAP_KEY: Key = Key::T;
 
 /// The time box's width, for `1:23.45` and a little more.
 const TIME_WIDTH: f32 = 74.0;
@@ -30,17 +45,18 @@ pub(crate) fn field_id(line: usize, field: Field) -> egui::Id {
 }
 
 /// The edit bar's buttons, right to left as they read left to right:
-/// Undo, Show original (Show edit), Reset, Done.
+/// Tap timing, Undo, Show original (Show edit), Reset, Done.
 pub(super) fn bar(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     let locale = app.locale;
     let Some(session) = app.lyrics_edit.as_ref() else {
         return;
     };
-    let (can_undo, edited, showing_original) = (
+    let (can_undo, edited, showing_original, tapping) = (
         session.can_undo(),
         session.record.is_edited(),
         session.show_original,
+        session.tapping.is_some(),
     );
     let show_label = if showing_original {
         pgettext(locale, "lyrics edit", "Show edit")
@@ -55,15 +71,38 @@ pub(super) fn bar(app: &mut App, ui: &mut egui::Ui) {
     let reset = pill(ui, &palette, &gettext(locale, "Reset"), false, edited);
     let show = pill(ui, &palette, &show_label, false, edited || showing_original);
     let undo = pill(ui, &palette, &gettext(locale, "Undo"), false, can_undo);
+    let tap = pill(
+        ui,
+        &palette,
+        &pgettext(locale, "lyrics edit", "Tap timing"),
+        tapping,
+        !showing_original,
+    )
+    .on_hover_text(pgettext(
+        locale,
+        "lyrics edit",
+        "Time the lines as the song plays: press T as each line starts. Backspace steps back, Esc stops.",
+    ));
     let Some(session) = app.lyrics_edit.as_mut() else {
         return;
     };
+    if tap.clicked() {
+        if session.tapping.is_some() {
+            session.stop_tapping();
+        } else {
+            session.start_tapping();
+            // No box keeps the keys: T taps.
+            ui.ctx().memory_mut(|memory| memory.stop_text_input());
+        }
+    }
     if reset.clicked() {
         session.confirm_reset = true;
     }
     if show.clicked() {
         session.show_original = !session.show_original;
         session.confirm_reset = false;
+        session.stop_tapping();
+        session.shift_from = None;
     }
     if undo.clicked() && session.undo() {
         app.lyrics_edit_changed();
@@ -146,13 +185,20 @@ enum KeyOp {
     JoinAbove(usize),
     JoinBelow(usize),
     Go(Caret),
+    /// The chosen line's time, earlier or later by this much.
+    Nudge(usize, i64),
+    Tap,
+    TapBack,
+    TapStop,
 }
 
 /// Undo and Redo, unless another text box (Search, a name being changed)
-/// has the focus and keeps them for its own text; then the keys that move
-/// between lines from the box that has the focus. Taken before any of the
-/// editor's boxes sees them, so a box's own Undo never runs.
-fn keys(ctx: &egui::Context, lines: &[EditLine]) -> Option<KeyOp> {
+/// has the focus and keeps them for its own text; while tapping, the tap
+/// key, Backspace and Escape; the nudges of the chosen line's time, unless
+/// its words are being typed in; then the keys that move between lines
+/// from the box that has the focus. Taken before any of the editor's boxes
+/// sees them, so a box's own Undo never runs.
+fn keys(ctx: &egui::Context, session: &Session, lines: &[EditLine]) -> Option<KeyOp> {
     let ours = focused(ctx, lines.len());
     if ctx.text_edit_focused() && ours.is_none() {
         return None;
@@ -168,6 +214,40 @@ fn keys(ctx: &egui::Context, lines: &[EditLine]) -> Option<KeyOp> {
     }
     if undo {
         return Some(KeyOp::Undo);
+    }
+    if session.tapping.is_some() {
+        return ctx.input_mut(|input| {
+            if input.consume_key(Modifiers::NONE, TAP_KEY) {
+                Some(KeyOp::Tap)
+            } else if input.consume_key(Modifiers::NONE, Key::Backspace) {
+                Some(KeyOp::TapBack)
+            } else if input.consume_key(Modifiers::NONE, Key::Escape) {
+                Some(KeyOp::TapStop)
+            } else {
+                None
+            }
+        });
+    }
+    if let Some(chosen) = session.chosen.filter(|line| *line < lines.len())
+        && ours.is_none_or(|(_, field)| field == Field::Time)
+    {
+        let nudge = ctx.input_mut(|input| {
+            // The Shift one first: egui lets an extra Shift match.
+            for (modifiers, key, by) in [
+                (Modifiers::ALT | Modifiers::SHIFT, Key::ArrowLeft, -FINE_NUDGE_MS),
+                (Modifiers::ALT | Modifiers::SHIFT, Key::ArrowRight, FINE_NUDGE_MS),
+                (Modifiers::ALT, Key::ArrowLeft, -NUDGE_MS),
+                (Modifiers::ALT, Key::ArrowRight, NUDGE_MS),
+            ] {
+                if input.consume_key(modifiers, key) {
+                    return Some(by);
+                }
+            }
+            None
+        });
+        if let Some(by) = nudge {
+            return Some(KeyOp::Nudge(chosen, by));
+        }
     }
     let (line, field) = ours?;
     let id = field_id(line, field);
@@ -272,9 +352,22 @@ fn editor_of(app: &App, session: &mut Session, ui: &mut egui::Ui) -> bool {
         original(app, session, ui);
         return changed;
     }
-    match keys(&ctx, &session.record.shown_lines()) {
+    // The song as it plays, for taps and Set to now: only the song edited.
+    let now = app
+        .now_playing()
+        .filter(|now| now.uri == session.uri())
+        .map(|now| (now.position_ms, now.playing));
+    match keys(&ctx, session, &session.record.shown_lines()) {
         Some(KeyOp::Undo) => changed |= session.undo(),
         Some(KeyOp::Redo) => changed |= session.redo(),
+        Some(KeyOp::Nudge(line, by)) => changed |= session.nudge(line, by),
+        Some(KeyOp::Tap) => {
+            if let Some((position, playing)) = now {
+                changed |= session.tap(position, playing);
+            }
+        }
+        Some(KeyOp::TapBack) => changed |= session.tap_back(),
+        Some(KeyOp::TapStop) => session.stop_tapping(),
         Some(KeyOp::JoinAbove(line)) => changed |= session.join_above(line),
         Some(KeyOp::JoinBelow(line)) => changed |= session.join_below(line),
         Some(KeyOp::Go(caret)) => {
@@ -290,14 +383,31 @@ fn editor_of(app: &App, session: &mut Session, ui: &mut egui::Ui) -> bool {
         }
         None => {}
     }
+    if session.tapping.is_some() {
+        changed |= tap_hint(app, session, ui);
+    } else if let Some(from) = session.shift_from {
+        changed |= shift_all(app, session, ui, from);
+    }
     let lines = session.record.shown_lines();
     let checks = check_times(&lines, session.record.duration_ms);
+    // The chosen line stays chosen when the caret leaves it: for the seek
+    // bar's marker, the nudges, the menu.
     let chosen = focused(&ctx, lines.len())
         .map(|(line, _)| line)
-        .or(session.place.map(|caret| caret.line));
+        .or(session.place.map(|caret| caret.line))
+        .or(session.chosen)
+        .filter(|line| *line < lines.len());
+    session.chosen = chosen;
     if session.place.is_some_and(|caret| caret.line >= lines.len()) {
         session.place = None;
     }
+    // While tapping, the line to tap is outlined and kept in view, the
+    // editor following it as the taps go.
+    let next = session.tapping.as_ref().map(|tapping| tapping.next);
+    let follow_id = egui::Id::new("lyrics-tap-followed");
+    let followed = ctx.data(|data| data.get_temp::<Option<usize>>(follow_id)).flatten();
+    let follow = next.filter(|next| followed != Some(*next));
+    ctx.data_mut(|data| data.insert_temp(follow_id, next));
     // The caret goes where it was to go as this frame began. An edit in
     // this frame says where it goes next, in the next: the rows after it
     // are drawn from the lines as they were, and a box given the focus now
@@ -310,7 +420,11 @@ fn editor_of(app: &App, session: &mut Session, ui: &mut egui::Ui) -> bool {
         .show(ui, |ui| {
             ui.add_space(4.0);
             for (index, line) in lines.iter().enumerate() {
-                changed |= row(
+                let outlined = match next {
+                    Some(next) => next == index,
+                    None => chosen == Some(index),
+                };
+                let (edited, rect) = row(
                     app,
                     session,
                     &mut placing,
@@ -318,8 +432,13 @@ fn editor_of(app: &App, session: &mut Session, ui: &mut egui::Ui) -> bool {
                     index,
                     line,
                     checks[index],
-                    chosen == Some(index),
+                    outlined,
+                    now.map(|(position, _)| position),
                 );
+                changed |= edited;
+                if follow == Some(index) {
+                    ui.scroll_to_rect(rect, Some(Align::Center));
+                }
             }
             ui.add_space(2.0);
             let new_line = Frame::new()
@@ -343,7 +462,7 @@ fn editor_of(app: &App, session: &mut Session, ui: &mut egui::Ui) -> bool {
                     .inner
                 })
                 .inner;
-            if new_line.clicked() {
+            if new_line.clicked() && session.tapping.is_none() {
                 changed |= session.add_line();
             }
             ui.add_space(24.0);
@@ -396,6 +515,9 @@ fn caret_in(ctx: &egui::Context, line: usize, field: Field) -> Option<usize> {
 }
 
 /// One line: its time box, its words, and what is to be said about it.
+/// While tapping, nothing in it can be changed, and a double click makes it
+/// the next to tap. `position` is the song's, when it is the one edited.
+/// Says whether it changed the edit, and where it was drawn.
 #[allow(clippy::too_many_arguments)]
 fn row(
     app: &App,
@@ -406,11 +528,13 @@ fn row(
     line: &EditLine,
     check: TimeCheck,
     chosen: bool,
-) -> bool {
+    position: Option<u32>,
+) -> (bool, egui::Rect) {
     let palette = app.palette;
     let locale = app.locale;
     let ctx = ui.ctx().clone();
     let mut changed = false;
+    let tapping = session.tapping.is_some();
     let bad = match check {
         TimeCheck::Bad(problem) => Some(problem),
         _ => None,
@@ -423,7 +547,7 @@ fn row(
         )),
         None => None,
     };
-    Frame::new()
+    let frame = Frame::new()
         .inner_margin(Margin::symmetric(8, 5))
         .corner_radius(8)
         .fill(if chosen {
@@ -450,13 +574,17 @@ fn row(
                     None if chosen => (palette.surface, palette.accent, palette.text),
                     None => (palette.surface, palette.outline, palette.secondary),
                 };
+                let mut menu_changed = false;
+                let mut menu = |ui: &mut egui::Ui| {
+                    menu_changed |= time_menu(ui, locale, session, index, position);
+                };
                 let response = Frame::new()
                     .fill(fill)
                     .stroke(Stroke::new(1.0, edge))
                     .corner_radius(6)
                     .inner_margin(Margin::symmetric(6, 3))
                     .show(ui, |ui| {
-                        widgets::text_edit(
+                        widgets::text_edit_with_menu(
                             ui,
                             locale,
                             egui::TextEdit::singleline(&mut time)
@@ -472,13 +600,19 @@ fn row(
                                 .margin(Margin::ZERO)
                                 .desired_width(TIME_WIDTH)
                                 .horizontal_align(Align::Max)
-                                .char_limit(16),
+                                .char_limit(16)
+                                .interactive(!tapping),
+                            (!tapping).then_some(&mut menu as &mut dyn FnMut(&mut egui::Ui)),
                         )
                     })
                     .inner;
+                changed |= menu_changed;
                 into_view(placed, &response);
                 if response.changed() {
                     changed |= session.set_time(index, &time);
+                }
+                if !tapping && response.secondary_clicked() {
+                    session.chosen = Some(index);
                 }
                 let mark = mark.map(|(text, color)| {
                     ui.painter()
@@ -500,7 +634,8 @@ fn row(
                         .frame(Frame::NONE)
                         .margin(Margin::symmetric(2, 3))
                         .desired_rows(1)
-                        .desired_width((ui.available_width() - room).max(40.0)),
+                        .desired_width((ui.available_width() - room).max(40.0))
+                        .interactive(!tapping),
                 );
                 into_view(placed, &response);
                 if response.changed() {
@@ -518,6 +653,167 @@ fn row(
                 }
             });
         });
+    let rect = frame.response.rect;
+    if tapping {
+        let pick = ui.interact(rect, egui::Id::new("lyrics-tap-row").with(index), Sense::click());
+        if pick.double_clicked() {
+            session.tap_next(index);
+        }
+    }
+    (changed, rect)
+}
+
+/// The time box's own items, after its Cut, Copy and Paste: Set to now, a
+/// tenth of a second earlier or later, and Shift all from here, which asks
+/// by how much ([`shift_all`]). Says whether it changed the edit.
+fn time_menu(
+    ui: &mut egui::Ui,
+    locale: crate::i18n::Locale,
+    session: &mut Session,
+    index: usize,
+    position: Option<u32>,
+) -> bool {
+    let mut changed = false;
+    let timed = session.good_time(index).is_some();
+    let item = |ui: &mut egui::Ui, label: std::borrow::Cow<'_, str>, enabled: bool| {
+        ui.add_enabled(enabled, egui::Button::new(label.as_ref()))
+            .clicked()
+    };
+    if item(ui, pgettext(locale, "lyrics edit", "Set to now"), position.is_some())
+        && let Some(position) = position
+    {
+        session.chosen = Some(index);
+        changed |= session.set_to_now(index, position);
+        ui.close();
+    }
+    if item(ui, pgettext(locale, "lyrics edit", "Earlier 0.1 s"), timed) {
+        session.chosen = Some(index);
+        changed |= session.nudge(index, -NUDGE_MS);
+        ui.close();
+    }
+    if item(ui, pgettext(locale, "lyrics edit", "Later 0.1 s"), timed) {
+        session.chosen = Some(index);
+        changed |= session.nudge(index, NUDGE_MS);
+        ui.close();
+    }
+    if item(ui, pgettext(locale, "lyrics edit", "Shift all from here..."), true) {
+        session.chosen = Some(index);
+        session.shift_from = Some(index);
+        session.confirm_reset = false;
+        ui.close();
+    }
+    changed
+}
+
+/// While tapping, a line over the lines: which key taps, and how to step
+/// back and stop, with a button to step back. Says whether stepping back
+/// changed the edit.
+fn tap_hint(app: &App, session: &mut Session, ui: &mut egui::Ui) -> bool {
+    let palette = app.palette;
+    let locale = app.locale;
+    let mut changed = false;
+    Frame::new()
+        .fill(palette.accent.gamma_multiply(0.10))
+        .stroke(Stroke::new(1.0, palette.accent.gamma_multiply(0.6)))
+        .corner_radius(8)
+        .inner_margin(Margin::symmetric(10, 7))
+        .show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                theme::text(
+                    ui,
+                    pgettext(
+                        locale,
+                        "lyrics edit",
+                        "Tapping: press T as each line starts. Backspace steps back, Esc stops.",
+                    ),
+                    theme::regular(13.0),
+                    palette.text,
+                );
+                let back = session
+                    .tapping
+                    .as_ref()
+                    .is_some_and(|tapping| tapping.next > 0);
+                if pill(ui, &palette, &gettext(locale, "Back"), false, back).clicked() {
+                    changed = session.tap_back();
+                }
+            });
+        });
+    ui.add_space(6.0);
+    changed
+}
+
+/// Shift all from here: by how much, typed (`+0.5`, `-1.2`, in seconds),
+/// then Shift or Cancel. Says whether it changed the edit.
+fn shift_all(app: &App, session: &mut Session, ui: &mut egui::Ui, from: usize) -> bool {
+    let palette = app.palette;
+    let locale = app.locale;
+    let mut changed = false;
+    let id = egui::Id::new("lyrics-shift-amount");
+    let mut amount = ui
+        .ctx()
+        .data(|data| data.get_temp::<String>(id))
+        .unwrap_or_default();
+    Frame::new()
+        .fill(palette.surface)
+        .stroke(Stroke::new(1.0, palette.outline))
+        .corner_radius(8)
+        .inner_margin(Margin::symmetric(10, 8))
+        .show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                theme::text(
+                    ui,
+                    pgettext(
+                        locale,
+                        "lyrics edit",
+                        "Move the times of the chosen line and every line after it, all together, by (seconds):",
+                    ),
+                    theme::regular(13.0),
+                    palette.text,
+                );
+                let field = Frame::new()
+                    .fill(palette.window)
+                    .stroke(Stroke::new(1.0, palette.accent))
+                    .corner_radius(6)
+                    .inner_margin(Margin::symmetric(6, 3))
+                    .show(ui, |ui| {
+                        widgets::text_edit(
+                            ui,
+                            locale,
+                            egui::TextEdit::singleline(&mut amount)
+                                .id(id)
+                                .font(FontId::monospace(14.0))
+                                .text_color(palette.text)
+                                .hint_text(
+                                    egui::RichText::new("+0.5  -1.2")
+                                        .font(FontId::monospace(14.0))
+                                        .color(palette.dim),
+                                )
+                                .frame(Frame::NONE)
+                                .margin(Margin::ZERO)
+                                .desired_width(TIME_WIDTH)
+                                .char_limit(12),
+                        )
+                    })
+                    .inner;
+                let by = parse_shift(&amount);
+                let entered = field.lost_focus()
+                    && ui.input(|input| input.key_pressed(Key::Enter));
+                let shift = pill(ui, &palette, &pgettext(locale, "lyrics edit", "Shift"), true, by.is_some());
+                if let Some(by) = by
+                    && (shift.clicked() || entered)
+                {
+                    changed = session.shift_all(from, by);
+                    session.shift_from = None;
+                    amount.clear();
+                }
+                if pill(ui, &palette, &gettext(locale, "Cancel"), false, true).clicked() {
+                    session.shift_from = None;
+                    amount.clear();
+                }
+            });
+        });
+    ui.ctx().data_mut(|data| data.insert_temp(id, amount));
+    ui.add_space(6.0);
     changed
 }
 

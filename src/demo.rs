@@ -12318,6 +12318,502 @@ mod tests {
             .collect()
     }
 
+    // ---- round 185: timing lines ---------------------------------------------
+
+    /// Round 185: the player bar and the lyrics pane, the keys first, as in
+    /// the app.
+    #[cfg(feature = "demo")]
+    fn bar_and_pane(
+        ctx: &egui::Context,
+        app: &mut App,
+        time: &mut f64,
+        events: Vec<egui::Event>,
+    ) -> egui::FullOutput {
+        *time += 1.0 / 30.0;
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                time: Some(*time),
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 800.0),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ui| {
+                crate::ui::keys::handle(app, ui.ctx());
+                crate::ui::player_bar::show(app, ui);
+                crate::ui::lyrics::side_panel(app, ui);
+            },
+        );
+        output.textures_delta.clear();
+        output
+    }
+
+    /// The screen-reader bounds of the node named `label`, if drawn.
+    #[cfg(feature = "demo")]
+    fn bounds_named(output: &egui::FullOutput, label: &str) -> Option<egui::Rect> {
+        let tree = output.platform_output.accesskit_update.as_ref()?;
+        tree.nodes
+            .iter()
+            .find(|(_, node)| node.label() == Some(label))
+            .and_then(|(_, node)| node.bounds())
+            .map(|b| {
+                egui::Rect::from_min_max(
+                    egui::pos2(b.x0 as f32, b.y0 as f32),
+                    egui::pos2(b.x1 as f32, b.y1 as f32),
+                )
+            })
+    }
+
+    /// Where to take the seek bar's marker: its diamond, under its time.
+    #[cfg(feature = "demo")]
+    fn marker_at(output: &egui::FullOutput) -> Option<egui::Pos2> {
+        bounds_named(output, "Line's time").map(|rect| egui::pos2(rect.center().x, rect.bottom() - 4.0))
+    }
+
+    #[cfg(feature = "demo")]
+    fn pointer_button(pos: egui::Pos2, pressed: bool) -> egui::Event {
+        egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    #[cfg(feature = "demo")]
+    fn line_time(app: &App, line: usize) -> String {
+        app.lyrics_edit.as_ref().unwrap().record.shown_lines()[line].time.clone()
+    }
+
+    /// How many times `text` was painted.
+    #[cfg(feature = "demo")]
+    fn painted_count(output: &egui::FullOutput, text: &str) -> usize {
+        painted_galleys(output)
+            .iter()
+            .filter(|(painted, _, _)| painted == text)
+            .count()
+    }
+
+    /// The demo's lyrics in the editor, the caret in line `line`'s words,
+    /// the player bar drawn: settled, with the seek bar's marker on it.
+    #[cfg(feature = "demo")]
+    fn timing_app(name: &str, line: usize) -> (egui::Context, App, f64) {
+        let (ctx, mut app, mut time) = lyrics_edit_app(name);
+        app.settings.lyrics_play_from_moved = false;
+        app.open_lyrics_editor(Some(crate::lyrics_edit::Caret {
+            line,
+            field: crate::lyrics_edit::Field::Text,
+            char: 0,
+        }));
+        for _ in 0..4 {
+            bar_and_pane(&ctx, &mut app, &mut time, vec![]);
+        }
+        (ctx, app, time)
+    }
+
+    /// Drags from `from` by `by` in `steps` moves, and lets go: what each
+    /// frame of the drag drew, the last after letting go.
+    #[cfg(feature = "demo")]
+    fn drag_by(
+        ctx: &egui::Context,
+        app: &mut App,
+        time: &mut f64,
+        from: egui::Pos2,
+        by: egui::Vec2,
+        steps: usize,
+    ) -> Vec<egui::FullOutput> {
+        let mut outputs = vec![bar_and_pane(
+            ctx,
+            app,
+            time,
+            vec![egui::Event::PointerMoved(from), pointer_button(from, true)],
+        )];
+        // Past egui's drag threshold first, straight down: the time stays.
+        let from = from + egui::vec2(0.0, 8.0);
+        outputs.push(bar_and_pane(ctx, app, time, vec![egui::Event::PointerMoved(from)]));
+        for step in 1..=steps {
+            let at = from + by * (step as f32 / steps as f32);
+            outputs.push(bar_and_pane(ctx, app, time, vec![egui::Event::PointerMoved(at)]));
+        }
+        outputs.push(bar_and_pane(ctx, app, time, vec![pointer_button(from + by, false)]));
+        outputs
+    }
+
+    /// Dragging the chosen line's marker moves its time every frame, the
+    /// marker's number and the time box together, and never seeks; the
+    /// whole drag is one step of Undo.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn the_line_marker_moves_its_time_live_and_never_seeks() {
+        let (ctx, mut app, mut time) = timing_app("lyrics-marker-drag", 2);
+        let output = bar_and_pane(&ctx, &mut app, &mut time, vec![]);
+        assert_eq!(painted_count(&output, "0:53.00"), 2, "the marker's and the box's");
+        let from = marker_at(&output).expect("the marker is on the seek bar");
+        // About 4.5 seconds on, in three moves.
+        let bar = bounds_named(&output, "Playback position (%)").expect("the seek bar");
+        let duration = app.now_playing().unwrap().duration_ms as f32;
+        let by = bar.width() * 4_500.0 / duration;
+        let outputs = drag_by(&ctx, &mut app, &mut time, from, egui::vec2(by, 0.0), 3);
+        let moved = line_time(&app, 2);
+        assert_ne!(moved, "0:53.00", "it moved");
+        let later = crate::lyrics_edit::parse_time(&moved).unwrap();
+        assert!(later > 53_000 && later < 59_500, "{moved}");
+        assert_eq!(shown_lyrics(&app).lines[2].at_ms, Some(later), "followed at once");
+        // Each frame of the drag drew the number it had then, on the
+        // marker and in the box alike.
+        let mut numbers: Vec<String> = Vec::new();
+        for output in &outputs[1..] {
+            let painted: Vec<String> = painted_galleys(output)
+                .into_iter()
+                .map(|(text, _, _)| text)
+                .filter(|text| crate::lyrics_edit::parse_time(text).is_some_and(|ms| (53_000..59_500).contains(&ms)))
+                .collect();
+            for number in &painted {
+                assert_eq!(painted.iter().filter(|other| *other == number).count(), 2, "{number}: marker and box together");
+            }
+            numbers.extend(painted);
+        }
+        numbers.dedup();
+        assert!(numbers.len() >= 3, "it moved live, frame by frame: {numbers:?}");
+        assert!(seeks(&app).is_empty(), "a drag of the marker never seeks");
+        assert!(app.seek_preview.is_none());
+        let session = app.lyrics_edit.as_mut().unwrap();
+        assert!(session.undo());
+        assert_eq!(line_time(&app, 2), "0:53.00", "the whole drag is one step");
+        app.backend.shutdown();
+    }
+
+    /// A drag stops a tenth of a second short of the lines above and below,
+    /// and at the song's start and end.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn the_line_marker_stops_short_of_its_neighbours_and_the_song() {
+        let (ctx, mut app, mut time) = timing_app("lyrics-marker-clamp", 2);
+        let duration = app.now_playing().unwrap().duration_ms;
+        let drag_to = |app: &mut App, time: &mut f64, by: f32| {
+            let output = bar_and_pane(&ctx, app, time, vec![]);
+            let from = marker_at(&output).expect("the marker");
+            drag_by(&ctx, app, time, from, egui::vec2(by, 0.0), 6);
+        };
+        drag_to(&mut app, &mut time, -900.0);
+        assert_eq!(line_time(&app, 2), "0:46.60");
+        drag_to(&mut app, &mut time, 900.0);
+        assert_eq!(line_time(&app, 2), "0:59.40");
+        app.lyrics_edit.as_mut().unwrap().chosen = Some(0);
+        app.lyrics_edit.as_mut().unwrap().place = None;
+        ctx.memory_mut(|memory| memory.stop_text_input());
+        for _ in 0..2 {
+            bar_and_pane(&ctx, &mut app, &mut time, vec![]);
+        }
+        drag_to(&mut app, &mut time, -900.0);
+        assert_eq!(line_time(&app, 0), "0:00.00", "the song's start");
+        app.lyrics_edit.as_mut().unwrap().chosen = Some(13);
+        for _ in 0..2 {
+            bar_and_pane(&ctx, &mut app, &mut time, vec![]);
+        }
+        drag_to(&mut app, &mut time, 1_200.0);
+        assert_eq!(
+            crate::lyrics_edit::parse_time(&line_time(&app, 13)),
+            Some(duration),
+            "the song's end"
+        );
+        assert!(seeks(&app).is_empty());
+        app.backend.shutdown();
+    }
+
+    /// A click or a drag on the seek bar away from the marker seeks as ever
+    /// and never moves the marker; a time typed in the box moves it.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn the_seek_bar_seeks_and_a_typed_time_moves_the_marker() {
+        let (ctx, mut app, mut time) = timing_app("lyrics-marker-seek", 2);
+        let output = bar_and_pane(&ctx, &mut app, &mut time, vec![]);
+        let marker = marker_at(&output).unwrap();
+        let bar = bounds_named(&output, "Playback position (%)").expect("the seek bar");
+        let away = egui::pos2(bar.left() + bar.width() * 0.75, marker.y);
+        assert!((away.x - marker.x).abs() > 40.0);
+        bar_and_pane(&ctx, &mut app, &mut time, pointer_click(away, egui::PointerButton::Primary));
+        bar_and_pane(&ctx, &mut app, &mut time, vec![]);
+        assert_eq!(seeks(&app).len(), 1, "the click seeks");
+        assert_eq!(line_time(&app, 2), "0:53.00", "and the marker stays");
+        app.actions.clear();
+        drag_by(&ctx, &mut app, &mut time, away, egui::vec2(-60.0, 0.0), 4);
+        assert_eq!(seeks(&app).len(), 1, "the drag seeks once let go");
+        assert_eq!(line_time(&app, 2), "0:53.00");
+        app.actions.clear();
+
+        // A good time typed in the box: the marker goes there.
+        app.lyrics_edit.as_mut().unwrap().place = Some(crate::lyrics_edit::Caret {
+            line: 2,
+            field: crate::lyrics_edit::Field::Time,
+            char: 7,
+        });
+        for _ in 0..3 {
+            bar_and_pane(&ctx, &mut app, &mut time, vec![]);
+        }
+        for key in [egui::Key::Backspace; 7] {
+            bar_and_pane(&ctx, &mut app, &mut time, vec![keyboard(key, egui::Modifiers::NONE)]);
+        }
+        bar_and_pane(&ctx, &mut app, &mut time, vec![egui::Event::Text("0:57.5".into())]);
+        let output = bar_and_pane(&ctx, &mut app, &mut time, vec![]);
+        assert_eq!(line_time(&app, 2), "0:57.5");
+        let moved = marker_at(&output).unwrap();
+        assert!(moved.x > marker.x + 1.0, "{moved:?} after {marker:?}");
+        assert_eq!(painted_count(&output, "0:57.50"), 1, "the marker's number");
+        assert!(seeks(&app).is_empty());
+        app.backend.shutdown();
+    }
+
+    /// Letting go of the marker plays from 1.5 s before the new time while
+    /// the setting is on: a playing song plays on from there, a paused one
+    /// stays paused; off, it doesn't seek.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn letting_go_of_the_marker_plays_from_just_before_the_new_time() {
+        for (playing, setting) in [(true, true), (false, true), (false, false)] {
+            let (ctx, mut app, mut time) = timing_app("lyrics-marker-release", 2);
+            app.settings.lyrics_play_from_moved = setting;
+            let remote = app.remote.as_mut().unwrap();
+            remote.state.is_playing = playing;
+            let output = bar_and_pane(&ctx, &mut app, &mut time, vec![]);
+            let from = marker_at(&output).unwrap();
+            drag_by(&ctx, &mut app, &mut time, from, egui::vec2(25.0, 0.0), 3);
+            let moved = crate::lyrics_edit::parse_time(&line_time(&app, 2)).unwrap();
+            assert!(moved > 53_000);
+            if !setting {
+                assert!(seeks(&app).is_empty(), "off, no seek");
+                app.backend.shutdown();
+                continue;
+            }
+            assert_eq!(seeks(&app), [moved - 1_500], "playing {playing}");
+            assert!(
+                !app.actions
+                    .iter()
+                    .any(|action| matches!(action, Action::TogglePlay)),
+                "only the position moves"
+            );
+            for action in std::mem::take(&mut app.actions) {
+                app.apply(action, &ctx);
+            }
+            let now = app.now_playing().unwrap();
+            assert_eq!(now.playing, playing, "never started, never stopped");
+            assert!(now.position_ms.abs_diff(moved - 1_500) < 1_000, "{}", now.position_ms);
+            app.backend.shutdown();
+        }
+    }
+
+    /// With a line chosen and its words not being typed in, Alt+Left and
+    /// Alt+Right nudge its time a tenth of a second, with Shift a
+    /// hundredth, each one step; the time box's menu sets it to now and
+    /// shifts every time from it on.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn nudges_and_the_time_box_menu_move_a_lines_time() {
+        use egui::{Key, Modifiers};
+        let (ctx, mut app, mut time) = timing_app("lyrics-nudge", 2);
+        // Typing in its words, Alt+arrows are the words' own.
+        bar_and_pane(&ctx, &mut app, &mut time, vec![keyboard(Key::ArrowRight, Modifiers::ALT)]);
+        assert_eq!(line_time(&app, 2), "0:53.00");
+        bar_and_pane(&ctx, &mut app, &mut time, vec![keyboard(Key::Escape, Modifiers::NONE)]);
+        bar_and_pane(&ctx, &mut app, &mut time, vec![]);
+        app.actions.clear();
+        bar_and_pane(&ctx, &mut app, &mut time, vec![keyboard(Key::ArrowRight, Modifiers::ALT)]);
+        assert_eq!(line_time(&app, 2), "0:53.10");
+        bar_and_pane(&ctx, &mut app, &mut time, vec![keyboard(Key::ArrowLeft, Modifiers::ALT | Modifiers::SHIFT)]);
+        assert_eq!(line_time(&app, 2), "0:53.09");
+        assert!(
+            !app.actions
+                .iter()
+                .any(|action| matches!(action, Action::Back | Action::Forward)),
+            "not Back and Forward"
+        );
+        let session = app.lyrics_edit.as_mut().unwrap();
+        assert!(session.undo());
+        assert_eq!(line_time(&app, 2), "0:53.10", "one step each");
+        let session = app.lyrics_edit.as_mut().unwrap();
+        assert!(session.undo());
+        assert_eq!(line_time(&app, 2), "0:53.00");
+
+        // The menu of line 0's time box.
+        let output = bar_and_pane(&ctx, &mut app, &mut time, vec![]);
+        let at = letter_of(&output, "0:40.00", 2);
+        bar_and_pane(&ctx, &mut app, &mut time, pointer_click(at, egui::PointerButton::Secondary));
+        let output = bar_and_pane(&ctx, &mut app, &mut time, vec![]);
+        for item in ["Set to now", "Earlier 0.1 s", "Later 0.1 s", "Shift all from here..."] {
+            assert_eq!(painted_count(&output, item), 1, "{item}");
+        }
+        let now = letter_of(&output, "Set to now", 1);
+        bar_and_pane(&ctx, &mut app, &mut time, pointer_click(now, egui::PointerButton::Primary));
+        bar_and_pane(&ctx, &mut app, &mut time, vec![]);
+        assert_eq!(line_time(&app, 0), "0:20.00", "the song is at 20 s");
+        assert_eq!(app.lyrics_edit.as_ref().unwrap().chosen, Some(0));
+
+        let output = bar_and_pane(&ctx, &mut app, &mut time, vec![]);
+        // The time box, not the marker's number under the pane.
+        let at = painted_galleys(&output)
+            .into_iter()
+            .filter(|(text, _, _)| text == "0:20.00")
+            .min_by(|a, b| a.1.y.total_cmp(&b.1.y))
+            .map(|(_, pos, galley)| pos + galley.rect.center().to_vec2())
+            .expect("line 1's time box");
+        bar_and_pane(&ctx, &mut app, &mut time, pointer_click(at, egui::PointerButton::Secondary));
+        let output = bar_and_pane(&ctx, &mut app, &mut time, vec![]);
+        let shift = letter_of(&output, "Shift all from here...", 1);
+        bar_and_pane(&ctx, &mut app, &mut time, pointer_click(shift, egui::PointerButton::Primary));
+        let output = bar_and_pane(&ctx, &mut app, &mut time, vec![]);
+        let field = letter_of(&output, "+0.5  -1.2", 1);
+        bar_and_pane(&ctx, &mut app, &mut time, pointer_click(field, egui::PointerButton::Primary));
+        bar_and_pane(&ctx, &mut app, &mut time, vec![egui::Event::Text("-1.5".into())]);
+        bar_and_pane(&ctx, &mut app, &mut time, vec![keyboard(Key::Enter, Modifiers::NONE)]);
+        bar_and_pane(&ctx, &mut app, &mut time, vec![]);
+        let times: Vec<String> = [0, 1, 13].iter().map(|line| line_time(&app, *line)).collect();
+        assert_eq!(times, ["0:18.50", "0:45.00", "2:03.00"], "all together");
+        let session = app.lyrics_edit.as_mut().unwrap();
+        assert!(session.undo());
+        assert_eq!(line_time(&app, 13), "2:04.50", "one step");
+        assert!(seeks(&app).is_empty());
+        app.backend.shutdown();
+    }
+
+    /// Tap timing: T sets the next line's time to the song's position and
+    /// goes on, only while the song plays; Backspace steps back; Space
+    /// still plays and pauses; the words can't be changed; Escape stops;
+    /// the run is one step.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn tap_timing_times_line_after_line_as_the_song_plays() {
+        use egui::{Key, Modifiers};
+        let (ctx, mut app, mut time) = timing_app("lyrics-tapping", 1);
+        let output = bar_and_pane(&ctx, &mut app, &mut time, vec![]);
+        let tap = buttons_named(&output, "Tap timing");
+        assert_eq!(tap.len(), 1);
+        bar_and_pane(&ctx, &mut app, &mut time, click_node(tap[0]));
+        let output = bar_and_pane(&ctx, &mut app, &mut time, vec![]);
+        assert!(app.lyrics_tapping());
+        assert_eq!(app.lyrics_edit.as_ref().unwrap().tapping.as_ref().unwrap().next, 1);
+        assert_eq!(
+            painted_count(&output, "Tapping: press T as each line starts. Backspace steps back, Esc stops."),
+            1
+        );
+        assert!(marker_at(&output).is_none(), "no marker while tapping");
+        // Paused: a tap does nothing.
+        bar_and_pane(&ctx, &mut app, &mut time, vec![keyboard(Key::T, Modifiers::NONE)]);
+        assert_eq!(line_time(&app, 1), "0:46.50");
+        // The words can't be changed.
+        let output = bar_and_pane(&ctx, &mut app, &mut time, vec![]);
+        let at = letter_of(&output, "Every window holding someone's evening", 3);
+        bar_and_pane(&ctx, &mut app, &mut time, pointer_click(at, egui::PointerButton::Primary));
+        bar_and_pane(&ctx, &mut app, &mut time, vec![egui::Event::Text("xyz".into())]);
+        assert_eq!(edit_texts(&app)[1], "Every window holding someone's evening");
+        // Space plays and pauses, and doesn't tap.
+        app.actions.clear();
+        bar_and_pane(&ctx, &mut app, &mut time, vec![keyboard(Key::Space, Modifiers::NONE)]);
+        assert!(app.actions.iter().any(|action| matches!(action, Action::TogglePlay)));
+        assert_eq!(line_time(&app, 1), "0:46.50");
+        app.actions.clear();
+
+        let remote = app.remote.as_mut().unwrap();
+        remote.state.is_playing = true;
+        remote.state.progress_ms = Some(47_000);
+        remote.received_at = std::time::Instant::now();
+        bar_and_pane(&ctx, &mut app, &mut time, vec![keyboard(Key::T, Modifiers::NONE)]);
+        let first = crate::lyrics_edit::parse_time(&line_time(&app, 1)).unwrap();
+        assert!((47_000..49_000).contains(&first), "{first}");
+        let remote = app.remote.as_mut().unwrap();
+        remote.state.progress_ms = Some(54_000);
+        remote.received_at = std::time::Instant::now();
+        bar_and_pane(&ctx, &mut app, &mut time, vec![keyboard(Key::T, Modifiers::NONE)]);
+        let second = crate::lyrics_edit::parse_time(&line_time(&app, 2)).unwrap();
+        assert!((54_000..56_000).contains(&second), "{second}");
+        assert_eq!(app.lyrics_edit.as_ref().unwrap().tapping.as_ref().unwrap().next, 3);
+        let output = bar_and_pane(&ctx, &mut app, &mut time, vec![]);
+        assert!(painted_count(&output, "edited") >= 2, "tapped lines are marked");
+        // Backspace: line 2 is next again, its tap taken back.
+        bar_and_pane(&ctx, &mut app, &mut time, vec![keyboard(Key::Backspace, Modifiers::NONE)]);
+        assert_eq!(line_time(&app, 2), "0:53.00");
+        assert_eq!(app.lyrics_edit.as_ref().unwrap().tapping.as_ref().unwrap().next, 2);
+        // A double click makes a line the next (the editor settled where
+        // it followed the line to tap).
+        let mut output = bar_and_pane(&ctx, &mut app, &mut time, vec![]);
+        for _ in 0..30 {
+            output = bar_and_pane(&ctx, &mut app, &mut time, vec![]);
+        }
+        let at = letter_of(&output, "Coffee going cold in the cup holder", 3);
+        let click = pointer_click(at, egui::PointerButton::Primary);
+        bar_and_pane(&ctx, &mut app, &mut time, click.clone());
+        assert_eq!(app.lyrics_edit.as_ref().unwrap().tapping.as_ref().unwrap().next, 2);
+        bar_and_pane(&ctx, &mut app, &mut time, click);
+        assert_eq!(app.lyrics_edit.as_ref().unwrap().tapping.as_ref().unwrap().next, 8);
+        // Escape stops.
+        bar_and_pane(&ctx, &mut app, &mut time, vec![keyboard(Key::Escape, Modifiers::NONE)]);
+        bar_and_pane(&ctx, &mut app, &mut time, vec![]);
+        assert!(!app.lyrics_tapping());
+        assert!(app.lyrics_editing(), "the editor stays open");
+        assert!(seeks(&app).is_empty());
+        // The run is one step.
+        let session = app.lyrics_edit.as_mut().unwrap();
+        assert!(session.undo());
+        assert_eq!(line_time(&app, 1), "0:46.50");
+        assert!(!app.lyrics_edit.as_ref().unwrap().can_undo());
+        app.backend.shutdown();
+    }
+
+    /// While tapping the editor follows the line to tap down a long song;
+    /// while plain editing it never follows the song.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn tapping_follows_the_line_to_tap_and_plain_editing_does_not() {
+        use egui::{Key, Modifiers};
+        let (ctx, mut app, mut time) = lyrics_edit_app("lyrics-tap-follow");
+        let name = |n: usize| format!("Invented line number {n}");
+        app.lyrics = Loadable::Loaded(Some(crate::lyrics::Lyrics {
+            lines: (0..60)
+                .map(|n| crate::lyrics::Line {
+                    at_ms: Some(1_000 + 1_000 * n as u32),
+                    text: name(n),
+                    words: Vec::new(),
+                })
+                .collect(),
+            synced: true,
+            instrumental: false,
+        }));
+        let seen = |output: &egui::FullOutput, n: usize| {
+            painted_galleys(output)
+                .into_iter()
+                .find(|(text, _, _)| *text == name(n))
+                .is_some_and(|(_, pos, galley)| pos.y >= 0.0 && pos.y + galley.size().y <= 800.0)
+        };
+        let settle = |ctx: &egui::Context, app: &mut App, time: &mut f64| {
+            let mut output = bar_and_pane(ctx, app, time, vec![]);
+            for _ in 0..30 {
+                output = bar_and_pane(ctx, app, time, vec![]);
+            }
+            output
+        };
+        app.settings.lyrics_play_from_moved = false;
+        app.open_lyrics_editor(None);
+        let remote = app.remote.as_mut().unwrap();
+        remote.state.is_playing = true;
+        remote.state.progress_ms = Some(50_500);
+        remote.received_at = std::time::Instant::now();
+        let output = settle(&ctx, &mut app, &mut time);
+        assert!(seen(&output, 0) && !seen(&output, 50), "plain editing stays put");
+
+        app.lyrics_edit.as_mut().unwrap().start_tapping();
+        app.lyrics_edit.as_mut().unwrap().tap_next(45);
+        settle(&ctx, &mut app, &mut time);
+        for _ in 0..5 {
+            bar_and_pane(&ctx, &mut app, &mut time, vec![keyboard(Key::T, Modifiers::NONE)]);
+        }
+        let output = settle(&ctx, &mut app, &mut time);
+        assert_eq!(app.lyrics_edit.as_ref().unwrap().tapping.as_ref().unwrap().next, 50);
+        assert!(seen(&output, 50), "it follows the line to tap");
+        assert!(!seen(&output, 0));
+        app.backend.shutdown();
+    }
+
     /// Review of round 184: a caret put on a line out of sight (a double
     /// click low in a long song, Down past the last row on screen) brings
     /// that line into view, so what is typed can be seen.
@@ -16865,6 +17361,8 @@ mod tests {
             "add-lyrics",
             "add-lyrics-open",
             "normal-view-edited",
+            "marker-drag",
+            "tapping",
         ] {
             let (ctx, mut app) = accessible_app("lyrics-editor-pictures");
             ctx.set_pixels_per_point(ppp);
@@ -16895,6 +17393,29 @@ mod tests {
                 if name == "normal-view-edited" {
                     app.close_lyrics_editor();
                 }
+            }
+            // Round 185: line 3's marker moved on the seek bar, its time
+            // box saying the same; and tapping, line 4 next.
+            if name == "marker-drag" {
+                app.open_lyrics_editor(Some(Caret {
+                    line: 2,
+                    field: Field::Text,
+                    char: 0,
+                }));
+                let session = app.lyrics_edit.as_mut().unwrap();
+                let run = session.begin_drag();
+                session.move_time(2, 54_370, Some(run));
+                session.chosen = Some(2);
+                app.lyrics_edit_changed();
+            }
+            if name == "tapping" {
+                app.open_lyrics_editor(None);
+                let session = app.lyrics_edit.as_mut().unwrap();
+                session.chosen = Some(1);
+                session.start_tapping();
+                session.tap(46_820, true);
+                session.tap(53_310, true);
+                app.lyrics_edit_changed();
             }
             dump_frames(&ctx, &mut app, &dir, name, ppp, size);
             app.backend.shutdown();

@@ -39,6 +39,10 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
     // its caret.
     let editing_text = ctx.text_edit_focused();
     let lyrics_editing = app.lyrics_editing();
+    let lyrics_nudging = lyrics_editing
+        && app.lyrics_edit.as_ref().is_some_and(|session| {
+            session.chosen.is_some() && session.tapping.is_none() && !session.show_original
+        });
     // While the player bar is arranged its parts rest, and so do the keys
     // that would play, seek, change the volume, like or step the visualizer
     // (round 179). The system's media keys still work: they come by another
@@ -52,6 +56,14 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
             && input.events.iter().any(|event| {
                 matches!(event, egui::Event::Key { key: Key::Q, pressed: true, modifiers, .. }
                     if modifiers.shift_only())
+            });
+        // Shift+Alt+Left and Right nudge a lyric line's time a hundredth
+        // (round 185); egui would let Shift+Left and Right, the seeks, take
+        // them, an extra Alt being ignored.
+        let nudge_keys = lyrics_nudging
+            && input.events.iter().any(|event| {
+                matches!(event, egui::Event::Key { key: Key::ArrowLeft | Key::ArrowRight, pressed: true, modifiers, .. }
+                    if modifiers.alt)
             });
         let mut key = |modifiers: Modifiers, key: Key, action: Action| {
             if input.consume_key(modifiers, key) {
@@ -146,7 +158,9 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
             key(Modifiers::COMMAND, Key::Z, Action::Undo);
             key(Modifiers::COMMAND, Key::Y, Action::Redo);
         }
-        if !editing_text {
+        // In the lyrics editor with a line chosen, they nudge its time
+        // (round 185).
+        if !editing_text && !lyrics_nudging {
             key(Modifiers::ALT, Key::ArrowLeft, Action::Back);
             key(Modifiers::ALT, Key::ArrowRight, Action::Forward);
         }
@@ -170,9 +184,11 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
                 Key::Questionmark,
                 Action::ShowDialog(Dialog::Shortcuts),
             );
-            if !arranging {
+            if !arranging && !nudge_keys {
                 key(Modifiers::SHIFT, Key::ArrowLeft, Action::SeekBy(-10_000));
                 key(Modifiers::SHIFT, Key::ArrowRight, Action::SeekBy(10_000));
+            }
+            if !arranging {
                 key(Modifiers::NONE, Key::M, Action::ToggleMute);
                 key(Modifiers::SHIFT, Key::V, Action::NextPlayerBarVis);
                 key(Modifiers::NONE, Key::S, Action::ToggleShuffle);
@@ -319,6 +335,7 @@ pub fn escape_paint(app: &mut App, ctx: &egui::Context) {
         || super::item_colour::shown(ctx)
         || app.show_devices
         || app.lyrics_fullscreen.is_some()
+        || app.lyrics_tapping()
         || app.show_update
         || egui::Popup::is_any_open(ctx)
         || app.picked_rows(app.keys_page()).is_some()

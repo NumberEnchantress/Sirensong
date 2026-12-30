@@ -7645,3 +7645,73 @@ msgstr "要將歌詞恢復為找到時的樣子嗎？按「復原」可找回你
 msgctxt "lyrics edit"
 msgid "The lyrics as they were found"
 msgstr "找到時的歌詞"
+
+#. Translators: Button on the lyrics editor's top bar: while the song plays, a key is pressed as each line starts, to give the lines their times.
+#: src/ui/lyrics_edit.rs:77
+msgctxt "lyrics edit"
+msgid "Tap timing"
+msgstr "點按計時"
+
+#. Translators: Under the pointer on the Tap timing button of the lyrics editor. Keep the letter T as written: it is the key to press. Backspace and Esc are keys.
+#: src/ui/lyrics_edit.rs:84
+msgctxt "lyrics edit"
+msgid "Time the lines as the song plays: press T as each line starts. Backspace steps back, Esc stops."
+msgstr "在歌曲播放時為各行計時：每行開始時按 T。Backspace 退回一步，Esc 結束。"
+
+#. Translators: One-line hint above the lines of the lyrics editor while Tap timing is on. Keep the letter T as written: it is the key to press. Backspace and Esc are keys.
+#: src/ui/lyrics_edit.rs:726
+msgctxt "lyrics edit"
+msgid "Tapping: press T as each line starts. Backspace steps back, Esc stops."
+msgstr "點按中：每行開始時按 T。Backspace 退回一步，Esc 結束。"
+
+#. Translators: In the menu of a line's time box in the lyrics editor: gives the line the song's current position as its time.
+#: src/ui/lyrics_edit.rs:680
+msgctxt "lyrics edit"
+msgid "Set to now"
+msgstr "設為目前位置"
+
+#. Translators: In the menu of a line's time box in the lyrics editor: moves the line's time a tenth of a second earlier. s is seconds.
+#: src/ui/lyrics_edit.rs:687
+msgctxt "lyrics edit"
+msgid "Earlier 0.1 s"
+msgstr "提前 0.1 秒"
+
+#. Translators: In the menu of a line's time box in the lyrics editor: moves the line's time a tenth of a second later. s is seconds.
+#: src/ui/lyrics_edit.rs:692
+msgctxt "lyrics edit"
+msgid "Later 0.1 s"
+msgstr "延後 0.1 秒"
+
+#. Translators: In the menu of a line's time box in the lyrics editor: asks for an amount of seconds and moves the times of this line and every later line together by it.
+#: src/ui/lyrics_edit.rs:697
+msgctxt "lyrics edit"
+msgid "Shift all from here..."
+msgstr "從這裡起全部平移…"
+
+#. Translators: Above a box in the lyrics editor where an amount of seconds is typed, such as +0.5 or -1.2.
+#: src/ui/lyrics_edit.rs:767
+msgctxt "lyrics edit"
+msgid "Move the times of the chosen line and every line after it, all together, by (seconds):"
+msgstr "將所選行及其後所有行的時間一起平移（秒）："
+
+#. Translators: Button beside the box of seconds in the lyrics editor: moves the times by the amount typed.
+#: src/ui/lyrics_edit.rs:800
+msgctxt "lyrics edit"
+msgid "Shift"
+msgstr "平移"
+
+#. Translators: What a screen reader says for the marker on the seek bar that shows, and moves, the time of the chosen line of lyrics in the editor.
+#: src/ui/player_bar.rs:3266
+msgctxt "lyrics edit"
+msgid "Line's time"
+msgstr "該行的時間"
+
+#. Translators: A setting of the lyrics editor: after a lyric line's time is moved by dragging its marker on the seek bar, the song plays from a moment before that new time.
+#: src/ui/settings.rs:1232
+msgid "Play from a line's new time after moving it"
+msgstr "移動某行後從其新時間播放"
+
+#. Translators: Explains the setting Play from a line's new time after moving it.
+#: src/ui/settings.rs:1597
+msgid "In the lyrics editor, letting go of a line's marker on the seek bar goes back to a moment before the line's new time, to hear it. A paused song stays paused."
+msgstr "在歌詞編輯器中，放開進度列上某行的標記後，會回到該行新時間之前片刻，方便試聽。已暫停的歌曲保持暫停。"

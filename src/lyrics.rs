@@ -95,7 +95,9 @@ pub enum Source {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Lyrics {
     pub lines: Vec<Line>,
-    /// Every line has a time, so the panel can follow the song.
+    /// The lines have times, so the panel can follow the song: every line,
+    /// except in an edit, where a line left without one is shown and never
+    /// lit ([`Lyrics::active_line`]).
     pub synced: bool,
     /// The database knows there are no words.
     pub instrumental: bool,
@@ -224,15 +226,18 @@ impl Lyrics {
     }
 
     /// The line being sung at `position_ms`, or `None` before the first one
-    /// starts and for lyrics without timing.
+    /// starts and for lyrics without timing. A line without a time in timed
+    /// lyrics (one an edit left untimed) is never the one sung: the timed
+    /// line before it stays lit until the next timed one starts.
     pub fn active_line(&self, position_ms: u32) -> Option<usize> {
         if !self.synced {
             return None;
         }
-        let started = self
-            .lines
-            .partition_point(|line| line.at_ms.is_some_and(|at| at <= position_ms));
-        started.checked_sub(1)
+        // The times run in order (fetched lyrics are sorted, an edit's good
+        // times are checked to), so the last started is the one sung.
+        self.lines
+            .iter()
+            .rposition(|line| line.at_ms.is_some_and(|at| at <= position_ms))
     }
 }
 
@@ -1612,6 +1617,26 @@ mod tests {
             instrumental: false,
         };
         assert_eq!(plain.active_line(5_000), None);
+    }
+
+    /// An edit can leave lines untimed between and after timed ones: they
+    /// are never the line sung, and the timed line before them stays lit.
+    #[test]
+    fn untimed_lines_in_timed_lyrics_are_never_lit() {
+        let mut lines = parse_lrc("[00:05]a\n[00:10]b\n[00:15]c\n[00:20]d");
+        lines[1].at_ms = None;
+        lines[3].at_ms = None;
+        let lyrics = Lyrics {
+            lines,
+            synced: true,
+            instrumental: false,
+        };
+        assert_eq!(lyrics.active_line(4_000), None);
+        assert_eq!(lyrics.active_line(7_000), Some(0));
+        assert_eq!(lyrics.active_line(12_000), Some(0), "passed over");
+        assert_eq!(lyrics.active_line(15_000), Some(2));
+        assert_eq!(lyrics.active_line(999_000), Some(2), "never the last, untimed");
+        assert_eq!(lyrics.sung_chars(3, 999_000), None);
     }
 
     #[test]

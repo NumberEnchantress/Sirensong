@@ -150,50 +150,36 @@ impl Record {
     }
 
     /// Lyrics from edited `lines`. `None` when no line has words. Timed when
-    /// any line has a good time ([`check_times`]): a line without one is
-    /// passed over, taking the next good line's time (the song's end after
-    /// the last), so it never lights up on its own. A line unchanged keeps
-    /// the original's word times.
+    /// any line has a good time ([`check_times`]): a line without one (none
+    /// typed, or a bad one) is shown with no time, so it is never lit and
+    /// the timed line before it stays lit ([`Lyrics::active_line`]); it is
+    /// never given the song's end. A line unchanged keeps the original's
+    /// word times.
     pub fn lyrics_of(&self, lines: &[EditLine]) -> Option<Lyrics> {
         if lines.iter().all(|line| line.text.trim().is_empty()) {
             return None;
         }
         let checks = check_times(lines, self.duration_ms);
-        let last_good = checks.iter().rev().find_map(TimeCheck::good);
-        let Some(last_good) = last_good else {
-            return Some(Lyrics {
-                lines: lines
-                    .iter()
-                    .map(|line| Line {
-                        at_ms: None,
-                        text: line.text.clone(),
-                        words: Vec::new(),
-                    })
-                    .collect(),
-                synced: false,
-                instrumental: false,
-            });
-        };
-        let mut next = self.duration_ms.max(last_good.saturating_add(1));
-        let mut timed = vec![Line::default(); lines.len()];
-        for (index, line) in lines.iter().enumerate().rev() {
-            let good = checks[index].good();
-            if let Some(at) = good {
-                next = at;
-            }
-            let words = match (good, line.from.and_then(|from| self.original_line(from))) {
-                (Some(_), Some(original)) if !self.line_edited(line) => original.words.clone(),
-                _ => Vec::new(),
-            };
-            timed[index] = Line {
-                at_ms: Some(next),
-                text: line.text.clone(),
-                words,
-            };
-        }
+        let synced = checks.iter().any(|check| check.good().is_some());
+        let lines = lines
+            .iter()
+            .zip(&checks)
+            .map(|(line, check)| {
+                let good = check.good();
+                let words = match (good, line.from.and_then(|from| self.original_line(from))) {
+                    (Some(_), Some(original)) if !self.line_edited(line) => original.words.clone(),
+                    _ => Vec::new(),
+                };
+                Line {
+                    at_ms: good,
+                    text: line.text.clone(),
+                    words,
+                }
+            })
+            .collect();
         Some(Lyrics {
-            lines: timed,
-            synced: true,
+            lines,
+            synced,
             instrumental: false,
         })
     }
@@ -564,6 +550,36 @@ pub struct Caret {
     pub char: usize,
 }
 
+/// What a step runs together with, so Undo goes back over it at once: the
+/// keys typed into one box, one drag of the seek bar's marker, or one run
+/// of Tap timing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Merge {
+    Typing(usize, Field),
+    Drag(u64),
+    Taps(u64),
+}
+
+/// How far short of the lines either side a moved time stops, so it never
+/// passes them.
+pub const NEIGHBOUR_GAP_MS: u32 = 100;
+/// A nudge's step, and with Shift a fine one.
+pub const NUDGE_MS: i64 = 100;
+pub const FINE_NUDGE_MS: i64 = 10;
+
+/// A run of Tap timing: each tap gives the next line the song's position
+/// and moves on to the line after.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Tapping {
+    /// The line the next tap times; past the last once all are.
+    pub next: usize,
+    /// This run, whose taps are one step.
+    run: u64,
+    /// The taps of this run, each a line and the time it had before, for
+    /// stepping back.
+    taps: Vec<(usize, String)>,
+}
+
 #[derive(Clone, Debug)]
 struct Snapshot {
     lines: Option<Vec<EditLine>>,
@@ -578,8 +594,11 @@ pub struct Session {
     pub record: Record,
     undo: Vec<Snapshot>,
     redo: Vec<Snapshot>,
-    /// The box being typed in, whose keys are one step together.
-    typing: Option<(usize, Field)>,
+    /// What the last step runs together with: the box being typed in, a
+    /// drag, a tap run.
+    merge: Option<Merge>,
+    /// Numbers drags and tap runs, so each is a step of its own.
+    runs: u64,
     /// The editor is open.
     pub editing: bool,
     /// The original is on show, read only.
@@ -592,6 +611,14 @@ pub struct Session {
     pub caret: Option<Caret>,
     /// Where the editor puts the caret on its next frame.
     pub place: Option<Caret>,
+    /// The line chosen: the one whose box had the caret last, kept when
+    /// the caret leaves for the seek bar (round 185). Its time is the seek
+    /// bar's marker, the nudges' and the time box menu's.
+    pub chosen: Option<usize>,
+    /// Tap timing is on.
+    pub tapping: Option<Tapping>,
+    /// Shift all is waiting for its amount, from this line on.
+    pub shift_from: Option<usize>,
 }
 
 impl Session {
@@ -600,12 +627,16 @@ impl Session {
             record,
             undo: Vec::new(),
             redo: Vec::new(),
-            typing: None,
+            merge: None,
+            runs: 0,
             editing: false,
             show_original: false,
             confirm_reset: false,
             caret: None,
             place: None,
+            chosen: None,
+            tapping: None,
+            shift_from: None,
         }
     }
 
@@ -631,9 +662,12 @@ impl Session {
         if self.record.original.lyrics != original.lyrics {
             self.undo.clear();
             self.redo.clear();
-            self.typing = None;
+            self.merge = None;
             self.place = None;
             self.caret = None;
+            self.chosen = None;
+            self.tapping = None;
+            self.shift_from = None;
         }
         self.record.original = original;
         self.record.lines = None;
@@ -655,15 +689,15 @@ impl Session {
     }
 
     /// Starts a step Undo goes back over: keys typed into the same box run
-    /// together.
-    fn step(&mut self, typing: Option<(usize, Field)>) {
-        if typing.is_none() || typing != self.typing {
+    /// together, as do the moves of one drag and the taps of one run.
+    fn step(&mut self, merge: Option<Merge>) {
+        if merge.is_none() || merge != self.merge {
             self.undo.push(self.snapshot());
             if self.undo.len() > MAX_STEPS {
                 self.undo.remove(0);
             }
         }
-        self.typing = typing;
+        self.merge = merge;
         self.redo.clear();
     }
 
@@ -680,7 +714,7 @@ impl Session {
         if lines.get(index).is_none_or(|line| line.time == time) {
             return false;
         }
-        self.step(Some((index, Field::Time)));
+        self.step(Some(Merge::Typing(index, Field::Time)));
         self.lines_mut()[index].time = time.trim_matches(['\n', '\r']).to_owned();
         true
     }
@@ -700,7 +734,7 @@ impl Session {
         }
         let text = text.replace("\r\n", "\n").replace(['\r'], "\n").replace('\t', " ");
         if !text.contains('\n') {
-            self.step(Some((index, Field::Text)));
+            self.step(Some(Merge::Typing(index, Field::Text)));
             self.lines_mut()[index].text = text;
             return true;
         }
@@ -873,7 +907,7 @@ impl Session {
             return false;
         }
         self.lines_mut().remove(index);
-        self.typing = None;
+        self.merge = None;
         true
     }
 
@@ -910,12 +944,254 @@ impl Session {
 
     fn restore(&mut self, snapshot: Snapshot) {
         self.record.lines = snapshot.lines;
-        self.typing = None;
+        self.merge = None;
         let count = self.record.shown_lines().len();
         self.place = snapshot.caret.filter(|caret| caret.line < count);
         // Lines may have come or gone: the caret is where it is put back.
         self.caret = self.place;
+        // A tap run's steps are gone with it: Undo ends the run.
+        self.tapping = None;
+        self.shift_from = None;
+        self.chosen = self.chosen.filter(|line| *line < count);
     }
+
+    // ---- timing (round 185) -------------------------------------------------
+
+    /// Line `index`'s time, when it is good ([`check_times`]).
+    pub fn good_time(&self, index: usize) -> Option<u32> {
+        let lines = self.record.shown_lines();
+        check_times(&lines, self.record.duration_ms)
+            .get(index)
+            .and_then(TimeCheck::good)
+    }
+
+    /// Where line `index`'s time may be moved by the marker, a nudge or Set
+    /// to now: from [`NEIGHBOUR_GAP_MS`] after the good time of the line
+    /// above to as much before the good time of the line below, and within
+    /// the song (0 to its length, when that is known). Its own good time is
+    /// always inside, so moving never pushes it. `None` past the last line.
+    /// Also, for the seek bar, the good times above and below.
+    pub fn time_range(&self, index: usize) -> Option<TimeRange> {
+        let lines = self.record.shown_lines();
+        if index >= lines.len() {
+            return None;
+        }
+        let checks = check_times(&lines, self.record.duration_ms);
+        let above = checks[..index].iter().rev().find_map(TimeCheck::good);
+        let below = checks[index + 1..].iter().find_map(TimeCheck::good);
+        let end = match self.record.duration_ms {
+            0 => u32::MAX,
+            duration => duration,
+        };
+        let mut from = above.map_or(0, |above| above.saturating_add(NEIGHBOUR_GAP_MS).min(end));
+        let mut to = below.map_or(end, |below| below.saturating_sub(NEIGHBOUR_GAP_MS).min(end));
+        if let Some(own) = checks[index].good() {
+            from = from.min(own);
+            to = to.max(own);
+        }
+        // Lines above and below closer than two gaps leave no room between
+        // them: the middle is all there is.
+        if from > to {
+            let middle = halfway(to, from);
+            (from, to) = (middle, middle);
+        }
+        Some(TimeRange {
+            from,
+            to,
+            above,
+            below,
+        })
+    }
+
+    /// A new number for a drag of the seek bar's marker: the moves made
+    /// with it are one step.
+    pub fn begin_drag(&mut self) -> u64 {
+        self.runs += 1;
+        self.runs
+    }
+
+    /// Moves line `index`'s time to `ms`, kept inside [`Session::time_range`]
+    /// and to the hundredth: one step, or part of drag `drag`'s. Says the
+    /// time it got, `None` when nothing changed.
+    pub fn move_time(&mut self, index: usize, ms: u32, drag: Option<u64>) -> Option<u32> {
+        let range = self.time_range(index)?;
+        let ms = range.clamp(round_to_hundredth(ms));
+        let time = format_time(ms);
+        if self.record.shown_lines()[index].time == time {
+            return None;
+        }
+        self.step(drag.map(Merge::Drag));
+        self.lines_mut()[index].time = time;
+        Some(ms)
+    }
+
+    /// Nudges line `index`'s good time by `by_ms`, inside its range: one
+    /// step each.
+    pub fn nudge(&mut self, index: usize, by_ms: i64) -> bool {
+        let Some(at) = self.good_time(index) else {
+            return false;
+        };
+        let to = (i64::from(at) + by_ms).clamp(0, i64::from(u32::MAX)) as u32;
+        let Some(range) = self.time_range(index) else {
+            return false;
+        };
+        let to = range.clamp(to);
+        let time = format_time(to);
+        if self.record.shown_lines()[index].time == time {
+            return false;
+        }
+        self.step(None);
+        self.lines_mut()[index].time = time;
+        true
+    }
+
+    /// Set to now: line `index` starts at `position_ms`, inside its range,
+    /// whatever its time was (none, or a bad one).
+    pub fn set_to_now(&mut self, index: usize, position_ms: u32) -> bool {
+        self.move_time(index, position_ms, None).is_some()
+    }
+
+    /// Shift all from here: every line from `index` on that has a time is
+    /// moved by `by_ms` together, the lines around them not looked at. It
+    /// goes no earlier than the song's start for the earliest of them; a
+    /// time past the end stays marked as one. One step.
+    pub fn shift_all(&mut self, index: usize, by_ms: i64) -> bool {
+        let lines = self.record.shown_lines();
+        let times: Vec<(usize, u32)> = lines
+            .iter()
+            .enumerate()
+            .skip(index)
+            .filter_map(|(at, line)| parse_time(&line.time).map(|ms| (at, ms)))
+            .collect();
+        let Some(earliest) = times.iter().map(|(_, ms)| *ms).min() else {
+            return false;
+        };
+        let by_ms = by_ms.max(-i64::from(earliest));
+        if by_ms == 0 {
+            return false;
+        }
+        self.step(None);
+        let lines = self.lines_mut();
+        for (at, ms) in times {
+            let moved = (i64::from(ms) + by_ms).clamp(0, i64::from(u32::MAX)) as u32;
+            lines[at].time = format_time(moved);
+        }
+        self.shift_from = None;
+        true
+    }
+
+    /// Tap timing begins: the chosen line is the next, or the first.
+    pub fn start_tapping(&mut self) {
+        let count = self.record.shown_lines().len();
+        self.runs += 1;
+        self.tapping = Some(Tapping {
+            next: self.chosen.filter(|line| *line < count).unwrap_or(0),
+            run: self.runs,
+            taps: Vec::new(),
+        });
+        self.shift_from = None;
+        self.confirm_reset = false;
+    }
+
+    pub fn stop_tapping(&mut self) {
+        if let Some(tapping) = self.tapping.take() {
+            self.chosen = Some(tapping.next.min(self.record.shown_lines().len().saturating_sub(1)));
+        }
+    }
+
+    /// A tap at `position_ms`: the next line starts there, and the line
+    /// after it is next. Nothing while the song isn't playing, nor once
+    /// every line is timed. The taps of a run are one step.
+    pub fn tap(&mut self, position_ms: u32, playing: bool) -> bool {
+        let count = self.record.shown_lines().len();
+        let Some(tapping) = self.tapping.as_ref() else {
+            return false;
+        };
+        let (next, run) = (tapping.next, tapping.run);
+        if !playing || next >= count {
+            return false;
+        }
+        let before = self.record.shown_lines()[next].time.clone();
+        self.step(Some(Merge::Taps(run)));
+        self.lines_mut()[next].time = format_time(round_to_hundredth(position_ms));
+        if let Some(tapping) = self.tapping.as_mut() {
+            tapping.taps.push((next, before));
+            tapping.next = next + 1;
+        }
+        true
+    }
+
+    /// Back: the line before the next is next again, and its tap of this
+    /// run is taken back. With no tap left in the run, its step goes too.
+    pub fn tap_back(&mut self) -> bool {
+        let Some(tapping) = self.tapping.as_mut() else {
+            return false;
+        };
+        let Some((line, before)) = tapping.taps.pop() else {
+            if tapping.next == 0 {
+                return false;
+            }
+            tapping.next -= 1;
+            return true;
+        };
+        tapping.next = line;
+        let emptied = tapping.taps.is_empty();
+        let run = tapping.run;
+        if emptied && self.merge == Some(Merge::Taps(run)) && let Some(snapshot) = self.undo.pop() {
+            // As the run began: nothing to undo.
+            self.record.lines = snapshot.lines;
+            self.merge = None;
+        } else {
+            self.lines_mut()[line].time = before;
+        }
+        true
+    }
+
+    /// A double click on line `index` while tapping: it is next.
+    pub fn tap_next(&mut self, index: usize) {
+        let count = self.record.shown_lines().len();
+        if let Some(tapping) = self.tapping.as_mut()
+            && index < count
+        {
+            tapping.next = index;
+        }
+    }
+}
+
+/// Where a line's time may be moved ([`Session::time_range`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TimeRange {
+    pub from: u32,
+    pub to: u32,
+    /// The good times of the lines above and below.
+    pub above: Option<u32>,
+    pub below: Option<u32>,
+}
+
+impl TimeRange {
+    pub fn clamp(&self, ms: u32) -> u32 {
+        ms.clamp(self.from, self.to)
+    }
+}
+
+/// A time to the nearest hundredth of a second, as the editor shows times.
+pub fn round_to_hundredth(ms: u32) -> u32 {
+    ms.saturating_add(5) / 10 * 10
+}
+
+/// An amount for Shift all, as typed: `+0.5`, `-1.2`, `0.25`, `-0:01.5`,
+/// in seconds. `None` for anything else, nothing typed included.
+pub fn parse_shift(text: &str) -> Option<i64> {
+    let text = text.trim().replace('\u{2212}', "-");
+    let (sign, rest) = match text.strip_prefix('-') {
+        Some(rest) => (-1, rest),
+        None => (1, text.strip_prefix('+').unwrap_or(&text)),
+    };
+    let rest = rest.trim();
+    if rest.is_empty() || rest.starts_with(['+', '-']) {
+        return None;
+    }
+    parse_time(rest).map(|ms| sign * i64::from(ms))
 }
 
 #[cfg(test)]
@@ -1047,8 +1323,8 @@ mod tests {
         assert_eq!(session.record.shown_lines()[2].time, "0:5", "never changed");
         let lyrics = session.record.lyrics().unwrap();
         assert!(lyrics.synced);
-        // It takes the next line's time, so it is passed over.
-        assert_eq!(lyrics.lines[2].at_ms, Some(40_000));
+        // It has no time, so it is passed over.
+        assert_eq!(lyrics.lines[2].at_ms, None);
         assert_eq!(lyrics.active_line(25_000), Some(1));
         assert_eq!(lyrics.active_line(35_000), Some(1));
         assert_eq!(lyrics.active_line(41_000), Some(3));
@@ -1399,5 +1675,147 @@ mod tests {
             store.path("spotify:local:Some+Band:Some+Album:Some+Song:200"),
             store.path(&key("spotify:local:Some+Band:Some+Album:Some+Song:200"))
         );
+    }
+
+    // ---- round 185: timing -------------------------------------------------
+
+    fn time_of(session: &Session, index: usize) -> String {
+        session.record.shown_lines()[index].time.clone()
+    }
+
+    #[test]
+    fn a_moved_time_stops_short_of_its_neighbours_the_start_and_the_end() {
+        let mut session = Session::new(timed());
+        let range = session.time_range(1).unwrap();
+        assert_eq!((range.from, range.to), (10_100, 29_900));
+        assert_eq!((range.above, range.below), (Some(10_000), Some(30_000)));
+        assert_eq!(session.move_time(1, 2_000, None), Some(10_100));
+        assert_eq!(time_of(&session, 1), "0:10.10");
+        assert_eq!(session.move_time(1, 95_000, None), Some(29_900));
+        assert_eq!(session.move_time(0, 0, None), Some(0), "the start");
+        assert_eq!(session.move_time(0, 1, None), None, "to the hundredth");
+        assert_eq!(session.move_time(3, 900_000, None), Some(200_000), "the end");
+        assert_eq!(time_of(&session, 3), "3:20.00");
+        // A line whose time is bad has no marker to move, and lines
+        // around a bad one go by the good ones.
+        assert!(session.set_time(2, "soon"));
+        assert_eq!(session.good_time(2), None);
+        assert_eq!(session.time_range(1).unwrap().to, 199_900);
+    }
+
+    #[test]
+    fn one_drag_is_one_step_and_each_nudge_is_one() {
+        let mut session = Session::new(timed());
+        let drag = session.begin_drag();
+        for ms in [21_000, 22_340, 23_456, 24_000] {
+            assert!(session.move_time(1, ms, Some(drag)).is_some());
+        }
+        assert_eq!(time_of(&session, 1), "0:24.00");
+        let second = session.begin_drag();
+        assert!(session.move_time(1, 25_000, Some(second)).is_some());
+        assert!(session.undo());
+        assert_eq!(time_of(&session, 1), "0:24.00", "the second drag");
+        assert!(session.undo());
+        assert_eq!(time_of(&session, 1), "0:20.00", "the whole first drag");
+        assert!(!session.can_undo());
+
+        assert!(session.nudge(1, NUDGE_MS));
+        assert!(session.nudge(1, NUDGE_MS));
+        assert!(session.nudge(1, -FINE_NUDGE_MS));
+        assert_eq!(time_of(&session, 1), "0:20.19");
+        assert!(session.undo());
+        assert_eq!(time_of(&session, 1), "0:20.20");
+        assert!(session.undo());
+        assert_eq!(time_of(&session, 1), "0:20.10");
+        // Nudges stop short of the neighbours too.
+        for _ in 0..200 {
+            session.nudge(1, -NUDGE_MS);
+        }
+        assert_eq!(time_of(&session, 1), "0:10.10");
+        assert!(!session.nudge(1, -NUDGE_MS), "nothing left to move");
+    }
+
+    #[test]
+    fn set_to_now_times_a_line_with_or_without_a_time() {
+        let mut session = Session::new(timed());
+        assert!(session.set_to_now(2, 33_333));
+        assert_eq!(time_of(&session, 2), "0:33.33");
+        assert!(session.set_time(2, ""));
+        assert!(session.set_to_now(2, 45_000), "clamped below the next line");
+        assert_eq!(time_of(&session, 2), "0:39.90");
+    }
+
+    #[test]
+    fn shift_all_moves_every_time_from_a_line_on_together() {
+        let mut session = Session::new(timed());
+        assert!(session.set_time(2, ""));
+        assert!(session.shift_all(1, 500));
+        let times: Vec<String> = (0..4).map(|line| time_of(&session, line)).collect();
+        assert_eq!(times, ["0:10.00", "0:20.50", "", "0:40.50"]);
+        assert!(session.undo());
+        assert_eq!(time_of(&session, 3), "0:40.00", "one step");
+        // Never before the song's start.
+        assert!(session.shift_all(1, -60_000));
+        let times: Vec<String> = (0..4).map(|line| time_of(&session, line)).collect();
+        assert_eq!(times, ["0:10.00", "0:00.00", "", "0:20.00"]);
+        assert!(!session.shift_all(1, -1_000), "already at the start");
+        for (typed, ms) in [("+0.5", 500), ("-1.2", -1_200), ("0.25", 250), ("-0:01.5", -1_500)] {
+            assert_eq!(parse_shift(typed), Some(ms), "{typed}");
+        }
+        for typed in ["", "+", "abc", "--1", "+-1"] {
+            assert_eq!(parse_shift(typed), None, "{typed}");
+        }
+    }
+
+    #[test]
+    fn a_tap_run_times_line_after_line_and_is_one_step() {
+        let mut session = Session::new(timed());
+        session.chosen = Some(1);
+        session.start_tapping();
+        assert_eq!(session.tapping.as_ref().unwrap().next, 1, "from the chosen line");
+        assert!(!session.tap(21_000, false), "not before the song plays");
+        assert_eq!(time_of(&session, 1), "0:20.00");
+        assert!(session.tap(21_004, true));
+        assert!(session.tap(31_237, true));
+        assert_eq!(time_of(&session, 1), "0:21.00");
+        assert_eq!(time_of(&session, 2), "0:31.24");
+        assert_eq!(session.tapping.as_ref().unwrap().next, 3);
+        // Back: line 2 is next again, its tap taken back.
+        assert!(session.tap_back());
+        assert_eq!(time_of(&session, 2), "0:30.00");
+        assert_eq!(session.tapping.as_ref().unwrap().next, 2);
+        assert!(session.tap(32_000, true));
+        assert!(session.tap(42_000, true));
+        assert!(!session.tap(52_000, true), "every line is timed");
+        session.stop_tapping();
+        assert!(session.tapping.is_none());
+        assert!(session.record.line_edited(&session.record.shown_lines()[3]));
+        assert!(session.undo());
+        let times: Vec<String> = (0..4).map(|line| time_of(&session, line)).collect();
+        assert_eq!(times, ["0:10.00", "0:20.00", "0:30.00", "0:40.00"], "one step");
+        assert!(!session.can_undo());
+
+        // A run stepped all the way back leaves nothing to undo.
+        session.start_tapping();
+        session.tap_next(2);
+        assert!(session.tap(33_000, true));
+        assert!(session.tap_back());
+        assert_eq!(time_of(&session, 2), "0:30.00");
+        assert!(!session.can_undo());
+        assert!(!session.record.is_edited());
+    }
+
+    #[test]
+    fn untimed_lines_in_an_edit_are_shown_but_never_lit_or_given_the_end() {
+        let mut session = Session::new(timed());
+        assert!(session.set_time(1, ""));
+        assert!(session.set_time(3, ""));
+        let lyrics = session.record.lyrics().unwrap();
+        assert!(lyrics.synced);
+        let times: Vec<Option<u32>> = lyrics.lines.iter().map(|line| line.at_ms).collect();
+        assert_eq!(times, [Some(10_000), None, Some(30_000), None]);
+        assert_eq!(lyrics.active_line(25_000), Some(0));
+        assert_eq!(lyrics.active_line(199_999), Some(2));
+        assert_eq!(lyrics.active_line(200_000), Some(2), "not the last line at the end");
     }
 }

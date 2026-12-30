@@ -1877,6 +1877,8 @@ pub enum Action {
     /// Ask LRCLIB for the lyrics Spotify lacks, or never.
     SetLyricsFromLrclib(bool),
     SetLyricsWordFill(bool),
+    /// Whether letting go of a lyric line's marker plays from its new time.
+    SetLyricsPlayFromMoved(bool),
     /// Move a side panel to an edge of the window, before the `index`th
     /// panel already there counted from the edge, or after them all.
     PlaceSidePanel {

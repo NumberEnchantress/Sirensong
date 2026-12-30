@@ -7820,3 +7820,73 @@ msgstr "¿Restaurar la letra tal como se encontró? Con Deshacer recuperas tu ed
 msgctxt "lyrics edit"
 msgid "The lyrics as they were found"
 msgstr "La letra tal como se encontró"
+
+#. Translators: Button on the lyrics editor's top bar: while the song plays, a key is pressed as each line starts, to give the lines their times.
+#: src/ui/lyrics_edit.rs:77
+msgctxt "lyrics edit"
+msgid "Tap timing"
+msgstr "Marcar tiempos"
+
+#. Translators: Under the pointer on the Tap timing button of the lyrics editor. Keep the letter T as written: it is the key to press. Backspace and Esc are keys.
+#: src/ui/lyrics_edit.rs:84
+msgctxt "lyrics edit"
+msgid "Time the lines as the song plays: press T as each line starts. Backspace steps back, Esc stops."
+msgstr "Marca el tiempo de las líneas mientras suena la canción: pulsa T cuando empiece cada línea. Retroceso vuelve un paso atrás; Esc termina."
+
+#. Translators: One-line hint above the lines of the lyrics editor while Tap timing is on. Keep the letter T as written: it is the key to press. Backspace and Esc are keys.
+#: src/ui/lyrics_edit.rs:726
+msgctxt "lyrics edit"
+msgid "Tapping: press T as each line starts. Backspace steps back, Esc stops."
+msgstr "Marcando: pulsa T cuando empiece cada línea. Retroceso vuelve un paso atrás; Esc termina."
+
+#. Translators: In the menu of a line's time box in the lyrics editor: gives the line the song's current position as its time.
+#: src/ui/lyrics_edit.rs:680
+msgctxt "lyrics edit"
+msgid "Set to now"
+msgstr "Fijar en el momento actual"
+
+#. Translators: In the menu of a line's time box in the lyrics editor: moves the line's time a tenth of a second earlier. s is seconds.
+#: src/ui/lyrics_edit.rs:687
+msgctxt "lyrics edit"
+msgid "Earlier 0.1 s"
+msgstr "0,1 s antes"
+
+#. Translators: In the menu of a line's time box in the lyrics editor: moves the line's time a tenth of a second later. s is seconds.
+#: src/ui/lyrics_edit.rs:692
+msgctxt "lyrics edit"
+msgid "Later 0.1 s"
+msgstr "0,1 s después"
+
+#. Translators: In the menu of a line's time box in the lyrics editor: asks for an amount of seconds and moves the times of this line and every later line together by it.
+#: src/ui/lyrics_edit.rs:697
+msgctxt "lyrics edit"
+msgid "Shift all from here..."
+msgstr "Desplazar todo desde aquí…"
+
+#. Translators: Above a box in the lyrics editor where an amount of seconds is typed, such as +0.5 or -1.2.
+#: src/ui/lyrics_edit.rs:767
+msgctxt "lyrics edit"
+msgid "Move the times of the chosen line and every line after it, all together, by (seconds):"
+msgstr "Desplazar los tiempos de la línea elegida y de todas las siguientes, todos a la vez, en (segundos):"
+
+#. Translators: Button beside the box of seconds in the lyrics editor: moves the times by the amount typed.
+#: src/ui/lyrics_edit.rs:800
+msgctxt "lyrics edit"
+msgid "Shift"
+msgstr "Desplazar"
+
+#. Translators: What a screen reader says for the marker on the seek bar that shows, and moves, the time of the chosen line of lyrics in the editor.
+#: src/ui/player_bar.rs:3266
+msgctxt "lyrics edit"
+msgid "Line's time"
+msgstr "Tiempo de la línea"
+
+#. Translators: A setting of the lyrics editor: after a lyric line's time is moved by dragging its marker on the seek bar, the song plays from a moment before that new time.
+#: src/ui/settings.rs:1232
+msgid "Play from a line's new time after moving it"
+msgstr "Reproducir desde el nuevo tiempo de una línea tras moverla"
+
+#. Translators: Explains the setting Play from a line's new time after moving it.
+#: src/ui/settings.rs:1597
+msgid "In the lyrics editor, letting go of a line's marker on the seek bar goes back to a moment before the line's new time, to hear it. A paused song stays paused."
+msgstr "En el editor de letras, al soltar el marcador de una línea en la barra de progreso se vuelve a un momento antes del nuevo tiempo de la línea, para oírla. Una canción en pausa sigue en pausa."

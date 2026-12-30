@@ -1228,6 +1228,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let lyrics_from_lrclib = gettext(locale, "Lyrics from LRCLIB");
     // Translators: A setting: the line of lyrics being sung fills with colour word by word, as in karaoke.
     let lyrics_word_fill = gettext(locale, "Lyrics fill word by word");
+    // Translators: A setting of the lyrics editor: after a lyric line's time is moved by dragging its marker on the seek bar, the song plays from a moment before that new time.
+    let lyrics_play_from_moved = gettext(locale, "Play from a line's new time after moving it");
     // Translators: A setting: whether menus offer Pin to top and Unpin.
     let menu_pin = gettext(locale, "Pin in menus");
     // Translators: A setting: whether menus offer to go to a song's, playlist's, album's or artist's radio.
@@ -1588,6 +1590,14 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 "The line being sung fills with color word by word, as in karaoke: by each word's time where the lyrics give one, or else spread over the line by the length of its words. Off, the whole line lights at once.",
             ),
         ),
+        RowText::new(
+            lyrics_play_from_moved.clone(),
+            gettext(
+                locale,
+                "In the lyrics editor, letting go of a line's marker on the seek bar goes back to a moment before the line's new time, to hear it. A paused song stays paused.",
+            ),
+        )
+        .when(!cfg!(target_os = "android")),
     ];
     for index in [8, 9, 10] {
         appearance_rows[index].available &= visualizers;
@@ -4287,6 +4297,19 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     let mut on = app.settings.lyrics_word_fill;
                     if widgets::switch(ui, &palette, &lyrics_word_fill, &mut on).changed() {
                         app.actions.push(Action::SetLyricsWordFill(on));
+                    }
+                },
+            );
+            filtered_row(
+                ui,
+                &palette,
+                &needle,
+                &appearance,
+                &appearance_rows[33],
+                |ui| {
+                    let mut on = app.settings.lyrics_play_from_moved;
+                    if widgets::switch(ui, &palette, &lyrics_play_from_moved, &mut on).changed() {
+                        app.actions.push(Action::SetLyricsPlayFromMoved(on));
                     }
                 },
             );
