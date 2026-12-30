@@ -7772,3 +7772,79 @@ msgstr "Wybierz obraz dla folderu"
 #: src/app.rs:21555
 msgid "JPEG or PNG image"
 msgstr "Obraz JPEG lub PNG"
+
+#. Translators: Under the pointer on the pencil button on the lyrics pane's top bar: it opens the lyrics for editing by hand.
+#: src/ui/lyrics.rs:382
+msgid "Edit lyrics"
+msgstr "Edytuj tekst"
+
+#. Translators: Button under the words that no lyrics were found for the song: it opens an empty line to type or paste the lyrics into.
+#: src/ui/lyrics.rs:409
+msgid "Add lyrics"
+msgstr "Dodaj tekst"
+
+#. Translators: Small word beside the Lyrics title: the lyrics shown were changed by hand on this computer.
+#: src/ui/lyrics.rs:395
+msgctxt "lyrics"
+msgid "Edited"
+msgstr "Edytowany"
+
+#. Translators: Button on the lyrics editor's top bar: shows the lyrics as they were found, to read only.
+#: src/ui/lyrics_edit.rs:47
+msgctxt "lyrics edit"
+msgid "Show original"
+msgstr "Pokaż oryginał"
+
+#. Translators: The same button while the lyrics as they were found are shown: it goes back to the lyrics as edited.
+#: src/ui/lyrics_edit.rs:45
+msgctxt "lyrics edit"
+msgid "Show edit"
+msgstr "Pokaż edycję"
+
+#. Translators: Small, faint word at the right of one line of lyrics in the editor: this line was changed by hand.
+#: src/ui/lyrics_edit.rs:400
+msgctxt "lyrics edit"
+msgid "edited"
+msgstr "edytowany"
+
+#. Translators: In red beside a line's time box in the lyrics editor: what was typed there cannot be read as a time, such as 1:23.
+#: src/ui/lyrics_edit.rs:133
+msgctxt "lyrics edit"
+msgid "not a time"
+msgstr "nieprawidłowy czas"
+
+#. Translators: In red beside a line's time box in the lyrics editor: the time typed comes after the song ends.
+#: src/ui/lyrics_edit.rs:134
+msgctxt "lyrics edit"
+msgid "past the song's end"
+msgstr "po końcu utworu"
+
+#. Translators: In red beside a line's time box in the lyrics editor: the time typed is earlier than the line above it, so the lines would be out of order.
+#: src/ui/lyrics_edit.rs:135
+msgctxt "lyrics edit"
+msgid "time before the line above"
+msgstr "czas przed wierszem powyżej"
+
+#. Translators: In red beside a line's time box in the lyrics editor: the time typed is later than the line below it, so the lines would be out of order.
+#: src/ui/lyrics_edit.rs:136
+msgctxt "lyrics edit"
+msgid "time after the line below"
+msgstr "czas po wierszu poniżej"
+
+#. Translators: Dim text under the last line in the lyrics editor: a click adds an empty line; Enter, the key, also makes a new line.
+#: src/ui/lyrics_edit.rs:319
+msgctxt "lyrics edit"
+msgid "+ new line (Enter)"
+msgstr "+ nowy wiersz (Enter)"
+
+#. Translators: The question asked once after Reset in the lyrics editor, with Reset and Cancel beside it. Undo is the button of that name.
+#: src/ui/lyrics_edit.rs:518
+msgctxt "lyrics edit"
+msgid "Put the lyrics back as they were found? Undo brings your edit back."
+msgstr "Przywrócić tekst w takiej postaci, w jakiej został znaleziony? Cofnij przywróci twoją edycję."
+
+#. Translators: Heading over the lyrics as they were found, shown to read only after Show original in the lyrics editor.
+#: src/ui/lyrics_edit.rs:541
+msgctxt "lyrics edit"
+msgid "The lyrics as they were found"
+msgstr "Tekst w takiej postaci, w jakiej został znaleziony"

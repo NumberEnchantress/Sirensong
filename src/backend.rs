@@ -1565,6 +1565,8 @@ pub enum Event {
     Lyrics {
         uri: String,
         result: Result<Option<crate::lyrics::Lyrics>, String>,
+        /// Where they came from, kept with an edit of them.
+        source: crate::lyrics::Source,
     },
     /// The account's playlist tree, folders and all, and which of its
     /// playlists take songs from this account.
@@ -6301,24 +6303,35 @@ impl Worker {
                     .flatten(),
                 None => None,
             };
+            use crate::lyrics::Source;
             let exact = match own {
-                Some(found) => Some(found),
-                None => spotify_lyrics(engine, &request.uri, &cache_dir).await,
+                Some(found) => Some((found, Source::File)),
+                None => spotify_lyrics(engine, &request.uri, &cache_dir)
+                    .await
+                    .map(|found| (found, Source::Spotify)),
             };
-            let result = match exact {
-                Some(found) => Ok(Some(found)),
+            let (result, source) = match exact {
+                Some((found, source)) => (Ok(Some(found)), source),
                 // The setting is off: nothing more to ask.
-                None if !request.lrclib => Ok(None),
+                None if !request.lrclib => (Ok(None), Source::Nowhere),
                 None => match http {
-                    Ok(http) => crate::lyrics::fetch(&http, &cache_dir, &request.query)
-                        .await
-                        .map_err(|error| format!("{error:#}")),
-                    Err(error) => Err(error),
+                    Ok(http) => {
+                        let result = crate::lyrics::fetch(&http, &cache_dir, &request.query)
+                            .await
+                            .map_err(|error| format!("{error:#}"));
+                        let source = match &result {
+                            Ok(Some(_)) => Source::Lrclib,
+                            _ => Source::Nowhere,
+                        };
+                        (result, source)
+                    }
+                    Err(error) => (Err(error), Source::Nowhere),
                 },
             };
             let _ = events.send(Event::Lyrics {
                 uri: request.uri,
                 result,
+                source,
             });
             waker.wake();
         });

@@ -38,6 +38,7 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
     // control playback; a text field uses those keys for typing and moving
     // its caret.
     let editing_text = ctx.text_edit_focused();
+    let lyrics_editing = app.lyrics_editing();
     // While the player bar is arranged its parts rest, and so do the keys
     // that would play, seek, change the volume, like or step the visualizer
     // (round 179). The system's media keys still work: they come by another
@@ -136,12 +137,16 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
             Key::D,
             Action::SetVacuum(!app.settings.vacuum.on),
         );
-        if !editing_text {
+        // The lyrics editor's Undo and Redo are its own, the text in a box
+        // or not (round 184).
+        if !editing_text && !lyrics_editing {
             // Undo and redo for Library edits; a text field keeps them for
             // its own text. Shift+Z is looked for before the plain Z.
             key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z, Action::Redo);
             key(Modifiers::COMMAND, Key::Z, Action::Undo);
             key(Modifiers::COMMAND, Key::Y, Action::Redo);
+        }
+        if !editing_text {
             key(Modifiers::ALT, Key::ArrowLeft, Action::Back);
             key(Modifiers::ALT, Key::ArrowRight, Action::Forward);
         }

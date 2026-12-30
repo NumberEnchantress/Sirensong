@@ -340,6 +340,12 @@ impl AppDirs {
         self.state.join("folder-pictures")
     }
 
+    /// Lyrics edited by hand, a file a song (round 184). State, not cache:
+    /// they are the user's own, apart from the lyrics cache.
+    pub fn lyrics_edits_dir(&self) -> PathBuf {
+        self.state.join("lyrics-edits")
+    }
+
     /// The account's last playlist list, shown while it is read again.
     pub fn library_cache_file(&self, account_id: &str) -> PathBuf {
         self.cache

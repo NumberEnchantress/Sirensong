@@ -11853,6 +11853,458 @@ mod tests {
         app.backend.shutdown();
     }
 
+    /// Round 184: the lyrics pane alone at `time`, with the keys going
+    /// first as they do in the app, and what it drew.
+    #[cfg(feature = "demo")]
+    fn lyrics_pane(
+        ctx: &egui::Context,
+        app: &mut App,
+        time: &mut f64,
+        events: Vec<egui::Event>,
+    ) -> egui::FullOutput {
+        *time += 1.0 / 30.0;
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                time: Some(*time),
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 800.0),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ui| {
+                crate::ui::keys::handle(app, ui.ctx());
+                crate::ui::lyrics::side_panel(app, ui);
+            },
+        );
+        output.textures_delta.clear();
+        output
+    }
+
+    /// Every piece of text a frame painted: its words, where, and how laid
+    /// out.
+    #[cfg(feature = "demo")]
+    fn painted_galleys(
+        output: &egui::FullOutput,
+    ) -> Vec<(String, egui::Pos2, Arc<egui::Galley>)> {
+        fn walk(shape: &egui::Shape, out: &mut Vec<(String, egui::Pos2, Arc<egui::Galley>)>) {
+            match shape {
+                egui::Shape::Text(text) => {
+                    out.push((text.galley.job.text.clone(), text.pos, text.galley.clone()))
+                }
+                egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| walk(shape, out)),
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        for clipped in &output.shapes {
+            walk(&clipped.shape, &mut out);
+        }
+        out
+    }
+
+    /// The buttons of a frame named `label`, top first.
+    #[cfg(feature = "demo")]
+    fn buttons_named(output: &egui::FullOutput, label: &str) -> Vec<egui::accesskit::NodeId> {
+        let tree = output
+            .platform_output
+            .accesskit_update
+            .as_ref()
+            .expect("screen-reader tree");
+        let mut found: Vec<_> = tree
+            .nodes
+            .iter()
+            .filter(|(_, node)| {
+                node.label() == Some(label) && node.role() == egui::accesskit::Role::Button
+            })
+            .map(|(id, node)| (*id, node.bounds().map_or(0.0, |bounds| bounds.y0)))
+            .collect();
+        found.sort_by(|a, b| a.1.total_cmp(&b.1));
+        found.into_iter().map(|(id, _)| id).collect()
+    }
+
+    #[cfg(feature = "demo")]
+    fn click_node(id: egui::accesskit::NodeId) -> Vec<egui::Event> {
+        vec![accessible_action(id, egui::accesskit::Action::Click, None)]
+    }
+
+    /// The demo with its invented lyrics in the pane, held still at the top.
+    #[cfg(feature = "demo")]
+    fn lyrics_edit_app(name: &str) -> (egui::Context, App, f64) {
+        let (ctx, mut app) = accessible_app(name);
+        app.show_lyrics_panel = true;
+        app.lyrics_uri = app.now_playing().map(|now| now.uri);
+        app.lyrics = Loadable::Loaded(Some(sample_lyrics()));
+        app.lyrics_following = false;
+        let remote = app.remote.as_mut().unwrap();
+        remote.state.is_playing = false;
+        remote.state.progress_ms = Some(20_000);
+        let mut time = 10.0;
+        for _ in 0..3 {
+            lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        }
+        (ctx, app, time)
+    }
+
+    /// Where the letter `char` of the painted `line` begins, a point in.
+    #[cfg(feature = "demo")]
+    fn letter_of(output: &egui::FullOutput, line: &str, char: usize) -> egui::Pos2 {
+        let (_, pos, galley) = painted_galleys(output)
+            .into_iter()
+            .find(|(text, _, _)| text == line)
+            .unwrap_or_else(|| panic!("{line:?} was not drawn"));
+        let at = galley.pos_from_cursor(egui::text::CCursor::new(char));
+        pos + egui::vec2(at.left() + 1.5, at.center().y)
+    }
+
+    #[cfg(feature = "demo")]
+    fn seeks(app: &App) -> Vec<u32> {
+        app.actions
+            .iter()
+            .filter_map(|action| match action {
+                Action::Seek(to) => Some(*to),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[cfg(feature = "demo")]
+    fn shown_lyrics(app: &App) -> crate::lyrics::Lyrics {
+        match &app.lyrics {
+            Loadable::Loaded(Some(lyrics)) => lyrics.clone(),
+            other => panic!("no lyrics shown: {other:?}"),
+        }
+    }
+
+    #[cfg(feature = "demo")]
+    fn caret_at(ctx: &egui::Context, line: usize) -> Option<usize> {
+        let id = crate::ui::lyrics_edit::field_id(line, crate::lyrics_edit::Field::Text);
+        ctx.memory(|memory| memory.has_focus(id)).then_some(())?;
+        egui::TextEdit::load_state(ctx, id)?
+            .cursor
+            .char_range()
+            .map(|range| usize::from(range.primary.index))
+    }
+
+    /// A double click on a line opens the editor with the caret at the
+    /// letter clicked, and the first of its two clicks never seeks.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn a_double_click_on_a_lyric_edits_it_at_that_letter_without_seeking() {
+        let (ctx, mut app, mut time) = lyrics_edit_app("lyrics-double-click");
+        let line = "Every window holding someone's evening";
+        let output = lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        // The "w" of "window".
+        let at = letter_of(&output, line, 6);
+        let click = pointer_click(at, egui::PointerButton::Primary);
+        lyrics_pane(&ctx, &mut app, &mut time, click.clone());
+        assert!(!app.lyrics_editing());
+        assert!(seeks(&app).is_empty(), "the first click waits");
+        lyrics_pane(&ctx, &mut app, &mut time, click);
+        assert!(app.lyrics_editing(), "the second click opens the editor");
+        for _ in 0..3 {
+            lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        }
+        assert_eq!(caret_at(&ctx, 1), Some(6), "the caret is at the letter clicked");
+        // Long past the double click's time, still no seek.
+        time += 1.0;
+        lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        assert!(seeks(&app).is_empty(), "{:?}", app.actions);
+        app.backend.shutdown();
+    }
+
+    /// One click on a timed line still goes there, once a second click
+    /// could no longer make it a double click.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn a_single_click_on_a_lyric_still_seeks_after_the_double_click_time() {
+        let (ctx, mut app, mut time) = lyrics_edit_app("lyrics-single-click");
+        let output = lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        let at = letter_of(&output, "Every window holding someone's evening", 3);
+        lyrics_pane(&ctx, &mut app, &mut time, pointer_click(at, egui::PointerButton::Primary));
+        let wait = ctx.options(|options| options.input_options.max_double_click_delay);
+        assert!((wait - 0.3).abs() < 1e-9, "egui's double click time: {wait}");
+        assert!(seeks(&app).is_empty());
+        time += wait / 2.0;
+        lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        assert!(seeks(&app).is_empty(), "too soon");
+        time += wait;
+        lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        assert_eq!(seeks(&app), vec![46_500]);
+        assert!(app.lyrics_following);
+        assert!(!app.lyrics_editing());
+        app.backend.shutdown();
+    }
+
+    /// While a line is typed in, Space types a space and Ctrl+Z takes back
+    /// the edit rather than a Library change; Enter splits the line,
+    /// Backspace at its start joins it again, Up and Down move between
+    /// lines, and Escape leaves the line but not the editor. Each edit is
+    /// what the pane shows and follows at once.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn typing_a_lyric_keeps_the_keys_to_the_editor() {
+        use crate::lyrics_edit::{Caret, Field};
+        use egui::{Key, Modifiers};
+        let (ctx, mut app, mut time) = lyrics_edit_app("lyrics-typing");
+        let original = sample_lyrics();
+        app.open_lyrics_editor(Some(Caret {
+            line: 1,
+            field: Field::Text,
+            char: 6,
+        }));
+        lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        assert_eq!(caret_at(&ctx, 1), Some(6));
+        app.actions.clear();
+
+        lyrics_pane(
+            &ctx,
+            &mut app,
+            &mut time,
+            vec![
+                keyboard(Key::Space, Modifiers::NONE),
+                egui::Event::Text("x".into()),
+            ],
+        );
+        assert!(app.actions.is_empty(), "{:?}", app.actions);
+        assert_eq!(
+            shown_lyrics(&app).lines[1].text,
+            "Every xwindow holding someone's evening"
+        );
+        assert!(app.lyrics_shown_edited());
+
+        lyrics_pane(&ctx, &mut app, &mut time, vec![keyboard(Key::Z, Modifiers::COMMAND)]);
+        assert!(app.actions.is_empty(), "the Library's undo stayed put: {:?}", app.actions);
+        assert_eq!(shown_lyrics(&app), original);
+        lyrics_pane(
+            &ctx,
+            &mut app,
+            &mut time,
+            vec![keyboard(Key::Z, Modifiers::COMMAND | Modifiers::SHIFT)],
+        );
+        assert_eq!(
+            shown_lyrics(&app).lines[1].text,
+            "Every xwindow holding someone's evening"
+        );
+        lyrics_pane(&ctx, &mut app, &mut time, vec![keyboard(Key::Y, Modifiers::COMMAND)]);
+        lyrics_pane(&ctx, &mut app, &mut time, vec![keyboard(Key::Z, Modifiers::COMMAND)]);
+        assert_eq!(shown_lyrics(&app), original);
+        assert!(app.actions.is_empty(), "{:?}", app.actions);
+
+        // Enter at the "w" splits the line; the new one is timed halfway.
+        app.lyrics_edit.as_mut().unwrap().place = Some(Caret {
+            line: 1,
+            field: Field::Text,
+            char: 6,
+        });
+        lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        lyrics_pane(&ctx, &mut app, &mut time, vec![keyboard(Key::Enter, Modifiers::NONE)]);
+        lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        let split = shown_lyrics(&app);
+        assert_eq!(
+            split.lines.len(),
+            original.lines.len() + 1,
+            "{:?}",
+            split.lines.iter().map(|line| (&line.text, line.at_ms)).collect::<Vec<_>>()
+        );
+        assert_eq!(split.lines[1].text.trim(), "Every");
+        assert_eq!(split.lines[2].text, "window holding someone's evening");
+        assert_eq!(split.lines[2].at_ms, Some(49_750));
+        assert_eq!(caret_at(&ctx, 2), Some(0), "the caret goes with the words");
+
+        // Backspace at its start joins it back.
+        lyrics_pane(&ctx, &mut app, &mut time, vec![keyboard(Key::Backspace, Modifiers::NONE)]);
+        lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        let joined = shown_lyrics(&app);
+        assert_eq!(joined.lines.len(), original.lines.len());
+        assert_eq!(joined.lines[1].text, original.lines[1].text);
+
+        // Down goes to the line below at about the same letter.
+        app.lyrics_edit.as_mut().unwrap().place = Some(Caret {
+            line: 1,
+            field: Field::Text,
+            char: 4,
+        });
+        lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        lyrics_pane(&ctx, &mut app, &mut time, vec![keyboard(Key::ArrowDown, Modifiers::NONE)]);
+        lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        assert_eq!(caret_at(&ctx, 2), Some(4));
+        lyrics_pane(&ctx, &mut app, &mut time, vec![keyboard(Key::ArrowUp, Modifiers::NONE)]);
+        lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        assert_eq!(caret_at(&ctx, 1), Some(4));
+
+        // Escape leaves the line, and the editor stays open.
+        lyrics_pane(&ctx, &mut app, &mut time, vec![keyboard(Key::Escape, Modifiers::NONE)]);
+        lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        assert!(!ctx.text_edit_focused());
+        assert!(app.lyrics_editing());
+        assert!(app.actions.is_empty(), "{:?}", app.actions);
+        app.backend.shutdown();
+    }
+
+    /// The editor stays where it is as the song goes on; Done hands the
+    /// pane back to the song, which it follows again.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn the_lyrics_editor_never_scrolls_with_the_song_and_done_follows_it_again() {
+        let (ctx, mut app, mut time) = lyrics_edit_app("lyrics-edit-still");
+        let first = "Streetlights blinking down the river road";
+        let top = |output: &egui::FullOutput| {
+            painted_galleys(output)
+                .into_iter()
+                .find(|(text, _, _)| text == first)
+                .map(|(_, pos, _)| pos.y)
+        };
+        app.lyrics_following = true;
+        app.remote.as_mut().unwrap().state.progress_ms = Some(106_000);
+        let mut output = lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        for _ in 0..40 {
+            output = lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        }
+        assert_eq!(top(&output), None, "following, the first line has gone by");
+
+        let pencil = buttons_named(&output, "Edit lyrics");
+        assert_eq!(pencil.len(), 1, "the pencil is on the bar");
+        lyrics_pane(&ctx, &mut app, &mut time, click_node(pencil[0]));
+        assert!(app.lyrics_editing());
+        let mut output = lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        let before = top(&output).expect("the editor starts at the top");
+        for progress in [110_000, 118_500, 124_600, 40_000, 90_000] {
+            app.remote.as_mut().unwrap().state.progress_ms = Some(progress);
+            for _ in 0..15 {
+                output = lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+            }
+            assert_eq!(top(&output), Some(before), "at {progress} ms");
+        }
+
+        let done = buttons_named(&output, "Done");
+        assert_eq!(done.len(), 1);
+        lyrics_pane(&ctx, &mut app, &mut time, click_node(done[0]));
+        assert!(!app.lyrics_editing());
+        assert!(app.lyrics_following);
+        for _ in 0..40 {
+            output = lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        }
+        assert_eq!(top(&output), None, "following the song again");
+        app.backend.shutdown();
+    }
+
+    /// Reset asks once, puts the lyrics back as they were found, and Undo
+    /// brings the edit back. Show original only shows them: nothing in it
+    /// can be typed in, and its button then reads Show edit.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn lyrics_reset_asks_first_and_undoes_and_show_original_only_shows() {
+        let (ctx, mut app, mut time) = lyrics_edit_app("lyrics-reset");
+        let original = sample_lyrics();
+        let edit = "Every window holding a candle for the evening";
+        app.open_lyrics_editor(None);
+        let session = app.lyrics_edit.as_mut().unwrap();
+        assert!(session.set_text(1, edit, 0));
+        app.lyrics_edit_changed();
+        let output = lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        let output = {
+            let _ = output;
+            lyrics_pane(&ctx, &mut app, &mut time, vec![])
+        };
+        let painted: Vec<String> = painted_galleys(&output).into_iter().map(|(t, _, _)| t).collect();
+        assert!(painted.iter().any(|text| text == "edited"), "{painted:?}");
+
+        // Show original: read only.
+        let show = buttons_named(&output, "Show original");
+        lyrics_pane(&ctx, &mut app, &mut time, click_node(show[0]));
+        let output = lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        let tree = output.platform_output.accesskit_update.as_ref().unwrap();
+        assert!(
+            !tree.nodes.iter().any(|(_, node)| matches!(
+                node.role(),
+                egui::accesskit::Role::TextInput | egui::accesskit::Role::MultilineTextInput
+            )),
+            "nothing to type in"
+        );
+        let painted: Vec<String> = painted_galleys(&output).into_iter().map(|(t, _, _)| t).collect();
+        assert!(painted.iter().any(|text| text == &original.lines[1].text));
+        assert!(!painted.iter().any(|text| text == edit));
+        lyrics_pane(&ctx, &mut app, &mut time, vec![egui::Event::Text("zz".into())]);
+        assert_eq!(shown_lyrics(&app).lines[1].text, edit, "the edit still wins");
+        let back = buttons_named(&output, "Show edit");
+        assert_eq!(back.len(), 1);
+        lyrics_pane(&ctx, &mut app, &mut time, click_node(back[0]));
+        let output = lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        let painted: Vec<String> = painted_galleys(&output).into_iter().map(|(t, _, _)| t).collect();
+        assert!(painted.iter().any(|text| text == edit));
+
+        // Reset, then the question's Reset.
+        let reset = buttons_named(&output, "Reset");
+        assert_eq!(reset.len(), 1);
+        lyrics_pane(&ctx, &mut app, &mut time, click_node(reset[0]));
+        assert_eq!(shown_lyrics(&app).lines[1].text, edit, "not before it is confirmed");
+        let output = lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        let reset = buttons_named(&output, "Reset");
+        assert_eq!(reset.len(), 2, "the bar's and the question's");
+        lyrics_pane(&ctx, &mut app, &mut time, click_node(reset[1]));
+        assert_eq!(shown_lyrics(&app), original);
+        assert!(!app.lyrics_shown_edited());
+
+        let output = lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        let undo = buttons_named(&output, "Undo");
+        assert_eq!(undo.len(), 1);
+        lyrics_pane(&ctx, &mut app, &mut time, click_node(undo[0]));
+        assert_eq!(shown_lyrics(&app).lines[1].text, edit, "undo brings the edit back");
+        assert!(app.lyrics_shown_edited());
+
+        // Done: the pane says the lyrics are edited.
+        let output = lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        lyrics_pane(&ctx, &mut app, &mut time, click_node(buttons_named(&output, "Done")[0]));
+        let output = lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        let painted: Vec<String> = painted_galleys(&output).into_iter().map(|(t, _, _)| t).collect();
+        assert!(painted.iter().any(|text| text == "Edited"), "{painted:?}");
+        assert!(painted.iter().any(|text| text == edit));
+        app.backend.shutdown();
+    }
+
+    /// With no lyrics found, Add lyrics opens the editor on one empty line,
+    /// and text pasted there becomes lines of its own.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn add_lyrics_starts_one_empty_line_and_a_paste_becomes_lines() {
+        let (ctx, mut app, mut time) = lyrics_edit_app("lyrics-add");
+        app.lyrics = Loadable::Loaded(None);
+        lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        let output = lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        let add = buttons_named(&output, "Add lyrics");
+        assert_eq!(add.len(), 1);
+        lyrics_pane(&ctx, &mut app, &mut time, click_node(add[0]));
+        assert!(app.lyrics_editing());
+        lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        lyrics_pane(&ctx, &mut app, &mut time, vec![]);
+        let lines = app.lyrics_edit.as_ref().unwrap().record.shown_lines();
+        assert_eq!(lines.len(), 1);
+        assert!(lines[0].text.is_empty() && lines[0].time.is_empty());
+        assert_eq!(caret_at(&ctx, 0), Some(0), "ready to type");
+        assert!(!app.lyrics_shown_edited(), "an empty line is no edit yet");
+
+        lyrics_pane(
+            &ctx,
+            &mut app,
+            &mut time,
+            vec![egui::Event::Paste(
+                "Paper boats along the gutter\r\nRacing to the drain\n\n  Nobody waves goodbye\n".into(),
+            )],
+        );
+        let shown = shown_lyrics(&app);
+        let texts: Vec<&str> = shown.lines.iter().map(|line| line.text.as_str()).collect();
+        assert_eq!(
+            texts,
+            ["Paper boats along the gutter", "Racing to the drain", "Nobody waves goodbye"]
+        );
+        assert!(!shown.synced, "no line has a time yet");
+        assert!(app.lyrics_shown_edited());
+        app.backend.shutdown();
+    }
+
     fn pointer_click(pos: egui::Pos2, button: egui::PointerButton) -> Vec<egui::Event> {
         vec![
             egui::Event::PointerMoved(pos),
@@ -16002,6 +16454,64 @@ mod tests {
                 app.settings.player_bar_layout = Some(slots);
             }
             dump_frames(&ctx, &mut app, &dir, name, ppp, egui::vec2(1920.0, 1040.0) / ppp);
+            app.backend.shutdown();
+        }
+    }
+
+    /// Not a test: round 184's pictures of editing lyrics by hand, dark, at
+    /// 1920 by 1040 pixels at zoom 0.8: the editor with a line being typed
+    /// in, a line edited and a time out of order; Add lyrics where none were
+    /// found, and the editor it opens; the pane showing an edit. Needs
+    /// SHOT_DUMP.
+    #[test]
+    #[ignore]
+    #[cfg(feature = "demo")]
+    fn dump_the_lyrics_editor() {
+        use crate::lyrics_edit::{Caret, Field};
+        use crate::settings::ThemeChoice;
+        let Some(dir) = std::env::var_os("SHOT_DUMP") else {
+            return;
+        };
+        let dir = std::path::PathBuf::from(dir);
+        let ppp = 0.8_f32;
+        let size = egui::vec2(1920.0 / ppp, 1040.0 / ppp);
+        for name in [
+            "edit-mode",
+            "add-lyrics",
+            "add-lyrics-open",
+            "normal-view-edited",
+        ] {
+            let (ctx, mut app) = accessible_app("lyrics-editor-pictures");
+            ctx.set_pixels_per_point(ppp);
+            app.settings.theme = ThemeChoice::Dark;
+            app.show_queue_panel = false;
+            app.show_friends_panel = false;
+            app.show_lyrics_panel = true;
+            app.settings.lyrics_width = 620.0;
+            app.lyrics_uri = app.now_playing().map(|now| now.uri);
+            app.lyrics = Loadable::Loaded(Some(sample_lyrics()));
+            if name.starts_with("add-lyrics") {
+                app.lyrics = Loadable::Loaded(None);
+            }
+            if name == "add-lyrics-open" {
+                app.open_lyrics_editor(None);
+            }
+            if name == "edit-mode" || name == "normal-view-edited" {
+                app.open_lyrics_editor(Some(Caret {
+                    line: 2,
+                    field: Field::Text,
+                    char: 14,
+                }));
+                let session = app.lyrics_edit.as_mut().unwrap();
+                session.set_text(1, "Every window holding a candle for the evening", 0);
+                session.set_time(4, "0:58.20");
+                session.set_text(2, "I keep the radio low so you can dream", 0);
+                app.lyrics_edit_changed();
+                if name == "normal-view-edited" {
+                    app.close_lyrics_editor();
+                }
+            }
+            dump_frames(&ctx, &mut app, &dir, name, ppp, size);
             app.backend.shutdown();
         }
     }

@@ -171,6 +171,12 @@ pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
                 .inner_margin(Margin::symmetric(12, 12)),
         );
     let response = panel.show(ui, |ui| {
+        if app.lyrics_editing() {
+            edit_header(app, ui, true);
+            ui.add_space(8.0);
+            contents(app, ui);
+            return;
+        }
         ui.horizontal(|ui| {
             let room = ui.available_width();
             if room >= TITLE_MIN_WIDTH {
@@ -184,6 +190,7 @@ pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
             } else {
                 ui.spacing_mut().item_spacing.x = 2.0;
             }
+            edited_mark(app, ui);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 // A phone's pane is left by swiping, not closed.
                 if !super::phone::panes::enabled()
@@ -223,6 +230,7 @@ pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
                 {
                     app.actions.push(Action::PopOutLyrics(true));
                 }
+                pencil_button(app, ui);
                 if room >= TITLE_MIN_WIDTH {
                     follow_button(app, ui);
                 }
@@ -289,7 +297,14 @@ fn popout_window(app: &mut App, ui: &mut egui::Ui) {
                 .inner_margin(Margin::symmetric(12, 12)),
         )
         .show(ui, |ui| {
+            if app.lyrics_editing() {
+                edit_header(app, ui, false);
+                ui.add_space(8.0);
+                contents(app, ui);
+                return;
+            }
             ui.horizontal(|ui| {
+                edited_mark(app, ui);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if theme::icon_button(
                         ui,
@@ -303,12 +318,100 @@ fn popout_window(app: &mut App, ui: &mut egui::Ui) {
                     {
                         app.actions.push(Action::PopOutLyrics(false));
                     }
+                    pencil_button(app, ui);
                     follow_button(app, ui);
                 });
             });
             ui.add_space(8.0);
             contents(app, ui);
         });
+}
+
+/// The pane's top bar while the lyrics are edited: the title where there
+/// is room for it, then Undo, Show original, Reset and Done, on a second
+/// row in a narrow pane.
+fn edit_header(app: &mut App, ui: &mut egui::Ui, title: bool) {
+    let palette = app.palette;
+    // The four buttons' room, about.
+    const BAR_WIDTH: f32 = 330.0;
+    let room = ui.available_width();
+    let titled = title && room >= BAR_WIDTH + 90.0;
+    if titled || room >= BAR_WIDTH {
+        ui.horizontal(|ui| {
+            if titled {
+                ui.add_space(4.0);
+                theme::text(
+                    ui,
+                    gettext(app.locale, "Lyrics"),
+                    theme::bold(18.0),
+                    palette.text,
+                );
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                super::lyrics_edit::bar(app, ui);
+            });
+        });
+    } else {
+        ui.with_layout(
+            Layout::right_to_left(Align::Center).with_main_wrap(true),
+            |ui| {
+                ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+                super::lyrics_edit::bar(app, ui);
+            },
+        );
+    }
+}
+
+/// The pencil that opens the editor, on a computer, for a song's lyrics
+/// once they are in (or known to be missing).
+fn pencil_button(app: &mut App, ui: &mut egui::Ui) {
+    if !app.lyrics_editable()
+        || super::phone::panes::enabled()
+        || !matches!(app.lyrics, Loadable::Loaded(_))
+        || app.game_hiding().is_some()
+    {
+        return;
+    }
+    if theme::icon_button(
+        ui,
+        Icon::Pencil,
+        17.0,
+        app.palette.secondary,
+        app.palette.text,
+        &gettext(app.locale, "Edit lyrics"),
+    )
+    .clicked()
+    {
+        app.open_lyrics_editor(None);
+    }
+}
+
+/// "Edited", small, beside the title when the lyrics shown are an edit.
+fn edited_mark(app: &App, ui: &mut egui::Ui) {
+    if app.lyrics_shown_edited() {
+        theme::text(
+            ui,
+            pgettext(app.locale, "lyrics", "Edited"),
+            theme::regular(11.5),
+            app.palette.secondary.gamma_multiply(0.8),
+        );
+    }
+}
+
+/// "Add lyrics" under the word that there are none.
+fn add_lyrics_button(app: &mut App, ui: &mut egui::Ui) {
+    if !app.lyrics_editable() || super::phone::panes::enabled() {
+        return;
+    }
+    ui.add_space(14.0);
+    ui.vertical_centered(|ui| {
+        if theme::pill_button(ui, &app.palette, &gettext(app.locale, "Add lyrics"), false)
+            .clicked()
+        {
+            app.open_lyrics_editor(None);
+        }
+    });
 }
 
 /// Picks the song back up after scrolling by hand, while there is one to.
@@ -452,6 +555,10 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
     if hidden_for_game(app, ui) {
         return;
     }
+    if app.lyrics_editing() {
+        super::lyrics_edit::editor(app, ui);
+        return;
+    }
     let palette = app.palette;
     let Some(now) = app.now_playing_shown() else {
         widgets::empty_state(
@@ -518,6 +625,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
                 &gettext(app.locale, "No lyrics"),
                 &gettext(app.locale, "No lyrics found for this track."),
             );
+            add_lyrics_button(app, ui);
             return;
         }
         Loadable::Loaded(Some(lyrics)) if lyrics.instrumental => {
@@ -528,6 +636,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
                 &gettext(app.locale, "Instrumental"),
                 &gettext(app.locale, "No timed lyrics for this track."),
             );
+            add_lyrics_button(app, ui);
             return;
         }
         Loadable::Loaded(Some(lyrics)) => lyrics.clone(),
@@ -535,6 +644,8 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
 
     let active = lyrics.active_line(now.position_ms);
     let follow = app.lyrics_following && app.lyrics_line_shown != Some(active);
+    let editable = app.lyrics_editable();
+    let mut open_editor_at = None;
     // The line being sung is bold and in the accent colour; every other
     // line is quiet, regular text, the same before and after it has been
     // sung. A line takes 220 ms to light up or fade, as in omarchy-lyrics.
@@ -586,11 +697,13 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
                 } else {
                     blend(quiet, palette.accent, lit)
                 };
-                let sense = if lyrics.synced {
+                let sense = if lyrics.synced || editable {
                     Sense::click()
                 } else {
                     Sense::hover()
                 };
+                let width = ui.available_width();
+                let font_used = font.clone();
                 let response = if let Some(sung) = sung {
                     let galley = crate::bidi::layout(
                         ui.painter(),
@@ -633,12 +746,41 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
                 };
                 crate::autoscroll::row(ui, &response);
                 let rect = response.rect;
-                if lyrics.synced
+                if editable && response.double_clicked() {
+                    // The second click of a double click: the editor opens
+                    // with the caret at the letter, and the first click's
+                    // seek never happens.
+                    let char = response
+                        .interact_pointer_pos()
+                        .map_or(0, |at| {
+                            let galley =
+                                ui.painter()
+                                    .layout(text.to_owned(), font_used, color, width);
+                            usize::from(galley.cursor_from_pos(at - rect.min).index)
+                        })
+                        .min(line.text.chars().count());
+                    open_editor_at = Some(crate::lyrics_edit::Caret {
+                        line: index,
+                        field: crate::lyrics_edit::Field::Text,
+                        char,
+                    });
+                } else if lyrics.synced
                     && response.clicked()
                     && let Some(at_ms) = line.at_ms
                 {
-                    app.actions.push(Action::Seek(at_ms));
-                    app.lyrics_following = true;
+                    if editable && response.clicked_by(egui::PointerButton::Primary) {
+                        // A click of the mouse may be a double click's
+                        // first: it seeks once one can no longer follow.
+                        let wait = ui
+                            .ctx()
+                            .options(|options| options.input_options.max_double_click_delay);
+                        app.lyrics_seek_due = Some((at_ms, ui.input(|input| input.time) + wait));
+                    } else {
+                        // From the keyboard or a screen reader there is
+                        // no double click to wait for.
+                        app.actions.push(Action::Seek(at_ms));
+                        app.lyrics_following = true;
+                    }
                 }
                 if is_active && follow {
                     show_sung_line(ui, rect, None);
@@ -665,6 +807,11 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
         },
     );
     crate::autoscroll::lyrics(ui, scroll.id);
+    if let Some(place) = open_editor_at {
+        app.open_lyrics_editor(Some(place));
+        ui.ctx().request_repaint();
+    }
+    seek_when_due(app, ui);
     // Scrolling by hand means the reader wants to look elsewhere; the
     // Follow button in the header picks the song back up.
     if ui.rect_contains_pointer(scroll.inner_rect)
@@ -673,6 +820,22 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
         app.lyrics_following = false;
     }
     app.lyrics_line_shown = Some(active);
+}
+
+/// A click on a line seeks once a double click can no longer follow it.
+fn seek_when_due(app: &mut App, ui: &egui::Ui) {
+    let Some((at_ms, due)) = app.lyrics_seek_due else {
+        return;
+    };
+    let now = ui.input(|input| input.time);
+    if now > due {
+        app.lyrics_seek_due = None;
+        app.actions.push(Action::Seek(at_ms));
+        app.lyrics_following = true;
+    } else {
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_secs_f64(due - now + 0.01));
+    }
 }
 
 pub fn fullscreen(app: &mut App, ui: &mut egui::Ui) {

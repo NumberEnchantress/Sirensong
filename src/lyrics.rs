@@ -79,6 +79,19 @@ const PACE_SHARE: f32 = 0.05;
 /// lyrics don't say, at most.
 const LAST_WORD_MS: u32 = 500;
 
+/// Where a song's lyrics came from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Source {
+    /// Words kept in a local file's own tags or beside it.
+    File,
+    Spotify,
+    Lrclib,
+    /// None were found, or where they came from isn't known.
+    #[default]
+    Nowhere,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Lyrics {
     pub lines: Vec<Line>,

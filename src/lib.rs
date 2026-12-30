@@ -33,6 +33,7 @@ pub mod limiter;
 pub mod link;
 pub mod local_tags;
 pub mod lyrics;
+pub mod lyrics_edit;
 #[cfg(target_os = "macos")]
 pub mod mac_links;
 #[cfg(target_os = "macos")]

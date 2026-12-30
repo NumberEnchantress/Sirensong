@@ -1179,6 +1179,18 @@ pub struct App {
     /// the first line), so it moves once per change; `None` until it has
     /// positioned itself at all for this track.
     pub lyrics_line_shown: Option<Option<usize>>,
+    /// Lyrics edited by hand on this computer (round 184).
+    pub lyrics_edits: crate::lyrics_edit::Store,
+    /// The edit of the song whose lyrics are on show, and the editor's
+    /// state: read when the song's lyrics are asked for, or begun when the
+    /// editor opens. Its Undo steps last while the song is on show.
+    pub lyrics_edit: Option<crate::lyrics_edit::Session>,
+    /// Where the lyrics on show came from and when, for an edit's original.
+    pub lyrics_fetched: (crate::lyrics::Source, i64),
+    /// A click on a line seeks once a double click can no longer follow
+    /// it (egui's double-click time), so the first click of a double click,
+    /// which opens the editor, never seeks: the time to seek to, and when.
+    pub lyrics_seek_due: Option<(u32, f64)>,
     /// The devices list is on show: the popup open, or on a phone the
     /// Devices pane on screen.
     pub show_devices: bool,
@@ -1937,6 +1949,7 @@ impl App {
         let palette = settings.fixed_palette().unwrap_or_else(Palette::dark);
         let folder_pictures =
             crate::folder_pictures::Pictures::load(dirs.folder_pictures_dir(), waker);
+        let lyrics_edits = crate::lyrics_edit::Store::new(dirs.lyrics_edits_dir());
         let mut app = Self {
             custom_themes: theme::Catalog::default(),
             storage_usage: crate::storage::Usage::default(),
@@ -2228,6 +2241,10 @@ impl App {
                 maximized: false,
             },
             lyrics_line_shown: None,
+            lyrics_edits,
+            lyrics_edit: None,
+            lyrics_fetched: (crate::lyrics::Source::Nowhere, 0),
+            lyrics_seek_due: None,
             show_devices: false,
             devices_in_pane: false,
             now_playing_sheet: false,
@@ -5194,10 +5211,20 @@ impl App {
                         self.read_pins();
                     }
                 }
-                Event::Lyrics { uri, result } => {
-                    if self.lyrics_uri.as_deref() == Some(uri.as_str()) {
+                Event::Lyrics {
+                    uri,
+                    result,
+                    source,
+                } => {
+                    // An edit wins: what was fetched never replaces it.
+                    if self.lyrics_uri.as_deref() == Some(uri.as_str())
+                        && !self.lyrics_edit_wins(&uri)
+                    {
                         self.lyrics = match result {
-                            Ok(found) => Loadable::Loaded(found),
+                            Ok(found) => {
+                                self.found_lyrics(&uri, source, found.as_ref());
+                                Loadable::Loaded(found)
+                            }
                             Err(error) => self.lyrics_failed(error, Instant::now()),
                         };
                     }
@@ -6903,9 +6930,31 @@ impl App {
             self.lyrics_retries = 0;
             self.lyrics_retry_at = None;
         }
+        if self.lyrics_uri.as_deref() != Some(now.uri.as_str()) {
+            // Another song: its own edit, if it has one. The editor closes;
+            // what was edited is already kept.
+            self.lyrics_seek_due = None;
+            self.lyrics_fetched = (crate::lyrics::Source::Nowhere, 0);
+            self.lyrics_edit = if now.is_episode {
+                None
+            } else {
+                self.lyrics_edits
+                    .load(&now.uri)
+                    .map(crate::lyrics_edit::Session::new)
+            };
+        }
         self.lyrics_uri = Some(now.uri.clone());
         self.lyrics_following = true;
         self.lyrics_line_shown = None;
+        if self.lyrics_edit_wins(&now.uri) {
+            // The edit is shown without asking anywhere.
+            self.lyrics = Loadable::Loaded(
+                self.lyrics_edit
+                    .as_ref()
+                    .and_then(|session| session.record.lyrics()),
+            );
+            return;
+        }
         if now.is_episode || self.offline {
             self.lyrics = Loadable::Loaded(None);
             return;
@@ -6927,6 +6976,140 @@ impl App {
             local_file,
             lrclib: self.settings.lyrics_from_lrclib,
         })));
+    }
+
+    /// Whether `uri`'s lyrics are an edit, which wins over fetched ones.
+    pub fn lyrics_edit_wins(&self, uri: &str) -> bool {
+        self.lyrics_edit
+            .as_ref()
+            .is_some_and(|session| session.uri() == uri && session.wins())
+    }
+
+    /// Fetched lyrics arrived for `uri`: kept as the original of an edit
+    /// begun later, or of the song's edit that was put back with Reset.
+    fn found_lyrics(
+        &mut self,
+        uri: &str,
+        source: crate::lyrics::Source,
+        found: Option<&crate::lyrics::Lyrics>,
+    ) {
+        let now = jiff::Timestamp::now().as_second();
+        self.lyrics_fetched = (source, now);
+        if let Some(session) = self.lyrics_edit.as_mut()
+            && session.uri() == uri
+            && !session.wins()
+        {
+            session.record.original = crate::lyrics_edit::Original {
+                source,
+                fetched_at: now,
+                lyrics: found.cloned(),
+            };
+        }
+    }
+
+    /// The song whose lyrics are on show.
+    fn lyrics_song(&self) -> Option<(String, u32)> {
+        let now = self.now_playing();
+        let uri = self
+            .lyrics_uri
+            .clone()
+            .or_else(|| now.as_ref().map(|now| now.uri.clone()))?;
+        let duration = now
+            .filter(|now| now.uri == uri)
+            .map_or(0, |now| now.duration_ms);
+        Some((uri, duration))
+    }
+
+    /// Whether the lyrics on show can be edited: a song's (not a podcast's),
+    /// on a computer, with Vacuum off (the editor shows the real words).
+    pub fn lyrics_editable(&self) -> bool {
+        !self.phone
+            && !crate::vacuum::gate::on()
+            && self.lyrics_song().is_some()
+            && !self.now_playing().is_some_and(|now| now.is_episode)
+    }
+
+    /// Opens the editor for the lyrics on show, the caret at `place` if
+    /// given. The edit begins from what is shown when there is none yet.
+    pub fn open_lyrics_editor(&mut self, place: Option<crate::lyrics_edit::Caret>) {
+        let Some((uri, duration)) = self.lyrics_song() else {
+            return;
+        };
+        let shown = match &self.lyrics {
+            Loadable::Loaded(found) => found.clone(),
+            _ => None,
+        };
+        let fresh = || crate::lyrics_edit::Original {
+            source: self.lyrics_fetched.0,
+            fetched_at: self.lyrics_fetched.1,
+            lyrics: shown.clone(),
+        };
+        match self.lyrics_edit.as_mut() {
+            Some(session) if session.uri() == uri => {
+                if !session.wins() {
+                    session.record.original = fresh();
+                }
+                if duration > 0 {
+                    session.record.duration_ms = duration;
+                }
+            }
+            _ => {
+                let record = crate::lyrics_edit::Record::new(&uri, duration, fresh());
+                self.lyrics_edit = Some(crate::lyrics_edit::Session::new(record));
+            }
+        }
+        self.lyrics_seek_due = None;
+        if let Some(session) = self.lyrics_edit.as_mut() {
+            session.editing = true;
+            session.show_original = false;
+            session.confirm_reset = false;
+            session.place = place.or(Some(crate::lyrics_edit::Caret {
+                line: 0,
+                field: crate::lyrics_edit::Field::Text,
+                char: 0,
+            }));
+        }
+    }
+
+    /// Done: the editor closes and the panel follows the song again.
+    pub fn close_lyrics_editor(&mut self) {
+        if let Some(session) = self.lyrics_edit.as_mut() {
+            session.editing = false;
+            session.show_original = false;
+            session.confirm_reset = false;
+            session.caret = None;
+            session.place = None;
+        }
+        self.lyrics_following = true;
+        self.lyrics_line_shown = None;
+    }
+
+    /// Whether the lyrics on show are an edit, for the "Edited" mark.
+    pub fn lyrics_shown_edited(&self) -> bool {
+        self.lyrics_song()
+            .is_some_and(|(uri, _)| self.lyrics_edit_wins(&uri))
+    }
+
+    /// Whether the lyrics editor is open.
+    pub fn lyrics_editing(&self) -> bool {
+        self.lyrics_edit
+            .as_ref()
+            .is_some_and(|session| session.editing)
+    }
+
+    /// The edit changed: what is shown and followed everywhere becomes it,
+    /// and it is kept at once. A demo keeps it in memory only.
+    pub fn lyrics_edit_changed(&mut self) {
+        let Some(session) = self.lyrics_edit.as_mut() else {
+            return;
+        };
+        session.record.changed_at = jiff::Timestamp::now().as_second();
+        self.lyrics = Loadable::Loaded(session.record.lyrics());
+        let (path, bytes) = self.lyrics_edits.save(&session.record);
+        if !self.offline {
+            self.files
+                .write(&path, bytes, fastframe_file::Access::Default);
+        }
     }
 
     /// Whether the mini player is on screen, as the window or beside it.
@@ -25995,7 +26178,7 @@ pub(crate) fn apply_press_timing(ctx: &egui::Context, phone: bool) {
     }
 }
 
-pub const FORK_VERSION: &str = "v183";
+pub const FORK_VERSION: &str = "v184";
 
 #[cfg(test)]
 #[test]
@@ -43591,6 +43774,95 @@ mod tests {
     /// Lyrics on show for a song restored paused from the last run are
     /// asked for, not left "Loading…" with a spinner drawing 30 frames a
     /// second (round 154).
+    /// Round 184: an edit of a song's lyrics is kept in a file of its own,
+    /// apart from the lyrics cache, with the original beside it; it is what
+    /// every reader shows and follows; fetched lyrics never replace it, in
+    /// this run or the next, and with an edit nothing is fetched at all.
+    #[test]
+    fn an_edit_of_lyrics_wins_over_fetched_ones_and_is_kept() {
+        use crate::lyrics::{Line, Lyrics, Source};
+        let mut app = test_app("lyrics-edit-wins");
+        crate::demo::populate(&mut app);
+        // Events and writes come through; nothing here asks the network.
+        app.offline = false;
+        let uri = app.now_playing().expect("the demo plays a song").uri;
+        let line = |at_ms: u32, text: &str| Line {
+            at_ms: Some(at_ms),
+            text: text.into(),
+            words: Vec::new(),
+        };
+        let fetched = Lyrics {
+            lines: vec![
+                line(1_000, "Lanterns on the water"),
+                line(5_000, "Drifting out of view"),
+                line(9_000, "Somebody is singing"),
+            ],
+            synced: true,
+            instrumental: false,
+        };
+        let arrive = |app: &mut App| {
+            app.handle_backend_events(vec![Event::Lyrics {
+                uri: uri.clone(),
+                result: Ok(Some(fetched.clone())),
+                source: Source::Lrclib,
+            }]);
+        };
+        app.lyrics_uri = Some(uri.clone());
+        app.lyrics = Loadable::Loading;
+        arrive(&mut app);
+        assert_eq!(app.lyrics, Loadable::Loaded(Some(fetched.clone())));
+        assert!(!app.lyrics_shown_edited());
+
+        app.open_lyrics_editor(None);
+        let session = app.lyrics_edit.as_mut().unwrap();
+        assert!(session.set_text(1, "Drifting out of sight", 21));
+        assert!(session.set_time(1, "0:03"));
+        app.lyrics_edit_changed();
+        let edited = |app: &App| match &app.lyrics {
+            Loadable::Loaded(Some(lyrics)) => lyrics.clone(),
+            other => panic!("{other:?}"),
+        };
+        // What the panel, full screen, the pop-out, karaoke fill and the
+        // phone all read, and what is followed, is the edit.
+        assert_eq!(edited(&app).lines[1].text, "Drifting out of sight");
+        assert_eq!(edited(&app).active_line(3_500), Some(1));
+        assert!(app.lyrics_shown_edited());
+
+        // Fetched lyrics coming again leave it be.
+        arrive(&mut app);
+        assert_eq!(edited(&app).lines[1].text, "Drifting out of sight");
+
+        // Kept on disk at once, in its own folder, never the cache's.
+        assert!(app.files.flush(std::time::Duration::from_secs(10)));
+        let path = app.lyrics_edits.path(&uri);
+        assert!(path.starts_with(app.dirs.lyrics_edits_dir()));
+        assert!(!path.starts_with(app.dirs.lyrics_cache_dir()));
+        let kept = crate::lyrics_edit::read_record(&path).expect("the edit is kept");
+        assert_eq!(kept.original.source, Source::Lrclib);
+        assert_eq!(kept.original.lyrics, Some(fetched.clone()));
+        assert_eq!(kept.shown_lines()[1].time, "0:03");
+        assert_eq!(kept.uri, uri);
+
+        // The next run: the song's lyrics come from the edit, unasked.
+        app.lyrics_edits = crate::lyrics_edit::Store::new(app.dirs.lyrics_edits_dir());
+        app.lyrics_edit = None;
+        app.lyrics_uri = None;
+        app.lyrics = Loadable::NotLoaded;
+        app.request_lyrics();
+        assert_eq!(edited(&app).lines[1].text, "Drifting out of sight");
+        assert!(app.lyrics_edit_wins(&uri));
+        arrive(&mut app);
+        assert_eq!(edited(&app).lines[1].text, "Drifting out of sight");
+
+        // Reset puts the original back, and then fetched lyrics show again.
+        let session = app.lyrics_edit.as_mut().unwrap();
+        assert!(session.reset());
+        app.lyrics_edit_changed();
+        assert_eq!(app.lyrics, Loadable::Loaded(Some(fetched.clone())));
+        assert!(!app.lyrics_shown_edited());
+        app.backend.shutdown();
+    }
+
     #[test]
     fn lyrics_on_show_for_a_restored_song_are_asked_for() {
         let mut app = test_app("lyrics-restored");
