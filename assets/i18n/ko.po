@@ -7625,7 +7625,7 @@ msgstr "사진…"
 #. In a folder's menu: takes away the picture the user gave the folder.
 #: src/ui/sidebar.rs:4339
 msgid "Remove picture"
-msgstr "사진 삭제"
+msgstr "사진 제거"
 
 #. A notice after a picture was given to a folder, with an Undo button.
 #: src/app.rs:9557
@@ -7635,7 +7635,7 @@ msgstr "폴더 사진을 설정했습니다"
 #. A notice after a folder's picture was taken away, with an Undo button.
 #: src/app.rs:9561
 msgid "Folder picture removed"
-msgstr "폴더 사진을 삭제했습니다"
+msgstr "폴더 사진을 제거했습니다"
 
 #. A notice when the file chosen as a folder's picture could not be used.
 #: src/app.rs:9591
@@ -7646,3 +7646,8 @@ msgstr "그 사진을 사용할 수 없습니다. JPEG 또는 PNG 이미지를 �
 #: src/app.rs:21543
 msgid "Choose a picture for the folder"
 msgstr "폴더 사진 선택"
+
+#. In the file chooser Picture… opens, the name of the kind of file it shows.
+#: src/app.rs:21555
+msgid "JPEG or PNG image"
+msgstr "JPEG 또는 PNG 이미지"

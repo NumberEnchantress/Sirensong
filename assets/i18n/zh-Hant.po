@@ -7564,3 +7564,8 @@ msgstr "無法使用該圖片。請選擇 JPEG 或 PNG 圖片。"
 #: src/app.rs:21543
 msgid "Choose a picture for the folder"
 msgstr "為資料夾選擇圖片"
+
+#. In the file chooser Picture… opens, the name of the kind of file it shows.
+#: src/app.rs:21555
+msgid "JPEG or PNG image"
+msgstr "JPEG 或 PNG 圖片"

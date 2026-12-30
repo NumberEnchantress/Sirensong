@@ -1478,8 +1478,10 @@ pub struct App {
     /// Library edits that can be taken back, the newest last, and the ones
     /// taken back that can be made again.
     undo_steps: Vec<UndoStep>,
-    /// The pictures given to folders (round 180), by folder id.
+    /// The pictures given to folders (round 182), by folder id.
     pub(crate) folder_pictures: crate::folder_pictures::Pictures,
+    /// The folder whose picture's file chooser is open: one at a time.
+    picture_chooser: Option<String>,
     /// Paint mode in pane 2's Library and in pane 1's (round 172): never
     /// saved, so the app starts with it off.
     paint: [Option<crate::ui::item_colour::Paint>; 2],
@@ -2366,6 +2368,7 @@ impl App {
             folder_edits_since: None,
             undo_steps: Vec::new(),
             folder_pictures,
+            picture_chooser: None,
             paint: [None, None],
             fresh_adds: std::collections::HashSet::new(),
             add_sent: HashMap::new(),
@@ -9593,13 +9596,21 @@ impl App {
     /// Gives the folder `folder` the picture `png`, from
     /// [`crate::folder_pictures::prepare`].
     pub(crate) fn set_folder_picture(&mut self, folder: &str, png: Vec<u8>) {
-        if let Some(change) = self.folder_pictures.set(folder, png) {
-            self.remember_picture_step(change);
+        match self.folder_pictures.set(folder, png) {
+            Some(change) => self.remember_picture_step(change),
+            // Picture… is not offered for such a folder.
+            None => log::warn!("a folder's id is too long to keep a picture for"),
         }
     }
 
-    /// The picture picked in the file chooser for `folder` came back.
+    /// The picture picked in the file chooser for `folder` came back. A
+    /// folder gone from the tree while the chooser was open gets none.
     fn folder_picture_chosen(&mut self, folder: &str, result: Result<Option<Vec<u8>>, String>) {
+        self.picture_chooser = None;
+        if crate::folders::folder_span(self.shown_tree(), folder).is_none() {
+            log::debug!("a picture was chosen for a folder no longer there");
+            return;
+        }
         match result {
             Ok(Some(png)) => self.set_folder_picture(folder, png),
             Ok(None) => {}
@@ -9624,18 +9635,13 @@ impl App {
         if !self.folder_pictures.keeps_any() {
             return;
         }
-        let wanted: std::collections::BTreeSet<u64> = self
-            .undo_steps
-            .iter()
-            .chain(&self.redo_steps)
-            .filter_map(|step| match step {
-                UndoStep::Picture(change) => Some([change.before, change.after]),
-                _ => None,
+        let (undo, redo) = (&self.undo_steps, &self.redo_steps);
+        self.folder_pictures.keep_only(|number| {
+            undo.iter().chain(redo).any(|step| {
+                matches!(step, UndoStep::Picture(change)
+                    if change.before == Some(number) || change.after == Some(number))
             })
-            .flatten()
-            .flatten()
-            .collect();
-        self.folder_pictures.keep_only(&wanted);
+        });
     }
 
     /// Gives every folder and playlist kept under `keys` the colour
@@ -21560,11 +21566,18 @@ impl App {
                 });
             }
             Action::ChooseFolderPicture(folder) => {
+                if self.picture_chooser.is_some() {
+                    return;
+                }
                 // Translators: The title of the file chooser Picture… opens
                 // in a folder's menu.
                 let title = gettext(self.locale, "Choose a picture for the folder");
+                // Translators: In the file chooser Picture… opens, the name
+                // of the kind of file it shows.
+                let kind = gettext(self.locale, "JPEG or PNG image");
+                self.picture_chooser = Some(folder.clone());
                 self.backend
-                    .choose_folder_picture(folder, title.into_owned());
+                    .choose_folder_picture(folder, title.into_owned(), kind.into_owned());
             }
             Action::RemoveFolderPicture(folder) => {
                 if let Some(change) = self.folder_pictures.remove(&folder) {
@@ -25315,6 +25328,8 @@ impl App {
         // first, so Clear history holds and nothing waits half done.
         self.plays.flush(fastframe_file::FLUSH_TIMEOUT);
         self.flush_files();
+        // A folder's picture being written is written.
+        self.folder_pictures.finish(fastframe_file::FLUSH_TIMEOUT);
         self.backend.activity().keep_counts_now();
         self.backend.shutdown();
     }
@@ -25550,7 +25565,7 @@ enum UndoStep {
     Library(LibraryStep),
     Colour(ColourStep),
     Colours(ColoursStep),
-    /// A folder's picture set or removed (round 180).
+    /// A folder's picture set or removed (round 182).
     Picture(crate::folder_pictures::Change),
 }
 
@@ -55007,7 +55022,7 @@ mod tests {
         assert_eq!(app.toasts.len(), toasts + 1);
     }
 
-    /// A folder's picture (round 180) is one step for Undo, set or removed,
+    /// A folder's picture (round 182) is one step for Undo, set or removed,
     /// and its file follows: what it replaced is kept aside while a step
     /// can bring it back and goes once none can. It belongs to the folder's
     /// id, so a rename keeps it, and removing the folder keeps its file for
@@ -55103,6 +55118,9 @@ mod tests {
         assert_eq!(aside, 0, "nothing kept aside");
         assert!(file.exists());
 
+        // The folder is back, as Spotify might read it.
+        app.rootlist = folder_tree();
+        assert!(crate::folders::folder_span(app.shown_tree(), "f1").is_some());
         // A file that is no picture is said to be, and changes nothing.
         app.toasts.clear();
         app.handle_backend_events(vec![Event::FolderPictureChosen {
@@ -55117,6 +55135,9 @@ mod tests {
         };
         assert_eq!(errors(&app), 1);
         assert!(!app.can_undo());
+        settle(&mut app);
+        assert_eq!(app.folder_pictures.bytes("f1").as_deref(), Some(&blue[..]));
+        assert_eq!(std::fs::read(&file).unwrap(), blue);
         // A cancelled chooser says nothing.
         app.handle_backend_events(vec![Event::FolderPictureChosen {
             folder: "f1".into(),
@@ -55132,6 +55153,70 @@ mod tests {
         settle(&mut app);
         assert_eq!(std::fs::read(&file).unwrap(), red);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A folder removed keeps its picture, which comes back with it on
+    /// Undo; a picture chosen for a folder gone while the chooser was open
+    /// is not set; and one chooser opens at a time (round 182).
+    #[test]
+    fn a_removed_folders_picture_comes_back_with_it_on_undo() {
+        let png = |colour: [u8; 3]| {
+            let mut bytes = std::io::Cursor::new(Vec::new());
+            image::RgbImage::from_pixel(6, 4, image::Rgb(colour))
+                .write_to(&mut bytes, image::ImageFormat::Png)
+                .unwrap();
+            crate::folder_pictures::prepare(&bytes.into_inner()).unwrap()
+        };
+        let mut app = headless_app_in("folder-pictures-removed");
+        app.auth = AuthStatus::Connected {
+            username: "me".into(),
+        };
+        app.receive_rootlist(folder_tree());
+        app.backend.take_folder_edit_requests();
+        let ctx = egui::Context::default();
+        let file = app.dirs.folder_pictures_dir().join("f1.png");
+        let settle = |app: &mut App| {
+            app.folder_pictures.flush();
+            app.folder_pictures.frame(&egui::Context::default());
+        };
+        let there = |app: &App| crate::folders::folder_span(app.shown_tree(), "f1").is_some();
+        let (red, blue) = (png([255, 0, 0]), png([0, 0, 255]));
+
+        // One chooser at a time.
+        app.apply(Action::ChooseFolderPicture("f1".into()), &ctx);
+        app.apply(Action::ChooseFolderPicture("f2".into()), &ctx);
+        assert_eq!(app.picture_chooser.as_deref(), Some("f1"));
+        app.handle_backend_events(vec![Event::FolderPictureChosen {
+            folder: "f1".into(),
+            result: Ok(Some(red.clone())),
+        }]);
+        assert!(app.picture_chooser.is_none());
+        settle(&mut app);
+        assert_eq!(std::fs::read(&file).unwrap(), red);
+
+        app.apply(
+            Action::EditFolders(crate::folders::FolderEdit::Remove { id: "f1".into() }),
+            &ctx,
+        );
+        assert!(!there(&app));
+        // The chooser answers after the folder went: nothing is set.
+        let steps = app.undo_steps.len();
+        app.handle_backend_events(vec![Event::FolderPictureChosen {
+            folder: "f1".into(),
+            result: Ok(Some(blue.clone())),
+        }]);
+        assert_eq!(app.undo_steps.len(), steps);
+        settle(&mut app);
+        assert_eq!(app.folder_pictures.bytes("f1").as_deref(), Some(&red[..]));
+        assert_eq!(std::fs::read(&file).unwrap(), red);
+
+        // Undo of the removal: the folder, with its picture.
+        app.apply(Action::Undo, &ctx);
+        assert!(there(&app));
+        settle(&mut app);
+        assert_eq!(app.folder_pictures.bytes("f1").as_deref(), Some(&red[..]));
+        assert_eq!(std::fs::read(&file).unwrap(), red);
+        let _ = std::fs::remove_dir_all(app.dirs.folder_pictures_dir());
     }
 
     /// A playlist shared by invitation takes songs once Spotify's rootlist

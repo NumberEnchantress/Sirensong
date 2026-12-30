@@ -9,7 +9,7 @@ use image::{ImageDecoder, ImageFormat, ImageReader};
 
 /// Spotify limits the complete Base64 request body to 256 KB.
 pub const MAX_PAYLOAD: usize = 256_000;
-const MAX_FILE: usize = 20 * 1024 * 1024;
+pub(crate) const MAX_FILE: usize = 20 * 1024 * 1024;
 
 #[derive(Clone, Debug)]
 pub struct Cover {

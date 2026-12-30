@@ -282,8 +282,33 @@ fn paint_cover_url(
     true
 }
 
+/// How [`paint_picture`] cuts a picture to its corners.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum PictureShape {
+    /// A rectangle with corners of this radius, as egui draws them.
+    Rounded(u8),
+    /// A circle of this radius, larger than egui's corners reach.
+    Circle(f32),
+}
+
+/// The shape a picture of `size` with corners of `corner` is drawn as: a
+/// circle only when the corners meet, so a rounded square on a zoomed map,
+/// whose corners egui can't make as round as asked, keeps its square
+/// shape with corners as round as egui makes them, as a cover's does.
+pub(crate) fn picture_shape(size: Vec2, corner: f32) -> PictureShape {
+    let half = size.x.min(size.y) / 2.0;
+    let corner = corner.clamp(0.0, half.max(0.0));
+    if corner <= f32::from(u8::MAX) / 2.0 {
+        PictureShape::Rounded(corner.round() as u8)
+    } else if corner >= half - 0.5 {
+        PictureShape::Circle(corner)
+    } else {
+        PictureShape::Rounded(corner.min(127.0) as u8)
+    }
+}
+
 /// Paints the picture at `uri`, one whose bytes the app holds (a folder's,
-/// round 180), cropped to fill `rect` with corners of `corner`, a circle
+/// round 182), cropped to fill `rect` with corners of `corner`, a circle
 /// when that is half its side, and `opacity` of it showing. False until
 /// egui holds its texture, so the caller can draw what it would have.
 pub(crate) fn paint_picture(
@@ -304,18 +329,20 @@ pub(crate) fn paint_picture(
     crate::images::forget_decoded(painter.ctx(), uri);
     let uv = cover_uv(texture.size, rect);
     let tint = Color32::WHITE.gamma_multiply(opacity.clamp(0.0, 1.0));
-    let corner = corner.clamp(0.0, rect.width().min(rect.height()) / 2.0);
-    if corner <= f32::from(u8::MAX) / 2.0 {
-        painter.add(
-            egui::epaint::RectShape::filled(rect, CornerRadius::same(corner.round() as u8), tint)
-                .with_texture(texture.id, uv),
-        );
-        return true;
-    }
-    // Corners too round for egui's rectangles: a large map circle, drawn as
-    // a fan of triangles about its centre, as fine as it is large.
+    let radius = match picture_shape(rect.size(), corner) {
+        PictureShape::Rounded(corner) => {
+            painter.add(
+                egui::epaint::RectShape::filled(rect, CornerRadius::same(corner), tint)
+                    .with_texture(texture.id, uv),
+            );
+            return true;
+        }
+        PictureShape::Circle(radius) => radius,
+    };
+    // A circle too large for egui's rectangles' corners: a large map
+    // circle, drawn as a fan of triangles about its centre, as fine as it
+    // is large.
     let center = rect.center();
-    let radius = corner;
     let steps = ((radius * 0.5) as usize).clamp(48, 256);
     let mut mesh = egui::Mesh::with_texture(texture.id);
     let uv_at = |point: egui::Pos2| {
@@ -5129,6 +5156,25 @@ mod tests {
     use crate::model::{Action, Page};
     use crate::paths::AppDirs;
     use crate::settings::Settings;
+
+    /// A folder's picture is a circle only when its corners meet: a
+    /// rounded square on a zoomed map, its corners past what egui draws,
+    /// stays a rounded square (round 182).
+    #[test]
+    fn a_picture_is_a_circle_only_when_its_corners_meet() {
+        use PictureShape::{Circle, Rounded};
+        assert_eq!(picture_shape(Vec2::splat(40.0), 6.0), Rounded(6));
+        assert_eq!(picture_shape(Vec2::splat(40.0), 20.0), Rounded(20));
+        assert_eq!(picture_shape(Vec2::splat(40.0), 90.0), Rounded(20));
+        // At zoom: a rounded node of 1000 pixels with corners of 150.
+        assert_eq!(picture_shape(Vec2::splat(1000.0), 150.0), Rounded(127));
+        assert_eq!(picture_shape(Vec2::splat(1000.0), 499.0), Rounded(127));
+        // A circle of the same size.
+        assert_eq!(picture_shape(Vec2::splat(1000.0), 500.0), Circle(500.0));
+        assert_eq!(picture_shape(Vec2::splat(1000.0), 499.6), Circle(499.6));
+        assert_eq!(picture_shape(vec2(1000.0, 600.0), 900.0), Circle(300.0));
+        assert_eq!(picture_shape(Vec2::ZERO, 10.0), Rounded(0));
+    }
 
     fn checks_opened(liked: bool) -> PlaylistChecks {
         PlaylistChecks {

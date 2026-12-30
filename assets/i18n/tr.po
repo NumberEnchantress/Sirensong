@@ -7723,3 +7723,8 @@ msgstr "Bu resim kullanılamadı. JPEG veya PNG bir resim seç."
 #: src/app.rs:21543
 msgid "Choose a picture for the folder"
 msgstr "Klasör için bir resim seç"
+
+#. In the file chooser Picture… opens, the name of the kind of file it shows.
+#: src/app.rs:21555
+msgid "JPEG or PNG image"
+msgstr "JPEG veya PNG resmi"

@@ -7740,3 +7740,8 @@ msgstr "Impossibile usare quell'immagine. Scegli un'immagine JPEG o PNG."
 #: src/app.rs:21543
 msgid "Choose a picture for the folder"
 msgstr "Scegli un'immagine per la cartella"
+
+#. In the file chooser Picture… opens, the name of the kind of file it shows.
+#: src/app.rs:21555
+msgid "JPEG or PNG image"
+msgstr "Immagine JPEG o PNG"

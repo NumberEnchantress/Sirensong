@@ -334,7 +334,7 @@ impl AppDirs {
         self.state.join("recycle-bin")
     }
 
-    /// Pictures given to folders, one PNG a folder by its id (round 180).
+    /// Pictures given to folders, one PNG a folder by its id (round 182).
     /// State, not cache: they are the user's own and must not be cleared.
     pub fn folder_pictures_dir(&self) -> PathBuf {
         self.state.join("folder-pictures")

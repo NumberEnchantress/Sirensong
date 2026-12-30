@@ -20,7 +20,7 @@ use crate::theme::{self, Icon};
 /// The space kept between neighbours, a grown node's too.
 const GAP: f32 = 8.0;
 /// How much of a folder's picture shows in its circle in Circles, under
-/// what it holds (round 180).
+/// what it holds (round 182).
 const PICTURE_IN_CIRCLE: f32 = 0.45;
 /// The least radius a hovered node grows to on screen.
 const GROWN: f32 = 26.0;
@@ -2963,7 +2963,7 @@ fn draw_map(app: &mut App, ui: &mut egui::Ui, side: bool, pick: Option<Pick<'_>>
     // of a colour wheel; in circles, the folder's own circle.
     let bands = app.settings.home.map_folder_bands && !relating;
     let colour_of = |node: &Node| tint_colour(node.tint, &palette).filter(|_| bands);
-    // Folders' pictures (round 180), by folder id.
+    // Folders' pictures (round 182), by folder id.
     let pictures = app.folder_pictures.uris();
     let mut folder_bands: Vec<Band> = Vec::new();
     let hub = screen(root_at);

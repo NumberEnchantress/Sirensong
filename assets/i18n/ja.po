@@ -7696,3 +7696,8 @@ msgstr "その画像は使用できませんでした。JPEG または PNG の�
 #: src/app.rs:21543
 msgid "Choose a picture for the folder"
 msgstr "フォルダの画像を選択"
+
+#. In the file chooser Picture… opens, the name of the kind of file it shows.
+#: src/app.rs:21555
+msgid "JPEG or PNG image"
+msgstr "JPEG または PNG 画像"

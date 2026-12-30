@@ -3488,7 +3488,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                             );
                         }
                         // The folder's picture in the icon's place, if it
-                        // has one (round 180).
+                        // has one (round 182).
                         let slot = Rect::from_center_size(
                             pos2(left + 30.0, rect.center().y),
                             Vec2::splat(20.0),
@@ -4005,7 +4005,7 @@ fn library_grid(
                             )
                         {
                             // The folder's picture fills the card (round
-                            // 180), and its colour, if it has one, is a bar
+                            // 182), and its colour, if it has one, is a bar
                             // at the edge, as a playlist's is.
                             if let Some(colour) = colours.get(folder_id).copied() {
                                 ui.painter().rect_filled(
@@ -4369,13 +4369,14 @@ fn entry_menu(
     }
 }
 
-/// Picture… and, when the folder has one, Remove picture (round 180). A
+/// Picture… and, when the folder has one, Remove picture (round 182). A
 /// picture is the user's own and stays on this computer, so these show
 /// whether or not the tree may change. A phone has no file chooser, so
-/// Picture… is not offered there; a picture set elsewhere still shows.
+/// Picture… is not offered there; a picture set elsewhere still shows. Nor
+/// is it for a folder whose id is too long to name a picture's file.
 fn picture_menu(app: &mut App, ui: &mut egui::Ui, folder: &str) {
     let palette = app.palette;
-    if !cfg!(target_os = "android") {
+    if !cfg!(target_os = "android") && crate::folder_pictures::file_name(folder).is_some() {
         // Translators: In a folder's menu: opens a file chooser to give the
         // folder a picture of the user's own, kept on this computer.
         let label = gettext(app.locale, "Picture…");

@@ -14228,7 +14228,7 @@ mod tests {
         found
     }
 
-    /// Folder pictures (round 180): a folder's menu offers Picture…, and
+    /// Folder pictures (round 182): a folder's menu offers Picture…, and
     /// Remove picture once it has one, whether or not the tree may change.
     /// The picture shows in the icon's place in the list, fills the card in
     /// the grid, takes the node's shape in Tree and lies in the circle in
@@ -16919,7 +16919,7 @@ mod tests {
         }
     }
 
-    /// SHOT_DUMP=dir: pictures of folder pictures (round 180), dark, from the
+    /// SHOT_DUMP=dir: pictures of folder pictures (round 182), dark, from the
     /// demo's own library at her window (1920 by 1040 pixels at zoom 0.8):
     /// the side Library as a list, a grid, Tree and Circles (Home's map
     /// beside it the same), before and after the folder Focus is given a

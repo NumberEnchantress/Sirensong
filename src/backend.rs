@@ -1030,7 +1030,7 @@ pub enum Command {
             std::pin::Pin<Box<dyn std::future::Future<Output = Option<rfd::FileHandle>> + Send>>,
     },
     /// Read and prepare the picture picked for a folder, off the UI thread
-    /// (round 180). Nothing leaves the computer.
+    /// (round 182). Nothing leaves the computer.
     ChooseFolderPicture {
         folder: String,
         selected:
@@ -2047,18 +2047,18 @@ impl Backend {
 
     /// Construct the dialog that picks a folder's picture on the UI thread,
     /// like the cover's. Not offered on a phone, which has no dialog; never
-    /// opened by tests.
-    pub fn choose_folder_picture(&self, folder: String, title: String) {
+    /// opened by tests. `kind` names the files it shows.
+    pub fn choose_folder_picture(&self, folder: String, title: String, kind: String) {
         // A test answers as if the chooser was cancelled.
         #[cfg(test)]
         let selected = {
-            let _ = title;
+            let _ = (title, kind);
             std::future::ready(None)
         };
         #[cfg(not(test))]
         let selected = rfd::AsyncFileDialog::new()
             .set_title(title)
-            .add_filter("JPEG or PNG image", &["jpg", "jpeg", "png"])
+            .add_filter(kind, &["jpg", "jpeg", "png"])
             .pick_file();
         self.send(Command::ChooseFolderPicture {
             folder,

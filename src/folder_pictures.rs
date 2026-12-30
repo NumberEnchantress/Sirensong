@@ -1,4 +1,4 @@
-//! Pictures given to folders (round 180): copied from a file the user
+//! Pictures given to folders (round 182): copied from a file the user
 //! picks, bounded to [`SIDE`] pixels and kept as PNG in the state folder,
 //! `folder-pictures/<folder id>.png`, on this computer only. Nothing here
 //! is ever sent anywhere.
@@ -10,8 +10,10 @@
 //! it back, and goes once none can. Nothing is kept aside from an earlier
 //! run, as Undo starts empty.
 //!
-//! The disk is written in order on a thread of its own, never the UI's;
-//! what is drawn is held here, so a change shows at once.
+//! The disk is written in order on a thread of its own, never the UI's,
+//! which a quit waits for a little; a folder's file is only ever replaced
+//! whole, so a quit part way leaves its old picture or its new one. What is
+//! drawn is held here, so a change shows at once.
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -46,17 +48,55 @@ pub fn read(path: &Path) -> Result<Vec<u8>, String> {
     prepare(&crate::playlist_cover::read_bytes(path)?)
 }
 
-/// The file name a folder's picture is kept under: the id itself when it
-/// is plain lower-case letters, digits, `-` and `_` (as Spotify's are),
-/// otherwise `~` and its bytes in hex, so no id can reach outside the
-/// folder or meet another on a disk that ignores case.
-pub fn file_name(folder: &str) -> Option<String> {
-    if folder.is_empty() || folder.len() > 100 {
+/// A picture read back from the disk, to draw: as it is when it is a PNG
+/// no larger than [`prepare`] makes, otherwise prepared again within the
+/// same bounds as a file picked (20 MB, 8192 pixels a side), so a file
+/// put there by hand never makes egui decode without bounds. `None` when
+/// it is no picture or can't be read.
+fn usable(path: &Path) -> Option<Arc<[u8]>> {
+    let bytes = crate::playlist_cover::read_bytes(path).ok()?;
+    if bytes.is_empty() || bytes.len() > crate::playlist_cover::MAX_FILE {
         return None;
     }
-    let plain = folder.bytes().all(|byte| {
-        byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'_')
-    });
+    let small = image::guess_format(&bytes).ok() == Some(ImageFormat::Png)
+        && image::ImageReader::with_format(std::io::Cursor::new(&bytes), ImageFormat::Png)
+            .into_dimensions()
+            .is_ok_and(|(width, height)| width <= SIDE && height <= SIDE);
+    if small {
+        return Some(Arc::from(bytes));
+    }
+    prepare(&bytes).ok().map(Arc::from)
+}
+
+/// The longest folder id a picture can be kept for, in bytes: in hex it
+/// still fits a file name on every disk.
+pub const LONGEST_ID: usize = 100;
+
+/// Whether Windows keeps `stem` for a device, whatever follows it after a
+/// dot: `con`, `prn`, `aux`, `nul`, `com0`–`com9` and `lpt0`–`lpt9`, in
+/// any case.
+fn reserved(stem: &str) -> bool {
+    let stem = stem.split('.').next().unwrap_or(stem).to_ascii_lowercase();
+    match stem.as_bytes() {
+        b"con" | b"prn" | b"aux" | b"nul" => true,
+        [b'c', b'o', b'm', digit] | [b'l', b'p', b't', digit] => digit.is_ascii_digit(),
+        _ => false,
+    }
+}
+
+/// The file name a folder's picture is kept under: the id itself when it
+/// is plain lower-case letters, digits, `-` and `_` (as Spotify's are) and
+/// no name Windows keeps for a device, otherwise `~` and its bytes in hex,
+/// so no id can reach outside the folder or meet another on a disk that
+/// ignores case. `None` for an id longer than [`LONGEST_ID`].
+pub fn file_name(folder: &str) -> Option<String> {
+    if folder.is_empty() || folder.len() > LONGEST_ID {
+        return None;
+    }
+    let plain = !reserved(folder)
+        && folder.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'_')
+        });
     let stem = if plain {
         folder.to_string()
     } else {
@@ -85,6 +125,27 @@ fn folder_of(name: &str) -> Option<String> {
     (file_name(&folder).as_deref() == Some(name)).then_some(folder)
 }
 
+/// Whether `name` is what `fastframe_file::write` writes a picture into
+/// before it takes the picture's place, `.<file name>.<process>.<count>.tmp`:
+/// left behind only by a run that ended part way.
+fn unfinished_write(name: &str) -> bool {
+    let Some(rest) = name
+        .strip_prefix('.')
+        .and_then(|rest| rest.strip_suffix(".tmp"))
+    else {
+        return false;
+    };
+    let mut parts = rest.rsplitn(3, '.');
+    let (Some(count), Some(process), Some(picture)) = (parts.next(), parts.next(), parts.next())
+    else {
+        return false;
+    };
+    [count, process]
+        .iter()
+        .all(|number| !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit()))
+        && folder_of(picture).is_some()
+}
+
 /// A picture as it is drawn.
 #[derive(Clone)]
 struct Shown {
@@ -94,13 +155,19 @@ struct Shown {
 
 /// What the disk's thread is asked to do, in order.
 enum Job {
+    /// Replaces a file whole: a quit part way leaves the old one.
     Write(PathBuf, Arc<[u8]>),
+    /// Copies a file, if it is there, to the second path; with none there,
+    /// nothing is left at the second path either. The first stays as it
+    /// is, so a quit before what follows still finds it.
+    Copy(PathBuf, PathBuf),
     /// Moves a file, if it is there, replacing what is at the second path.
     Move(PathBuf, PathBuf),
     Remove(PathBuf),
     RemoveAll(PathBuf),
     /// Copies a picture kept aside back to its folder's file and reads it
-    /// for drawing.
+    /// for drawing; with none to read there, the folder's file goes and it
+    /// is drawn with none.
     Restore {
         from: PathBuf,
         to: PathBuf,
@@ -123,6 +190,9 @@ struct Restored {
 pub struct Pictures {
     dir: PathBuf,
     shown: HashMap<String, Shown>,
+    /// Each shown picture's URI by folder id, for the views: kept up as
+    /// pictures change, so a frame only takes another hold of it.
+    uris: Arc<HashMap<String, String>>,
     /// The newest change to each folder's picture, so a picture read back
     /// for an earlier one never covers a later one.
     tokens: HashMap<String, u64>,
@@ -134,8 +204,13 @@ pub struct Pictures {
     stale: Vec<String>,
     jobs: Option<mpsc::Sender<Job>>,
     restored: Option<mpsc::Receiver<Restored>>,
+    /// The disk's thread, waited for a little when the pictures go.
+    writer: Option<std::thread::JoinHandle<()>>,
     waker: crate::backend::Waker,
 }
+
+/// How long a quit waits for the pictures still being written.
+const QUIT_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// A change of a folder's picture: the numbers of the files kept aside
 /// with what it had before and after, `None` for none.
@@ -148,37 +223,49 @@ pub struct Change {
 
 impl Pictures {
     /// The pictures kept in `dir`, read now. What an earlier run kept
-    /// aside for its Undo goes.
+    /// aside for its Undo goes, and so does any picture it was part way
+    /// through writing when it ended.
     pub fn load(dir: PathBuf, waker: &crate::backend::Waker) -> Self {
         let mut pictures = Self {
             dir,
             shown: HashMap::new(),
+            uris: Arc::default(),
             tokens: HashMap::new(),
             next: 0,
             kept: BTreeSet::new(),
             stale: Vec::new(),
             jobs: None,
             restored: None,
+            writer: None,
             waker: waker.clone(),
         };
+        let mut unfinished = Vec::new();
         for entry in std::fs::read_dir(&pictures.dir)
             .into_iter()
             .flatten()
             .flatten()
         {
             let name = entry.file_name();
-            let Some(folder) = name.to_str().and_then(folder_of) else {
+            let Some(name) = name.to_str() else {
                 continue;
             };
             if !entry.file_type().is_ok_and(|kind| kind.is_file()) {
                 continue;
             }
-            match std::fs::read(entry.path()) {
-                Ok(bytes) if !bytes.is_empty() => {
-                    pictures.show(&folder, Arc::from(bytes));
-                }
-                _ => log::debug!("a folder's picture could not be read"),
+            if unfinished_write(name) {
+                unfinished.push(entry.path());
+                continue;
             }
+            let Some(folder) = folder_of(name) else {
+                continue;
+            };
+            match usable(&entry.path()) {
+                Some(bytes) => pictures.show(&folder, bytes),
+                None => log::debug!("a folder's picture could not be read"),
+            }
+        }
+        for path in unfinished {
+            pictures.send(Job::Remove(path));
         }
         let kept = pictures.kept_dir();
         if kept.exists() {
@@ -209,11 +296,8 @@ impl Pictures {
     }
 
     /// Every folder's picture's URI, by folder id, for a view to draw.
-    pub fn uris(&self) -> HashMap<String, String> {
-        self.shown
-            .iter()
-            .map(|(folder, shown)| (folder.clone(), shown.uri.clone()))
-            .collect()
+    pub fn uris(&self) -> Arc<HashMap<String, String>> {
+        self.uris.clone()
     }
 
     fn number(&mut self) -> u64 {
@@ -224,6 +308,7 @@ impl Pictures {
     /// Draws `bytes` as the folder's picture from the next frame.
     fn show(&mut self, folder: &str, bytes: Arc<[u8]>) {
         let uri = format!("{SCHEME}{}.png", self.number());
+        Arc::make_mut(&mut self.uris).insert(folder.to_string(), uri.clone());
         if let Some(old) = self.shown.insert(folder.to_string(), Shown { uri, bytes }) {
             self.stale.push(old.uri);
         }
@@ -231,6 +316,7 @@ impl Pictures {
 
     fn hide(&mut self, folder: &str) {
         if let Some(old) = self.shown.remove(folder) {
+            Arc::make_mut(&mut self.uris).remove(folder);
             self.stale.push(old.uri);
         }
     }
@@ -251,8 +337,9 @@ impl Pictures {
             let spawned = std::thread::Builder::new()
                 .name("folder-pictures".into())
                 .spawn(move || work(&queue, &answers, &waker));
-            if spawned.is_err() {
-                log::warn!("could not start the folder pictures' writer");
+            match spawned {
+                Ok(writer) => self.writer = Some(writer),
+                Err(_) => log::warn!("could not start the folder pictures' writer"),
             }
             self.restored = Some(restored);
             jobs
@@ -261,12 +348,18 @@ impl Pictures {
     }
 
     /// Makes `bytes`, a PNG from [`prepare`], the folder's picture. The
-    /// change, to keep for Undo, unless the folder's id can't name a file.
+    /// change, to keep for Undo, unless the folder's id can't name a file
+    /// (see [`file_name`]).
     pub fn set(&mut self, folder: &str, bytes: Vec<u8>) -> Option<Change> {
         let file = self.file(folder)?;
         let bytes: Arc<[u8]> = Arc::from(bytes);
         self.touch(folder);
-        let before = self.keep_aside(folder, &file);
+        // Whatever the file holds when the disk comes to it, even a picture
+        // still being read back for Undo, is copied aside first; the file
+        // itself is only ever replaced whole.
+        let before = self.number();
+        self.kept.insert(before);
+        self.send(Job::Copy(file.clone(), self.kept_file(before)));
         let after = self.number();
         self.kept.insert(after);
         self.send(Job::Write(self.kept_file(after), bytes.clone()));
@@ -274,7 +367,7 @@ impl Pictures {
         self.show(folder, bytes);
         Some(Change {
             folder: folder.to_string(),
-            before,
+            before: Some(before),
             after: Some(after),
         })
     }
@@ -285,29 +378,20 @@ impl Pictures {
         let file = self.file(folder)?;
         self.has(folder).then_some(())?;
         self.touch(folder);
-        let before = self.keep_aside(folder, &file);
+        let before = self.number();
+        self.kept.insert(before);
+        self.send(Job::Move(file, self.kept_file(before)));
         self.hide(folder);
         Some(Change {
             folder: folder.to_string(),
-            before,
+            before: Some(before),
             after: None,
         })
     }
 
-    /// Moves the folder's picture file aside, if it has one, and gives its
-    /// number there.
-    fn keep_aside(&mut self, folder: &str, file: &Path) -> Option<u64> {
-        if !self.has(folder) {
-            return None;
-        }
-        let number = self.number();
-        self.kept.insert(number);
-        self.send(Job::Move(file.to_path_buf(), self.kept_file(number)));
-        Some(number)
-    }
-
     /// Gives the folder the picture kept aside as `kept`, or none: Undo or
-    /// Redo of a [`Change`]. The picture shows once it is read back.
+    /// Redo of a [`Change`]. The picture shows once it is read back; if
+    /// nothing can be read there, the folder has none.
     pub fn restore(&mut self, folder: &str, kept: Option<u64>) {
         let Some(file) = self.file(folder) else {
             return;
@@ -327,10 +411,16 @@ impl Pictures {
         }
     }
 
-    /// Lets go of the files kept aside that no step in `wanted` can bring
-    /// back any more.
-    pub fn keep_only(&mut self, wanted: &BTreeSet<u64>) {
-        let gone: Vec<u64> = self.kept.difference(wanted).copied().collect();
+    /// Lets go of the files kept aside that no step can bring back any
+    /// more: those `wanted` says no to.
+    pub fn keep_only(&mut self, wanted: impl Fn(u64) -> bool) {
+        // Nothing is gathered while every file is still wanted.
+        let gone: Vec<u64> = self
+            .kept
+            .iter()
+            .copied()
+            .filter(|number| !wanted(*number))
+            .collect();
         for number in gone {
             self.kept.remove(&number);
             let file = self.kept_file(number);
@@ -368,6 +458,25 @@ impl Pictures {
         }
     }
 
+    /// Ends the disk's thread once it has done what it was given, waiting
+    /// no longer than `wait`: at quit, so a picture being written is
+    /// written. A change after this starts it again.
+    pub fn finish(&mut self, wait: std::time::Duration) {
+        self.jobs = None;
+        let Some(writer) = self.writer.take() else {
+            return;
+        };
+        let until = std::time::Instant::now() + wait;
+        while !writer.is_finished() {
+            if std::time::Instant::now() >= until {
+                log::warn!("folder pictures were still being written at quit");
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let _ = writer.join();
+    }
+
     /// Waits until the disk holds every change made so far.
     #[cfg(test)]
     pub fn flush(&mut self) {
@@ -392,60 +501,95 @@ impl Pictures {
     pub fn dir(&self) -> &Path {
         &self.dir
     }
+
+    /// From now on the jobs wait in the queue returned, for a test to do
+    /// one at a time with [`run`].
+    #[cfg(test)]
+    fn hold_jobs(&mut self) -> mpsc::Receiver<Job> {
+        let (jobs, queue) = mpsc::channel();
+        self.jobs = Some(jobs);
+        queue
+    }
+}
+
+impl Drop for Pictures {
+    fn drop(&mut self) {
+        self.finish(QUIT_WAIT);
+    }
 }
 
 /// The disk's thread: does each job in turn until the pictures are dropped.
-/// Paths are never logged.
 fn work(
     queue: &mpsc::Receiver<Job>,
     answers: &mpsc::Sender<Restored>,
     waker: &crate::backend::Waker,
 ) {
     for job in queue {
-        match job {
-            Job::Write(path, bytes) => {
-                if fastframe_file::write(&path, &bytes[..]).is_err() {
-                    log::warn!("a folder's picture could not be written");
+        run(job, answers, waker);
+    }
+}
+
+/// Does one job on the disk. Paths are never logged.
+fn run(job: Job, answers: &mpsc::Sender<Restored>, waker: &crate::backend::Waker) {
+    match job {
+        Job::Write(path, bytes) => {
+            if fastframe_file::write(&path, &bytes[..]).is_err() {
+                log::warn!("a folder's picture could not be written");
+            }
+        }
+        Job::Copy(from, to) => {
+            if let Some(parent) = to.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let _ = std::fs::remove_file(&to);
+            if from.exists() && std::fs::copy(&from, &to).is_err() {
+                log::warn!("a folder's picture could not be kept aside");
+            }
+        }
+        Job::Move(from, to) => {
+            if let Some(parent) = to.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let _ = std::fs::remove_file(&to);
+            if from.exists() && std::fs::rename(&from, &to).is_err() {
+                log::warn!("a folder's picture could not be kept aside");
+            }
+        }
+        Job::Remove(path) => {
+            let _ = std::fs::remove_file(path);
+        }
+        Job::RemoveAll(path) => {
+            let _ = std::fs::remove_dir_all(path);
+        }
+        Job::Restore {
+            from,
+            to,
+            folder,
+            token,
+        } => {
+            let bytes = usable(&from);
+            match &bytes {
+                Some(bytes) => {
+                    if fastframe_file::write(&to, &bytes[..]).is_err() {
+                        log::warn!("a folder's picture could not be written");
+                    }
+                }
+                // Nothing to bring back: the folder has no picture, now
+                // and at the next start.
+                None => {
+                    let _ = std::fs::remove_file(&to);
                 }
             }
-            Job::Move(from, to) => {
-                if let Some(parent) = to.parent() {
-                    let _ = std::fs::create_dir_all(parent);
-                }
-                let _ = std::fs::remove_file(&to);
-                if from.exists() && std::fs::rename(&from, &to).is_err() {
-                    log::warn!("a folder's picture could not be kept aside");
-                }
-            }
-            Job::Remove(path) => {
-                let _ = std::fs::remove_file(path);
-            }
-            Job::RemoveAll(path) => {
-                let _ = std::fs::remove_dir_all(path);
-            }
-            Job::Restore {
-                from,
-                to,
+            let _ = answers.send(Restored {
                 folder,
                 token,
-            } => {
-                let bytes = std::fs::read(&from).ok().filter(|bytes| !bytes.is_empty());
-                if let Some(bytes) = &bytes
-                    && fastframe_file::write(&to, bytes).is_err()
-                {
-                    log::warn!("a folder's picture could not be written");
-                }
-                let _ = answers.send(Restored {
-                    folder,
-                    token,
-                    bytes: bytes.map(Arc::from),
-                });
-                waker.wake();
-            }
-            #[cfg(test)]
-            Job::Flush(done) => {
-                let _ = done.send(());
-            }
+                bytes,
+            });
+            waker.wake();
+        }
+        #[cfg(test)]
+        Job::Flush(done) => {
+            let _ = done.send(());
         }
     }
 }
@@ -510,6 +654,36 @@ mod tests {
         ] {
             assert_eq!(folder_of(other), None, "{other}");
         }
+        // A write a run ended part way through is known by its name.
+        assert!(unfinished_write(".f1.png.4242.7.tmp"));
+        assert!(unfinished_write(".~4131.png.1.0.tmp"));
+        for other in [
+            ".f1.png.tmp",
+            ".F1.png.1.2.tmp",
+            ".f1.png.x.2.tmp",
+            "f1.png.1.2.tmp",
+        ] {
+            assert!(!unfinished_write(other), "{other}");
+        }
+    }
+
+    /// Names Windows keeps for devices, which no file can have whatever
+    /// follows the dot, are kept in hex like any other odd id.
+    #[test]
+    fn device_names_are_never_file_names() {
+        for device in [
+            "con", "prn", "aux", "nul", "com1", "com9", "com0", "lpt1", "lpt9",
+        ] {
+            let name = file_name(device).unwrap();
+            assert!(name.starts_with('~'), "{device} -> {name}");
+            assert_eq!(folder_of(&name).as_deref(), Some(device));
+            assert_eq!(folder_of(&format!("{device}.png")), None);
+        }
+        assert_eq!(file_name("con").as_deref(), Some("~636f6e.png"));
+        assert!(reserved("CON") && reserved("Nul.txt") && reserved("com3.png"));
+        for plain in ["cons", "com10", "lpt", "comx", "icon", "f1"] {
+            assert_eq!(file_name(plain), Some(format!("{plain}.png")), "{plain}");
+        }
     }
 
     #[test]
@@ -520,12 +694,14 @@ mod tests {
         let red = prepare(&png(8, 8, [255, 0, 0])).unwrap();
         let blue = prepare(&png(8, 8, [0, 0, 255])).unwrap();
         let first = pictures.set("f1", red.clone()).unwrap();
-        assert_eq!(first.before, None);
         let second = pictures.set("f1", blue.clone()).unwrap();
-        assert!(second.before.is_some());
         pictures.flush();
         assert_eq!(std::fs::read(dir.join("f1.png")).unwrap(), blue);
-        assert_eq!(pictures.kept().len(), 3);
+        // Before the first there was nothing to copy aside.
+        let aside = |number: Option<u64>| dir.join("kept").join(format!("{}.png", number.unwrap()));
+        assert!(!aside(first.before).exists());
+        assert_eq!(std::fs::read(aside(second.before)).unwrap(), red);
+        assert_eq!(pictures.kept().len(), 4);
 
         // Undo of the second brings the red one back, from the file aside.
         pictures.restore("f1", second.before);
@@ -564,7 +740,7 @@ mod tests {
         let after = change.after.unwrap();
         pictures.flush();
         assert!(dir.join("kept").join(format!("{after}.png")).exists());
-        pictures.keep_only(&BTreeSet::new());
+        pictures.keep_only(|_| false);
         pictures.flush();
         assert!(!pictures.keeps_any());
         assert!(!dir.join("kept").join(format!("{after}.png")).exists());
@@ -589,6 +765,149 @@ mod tests {
         pictures.frame(&egui::Context::default());
         assert_eq!(pictures.bytes("f1").as_deref(), Some(&green[..]));
         assert_eq!(std::fs::read(dir.join("f1.png")).unwrap(), green);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A quit at any point of setting a picture leaves the folder's file
+    /// whole, the old picture or the new, and a later run shows it.
+    #[test]
+    fn a_quit_while_a_picture_is_written_keeps_the_old_one() {
+        let dir = temp("quit");
+        let waker = crate::backend::Waker::default();
+        let file = dir.join("f1.png");
+        let red = prepare(&png(4, 4, [255, 0, 0])).unwrap();
+        let blue = prepare(&png(4, 4, [0, 0, 255])).unwrap();
+        let mut pictures = Pictures::load(dir.clone(), &waker);
+        pictures.set("f1", red.clone());
+        pictures.flush();
+        let queue = pictures.hold_jobs();
+        pictures.set("f1", blue.clone());
+        let (answers, _restored) = mpsc::channel();
+        let jobs: Vec<Job> = queue.try_iter().collect();
+        assert!(jobs.len() >= 2);
+        for (done, job) in jobs.into_iter().enumerate() {
+            let on_disk = std::fs::read(&file).unwrap();
+            assert!(on_disk == red || on_disk == blue, "after {done} jobs");
+            // A run starting now, as after a quit here.
+            let mut next = Pictures::load(dir.clone(), &waker);
+            let shown = next.bytes("f1").unwrap();
+            assert!(
+                shown[..] == red[..] || shown[..] == blue[..],
+                "after {done} jobs"
+            );
+            next.finish(QUIT_WAIT);
+            drop(next);
+            run(job, &answers, &waker);
+        }
+        assert_eq!(std::fs::read(&file).unwrap(), blue);
+        drop(pictures);
+
+        // Dropped at quit, the writer finishes what it was given first.
+        let mut pictures = Pictures::load(dir.clone(), &waker);
+        pictures.set("f1", red.clone());
+        drop(pictures);
+        assert_eq!(std::fs::read(&file).unwrap(), red);
+
+        // A write a run ended part way through goes at the next start.
+        let left = dir.join(".f1.png.1.2.tmp");
+        std::fs::write(&left, b"half").unwrap();
+        let mut again = Pictures::load(dir.clone(), &waker);
+        again.flush();
+        assert!(!left.exists());
+        assert_eq!(again.bytes("f1").as_deref(), Some(&red[..]));
+        drop(again);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Undo with nothing to read aside takes the folder's picture away,
+    /// for this run and the next.
+    #[test]
+    fn a_restore_with_nothing_aside_leaves_no_picture() {
+        let dir = temp("unreadable");
+        let waker = crate::backend::Waker::default();
+        let file = dir.join("f1.png");
+        let ctx = egui::Context::default();
+        let mut pictures = Pictures::load(dir.clone(), &waker);
+        let first = pictures
+            .set("f1", prepare(&png(4, 4, [1, 2, 3])).unwrap())
+            .unwrap();
+        let second = pictures
+            .set("f1", prepare(&png(4, 4, [3, 2, 1])).unwrap())
+            .unwrap();
+        pictures.flush();
+        // What was kept aside is spoilt.
+        let aside = dir
+            .join("kept")
+            .join(format!("{}.png", second.before.unwrap()));
+        std::fs::write(&aside, b"not a picture").unwrap();
+        pictures.restore("f1", second.before);
+        pictures.flush();
+        pictures.frame(&ctx);
+        assert!(!pictures.has("f1"));
+        assert!(!file.exists());
+        // Undo of the first set, with nothing there before it, likewise.
+        pictures.restore("f1", second.after);
+        pictures.flush();
+        pictures.frame(&ctx);
+        assert!(pictures.has("f1"));
+        pictures.restore("f1", first.before);
+        pictures.flush();
+        pictures.frame(&ctx);
+        assert!(!pictures.has("f1"));
+        assert!(!file.exists());
+        drop(pictures);
+        assert!(!Pictures::load(dir.clone(), &waker).has("f1"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A picture set while Undo is still reading one back is set over
+    /// that one, so its own Undo brings that one back, not none.
+    #[test]
+    fn a_picture_set_during_a_read_back_keeps_that_one_for_undo() {
+        let dir = temp("inflight");
+        let waker = crate::backend::Waker::default();
+        let ctx = egui::Context::default();
+        let red = prepare(&png(4, 4, [255, 0, 0])).unwrap();
+        let blue = prepare(&png(4, 4, [0, 0, 255])).unwrap();
+        let mut pictures = Pictures::load(dir.clone(), &waker);
+        pictures.set("f1", red.clone());
+        let removed = pictures.remove("f1").unwrap();
+        pictures.restore("f1", removed.before);
+        assert!(!pictures.has("f1"), "not read back yet");
+        let change = pictures.set("f1", blue.clone()).unwrap();
+        pictures.flush();
+        pictures.frame(&ctx);
+        assert_eq!(pictures.bytes("f1").as_deref(), Some(&blue[..]));
+        pictures.restore("f1", change.before);
+        pictures.flush();
+        pictures.frame(&ctx);
+        assert_eq!(pictures.bytes("f1").as_deref(), Some(&red[..]));
+        assert_eq!(std::fs::read(dir.join("f1.png")).unwrap(), red);
+        drop(pictures);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A file put there by hand that is too large to draw as it is, is
+    /// bounded like a picked one; one that is no picture is not shown.
+    #[test]
+    fn pictures_read_at_start_are_bounded() {
+        let dir = temp("bounded");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("f1.png"), png(1500, 300, [5, 6, 7])).unwrap();
+        std::fs::write(dir.join("f2.png"), b"not a picture").unwrap();
+        std::fs::write(
+            dir.join("f3.png"),
+            vec![0; crate::playlist_cover::MAX_FILE + 1],
+        )
+        .unwrap();
+        let pictures = Pictures::load(dir.clone(), &crate::backend::Waker::default());
+        let big = pictures.bytes("f1").unwrap();
+        let decoded = image::load_from_memory(&big).unwrap();
+        assert_eq!((decoded.width(), decoded.height()), (SIDE, 102));
+        assert!(!pictures.has("f2"));
+        assert!(!pictures.has("f3"));
+        assert_eq!(pictures.uris().len(), 1);
+        drop(pictures);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -1725,7 +1725,7 @@ pub enum Action {
     ChoosePlaylistCover(String),
     UploadPlaylistCover(String),
     /// Picture… in a folder's menu: the file chooser for its picture, by
-    /// folder id (round 180).
+    /// folder id (round 182).
     ChooseFolderPicture(String),
     /// Remove picture in a folder's menu, by folder id.
     RemoveFolderPicture(String),
