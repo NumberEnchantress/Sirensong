@@ -12485,6 +12485,64 @@ mod tests {
         app.backend.shutdown();
     }
 
+    /// On the waveform seek bar too: the marker stands at the line's time
+    /// on it, a drag moves the time and never seeks, and the seek bar's
+    /// hover time never sits on the marker's own.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn the_line_marker_works_on_the_waveform_seek_bar() {
+        use crate::waveform::Mark;
+        let (ctx, mut app, mut time) = timing_app("lyrics-marker-wave", 2);
+        let output = bar_and_pane(&ctx, &mut app, &mut time, vec![]);
+        let plain = marker_at(&output).expect("the marker on the plain seek bar");
+        app.settings.waveform_seek = true;
+        let now = app.now_playing().unwrap();
+        let recorder = &app.winamp.tap.wave;
+        recorder.set_on(true);
+        recorder.mark(Mark::Track {
+            uri: now.uri.clone(),
+            duration_ms: now.duration_ms,
+        });
+        recorder.mark(Mark::At { position_ms: 0 });
+        recorder.record(&vec![0.5; 44_100 * 2], 1.0);
+        for _ in 0..3 {
+            bar_and_pane(&ctx, &mut app, &mut time, vec![]);
+        }
+        assert!(app.seek_wave(&now.uri).is_some(), "the waveform seek bar is drawn");
+        let output = bar_and_pane(&ctx, &mut app, &mut time, vec![]);
+        assert_eq!(painted_count(&output, "0:53.00"), 2, "the marker's and the box's");
+        let bar = bounds_named(&output, "Playback position (%)").expect("the seek bar");
+        let from = marker_at(&output).expect("the marker is on the waveform seek bar");
+        assert!((from.x - plain.x).abs() < 0.5, "where the plain bar has it: {} and {}", from.x, plain.x);
+        // The seek bar's hover time, a whole minute's "m:ss", is drawn away
+        // from the marker, and not just beside it, where it would sit on
+        // the marker's own time: one number there.
+        let hover_times = |output: &egui::FullOutput| {
+            painted_galleys(output)
+                .into_iter()
+                .filter(|(text, _, _)| !text.contains('.') && crate::lyrics_edit::parse_time(text).is_some())
+                .count()
+        };
+        let y = bar.center().y;
+        let mut counts = Vec::new();
+        // Just past the marker's own room, which its time box widens.
+        let marker = bounds_named(&output, "Line's time").unwrap();
+        for x in [10.0, bar.left() + bar.width() * 0.8, marker.right() + 6.0] {
+            let at = egui::pos2(x, if x < bar.left() { 10.0 } else { y });
+            bar_and_pane(&ctx, &mut app, &mut time, vec![egui::Event::PointerMoved(at)]);
+            let output = bar_and_pane(&ctx, &mut app, &mut time, vec![egui::Event::PointerMoved(at)]);
+            counts.push(hover_times(&output));
+        }
+        assert_eq!(counts[1], counts[0] + 1, "away from the marker, the hover time: {counts:?}");
+        assert_eq!(counts[2], counts[0], "beside it, none: {counts:?}");
+        let by = bar.width() * 3_000.0 / now.duration_ms as f32;
+        drag_by(&ctx, &mut app, &mut time, from, egui::vec2(by, 0.0), 3);
+        let moved = crate::lyrics_edit::parse_time(&line_time(&app, 2)).unwrap();
+        assert!(moved > 54_000 && moved < 57_500, "{moved}");
+        assert!(seeks(&app).is_empty(), "a drag of the marker never seeks");
+        app.backend.shutdown();
+    }
+
     /// A drag stops a tenth of a second short of the lines above and below,
     /// and at the song's start and end.
     #[cfg(feature = "demo")]
