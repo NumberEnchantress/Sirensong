@@ -293,6 +293,27 @@ fn page_landing(
     (passed, to, line)
 }
 
+/// Where across the side pane's grip stands, and how big: at the top
+/// centre of `panel`, unless that would stand on the row's arrows or its
+/// buttons at the right (a narrow pane: round 181), then in the middle of
+/// the room between them, as narrow as that asks, its dots whole.
+fn grip_clear_of_row(panel: Rect, free: Option<egui::Rangef>) -> (f32, egui::Vec2) {
+    let centre = panel.center().x;
+    let Some(free) = free.filter(|free| free.span() > 0.0) else {
+        return (centre, GRIP_SIZE);
+    };
+    let half = GRIP_SIZE.x / 2.0;
+    if centre - half >= free.min && centre + half <= free.max {
+        return (centre, GRIP_SIZE);
+    }
+    // A point clear of each.
+    let wide = (free.span() - 2.0).clamp(GRIP_LEAST, GRIP_SIZE.x);
+    (free.center(), vec2(wide, GRIP_SIZE.y))
+}
+
+/// A grip's least width: its dots and a little room.
+const GRIP_LEAST: f32 = 2.0 * GRIP_DOT_STEP.x + 4.0;
+
 /// A grip at the top of each open side panel, and of the page they stand
 /// beside. Drag a panel's to the other half of the window to move it to
 /// that edge, or along its own edge to change the order; drag the page's
@@ -330,12 +351,16 @@ fn side_panel_grips(app: &mut App, ui: &mut egui::Ui) {
     }
     for (panel, rect) in grips {
         let ppp = ctx.pixels_per_point();
+        let (centre, size) = match panel {
+            Some(SidePanel::Library) => grip_clear_of_row(rect, sidebar::side_row_free(&ctx)),
+            _ => (rect.center().x, GRIP_SIZE),
+        };
         let grip = Rect::from_min_size(
             egui::pos2(
-                ((rect.center().x - GRIP_SIZE.x / 2.0) * ppp).round() / ppp,
+                ((centre - size.x / 2.0) * ppp).round() / ppp,
                 ((rect.top() + 1.0) * ppp).round() / ppp,
             ),
-            GRIP_SIZE,
+            size,
         );
         let id = Id::new(("side-panel-grip", panel.map_or("page", SidePanel::id)));
         let mut child = ui.new_child(
@@ -345,7 +370,7 @@ fn side_panel_grips(app: &mut App, ui: &mut egui::Ui) {
         );
         let response = child
             .dnd_drag_source(id, MovingPanel(panel), |ui| {
-                let (rect, response) = ui.allocate_exact_size(GRIP_SIZE, egui::Sense::hover());
+                let (rect, response) = ui.allocate_exact_size(grip.size(), egui::Sense::hover());
                 let colour = if response.hovered() {
                     palette.text
                 } else {

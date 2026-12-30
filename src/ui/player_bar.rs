@@ -350,15 +350,12 @@ fn show_bar(app: &mut App, ui: &mut egui::Ui, fill: Color32) {
                 groups = drawn;
                 groups.sort_by_key(|(group, _)| *group as u8);
             }
-            let painted = groups
-                .into_iter()
-                .filter(|(_, used)| used.is_positive())
-                .map(|(group, used)| (group, used.expand(BOX_MARGIN)))
-                .collect::<Vec<_>>();
+            groups.retain(|(_, used)| used.is_positive());
+            let painted = box_rects(&groups);
             if !painted.is_empty() {
                 let mut mesh = egui::Mesh::default();
-                for (_, rect) in &painted {
-                    mesh.append(soft_box(*rect, fill));
+                for (_, solid, reach) in &painted {
+                    mesh.append(soft_box(*solid, *reach, fill));
                 }
                 ui.painter()
                     .with_clip_rect(behind)
@@ -906,13 +903,60 @@ const BOX_CORNER_STEPS: usize = 4;
 /// Where the boxes painted this frame are kept, for the tests to read.
 const BOXES_ID: &str = "player-bar-boxes";
 
+/// Each group's box, from what it drew: solid [`BOX_MARGIN`] past it, then
+/// fading out over [`BOX_FEATHER`], as `(group, solid, reach)`. Toward
+/// another group's box less than both reaches away, a side reaches only
+/// halfway across the gap between them, solid and fade in the same shares,
+/// so boxes of different groups meet at most, in the middle of the gap the
+/// bar's scale sets between them (round 181: at [`GROUP_GAP`] the margins
+/// overlapped into a darker stripe).
+fn box_rects(groups: &[(Group, Rect)]) -> Vec<(Group, Rect, Rect)> {
+    let whole = BOX_MARGIN + BOX_FEATHER;
+    groups
+        .iter()
+        .map(|&(group, used)| {
+            // Left, right, top, bottom.
+            let mut room = [whole; 4];
+            for &(other, near) in groups {
+                if other == group {
+                    continue;
+                }
+                let across = (near.left() - used.right()).max(used.left() - near.right());
+                let down = (near.top() - used.bottom()).max(used.top() - near.bottom());
+                if across >= 2.0 * whole || down >= 2.0 * whole {
+                    continue;
+                }
+                // Apart along whichever way they stand further apart.
+                let half = (across.max(down) / 2.0).max(0.0);
+                let side = if across >= down {
+                    usize::from(near.center().x > used.center().x)
+                } else {
+                    2 + usize::from(near.center().y > used.center().y)
+                };
+                room[side] = room[side].min(half);
+            }
+            let margin = room.map(|room| room * BOX_MARGIN / whole);
+            let out = |by: [f32; 4]| {
+                Rect::from_min_max(
+                    pos2(used.left() - by[0], used.top() - by[2]),
+                    pos2(used.right() + by[1], used.bottom() + by[3]),
+                )
+            };
+            (group, out(margin), out(room))
+        })
+        .collect()
+}
+
 /// A soft box of the bar's colour over `rect`, its corners rounded: most of
-/// the way solid, then fading to nothing over [`BOX_FEATHER`] around it.
+/// the way solid, then fading to nothing out to `reach` around it.
 /// egui can't read back what is already drawn, so a real blur of the
 /// visualizer behind the controls isn't possible; this see-through fill
 /// stands in for one, calming the visualizer where the controls are.
-fn soft_box(rect: Rect, fill: Color32) -> egui::Mesh {
+fn soft_box(rect: Rect, reach: Rect, fill: Color32) -> egui::Mesh {
     let solid = fill.gamma_multiply(BOX_ALPHA);
+    // How far it fades out on each side.
+    let (left, right) = (rect.left() - reach.left(), reach.right() - rect.right());
+    let (top, bottom) = (rect.top() - reach.top(), reach.bottom() - rect.bottom());
     let radius = BOX_RADIUS.min(rect.width() / 2.0).min(rect.height() / 2.0).max(0.0);
     // The corners' centres and the angle each starts at, going round from
     // the bottom right (y grows downwards).
@@ -929,8 +973,12 @@ fn soft_box(rect: Rect, fill: Color32) -> egui::Mesh {
             let turn =
                 (start + 0.5 * step as f32 / BOX_CORNER_STEPS as f32) * std::f32::consts::PI;
             let out = vec2(turn.cos(), turn.sin());
+            let feather = vec2(
+                out.x * if out.x > 0.0 { right } else { left },
+                out.y * if out.y > 0.0 { bottom } else { top },
+            );
             mesh.colored_vertex(centre + out * radius, solid);
-            mesh.colored_vertex(centre + out * (radius + BOX_FEATHER), Color32::TRANSPARENT);
+            mesh.colored_vertex(centre + out * radius + feather, Color32::TRANSPARENT);
         }
     }
     let points = (corners.len() * (BOX_CORNER_STEPS + 1)) as u32;
@@ -946,15 +994,16 @@ fn soft_box(rect: Rect, fill: Color32) -> egui::Mesh {
 }
 
 /// Keeps what boxes this frame painted, and around which groups.
-fn set_painted_boxes(ctx: &egui::Context, boxes: Vec<(Group, Rect)>) {
+fn set_painted_boxes(ctx: &egui::Context, boxes: Vec<(Group, Rect, Rect)>) {
     ctx.data_mut(|data| data.insert_temp(egui::Id::new(BOXES_ID), boxes));
 }
 
-/// The boxes the bar painted in its last frame, each with its group: none
-/// while the visualizer is off or at rest, or with the boxes turned off.
+/// The boxes the bar painted in its last frame, each with its group, its
+/// solid part and how far it fades out: none while the visualizer is off
+/// or at rest, or with the boxes turned off.
 #[cfg(all(test, feature = "demo"))]
-pub(crate) fn painted_boxes(ctx: &egui::Context) -> Vec<(Group, Rect)> {
-    ctx.data(|data| data.get_temp::<Vec<(Group, Rect)>>(egui::Id::new(BOXES_ID)))
+pub(crate) fn painted_boxes(ctx: &egui::Context) -> Vec<(Group, Rect, Rect)> {
+    ctx.data(|data| data.get_temp::<Vec<(Group, Rect, Rect)>>(egui::Id::new(BOXES_ID)))
         .unwrap_or_default()
 }
 
@@ -1887,8 +1936,8 @@ fn now_playing_block(
             // On a phone the song opens the Now Playing sheet, as phone players do.
             if super::phone::panes::enabled() {
                 app.now_playing_sheet = true;
-            } else if let Some(id) = &now.album_id {
-                app.actions.push(Action::Open(Page::Album(id.clone())));
+            } else if let Some(id) = album_page_id(now) {
+                app.actions.push(Action::Open(Page::Album(id.to_owned())));
             } else if let Some(id) = &now.show_id {
                 app.actions.push(Action::Open(Page::Show(id.clone())));
             }
@@ -1925,13 +1974,19 @@ fn now_playing_block(
     if let Some(info_rect) = info_rect {
         // A computer's bar: where the song plays from and its album too, as
         // they fit (round 181). The stacked bar keeps its two lines.
+        // The same name twice says nothing new: playing from the episode's
+        // own show leaves the playing-from line out (the show stands under
+        // the title), and playing from the song's own album leaves the album
+        // line out.
         let from = (look.scaled && app.settings.player_bar_from)
             .then(|| app.playing_from())
-            .flatten();
+            .flatten()
+            .filter(|from| !names_its_show(from, now));
         let album = (look.scaled
             && app.settings.player_bar_album
             && !now.is_episode
-            && !now.album_name.is_empty())
+            && !now.album_name.is_empty()
+            && !from.as_ref().is_some_and(|from| names_its_album(from, now)))
         .then_some(now.album_name.as_str());
         let from_words = from.as_ref().map(|from| from_words(app.locale, &from.name));
         let sizes = words_sizes(ui, now, from_words.as_ref(), album);
@@ -1943,7 +1998,14 @@ fn now_playing_block(
                 album: LineAt::Off,
             }
         };
-        // Centred up and down in their room.
+        // Centred up and down in their room; in a computer's bar the
+        // title's ink, not the room its first letter leaves, starts the
+        // gap from the cover, at any scaling.
+        let lead = if look.scaled {
+            ink_lead(ui, &now.title, &theme::medium(14.0))
+        } else {
+            0.0
+        };
         let block = if look.scaled {
             Rect::from_center_size(
                 info_rect.center(),
@@ -1952,6 +2014,7 @@ fn now_playing_block(
                     plan.height(&sizes).min(info_rect.height()),
                 ),
             )
+            .translate(vec2(-lead, 0.0))
         } else {
             info_rect
         };
@@ -1960,7 +2023,7 @@ fn now_playing_block(
                 .max_rect(block)
                 .layout(Layout::top_down(Align::Min)),
         );
-        text_ui.set_clip_rect(info_rect.intersect(ui.clip_rect()));
+        text_ui.set_clip_rect(info_rect.with_min_x(info_rect.left() - lead).intersect(ui.clip_rect()));
         text_ui.spacing_mut().item_spacing.y = LINE_GAP;
         if look.scaled {
             // Each line as tall as its words, as `words_plan` measured them,
@@ -2018,21 +2081,28 @@ fn now_playing_block(
         if title_response.clicked() {
             if super::phone::panes::enabled() {
                 app.now_playing_sheet = true;
-            } else if let Some(id) = &now.album_id {
-                app.actions.push(Action::Open(Page::Album(id.clone())));
+            } else if let Some(id) = album_page_id(now) {
+                app.actions.push(Action::Open(Page::Album(id.to_owned())));
             } else if let Some(id) = &now.show_id {
                 app.actions.push(Action::Open(Page::Show(id.clone())));
             }
         }
         responses.push(title_response);
         // The album opens as the title does.
+        // An album without a page of its own (a local file's) is words, not
+        // a link, as an artist without one is.
         let album_link = |app: &mut App, ui: &mut egui::Ui| {
-            let response = theme::link(ui, &now.album_name, theme::regular(12.0), palette.secondary)
-                .interact(drag_sense);
+            let album_id = album_page_id(now);
+            let response = if album_id.is_some() {
+                theme::link(ui, &now.album_name, theme::regular(12.0), palette.secondary)
+            } else {
+                theme::text(ui, &now.album_name, theme::regular(12.0), palette.secondary)
+            }
+            .interact(drag_sense);
             if response.clicked()
-                && let Some(id) = &now.album_id
+                && let Some(id) = album_id
             {
-                app.actions.push(Action::Open(Page::Album(id.clone())));
+                app.actions.push(Action::Open(Page::Album(id.to_owned())));
             }
             response
         };
@@ -2279,6 +2349,23 @@ impl WordsPlan {
         };
         from && album
     }
+}
+
+/// The song's album page, when it has one: a local file's album id is
+/// empty, and opening it would ask Spotify for nothing.
+fn album_page_id(now: &NowPlaying) -> Option<&str> {
+    now.album_id.as_deref().filter(|id| !id.is_empty())
+}
+
+/// Whether it plays from the song's own album.
+fn names_its_album(from: &crate::model::PlayingFrom, now: &NowPlaying) -> bool {
+    matches!(&from.page, Some(Page::Album(id)) if album_page_id(now) == Some(id.as_str()))
+}
+
+/// Whether it plays from the episode's own show.
+fn names_its_show(from: &crate::model::PlayingFrom, now: &NowPlaying) -> bool {
+    matches!(&from.page, Some(Page::Show(id))
+        if now.show_id.as_deref().is_some_and(|show| !show.is_empty() && show == id))
 }
 
 /// How the song's lines stand in `room` beside the cover (round 181): where
@@ -2552,7 +2639,7 @@ const TIME_ROOM: f32 = 48.0;
 /// The seek bar's least room above and below, in a computer's bar.
 const PROGRESS_PAD: f32 = 12.0;
 /// How far past the drawn seek bar, on either side, a press still takes.
-const GRAB_REACH: f32 = 8.0;
+pub(crate) const GRAB_REACH: f32 = 8.0;
 /// The gap between the seek bar and each time beside it.
 const TIME_GAP: f32 = GAP;
 /// The least the seek bar narrows to when it takes a third of its room.
@@ -3004,6 +3091,7 @@ fn progress_in(
                 slider_rect.width(),
                 slider_rect.height(),
                 &wave,
+                app.wave_play(),
                 accent,
                 live.as_deref(),
                 fit.hit,
@@ -3305,16 +3393,24 @@ fn volume_number(
     } else {
         shown.to_string()
     };
-    // As wide as its digits, never wider than 100 is.
+    // As wide as its count of digits, each as wide as the widest digit:
+    // the font's digits differ in width, and the % after them would shift
+    // at every step of the volume; this way only at 9 to 10 and 99 to 100.
+    // Never wider than 100 is.
     let font = egui::FontId::proportional(13.0);
-    let wide = ui
-        .painter()
-        .layout_no_wrap(text.clone(), font.clone(), palette.text)
-        .size()
-        .x
-        .ceil()
-        .clamp(8.0, VOLUME_NUMBER);
-    let response = ui.add(
+    let wide = (number_width(ui, &font, text.chars().count()).ceil()).clamp(8.0, VOLUME_NUMBER);
+    // Its room stays put, and the % after it; the number's ink, not the
+    // room its first digit leaves before it, starts a gap from the mute
+    // button, at any scaling.
+    let tall = ui.painter().layout_no_wrap("0".into(), font.clone(), Color32::WHITE).size().y;
+    let (_, room) = ui.allocate_space(vec2(wide, tall));
+    let lead = ink_lead(ui, &text, &font);
+    let mut field = ui.new_child(
+        UiBuilder::new()
+            .max_rect(room.translate(vec2(-lead, 0.0)))
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+    let response = field.add(
         egui::TextEdit::singleline(&mut text)
             .id(id)
             .desired_width(wide)
@@ -3340,6 +3436,36 @@ fn volume_number(
         }
     }
     response
+}
+
+/// How far right of where `text` is laid in `font` its ink starts: the
+/// first letter's side bearing, which the eye doesn't see as part of the
+/// letter, so a gap measured to the ink comes out as meant. Text read
+/// right to left, and empty text, start where they are laid.
+fn ink_lead(ui: &egui::Ui, text: &str, font: &egui::FontId) -> f32 {
+    if text.is_empty() || crate::bidi::is_rtl(text) {
+        return 0.0;
+    }
+    let galley = ui.painter().layout_no_wrap(text.to_owned(), font.clone(), Color32::WHITE);
+    let lead = galley.mesh_bounds.left();
+    if lead.is_finite() {
+        lead.clamp(0.0, font.size / 4.0)
+    } else {
+        0.0
+    }
+}
+
+/// How wide `digits` digits stand in `font`, each as wide as its widest.
+fn number_width(ui: &egui::Ui, font: &egui::FontId, digits: usize) -> f32 {
+    let widest = ('0'..='9')
+        .map(|digit| {
+            ui.painter()
+                .layout_no_wrap(digit.to_string(), font.clone(), Color32::WHITE)
+                .size()
+                .x
+        })
+        .fold(0.0, f32::max);
+    widest * digits.clamp(1, 3) as f32
 }
 
 /// A whole percent typed into the volume box, 0 to 100, with or without
@@ -4724,19 +4850,59 @@ mod player_bar_tint_tests {
     fn a_soft_box_fades_out_past_its_edge() {
         let rect = Rect::from_min_size(pos2(10.0, 10.0), vec2(120.0, 40.0));
         let fill = Color32::from_rgb(20, 30, 40);
-        let mesh = soft_box(rect, fill);
-        assert!(!mesh.indices.is_empty() && mesh.indices.len().is_multiple_of(3));
-        assert!(mesh.indices.iter().all(|&index| (index as usize) < mesh.vertices.len()));
         let solid = fill.gamma_multiply(BOX_ALPHA);
-        for vertex in &mesh.vertices {
-            if vertex.color == Color32::TRANSPARENT {
-                assert!(!rect.contains(vertex.pos));
-                assert!(rect.expand(BOX_FEATHER + 0.01).contains(vertex.pos));
-            } else {
-                assert_eq!(vertex.color, solid);
-                assert!(rect.expand(0.01).contains(vertex.pos));
+        // All round, and narrower on the right.
+        let narrow = Rect::from_min_max(rect.min - Vec2::splat(BOX_FEATHER), rect.max + vec2(3.0, BOX_FEATHER));
+        for reach in [rect.expand(BOX_FEATHER), narrow] {
+            let mesh = soft_box(rect, reach, fill);
+            assert!(!mesh.indices.is_empty() && mesh.indices.len().is_multiple_of(3));
+            assert!(mesh.indices.iter().all(|&index| (index as usize) < mesh.vertices.len()));
+            for vertex in &mesh.vertices {
+                if vertex.color == Color32::TRANSPARENT {
+                    assert!(!rect.contains(vertex.pos));
+                    assert!(reach.expand(0.01).contains(vertex.pos), "{reach:?} {:?}", vertex.pos);
+                } else {
+                    assert_eq!(vertex.color, solid);
+                    assert!(rect.expand(0.01).contains(vertex.pos));
+                }
             }
         }
+    }
+
+    /// Boxes of groups a gap apart reach halfway across it and no further,
+    /// so they never lie over each other; with room, each keeps its whole
+    /// margin and fade; a group's own parts don't hold its box back.
+    #[test]
+    fn boxes_of_neighbouring_groups_meet_at_most() {
+        let transport = Rect::from_min_size(pos2(100.0, 50.0), vec2(150.0, 40.0));
+        let song = Rect::from_min_size(pos2(transport.right() + 12.0, 30.0), vec2(200.0, 80.0));
+        let far = Rect::from_min_size(pos2(song.right() + 200.0, 50.0), vec2(100.0, 40.0));
+        let groups = [
+            (Group::Transport, transport),
+            (Group::Song, song),
+            (Group::Extras, far),
+            (Group::Extras, far.translate(vec2(110.0, 0.0))),
+        ];
+        let boxes = box_rects(&groups);
+        for (index, (group, solid, reach)) in boxes.iter().enumerate() {
+            assert!(reach.contains_rect(*solid) && solid.contains_rect(groups[index].1));
+            for (other, _, near) in &boxes[index + 1..] {
+                if other != group {
+                    let both = reach.intersect(*near);
+                    assert!(both.width() <= 0.01 || both.height() <= 0.01, "{group:?} {other:?}");
+                }
+            }
+        }
+        let close = |a: f32, b: f32| (a - b).abs() < 0.01;
+        // The middle of the gap between transport and song.
+        assert!(close(boxes[0].2.right(), transport.right() + 6.0));
+        assert!(close(boxes[1].2.left(), transport.right() + 6.0));
+        assert!(boxes[0].1.right() < boxes[0].2.right() && boxes[0].1.right() > transport.right());
+        // Elsewhere, the whole margin and fade.
+        assert!(close(boxes[0].1.left(), transport.left() - BOX_MARGIN));
+        assert!(close(boxes[0].2.left(), transport.left() - BOX_MARGIN - BOX_FEATHER));
+        assert!(close(boxes[1].2.right(), song.right() + BOX_MARGIN + BOX_FEATHER));
+        assert!(close(boxes[2].1.right(), far.right() + BOX_MARGIN));
     }
 }
 

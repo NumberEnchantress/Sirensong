@@ -402,6 +402,10 @@ pub struct Recorder {
     /// Bumped whenever the playing song's waveform changes, so the bar
     /// copies it only then.
     version: AtomicU64,
+    /// Bumped at each play of a song, the same song again too, and when
+    /// what was heard is let go of, so the seek bar's held bars settle
+    /// afresh (round 181).
+    plays: AtomicU64,
 }
 
 impl std::fmt::Debug for Recorder {
@@ -435,6 +439,7 @@ impl Recorder {
         state.gather = Gather::default();
         state.finished.clear();
         self.version.fetch_add(1, Ordering::Relaxed);
+        self.plays.fetch_add(1, Ordering::Relaxed);
     }
 
     pub fn is_on(&self) -> bool {
@@ -443,6 +448,12 @@ impl Recorder {
 
     pub fn version(&self) -> u64 {
         self.version.load(Ordering::Relaxed)
+    }
+
+    /// Which play of a song this is: it changes when a song starts, the
+    /// same one again too, and when what was heard is let go of.
+    pub fn plays(&self) -> u64 {
+        self.plays.load(Ordering::Relaxed)
     }
 
     /// Follows the player: a new song, a seek, a stop.
@@ -459,6 +470,7 @@ impl Recorder {
                 state.frame = 0;
                 state.below_low = 0.0;
                 state.below_high = 0.0;
+                self.plays.fetch_add(1, Ordering::Relaxed);
             }
             Mark::At { position_ms } => {
                 state.frame = u64::from(position_ms) * u64::from(SAMPLE_RATE) / 1000;
@@ -572,6 +584,7 @@ impl Recorder {
             wave.bins.fill(Bin::default());
         }
         self.version.fetch_add(1, Ordering::Relaxed);
+        self.plays.fetch_add(1, Ordering::Relaxed);
     }
 
     /// The songs left behind since last asked, to keep on disk.
@@ -763,6 +776,32 @@ mod tests {
         (0..frames)
             .flat_map(|index| [if index % every == 0 { 1.0 } else { 0.0 }; 2])
             .collect()
+    }
+
+    /// Each play of a song is its own, the same song again too, and so is
+    /// what is heard after letting go of what was (cleared, or recording
+    /// turned off and on): the seek bar's held bars settle afresh on each.
+    /// A seek or more sound heard is the same play.
+    #[test]
+    fn a_song_played_again_is_another_play() {
+        let recorder = recorder();
+        let first = recorder.plays();
+        recorder.mark(Mark::At { position_ms: 500 });
+        recorder.record(&clicks(BIN_FRAMES as usize * 2, 7), 1.0);
+        assert_eq!(recorder.plays(), first, "a seek and sound are the same play");
+        recorder.mark(Mark::Track {
+            uri: "spotify:track:a".into(),
+            duration_ms: 1_000,
+        });
+        let again = recorder.plays();
+        assert_ne!(again, first, "the same song again");
+        recorder.forget();
+        let forgotten = recorder.plays();
+        assert_ne!(forgotten, again, "let go of");
+        recorder.set_on(true);
+        assert_eq!(recorder.plays(), forgotten, "on while on changes nothing");
+        recorder.set_on(false);
+        assert_ne!(recorder.plays(), forgotten, "off and on again");
     }
 
     /// Round 181: while a song plays for the first time, a louder part

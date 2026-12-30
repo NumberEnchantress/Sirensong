@@ -1979,6 +1979,7 @@ pub(super) fn pane_row(app: &mut App, ui: &mut egui::Ui, second: bool) {
                 action
             });
         }
+        let arrows_end = ui.min_rect().right();
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
             // A phone's panes are never hidden.
@@ -2027,8 +2028,29 @@ pub(super) fn pane_row(app: &mut App, ui: &mut egui::Ui, second: bool) {
                     });
                 }
             }
+            // The room left between the arrows and these buttons, for the
+            // side panel's grip (round 181).
+            if second {
+                let free = egui::Rangef::new(arrows_end, ui.min_rect().left());
+                let pass = ui.ctx().cumulative_pass_nr();
+                ui.ctx()
+                    .data_mut(|data| data.insert_temp(egui::Id::new(ROW_FREE_ID), (pass, free)));
+            }
         });
     });
+}
+
+/// Where the side pane's row keeps the room between its arrows and its
+/// buttons at the right.
+const ROW_FREE_ID: &str = "side-pane-row-free";
+
+/// The room across between the side pane's arrows and its buttons at the
+/// right, as its row stood in this frame or the last: where the panel's
+/// grip can stand clear of both.
+pub(super) fn side_row_free(ctx: &egui::Context) -> Option<egui::Rangef> {
+    let (pass, free) =
+        ctx.data(|data| data.get_temp::<(u64, egui::Rangef)>(egui::Id::new(ROW_FREE_ID)))?;
+    (ctx.cumulative_pass_nr().saturating_sub(pass) <= 1).then_some(free)
 }
 
 fn expanded_art_rect(ui: &egui::Ui) -> Rect {

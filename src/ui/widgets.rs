@@ -4062,7 +4062,10 @@ pub(crate) fn strip_height(section: f32, level: f32, near: f32, active: bool) ->
 /// readers as [`thin_slider_in`] does, over `hit` when given, and gives
 /// where along it the pointer rests as that does.
 /// With `live`, the sound playing now, the bars near the playhead follow
-/// it, for a seek bar that moves in place of the visualizer.
+/// it, for a seek bar that moves in place of the visualizer. Each bar,
+/// once settled, holds still for the rest of `play` ([`App::wave_play`]).
+///
+/// [`App::wave_play`]: crate::app::App::wave_play
 #[allow(clippy::too_many_arguments)]
 pub fn wave_slider(
     ui: &mut Ui,
@@ -4073,6 +4076,7 @@ pub fn wave_slider(
     width: f32,
     height: f32,
     wave: &crate::waveform::Wave,
+    play: u64,
     accent: Option<Color32>,
     live: Option<&[f32]>,
     hit: Option<Rect>,
@@ -4105,17 +4109,20 @@ pub fn wave_slider(
     let played_x = rect.left() + rect.width() * shown.clamp(0.0, 1.0);
     let mut unheard_from = None;
     // A bar once settled keeps its height and colour while the rest of the
-    // song is heard (round 181).
+    // song is heard (round 181), for this play of it: the same song again
+    // settles afresh, on all that was heard of it before.
     let held_id = id.with("held-sections");
-    let (mut held_uri, mut held) = ui
-        .data(|data| data.get_temp::<(String, Vec<Option<crate::waveform::Section>>)>(held_id))
+    type Held = (String, u64, Vec<Option<crate::waveform::Section>>);
+    let (mut held_uri, mut held_play, mut held) = ui
+        .data(|data| data.get_temp::<Held>(held_id))
         .unwrap_or_default();
-    if held_uri != wave.uri {
+    if held_uri != wave.uri || held_play != play {
         held_uri.clone_from(&wave.uri);
+        held_play = play;
         held.clear();
     }
     let sections = wave.held_sections(count, &mut held);
-    ui.data_mut(|data| data.insert_temp(held_id, (held_uri, held)));
+    ui.data_mut(|data| data.insert_temp::<Held>(held_id, (held_uri, held_play, held)));
     for (index, section) in sections.into_iter().enumerate() {
         let x = rect.left() + index as f32 * pitch;
         let Some(section) = section else {

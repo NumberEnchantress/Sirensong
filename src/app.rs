@@ -1569,6 +1569,10 @@ pub struct App {
     /// The seek bar's waveform as last drawn, with the recorder's version
     /// it was copied at.
     wave_shown: Option<(u64, std::sync::Arc<crate::waveform::Wave>)>,
+    /// Bumped when the playing song's waveform comes whole (kept from
+    /// earlier plays, or the play just finished when it plays again), so
+    /// the seek bar's held bars settle afresh on it; see [`Self::wave_play`].
+    wave_play: u64,
     /// Playlists whose songs or header Spotify holds back: their saved copy
     /// may show unconfirmed.
     held_playlists: HashSet<String>,
@@ -2390,6 +2394,7 @@ impl App {
             wave_saved: None,
             wave_kept: None,
             wave_shown: None,
+            wave_play: 0,
             held_playlists: HashSet::new(),
             unconfirmed_copies: HashSet::new(),
             relation_rows: None,
@@ -5207,6 +5212,7 @@ impl App {
                         kept.fill_from(&wave);
                         self.wave_kept = Some(kept);
                         self.wave_shown = None;
+                        self.wave_play += 1;
                     }
                 }
                 Event::PlaylistHolds {
@@ -7506,6 +7512,14 @@ impl App {
             return;
         }
         let mut keep = recorder.take_finished();
+        // The song playing ended and plays again: what it was heard as comes
+        // whole now, and the seek bar's bars settle again on it.
+        if keep
+            .iter()
+            .any(|wave| self.wave_asked.as_deref() == Some(wave.uri.as_str()))
+        {
+            self.wave_play += 1;
+        }
         let due = self
             .wave_saved
             .is_none_or(|(at, _)| at.elapsed() >= WAVE_SAVE_EVERY);
@@ -7584,6 +7598,14 @@ impl App {
         if self.wave_recent.len() > WAVE_RECENT {
             self.wave_recent.remove(0);
         }
+    }
+
+    /// Which play of the seek bar's waveform this is, for the bars it holds
+    /// still (round 181): it changes when a song starts, the same one again
+    /// too, when what was heard is let go of, and when the song's waveform
+    /// comes whole, so they settle afresh then and hold still between.
+    pub(crate) fn wave_play(&self) -> u64 {
+        self.winamp.tap.wave.plays().wrapping_add(self.wave_play)
     }
 
     /// The seek bar's waveform of `uri`: what the player has heard of it,
