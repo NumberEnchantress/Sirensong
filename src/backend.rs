@@ -1059,6 +1059,24 @@ pub enum Command {
             std::pin::Pin<Box<dyn std::future::Future<Output = Option<rfd::FileHandle>> + Send>>,
         contents: String,
     },
+    /// Read the `.lrc` file picked or dropped for `uri`'s lyrics editor, no
+    /// more of it than lyrics may be (round 186).
+    ReadLyricsFile {
+        uri: String,
+        selected:
+            std::pin::Pin<Box<dyn std::future::Future<Output = Option<std::path::PathBuf>> + Send>>,
+    },
+    /// Save lyrics as an `.lrc` file where picked (round 186).
+    SaveLyricsFile {
+        selected:
+            std::pin::Pin<Box<dyn std::future::Future<Output = Option<rfd::FileHandle>> + Send>>,
+        contents: String,
+    },
+    /// What the lyrics cache and the edits on this computer know of these
+    /// songs' lyrics; only read, nothing asked for (round 186).
+    ReadLyricsKnown {
+        songs: Vec<(String, crate::lyrics::Query)>,
+    },
     /// Find the songs in the local files folders, off the UI thread, as
     /// the player does when it starts.
     ScanLocalFiles {
@@ -1451,6 +1469,16 @@ pub enum Event {
     PaletteFileRead(Result<Vec<u8>, String>),
     /// Whether a palette's file was saved.
     PaletteFileSaved(Result<(), String>),
+    /// What the `.lrc` file for `uri`'s lyrics editor held, up to one byte
+    /// more than lyrics may be, for its checks to refuse.
+    LyricsFileRead {
+        uri: String,
+        result: Result<Vec<u8>, String>,
+    },
+    /// Whether lyrics were saved as an `.lrc` file.
+    LyricsFileSaved(Result<(), String>),
+    /// What is known of songs' lyrics on this computer.
+    LyricsKnown(Vec<(String, crate::lyrics_gaps::Have)>),
     /// Whether the theme made in the colour editor was written.
     ThemeSaved {
         filename: String,
@@ -1769,6 +1797,13 @@ pub struct Backend {
     playlist_row_removals: std::sync::Mutex<Vec<(String, Vec<session_reads::RemovedRow>)>>,
     #[cfg(test)]
     playlist_cache_loads: std::sync::Mutex<Vec<(String, u64)>>,
+    /// The songs whose lyrics were asked for (round 186).
+    #[cfg(test)]
+    lyrics_requests: std::sync::Mutex<Vec<String>>,
+    /// The songs whose lyrics were read from this computer for the
+    /// playlist's lyrics filter (round 186).
+    #[cfg(test)]
+    lyrics_known_reads: std::sync::Mutex<Vec<String>>,
     #[cfg(test)]
     home_cache_stores:
         std::sync::Mutex<Vec<crate::account_cache::Cache<crate::model::HomeSnapshot>>>,
@@ -1887,6 +1922,10 @@ impl Backend {
             #[cfg(test)]
             playlist_cache_loads: std::sync::Mutex::new(Vec::new()),
             #[cfg(test)]
+            lyrics_requests: std::sync::Mutex::new(Vec::new()),
+            #[cfg(test)]
+            lyrics_known_reads: std::sync::Mutex::new(Vec::new()),
+            #[cfg(test)]
             home_cache_stores: std::sync::Mutex::new(Vec::new()),
             #[cfg(test)]
             folder_edit_requests: std::sync::Mutex::new(Vec::new()),
@@ -1991,6 +2030,20 @@ impl Backend {
                 .push((id.clone(), *generation));
         }
         #[cfg(test)]
+        if let Command::Lyrics(request) = &command {
+            self.lyrics_requests
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .push(request.uri.clone());
+        }
+        #[cfg(test)]
+        if let Command::ReadLyricsKnown { songs } = &command {
+            self.lyrics_known_reads
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .extend(songs.iter().map(|(uri, _)| uri.clone()));
+        }
+        #[cfg(test)]
         if let Command::StoreHomeCache(cache) = &command {
             self.home_cache_stores
                 .lock()
@@ -2015,6 +2068,8 @@ impl Backend {
                     | Command::ClearAudioCache
                     | Command::LoadRecycleBin { .. }
                     | Command::ChooseFolderPicture { .. }
+                    | Command::ReadLyricsFile { .. }
+                    | Command::SaveLyricsFile { .. }
                     | Command::CountExpiredInBin { .. }
                     | Command::DeleteFromBin { .. }
                     | Command::LoadWaveform { .. }
@@ -2118,6 +2173,56 @@ impl Backend {
             .add_filter("Sirensong palette", &["json"])
             .save_file();
         self.send(Command::SavePaletteFile {
+            selected: Box::pin(selected),
+            contents,
+        });
+    }
+
+    /// Construct the dialog that picks an `.lrc` file for `uri`'s lyrics
+    /// editor, titled `title`; never opened by tests.
+    pub fn read_lyrics_file(&self, title: String, uri: String) {
+        #[cfg(test)]
+        let selected = {
+            let _ = title;
+            std::future::ready(None)
+        };
+        #[cfg(not(test))]
+        let selected = {
+            let picked = rfd::AsyncFileDialog::new()
+                .set_title(title)
+                .add_filter("LRC", &["lrc"])
+                .pick_file();
+            async move { picked.await.map(|file| file.path().to_path_buf()) }
+        };
+        self.send(Command::ReadLyricsFile {
+            uri,
+            selected: Box::pin(selected),
+        });
+    }
+
+    /// Reads the `.lrc` file dropped on the lyrics editor of `uri`.
+    pub fn read_dropped_lyrics_file(&self, path: std::path::PathBuf, uri: String) {
+        self.send(Command::ReadLyricsFile {
+            uri,
+            selected: Box::pin(std::future::ready(Some(path))),
+        });
+    }
+
+    /// Construct the dialog that saves lyrics as an `.lrc` file, titled
+    /// `title`, offering `name`; never opened by tests.
+    pub fn save_lyrics_file(&self, title: String, name: String, contents: String) {
+        #[cfg(test)]
+        let selected = {
+            let _ = (title, name);
+            std::future::ready(None)
+        };
+        #[cfg(not(test))]
+        let selected = rfd::AsyncFileDialog::new()
+            .set_title(title)
+            .set_file_name(name)
+            .add_filter("LRC", &["lrc"])
+            .save_file();
+        self.send(Command::SaveLyricsFile {
             selected: Box::pin(selected),
             contents,
         });
@@ -2271,6 +2376,26 @@ impl Backend {
         std::mem::take(
             &mut *self
                 .playlist_row_removals
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()),
+        )
+    }
+
+    #[cfg(test)]
+    pub(crate) fn take_lyrics_requests(&self) -> Vec<String> {
+        std::mem::take(
+            &mut *self
+                .lyrics_requests
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()),
+        )
+    }
+
+    #[cfg(test)]
+    pub(crate) fn take_lyrics_known_reads(&self) -> Vec<String> {
+        std::mem::take(
+            &mut *self
+                .lyrics_known_reads
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner()),
         )
@@ -3261,6 +3386,63 @@ impl Worker {
                         .map_err(|error| error.to_string())
                         .and_then(|result| result);
                         let _ = events.send(Event::PaletteFileSaved(result));
+                        waker.wake();
+                    });
+                }
+                Command::ReadLyricsFile { uri, selected } => {
+                    let events = self.events.clone();
+                    let waker = self.waker.clone();
+                    tokio::spawn(async move {
+                        let Some(path) = selected.await else {
+                            return;
+                        };
+                        let result = tokio::task::spawn_blocking(move || {
+                            use std::io::Read;
+                            let most = crate::lrc::MAX_FILE as u64 + 1;
+                            let mut bytes = Vec::new();
+                            std::fs::File::open(&path)
+                                .and_then(|file| file.take(most).read_to_end(&mut bytes))
+                                .map_err(|error| error.kind().to_string())?;
+                            Ok(bytes)
+                        })
+                        .await
+                        .map_err(|error| error.to_string())
+                        .and_then(|result| result);
+                        let _ = events.send(Event::LyricsFileRead { uri, result });
+                        waker.wake();
+                    });
+                }
+                Command::SaveLyricsFile { selected, contents } => {
+                    let events = self.events.clone();
+                    let waker = self.waker.clone();
+                    tokio::spawn(async move {
+                        let Some(file) = selected.await else {
+                            return;
+                        };
+                        let path = file.path().to_path_buf();
+                        let result = tokio::task::spawn_blocking(move || {
+                            fastframe_file::write(&path, contents)
+                                .map_err(|error| error.kind().to_string())
+                        })
+                        .await
+                        .map_err(|error| error.to_string())
+                        .and_then(|result| result);
+                        let _ = events.send(Event::LyricsFileSaved(result));
+                        waker.wake();
+                    });
+                }
+                Command::ReadLyricsKnown { songs } => {
+                    let events = self.events.clone();
+                    let waker = self.waker.clone();
+                    let cache_dir = self.dirs.lyrics_cache_dir();
+                    let edits_dir = self.dirs.lyrics_edits_dir();
+                    tokio::spawn(async move {
+                        let found = tokio::task::spawn_blocking(move || {
+                            crate::lyrics_gaps::scan(&cache_dir, &edits_dir, &songs)
+                        })
+                        .await
+                        .unwrap_or_default();
+                        let _ = events.send(Event::LyricsKnown(found));
                         waker.wake();
                     });
                 }

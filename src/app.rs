@@ -455,6 +455,25 @@ pub struct NowPlaying {
     pub resuming: bool,
 }
 
+/// What Next one in the lyrics pane does ([`App::next_one`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NextOne {
+    /// The playlist's lyrics filter is off, or the song playing isn't one
+    /// of its songs.
+    Hidden,
+    /// No song after this one is in the filter.
+    End,
+    /// `uri` plays next, then the rest of `uris`, from `context_uri`.
+    Song {
+        uri: String,
+        uris: std::sync::Arc<[String]>,
+        context_uri: String,
+    },
+}
+
+/// How long the editor waits to open on the song Next one played.
+const LYRICS_EDIT_NEXT_WAIT: Duration = Duration::from_secs(30);
+
 /// What Soloist's state does to the window: see `App::soloist_view`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SoloistView {
@@ -1187,6 +1206,19 @@ pub struct App {
     pub lyrics_edit: Option<crate::lyrics_edit::Session>,
     /// Where the lyrics on show came from and when, for an edit's original.
     pub lyrics_fetched: (crate::lyrics::Source, i64),
+    /// What is known of songs' lyrics on this computer, for a playlist's
+    /// lyrics filter (round 186): read from the cache and the edits, and
+    /// learnt since. Nothing is asked for to know it.
+    pub lyrics_known: crate::lyrics_gaps::Known,
+    /// The playlist (its id) whose songs are filtered by what their lyrics
+    /// lack, and which; one playlist at a time, in this run only.
+    pub lyrics_gap: Option<(String, crate::lyrics_gaps::Gap)>,
+    /// The playlist and the revision of its rows whose songs were last
+    /// given to [`App::lyrics_known`] to read.
+    lyrics_known_read: Option<(String, u64)>,
+    /// Next one was pressed in the lyrics editor: the song it plays, whose
+    /// editor opens once its lyrics are in, and until when it may.
+    pub lyrics_edit_next: Option<(String, Instant)>,
     /// A click on a line seeks once a double click can no longer follow
     /// it (egui's double-click time), so the first click of a double click,
     /// which opens the editor, never seeks: the time to seek to, and when.
@@ -2244,6 +2276,10 @@ impl App {
             lyrics_edits,
             lyrics_edit: None,
             lyrics_fetched: (crate::lyrics::Source::Nowhere, 0),
+            lyrics_known: crate::lyrics_gaps::Known::default(),
+            lyrics_gap: None,
+            lyrics_known_read: None,
+            lyrics_edit_next: None,
             lyrics_seek_due: None,
             show_devices: false,
             devices_in_pane: false,
@@ -4883,6 +4919,15 @@ impl App {
                     log::warn!("could not read the list of pictures: {error}");
                     self.toast_error(gettext(self.locale, "Could not read that list of pictures"));
                 }
+                Event::LyricsFileRead { uri, result } => self.lyrics_file_read(&uri, result),
+                // Translators: A notice after Export .lrc… saved the lyrics.
+                Event::LyricsFileSaved(Ok(())) => self.toast(gettext(self.locale, "Lyrics saved")),
+                Event::LyricsFileSaved(Err(error)) => {
+                    log::warn!("could not save a lyrics file: {error}");
+                    // Translators: A notice: Export .lrc… could not save its file.
+                    self.toast_error(gettext(self.locale, "Could not save the lyrics"));
+                }
+                Event::LyricsKnown(found) => self.lyrics_known.read(found),
                 Event::PaletteFileRead(Ok(bytes)) => self.add_palette_file(&bytes),
                 Event::PaletteFileRead(Err(error)) => {
                     log::warn!("could not read a palette file: {error}");
@@ -5216,6 +5261,14 @@ impl App {
                     result,
                     source,
                 } => {
+                    // What was found is known, for the lyrics filter; an
+                    // edit that wins is what counts.
+                    if let Ok(found) = &result
+                        && !self.lyrics_edit_wins(&uri)
+                    {
+                        self.lyrics_known
+                            .learn(&uri, crate::lyrics_gaps::Have::of(found.as_ref()));
+                    }
                     // An edit wins: what was fetched never replaces it.
                     if self.lyrics_uri.as_deref() == Some(uri.as_str())
                         && !self.lyrics_edit_wins(&uri)
@@ -7146,6 +7199,13 @@ impl App {
         session.record.changed_at = jiff::Timestamp::now().as_second();
         session.unsaved = false;
         self.lyrics = Loadable::Loaded(session.record.lyrics());
+        // An edit counts as what it holds; put back, as what was found.
+        if session.record.is_edited() || session.record.original.fetched_at > 0 {
+            self.lyrics_known.learn(
+                session.uri(),
+                crate::lyrics_gaps::Have::of(session.record.lyrics().as_ref()),
+            );
+        }
         if let Some((path, bytes)) = self.lyrics_edits.save(&session.record)
             && !self.offline
         {
@@ -7201,6 +7261,344 @@ impl App {
         }
         let line = session.chosen?;
         session.good_time(line).map(|_| line)
+    }
+
+    // ---- .lrc files, songs without lyrics or timing, Next one (round 186) ----
+
+    /// Export .lrc…: the lyrics the editor shows (the original while it is
+    /// shown, else the edit, or the original when nothing is edited) are
+    /// saved where picked, with the song's own details at the top.
+    pub fn export_lyrics(&mut self) {
+        let Some(session) = self.lyrics_edit.as_ref() else {
+            return;
+        };
+        let lyrics = if session.show_original {
+            session.record.original.lyrics.clone()
+        } else {
+            session.record.lyrics()
+        };
+        let Some(lyrics) = lyrics.filter(|lyrics| !lyrics.lines.is_empty()) else {
+            // Translators: A notice: Export .lrc… in the lyrics editor found no words to save.
+            self.toast_error(gettext(self.locale, "There are no lyrics to export"));
+            return;
+        };
+        let tags = self
+            .now_playing()
+            .filter(|now| now.uri == session.uri())
+            .map(|now| crate::lrc::Tags {
+                artist: now
+                    .artists
+                    .iter()
+                    .map(|artist| artist.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                title: now.title,
+                album: now.album_name,
+                length_ms: now.duration_ms,
+            })
+            .unwrap_or_default();
+        let name = crate::lrc::file_name(&tags.title);
+        let contents = crate::lrc::export(&lyrics, &tags);
+        // Translators: The title of the window that saves the lyrics as an .lrc file.
+        let title = gettext(self.locale, "Export lyrics").into_owned();
+        self.backend.save_lyrics_file(title, name, contents);
+    }
+
+    /// Import .lrc…: a file picked for the song in the editor.
+    pub fn import_lyrics(&mut self) {
+        let Some(uri) = self
+            .lyrics_edit
+            .as_ref()
+            .filter(|session| session.editing)
+            .map(|session| session.uri().to_owned())
+        else {
+            return;
+        };
+        // Translators: The title of the window that picks an .lrc file to import into the lyrics editor.
+        let title = gettext(self.locale, "Import lyrics").into_owned();
+        self.backend.read_lyrics_file(title, uri);
+    }
+
+    /// An `.lrc` file dropped on the lyrics while they are edited.
+    pub fn import_dropped_lyrics(&mut self, path: PathBuf) {
+        if let Some(uri) = self
+            .lyrics_edit
+            .as_ref()
+            .filter(|session| session.editing)
+            .map(|session| session.uri().to_owned())
+        {
+            self.backend.read_dropped_lyrics_file(path, uri);
+        }
+    }
+
+    /// The file for `uri`'s editor was read: its lines take the place of
+    /// the edit's, as one step. A file that isn't lyrics changes nothing
+    /// and says why in a line.
+    pub fn lyrics_file_read(&mut self, uri: &str, result: Result<Vec<u8>, String>) {
+        let bytes = match result {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                log::warn!("could not read a lyrics file: {error}");
+                self.toast_error(gettext(self.locale, "Could not read that file"));
+                return;
+            }
+        };
+        let lines = match crate::lrc::parse(&bytes) {
+            Ok(lines) => lines,
+            Err(error) => {
+                let message = match error {
+                    // Translators: A notice: the file chosen with Import .lrc… is not text, so it holds no lyrics. Nothing was changed.
+                    crate::lrc::ImportError::NotText => {
+                        gettext(self.locale, "That file isn't lyrics: it isn't text")
+                    }
+                    // Translators: A notice: the file chosen with Import .lrc… holds no lines of lyrics. Nothing was changed.
+                    crate::lrc::ImportError::Empty => {
+                        gettext(self.locale, "That file has no lyrics in it")
+                    }
+                    // Translators: A notice: the file chosen with Import .lrc… is far larger than any song's lyrics. Nothing was changed.
+                    crate::lrc::ImportError::TooLarge => {
+                        gettext(self.locale, "That file is too large to be lyrics")
+                    }
+                };
+                self.toast_error(message);
+                return;
+            }
+        };
+        let Some(session) = self
+            .lyrics_edit
+            .as_mut()
+            .filter(|session| session.editing && session.uri() == uri)
+        else {
+            // Translators: A notice: an .lrc file was read after the lyrics editor closed or went to another song, so it was not used.
+            self.toast_error(gettext(
+                self.locale,
+                "The editor was closed, so nothing was imported",
+            ));
+            return;
+        };
+        if session.import(lines) {
+            self.lyrics_edit_changed();
+            // Translators: A notice after Import .lrc…; Undo is the lyrics editor's button.
+            self.toast(gettext(
+                self.locale,
+                "Lyrics imported. Undo takes them back.",
+            ));
+        } else {
+            // Translators: A notice: the .lrc file imported holds just the lyrics already in the editor.
+            self.toast(gettext(self.locale, "The file holds these same lyrics"));
+        }
+    }
+
+    /// The filter of songs by what their lyrics lack on `page`, if it is on
+    /// there.
+    pub fn lyrics_gap_on(&self, page: &Page) -> Option<crate::lyrics_gaps::Gap> {
+        match (page, &self.lyrics_gap) {
+            (Page::Playlist(id), Some((on, gap))) if id == on && !self.phone => Some(*gap),
+            _ => None,
+        }
+    }
+
+    /// Shows only the songs of playlist `id` whose lyrics lack what `gap`
+    /// says, or all of them again. The rest of the playlist loads, as for a
+    /// sort; what their lyrics are is read from this computer only.
+    pub fn set_lyrics_gap(&mut self, id: &str, gap: Option<crate::lyrics_gaps::Gap>) {
+        match gap {
+            Some(gap) => {
+                self.lyrics_gap = Some((id.to_owned(), gap));
+                self.actions
+                    .push(Action::LoadMore(Page::Playlist(id.to_owned())));
+            }
+            None => {
+                if self.lyrics_gap.as_ref().is_some_and(|(on, _)| on == id) {
+                    self.lyrics_gap = None;
+                }
+            }
+        }
+    }
+
+    /// Whether playlist `id` is shown whole, not by the window in view: it
+    /// is sorted, or its lyrics filter is on.
+    fn whole_playlist_shown(&self, id: &str) -> bool {
+        self.table_sorts
+            .contains_key(&Page::Playlist(id.to_owned()))
+            || self.lyrics_gap.as_ref().is_some_and(|(on, _)| on == id)
+    }
+
+    /// While the filter is on for playlist `id`, its songs whose lyrics
+    /// were never read here are read from the cache and the edits, once
+    /// each, when its rows change. A demo reads nothing.
+    pub fn read_lyrics_known(&mut self, id: &str, items: &[TableItem], revision: u64) {
+        if self.lyrics_gap.as_ref().is_none_or(|(on, _)| on != id)
+            || self.offline
+            || self.lyrics_known_read.as_ref() == Some(&(id.to_owned(), revision))
+        {
+            return;
+        }
+        self.lyrics_known_read = Some((id.to_owned(), revision));
+        let songs: Vec<(String, crate::lyrics::Query)> = items
+            .iter()
+            .filter_map(|(item, _, _)| match item {
+                PlayableItem::Track(track) if !track.uri.is_empty() => Some((
+                    track.uri.clone(),
+                    crate::lyrics::Query {
+                        artist: track
+                            .artists
+                            .first()
+                            .map(|artist| artist.name.clone())
+                            .unwrap_or_default(),
+                        title: track.name.clone(),
+                        album: track
+                            .album
+                            .as_ref()
+                            .map(|album| album.name.clone())
+                            .unwrap_or_default(),
+                        duration_ms: track.duration_ms,
+                    },
+                )),
+                _ => None,
+            })
+            .collect();
+        let songs = self.lyrics_known.to_read(songs);
+        if !songs.is_empty() {
+            self.backend.send(Command::ReadLyricsKnown { songs });
+        }
+    }
+
+    /// What Next one would do now: hidden unless the filter is on and the
+    /// song playing is one of its playlist's (on a computer); else the next
+    /// song after it, in the order the playlist is shown in, still in the
+    /// filter, or none left.
+    pub fn next_one(&self) -> NextOne {
+        let Some((id, gap)) = self.lyrics_gap.as_ref() else {
+            return NextOne::Hidden;
+        };
+        let (Some(current), Some(page), Some(rows)) = (
+            self.current_track_uri(),
+            self.playlist_pages.get(id),
+            self.table_rows.get(&Page::Playlist(id.clone())),
+        ) else {
+            return NextOne::Hidden;
+        };
+        let Loadable::Loaded(playlist) = &page.playlist else {
+            return NextOne::Hidden;
+        };
+        if self.phone {
+            return NextOne::Hidden;
+        }
+        let items = rows.items.as_slice();
+        let needle = page.filter.trim().to_lowercase();
+        let sort = self.table_sorts.get(&Page::Playlist(id.clone())).copied();
+        let order = crate::ui::collection::view_indices(items, &self.play_counts, &needle, sort);
+        let Some(at) = order
+            .iter()
+            .position(|&index| items[index].0.uri() == current)
+        else {
+            return NextOne::Hidden;
+        };
+        let playable = |index: usize| {
+            let item = &items[index].0;
+            matches!(item, PlayableItem::Track(_))
+                && self.row_playable(item)
+                && !self.hidden_in(&playlist.uri, item.uri())
+        };
+        let Some(next) = order[at + 1..].iter().copied().find(|&index| {
+            playable(index) && gap.admits(self.lyrics_known.have(items[index].0.uri()))
+        }) else {
+            return NextOne::End;
+        };
+        let uri = items[next].0.uri().to_owned();
+        // What plays on is the filter's songs from it on.
+        let uris: Vec<String> = order[at + 1..]
+            .iter()
+            .copied()
+            .filter(|&index| {
+                index == next
+                    || (playable(index) && gap.admits(self.lyrics_known.have(items[index].0.uri())))
+            })
+            .map(|index| items[index].0.uri().to_owned())
+            .collect();
+        NextOne::Song {
+            uri,
+            uris: uris.into(),
+            context_uri: playlist.uri.clone(),
+        }
+    }
+
+    /// Whether Next one shows, cheaply, every frame: the filter is on and
+    /// the song playing is one of its playlist's rows ([`App::next_one`]
+    /// works out the rest when it is pressed).
+    pub fn next_one_shown(&self) -> bool {
+        let Some((id, _)) = self.lyrics_gap.as_ref() else {
+            return false;
+        };
+        if self.phone {
+            return false;
+        }
+        let Some(uri) = self.current_track_uri() else {
+            return false;
+        };
+        self.table_rows
+            .get(&Page::Playlist(id.clone()))
+            .is_some_and(|rows| rows.items.iter().any(|(item, _, _)| item.uri() == uri))
+    }
+
+    /// Next one: the next song in the filter plays, the normal way; its
+    /// editor opens once its lyrics are in if the editor was open. After
+    /// the last one, a notice says so and nothing plays.
+    pub fn press_next_one(&mut self) {
+        match self.next_one() {
+            NextOne::Hidden => {}
+            NextOne::End => {
+                // Translators: A notice: Next one (in the lyrics pane) found no more songs in the playlist's lyrics filter after this one.
+                self.toast(gettext(self.locale, "That was the last one in the filter"));
+            }
+            NextOne::Song {
+                uri,
+                uris,
+                context_uri,
+            } => {
+                if self.lyrics_editing() {
+                    self.close_lyrics_editor();
+                    self.lyrics_edit_next =
+                        Some((uri.clone(), Instant::now() + LYRICS_EDIT_NEXT_WAIT));
+                }
+                self.actions.push(Action::PlayFromRow {
+                    context: RowContext::View {
+                        uris,
+                        context_uri,
+                        editable_playlist: None,
+                    },
+                    uri,
+                    index: 0,
+                });
+            }
+        }
+    }
+
+    /// The editor opens on the song Next one played, once its lyrics (or
+    /// that there are none) are in; not after a while, nor once another
+    /// song plays.
+    pub fn open_next_lyrics_editor(&mut self) {
+        let Some((uri, until)) = self.lyrics_edit_next.as_ref() else {
+            return;
+        };
+        if Instant::now() > *until
+            || self.now_playing().is_some_and(|now| {
+                now.uri != *uri && self.lyrics_uri.as_deref() == Some(now.uri.as_str())
+            })
+        {
+            self.lyrics_edit_next = None;
+            return;
+        }
+        if self.lyrics_uri.as_deref() == Some(uri.as_str())
+            && matches!(self.lyrics, Loadable::Loaded(_))
+            && self.lyrics_editable()
+        {
+            self.lyrics_edit_next = None;
+            if !self.lyrics_editing() {
+                self.open_lyrics_editor(None);
+            }
+        }
     }
 
     /// Whether the mini player is on screen, as the window or beside it.
@@ -12331,8 +12729,7 @@ impl App {
                 }
                 let restart_from_top = self.playlist_pages.get(&id).is_some_and(|page| {
                     page.items.base_offset > 0
-                        && (!page.filter.trim().is_empty()
-                            || self.table_sorts.contains_key(&Page::Playlist(id.clone())))
+                        && (!page.filter.trim().is_empty() || self.whole_playlist_shown(&id))
                 });
                 if restart_from_top {
                     self.load_playlist_items_at(&id, 0);
@@ -12433,6 +12830,7 @@ impl App {
                     || page.optimistic_snapshot.is_some()
                     || !page.filter.trim().is_empty()
                     || self.table_sorts.contains_key(&Page::Playlist(id.clone()))
+                    || self.lyrics_gap.as_ref().is_some_and(|(on, _)| *on == id)
                 {
                     return;
                 }
@@ -14728,8 +15126,9 @@ impl App {
                 self.request_user_names(adders);
                 self.sample_playlist_tail(&id);
                 self.checkpoint_playlist_cache(&id);
-                // A sorted table means the whole list, not the loaded part.
-                if self.table_sorts.contains_key(&Page::Playlist(id.clone())) {
+                // A sorted table means the whole list, not the loaded part;
+                // so does the lyrics filter.
+                if self.whole_playlist_shown(&id) {
                     self.load_more(Page::Playlist(id));
                 }
             }
@@ -25272,6 +25671,7 @@ impl App {
         // Before anything draws, so nothing real is drawn first.
         self.sync_vacuum(ctx);
         self.keep_lyrics_edit_in_view();
+        self.open_next_lyrics_editor();
         self.folder_pictures.frame(ctx);
         self.open_start_folder();
         self.keep_library_tree(false);
@@ -26276,7 +26676,7 @@ pub(crate) fn apply_press_timing(ctx: &egui::Context, phone: bool) {
     }
 }
 
-pub const FORK_VERSION: &str = "v185";
+pub const FORK_VERSION: &str = "v186";
 
 #[cfg(test)]
 #[test]
@@ -43976,6 +44376,428 @@ mod tests {
         app.lyrics_edit_changed();
         assert_eq!(app.lyrics, Loadable::Loaded(Some(fetched.clone())));
         assert!(!app.lyrics_shown_edited());
+        app.backend.shutdown();
+    }
+
+    /// Round 186: an .lrc file read for the song in the editor takes the
+    /// place of its lines as one step, which Undo takes back; the original
+    /// stays (Reset gives it). A file that isn't lyrics, or can't be read,
+    /// changes nothing and says why in a line.
+    #[test]
+    fn an_lrc_file_is_imported_as_one_step_and_a_bad_one_changes_nothing() {
+        use crate::lyrics::{Line, Lyrics, Source};
+        let mut app = test_app("lyrics-import");
+        crate::demo::populate(&mut app);
+        app.offline = false;
+        let uri = app.now_playing().expect("the demo plays a song").uri;
+        let line = |at_ms: u32, text: &str| Line {
+            at_ms: Some(at_ms),
+            text: text.into(),
+            words: Vec::new(),
+        };
+        let fetched = Lyrics {
+            lines: vec![
+                line(1_000, "Paper boats along the gutter"),
+                line(5_000, "Racing to the drain"),
+            ],
+            synced: true,
+            instrumental: false,
+        };
+        app.lyrics_uri = Some(uri.clone());
+        app.lyrics = Loadable::Loading;
+        app.handle_backend_events(vec![Event::Lyrics {
+            uri: uri.clone(),
+            result: Ok(Some(fetched.clone())),
+            source: Source::Lrclib,
+        }]);
+        app.open_lyrics_editor(None);
+        let shown = |app: &App| {
+            let session = app.lyrics_edit.as_ref().unwrap();
+            session
+                .record
+                .shown_lines()
+                .into_iter()
+                .map(|line| (line.time, line.text))
+                .collect::<Vec<_>>()
+        };
+        let before = shown(&app);
+        let read = |app: &mut App, result: Result<Vec<u8>, String>| {
+            app.toasts.clear();
+            app.handle_backend_events(vec![Event::LyricsFileRead {
+                uri: uri.clone(),
+                result,
+            }]);
+        };
+
+        // Not lyrics: nothing changes, nothing to undo, one line says why.
+        for result in [
+            Ok(vec![0x89, b'P', b'N', b'G', 0, 0, 0, 13]),
+            Ok(b"[ti:Only a title]\n\n   \n".to_vec()),
+            Ok(vec![b'x'; crate::lrc::MAX_FILE + 1]),
+            Err("access is denied".to_owned()),
+        ] {
+            read(&mut app, result);
+            assert_eq!(shown(&app), before);
+            assert!(!app.lyrics_edit.as_ref().unwrap().can_undo());
+            assert_eq!(app.toasts.len(), 1);
+            assert_eq!(app.toasts[0].kind, ToastKind::Error);
+            assert!(!app.toasts[0].message.contains('\n'));
+        }
+
+        // A good file: its lines, as one step.
+        let file = "\u{feff}[ti:Paper Boats]\r\n[00:02.50]Paper boats along the gutter\r\n\
+                    [00:06.00][00:20.00]Racing to the drain\r\n[00:12.00]Who will <00:13.00>win\r\n";
+        read(&mut app, Ok(file.as_bytes().to_vec()));
+        let imported = vec![
+            (
+                "0:02.50".to_owned(),
+                "Paper boats along the gutter".to_owned(),
+            ),
+            ("0:06.00".to_owned(), "Racing to the drain".to_owned()),
+            ("0:12.00".to_owned(), "Who will win".to_owned()),
+            ("0:20.00".to_owned(), "Racing to the drain".to_owned()),
+        ];
+        assert_eq!(shown(&app), imported);
+        assert_eq!(app.toasts.len(), 1);
+        assert_eq!(app.toasts[0].kind, ToastKind::Info);
+        assert!(app.lyrics_shown_edited());
+        let session = app.lyrics_edit.as_ref().unwrap();
+        assert_eq!(session.record.original.lyrics, Some(fetched.clone()));
+        // The same file again changes nothing.
+        read(&mut app, Ok(file.as_bytes().to_vec()));
+        assert_eq!(shown(&app), imported);
+
+        // One Undo takes it all back; Redo brings it again.
+        let session = app.lyrics_edit.as_mut().unwrap();
+        assert!(session.undo());
+        assert!(!session.can_undo());
+        app.lyrics_edit_changed();
+        assert_eq!(shown(&app), before);
+        let session = app.lyrics_edit.as_mut().unwrap();
+        assert!(session.redo());
+        app.lyrics_edit_changed();
+        assert_eq!(shown(&app), imported);
+
+        // Reset gives the original.
+        let session = app.lyrics_edit.as_mut().unwrap();
+        assert!(session.reset());
+        app.lyrics_edit_changed();
+        assert_eq!(shown(&app), before);
+        assert_eq!(app.lyrics, Loadable::Loaded(Some(fetched.clone())));
+
+        // A file that comes after the editor closed is left.
+        app.close_lyrics_editor();
+        read(&mut app, Ok(file.as_bytes().to_vec()));
+        assert_eq!(app.lyrics, Loadable::Loaded(Some(fetched)));
+        assert_eq!(app.toasts.len(), 1);
+        app.backend.shutdown();
+    }
+
+    /// Draws playlist pl1 on its own; the text it paints.
+    fn painted_playlist(ctx: &egui::Context, app: &mut App) -> Vec<String> {
+        fn gather(shape: &egui::Shape, texts: &mut Vec<String>) {
+            match shape {
+                egui::Shape::Text(text) => texts.push(text.galley.text().to_string()),
+                egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| gather(shape, texts)),
+                _ => {}
+            }
+        }
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 2400.0),
+                )),
+                ..Default::default()
+            },
+            |ui| crate::ui::collection::playlist(app, ui, "pl1"),
+        );
+        output.textures_delta.clear();
+        let mut texts = Vec::new();
+        for clipped in &output.shapes {
+            gather(&clipped.shape, &mut texts);
+        }
+        texts
+    }
+
+    /// Draws the whole window, the lyrics pane open beside pl1; whether
+    /// Next one is in it.
+    fn next_one_drawn(ctx: &egui::Context, app: &mut App) -> bool {
+        fn gather(shape: &egui::Shape, texts: &mut Vec<String>) {
+            match shape {
+                egui::Shape::Text(text) => texts.push(text.galley.text().to_string()),
+                egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| gather(shape, texts)),
+                _ => {}
+            }
+        }
+        app.show_lyrics_panel = true;
+        app.settings.lyrics_width = 620.0;
+        let mut texts = Vec::new();
+        for _ in 0..2 {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1800.0, 1000.0),
+                    )),
+                    ..Default::default()
+                },
+                |ui| app.frame_ui(ui),
+            );
+            output.textures_delta.clear();
+            texts.clear();
+            for clipped in &output.shapes {
+                gather(&clipped.shape, &mut texts);
+            }
+        }
+        app.actions.clear();
+        texts.iter().any(|text| text == "Next one")
+    }
+
+    /// The demo's song `n` of playlist pl1 plays now.
+    fn demo_plays(app: &mut App, n: usize) {
+        let track = app.playlist_pages["pl1"].items.items[n]
+            .playable()
+            .unwrap()
+            .clone();
+        app.remote.as_mut().unwrap().state.item = Some(track);
+    }
+
+    /// Round 186: the playlist's filter of songs without lyrics or timing
+    /// knows them only from this computer: the lyrics cache read once a
+    /// song, lyrics that arrived, and edits (an edit counts as what it
+    /// holds). A song never looked up is "Not checked yet". Nothing is
+    /// looked up for it.
+    #[test]
+    fn the_lyrics_filter_counts_from_this_computer_and_asks_for_nothing() {
+        use crate::lyrics::{Line, Lyrics, Source};
+        use crate::lyrics_gaps::{Gap, Have};
+        let ctx = egui::Context::default();
+        let mut app = test_app("lyrics-filter");
+        app.attach(&ctx);
+        crate::demo::populate(&mut app);
+        app.offline = false;
+        app.open(Page::Playlist("pl1".into()));
+        app.backend.take_lyrics_requests();
+        let song = |n: usize| format!("spotify:track:trk{n}");
+        let counts = |missing: usize, untimed: usize, unchecked: usize| {
+            format!("No lyrics {missing}  ·  No timing {untimed}  ·  Not checked yet {unchecked}")
+        };
+
+        // Off: nothing is read.
+        painted_playlist(&ctx, &mut app);
+        let painted = painted_playlist(&ctx, &mut app);
+        assert!(!painted.iter().any(|text| text.starts_with("No lyrics ")));
+        assert!(app.backend.take_lyrics_known_reads().is_empty());
+
+        // On: every song is read from this computer, once; nothing is
+        // looked up. Never looked up is "Not checked yet".
+        app.set_lyrics_gap("pl1", Some(Gap::Either));
+        app.actions.clear();
+        painted_playlist(&ctx, &mut app);
+        let painted = painted_playlist(&ctx, &mut app);
+        let mut read = app.backend.take_lyrics_known_reads();
+        read.sort();
+        let mut all: Vec<String> = (0..40).map(song).collect();
+        all.sort();
+        assert_eq!(read, all);
+        assert!(painted.contains(&counts(0, 0, 40)), "{painted:?}");
+        painted_playlist(&ctx, &mut app);
+        assert!(
+            app.backend.take_lyrics_known_reads().is_empty(),
+            "read once"
+        );
+
+        // What the cache holds comes back.
+        app.handle_backend_events(vec![Event::LyricsKnown(vec![
+            (song(1), Have::Missing),
+            (song(2), Have::Untimed),
+            (song(3), Have::Timed),
+        ])]);
+        // Lyrics that arrive for the song playing count too: untimed.
+        let untimed = Lyrics {
+            lines: vec![Line {
+                at_ms: None,
+                text: "Chalk lines on the pavement".into(),
+                words: Vec::new(),
+            }],
+            synced: false,
+            instrumental: false,
+        };
+        app.lyrics_uri = Some(song(0));
+        app.lyrics = Loadable::Loading;
+        app.handle_backend_events(vec![Event::Lyrics {
+            uri: song(0),
+            result: Ok(Some(untimed)),
+            source: Source::Lrclib,
+        }]);
+        assert_eq!(app.lyrics_known.have(&song(0)), Have::Untimed);
+        let painted = painted_playlist(&ctx, &mut app);
+        assert!(painted.contains(&counts(1, 2, 36)), "{painted:?}");
+
+        // Only "No timing": the two songs without, and none other.
+        let name = |app: &App, n: usize| {
+            app.playlist_pages["pl1"].items.items[n]
+                .playable()
+                .unwrap()
+                .name()
+                .to_owned()
+        };
+        let (first, second, third, fourth) =
+            (name(&app, 0), name(&app, 1), name(&app, 2), name(&app, 3));
+        app.set_lyrics_gap("pl1", Some(Gap::Untimed));
+        app.actions.clear();
+        let painted = painted_playlist(&ctx, &mut app);
+        assert!(painted.contains(&first));
+        assert!(painted.contains(&third));
+        assert!(
+            !painted.contains(&second) && !painted.contains(&fourth),
+            "{second} {fourth} {painted:?}"
+        );
+
+        // Timing given in the editor takes the song out of "No timing".
+        app.open_lyrics_editor(None);
+        let session = app.lyrics_edit.as_mut().unwrap();
+        assert!(session.set_time(0, "0:04"));
+        app.lyrics_edit_changed();
+        assert_eq!(app.lyrics_known.have(&song(0)), Have::Timed);
+        let painted = painted_playlist(&ctx, &mut app);
+        assert!(painted.contains(&counts(1, 1, 36)), "{painted:?}");
+        assert!(!painted.contains(&first));
+        assert!(painted.contains(&third));
+
+        // Not one song's lyrics were looked up for any of it.
+        assert_eq!(app.backend.take_lyrics_requests(), Vec::<String>::new());
+        app.backend.shutdown();
+    }
+
+    /// Round 186: Next one plays the next song still in the filter, in the
+    /// playlist's order, worked out when it is pressed: songs fixed since
+    /// are passed over. While editing, the editor opens on it. After the
+    /// last, it says so and nothing plays. Without the filter it's hidden.
+    #[test]
+    fn next_one_plays_the_next_song_still_in_the_filter() {
+        use crate::lyrics::{Line, Lyrics, Source};
+        use crate::lyrics_gaps::{Gap, Have};
+        let ctx = egui::Context::default();
+        let mut app = test_app("lyrics-next-one");
+        app.attach(&ctx);
+        crate::demo::populate(&mut app);
+        app.offline = false;
+        app.open(Page::Playlist("pl1".into()));
+        let song = |n: usize| format!("spotify:track:trk{n}");
+        painted_playlist(&ctx, &mut app);
+        let context_uri = match &app.playlist_pages["pl1"].playlist {
+            Loadable::Loaded(playlist) => playlist.uri.clone(),
+            other => panic!("{other:?}"),
+        };
+
+        // Without the filter: hidden.
+        assert_eq!(app.next_one(), NextOne::Hidden);
+        assert!(!app.next_one_shown());
+
+        app.set_lyrics_gap("pl1", Some(Gap::Untimed));
+        app.actions.clear();
+        app.handle_backend_events(vec![Event::LyricsKnown(vec![
+            (song(0), Have::Untimed),
+            (song(1), Have::Timed),
+            (song(2), Have::Untimed),
+            (song(3), Have::Missing),
+            (song(4), Have::Untimed),
+        ])]);
+        painted_playlist(&ctx, &mut app);
+        assert!(app.next_one_shown());
+        assert_eq!(
+            app.next_one(),
+            NextOne::Song {
+                uri: song(2),
+                uris: vec![song(2), song(4)].into(),
+                context_uri: context_uri.clone(),
+            }
+        );
+
+        // While editing: it plays the normal way, and the editor opens on
+        // the song once its lyrics are in.
+        let untimed = |text: &str| Lyrics {
+            lines: vec![Line {
+                at_ms: None,
+                text: text.into(),
+                words: Vec::new(),
+            }],
+            synced: false,
+            instrumental: false,
+        };
+        let arrive = |app: &mut App, n: usize, text: &str| {
+            app.lyrics_uri = Some(song(n));
+            app.lyrics = Loadable::Loading;
+            app.handle_backend_events(vec![Event::Lyrics {
+                uri: song(n),
+                result: Ok(Some(untimed(text))),
+                source: Source::Lrclib,
+            }]);
+        };
+        arrive(&mut app, 0, "Kites caught in the wires");
+        assert!(next_one_drawn(&ctx, &mut app), "in the pane's top bar");
+        app.open_lyrics_editor(None);
+        assert!(app.lyrics_editing());
+        assert!(next_one_drawn(&ctx, &mut app), "in the editor's top bar");
+        app.press_next_one();
+        assert!(!app.lyrics_editing());
+        let played = |app: &mut App| -> Option<(String, Vec<String>)> {
+            let found = app.actions.iter().find_map(|action| match action {
+                Action::PlayFromRow {
+                    context:
+                        RowContext::View {
+                            uris,
+                            context_uri: from,
+                            ..
+                        },
+                    uri,
+                    ..
+                } => {
+                    assert_eq!(from, &context_uri, "it plays from the playlist");
+                    Some((uri.clone(), uris.to_vec()))
+                }
+                _ => None,
+            });
+            app.actions.clear();
+            found
+        };
+        assert_eq!(played(&mut app), Some((song(2), vec![song(2), song(4)])));
+        demo_plays(&mut app, 2);
+        app.open_next_lyrics_editor();
+        assert!(!app.lyrics_editing(), "not before its lyrics are in");
+        arrive(&mut app, 2, "Strings that lead the sky");
+        app.open_next_lyrics_editor();
+        assert!(app.lyrics_editing());
+        assert_eq!(app.lyrics_edit.as_ref().unwrap().uri(), song(2));
+        assert!(app.lyrics_edit_next.is_none());
+
+        // Fixed meanwhile, elsewhere: song 4 is passed over at the press.
+        app.lyrics_known.learn(&song(4), Have::Timed);
+        app.lyrics_known.learn(&song(5), Have::Untimed);
+        app.press_next_one();
+        assert_eq!(played(&mut app), Some((song(5), vec![song(5)])));
+
+        // The last one: it says so, nothing plays, the editor stays.
+        demo_plays(&mut app, 5);
+        arrive(&mut app, 5, "A last balloon goes up");
+        app.open_next_lyrics_editor();
+        assert!(app.lyrics_editing());
+        app.toasts.clear();
+        app.press_next_one();
+        assert_eq!(played(&mut app), None);
+        assert!(app.lyrics_editing());
+        assert_eq!(app.toasts.len(), 1);
+        assert_eq!(app.toasts[0].message, "That was the last one in the filter");
+
+        // The filter off: hidden again, editing or not.
+        app.set_lyrics_gap("pl1", None);
+        assert_eq!(app.next_one(), NextOne::Hidden);
+        assert!(!app.next_one_shown());
+        assert!(!next_one_drawn(&ctx, &mut app));
+        app.close_lyrics_editor();
+        assert!(!next_one_drawn(&ctx, &mut app));
         app.backend.shutdown();
     }
 

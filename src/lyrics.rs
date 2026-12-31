@@ -310,6 +310,17 @@ pub fn previously_found(path: &Path) -> Option<Lyrics> {
     read_cache_contents(path).flatten()
 }
 
+/// Where LRCLIB's answer for `query` is kept in `cache_dir`.
+pub fn cache_path(cache_dir: &Path, query: &Query) -> PathBuf {
+    cache_dir.join(format!("{}.json", cache_key(query)))
+}
+
+/// The answer kept at `path`, however old, `None` included (round 186:
+/// what is known of a song's lyrics, never a reason to ask again).
+pub fn kept(path: &Path) -> Option<Option<Lyrics>> {
+    read_cache_contents(path)
+}
+
 /// Fetches lyrics for `query`, using the disk cache when available.
 pub async fn fetch(
     http: &reqwest::Client,
@@ -325,7 +336,7 @@ async fn fetch_from(
     cache_dir: &Path,
     query: &Query,
 ) -> Result<Option<Lyrics>> {
-    let cache_path = cache_dir.join(format!("{}.json", cache_key(query)));
+    let cache_path = cache_path(cache_dir, query);
     if let Some(cached) = read_cache(&cache_path) {
         return Ok(cached);
     }

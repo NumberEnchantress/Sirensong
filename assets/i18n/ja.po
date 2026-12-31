@@ -7867,3 +7867,129 @@ msgstr "歌詞エディター、タップで時間設定：次の行をここか
 #: src/ui/keys.rs:548
 msgid "Lyrics editor, Tap timing: step back or stop"
 msgstr "歌詞エディター、タップで時間設定：1つ戻る／終了"
+
+#. Translators: A notice after Export .lrc… saved the lyrics.
+#: src/app.rs:4924
+msgid "Lyrics saved"
+msgstr "歌詞を保存しました"
+
+#. Translators: A notice: Export .lrc… could not save its file.
+#: src/app.rs:4928
+msgid "Could not save the lyrics"
+msgstr "歌詞を保存できませんでした"
+
+#. Translators: A notice: Export .lrc… in the lyrics editor found no words to save.
+#: src/app.rs:7282
+msgid "There are no lyrics to export"
+msgstr "書き出す歌詞がありません"
+
+#. Translators: The title of the window that saves the lyrics as an .lrc file.
+#: src/app.rs:7303
+msgid "Export lyrics"
+msgstr "歌詞を書き出す"
+
+#. Translators: The title of the window that picks an .lrc file to import into the lyrics editor.
+#: src/app.rs:7318
+msgid "Import lyrics"
+msgstr "歌詞を読み込む"
+
+#. Translators: A notice: the file chosen with Import .lrc… is not text, so it holds no lyrics. Nothing was changed.
+#: src/app.rs:7351
+msgid "That file isn't lyrics: it isn't text"
+msgstr "このファイルは歌詞ではありません（テキストではありません）"
+
+#. Translators: A notice: the file chosen with Import .lrc… holds no lines of lyrics. Nothing was changed.
+#: src/app.rs:7353
+msgid "That file has no lyrics in it"
+msgstr "このファイルには歌詞がありません"
+
+#. Translators: A notice: the file chosen with Import .lrc… is far larger than any song's lyrics. Nothing was changed.
+#: src/app.rs:7355
+msgid "That file is too large to be lyrics"
+msgstr "このファイルは歌詞にしては大きすぎます"
+
+#. Translators: A notice: an .lrc file was read after the lyrics editor closed or went to another song, so it was not used.
+#: src/app.rs:7367
+msgid "The editor was closed, so nothing was imported"
+msgstr "エディタが閉じられたため、何も読み込まれませんでした"
+
+#. Translators: A notice after Import .lrc…; Undo is the lyrics editor's button.
+#: src/app.rs:7373
+msgid "Lyrics imported. Undo takes them back."
+msgstr "歌詞を読み込みました。「元に戻す」で取り消せます。"
+
+#. Translators: A notice: the .lrc file imported holds just the lyrics already in the editor.
+#: src/app.rs:7376
+msgid "The file holds these same lyrics"
+msgstr "このファイルの歌詞は今と同じです"
+
+#. Translators: A notice: Next one (in the lyrics pane) found no more songs in the playlist's lyrics filter after this one.
+#: src/app.rs:7532
+msgid "That was the last one in the filter"
+msgstr "フィルター内の最後の曲でした"
+
+#. Translators: A choice of a playlist's lyrics filter: songs with no lyrics, or lyrics whose lines have no times.
+#: src/ui/collection.rs:742
+msgctxt "lyrics filter"
+msgid "No lyrics or no timing"
+msgstr "歌詞なしまたはタイミングなし"
+
+#. Translators: A choice of a playlist's lyrics filter, and a group in its counts: songs found to have no lyrics.
+#: src/ui/collection.rs:744
+msgctxt "lyrics filter"
+msgid "No lyrics"
+msgstr "歌詞なし"
+
+#. Translators: A choice of a playlist's lyrics filter, and a group in its counts: songs with lyrics whose lines have no times.
+#: src/ui/collection.rs:746
+msgctxt "lyrics filter"
+msgid "No timing"
+msgstr "タイミングなし"
+
+#. Translators: A choice of a playlist's lyrics filter, and a group in its counts: songs whose lyrics were never looked up on this computer.
+#: src/ui/collection.rs:748
+msgctxt "lyrics filter"
+msgid "Not checked yet"
+msgstr "未確認"
+
+#. Translators: The button beside a playlist's sort menu that filters its songs by their lyrics, while the filter is off.
+#: src/ui/collection.rs:768
+msgctxt "lyrics filter"
+msgid "Lyrics"
+msgstr "歌詞"
+
+#. Translators: The lyrics filter's button, for screen readers. {choice} is the one chosen, such as No lyrics.
+#: src/ui/collection.rs:801
+msgid "Lyrics filter: {choice}"
+msgstr "歌詞フィルター: {choice}"
+
+#. Translators: The lyrics filter's first choice: every song of the playlist shows (the filter is off).
+#: src/ui/collection.rs:826
+msgid "All songs"
+msgstr "すべての曲"
+
+#. Translators: Under the lyrics filter's choices: what it knows comes from lyrics already on this computer; it looks nothing up.
+#: src/ui/collection.rs:849
+msgid "Known from the lyrics on this computer. Nothing is looked up: a song is checked when it plays with the lyrics showing."
+msgstr "このコンピューター上の歌詞からわかる範囲です。何も検索しません。歌詞を表示したまま再生すると、その曲が確認されます。"
+
+#. Translators: A lyrics editor menu item: replaces the lines in the editor with those of an .lrc lyrics file picked (Undo takes it back).
+#: src/ui/lyrics_edit.rs:137
+msgid "Import .lrc…"
+msgstr ".lrc を読み込む…"
+
+#. Translators: A lyrics editor menu item: saves the lyrics shown as an .lrc lyrics file.
+#: src/ui/lyrics_edit.rs:139
+msgid "Export .lrc…"
+msgstr ".lrc に書き出す…"
+
+#. Translators: A button in the lyrics pane while a playlist's lyrics filter is on: plays the next song in the filter (with no lyrics, or no timing), opening the editor on it if it was open.
+#: src/ui/lyrics_edit.rs:158
+msgctxt "lyrics filter"
+msgid "Next one"
+msgstr "次の曲"
+
+#. Translators: The hover text of Next one in the lyrics pane.
+#: src/ui/lyrics_edit.rs:160
+msgid "Play the next song in the playlist's lyrics filter"
+msgstr "プレイリストの歌詞フィルターで次の曲を再生"

@@ -17590,6 +17590,63 @@ mod tests {
         }
     }
 
+    /// Not a test: round 186's pictures, dark, at 1920 by 1040 pixels at
+    /// zoom 0.8: the demo playlist with its lyrics filter on and the count
+    /// of each group; and the lyrics pane editing a song from the filter,
+    /// Next one in its top bar. What the songs' lyrics are is made up here,
+    /// as if read from the cache. Needs SHOT_DUMP.
+    #[test]
+    #[ignore]
+    #[cfg(feature = "demo")]
+    fn dump_the_lyrics_filter() {
+        use crate::lyrics_gaps::{Gap, Have};
+        use crate::settings::ThemeChoice;
+        let Some(dir) = std::env::var_os("SHOT_DUMP") else {
+            return;
+        };
+        let dir = std::path::PathBuf::from(dir);
+        let ppp = 0.8_f32;
+        let size = egui::vec2(1920.0 / ppp, 1040.0 / ppp);
+        for name in ["filter", "next-one"] {
+            let (ctx, mut app) = accessible_app("lyrics-filter-pictures");
+            ctx.set_pixels_per_point(ppp);
+            app.settings.theme = ThemeChoice::Dark;
+            app.show_queue_panel = false;
+            app.show_friends_panel = false;
+            app.open(Page::Playlist("pl1".into()));
+            // Of the 40 songs: a few without lyrics, more without timing,
+            // some timed, the rest never looked up.
+            let known = (0..40)
+                .filter_map(|n| {
+                    let have = match n % 8 {
+                        0 | 3 | 6 => Have::Untimed,
+                        5 => Have::Missing,
+                        1 | 4 => Have::Timed,
+                        _ if n < 24 => Have::Timed,
+                        _ => return None,
+                    };
+                    Some((format!("spotify:track:trk{n}"), have))
+                })
+                .collect();
+            app.lyrics_known.read(known);
+            app.lyrics_gap = Some(("pl1".into(), Gap::Either));
+            app.show_lyrics_panel = name == "next-one";
+            if name == "next-one" {
+                app.settings.lyrics_width = 620.0;
+                app.lyrics_uri = app.now_playing().map(|now| now.uri);
+                let mut lyrics = sample_lyrics();
+                for line in &mut lyrics.lines {
+                    line.at_ms = None;
+                }
+                lyrics.synced = false;
+                app.lyrics = Loadable::Loaded(Some(lyrics));
+                app.open_lyrics_editor(None);
+            }
+            dump_frames(&ctx, &mut app, &dir, name, ppp, size);
+            app.backend.shutdown();
+        }
+    }
+
     /// Not a test: round 183's pictures of the computer's bar at her
     /// settings (1920 by 1040 pixels at zoom 0.8, 153.25 points tall, the
     /// waveform visualizer faded around the waveform seek bar, boxes and

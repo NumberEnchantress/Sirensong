@@ -7871,3 +7871,129 @@ msgstr "Låttextredigeraren, Knacka tider: nästa rad börjar nu"
 #: src/ui/keys.rs:548
 msgid "Lyrics editor, Tap timing: step back or stop"
 msgstr "Låttextredigeraren, Knacka tider: ett steg tillbaka eller avsluta"
+
+#. Translators: A notice after Export .lrc… saved the lyrics.
+#: src/app.rs:4924
+msgid "Lyrics saved"
+msgstr "Låttexten har sparats"
+
+#. Translators: A notice: Export .lrc… could not save its file.
+#: src/app.rs:4928
+msgid "Could not save the lyrics"
+msgstr "Det gick inte att spara låttexten"
+
+#. Translators: A notice: Export .lrc… in the lyrics editor found no words to save.
+#: src/app.rs:7282
+msgid "There are no lyrics to export"
+msgstr "Det finns ingen låttext att exportera"
+
+#. Translators: The title of the window that saves the lyrics as an .lrc file.
+#: src/app.rs:7303
+msgid "Export lyrics"
+msgstr "Exportera låttext"
+
+#. Translators: The title of the window that picks an .lrc file to import into the lyrics editor.
+#: src/app.rs:7318
+msgid "Import lyrics"
+msgstr "Importera låttext"
+
+#. Translators: A notice: the file chosen with Import .lrc… is not text, so it holds no lyrics. Nothing was changed.
+#: src/app.rs:7351
+msgid "That file isn't lyrics: it isn't text"
+msgstr "Filen är ingen låttext: den innehåller inte text"
+
+#. Translators: A notice: the file chosen with Import .lrc… holds no lines of lyrics. Nothing was changed.
+#: src/app.rs:7353
+msgid "That file has no lyrics in it"
+msgstr "Filen innehåller ingen låttext"
+
+#. Translators: A notice: the file chosen with Import .lrc… is far larger than any song's lyrics. Nothing was changed.
+#: src/app.rs:7355
+msgid "That file is too large to be lyrics"
+msgstr "Filen är för stor för att vara en låttext"
+
+#. Translators: A notice: an .lrc file was read after the lyrics editor closed or went to another song, so it was not used.
+#: src/app.rs:7367
+msgid "The editor was closed, so nothing was imported"
+msgstr "Redigeraren stängdes, så inget importerades"
+
+#. Translators: A notice after Import .lrc…; Undo is the lyrics editor's button.
+#: src/app.rs:7373
+msgid "Lyrics imported. Undo takes them back."
+msgstr "Låttexten har importerats. Ångra tar bort den igen."
+
+#. Translators: A notice: the .lrc file imported holds just the lyrics already in the editor.
+#: src/app.rs:7376
+msgid "The file holds these same lyrics"
+msgstr "Filen innehåller samma låttext"
+
+#. Translators: A notice: Next one (in the lyrics pane) found no more songs in the playlist's lyrics filter after this one.
+#: src/app.rs:7532
+msgid "That was the last one in the filter"
+msgstr "Det var den sista i filtret"
+
+#. Translators: A choice of a playlist's lyrics filter: songs with no lyrics, or lyrics whose lines have no times.
+#: src/ui/collection.rs:742
+msgctxt "lyrics filter"
+msgid "No lyrics or no timing"
+msgstr "Ingen låttext eller ingen tidsättning"
+
+#. Translators: A choice of a playlist's lyrics filter, and a group in its counts: songs found to have no lyrics.
+#: src/ui/collection.rs:744
+msgctxt "lyrics filter"
+msgid "No lyrics"
+msgstr "Ingen låttext"
+
+#. Translators: A choice of a playlist's lyrics filter, and a group in its counts: songs with lyrics whose lines have no times.
+#: src/ui/collection.rs:746
+msgctxt "lyrics filter"
+msgid "No timing"
+msgstr "Ingen tidsättning"
+
+#. Translators: A choice of a playlist's lyrics filter, and a group in its counts: songs whose lyrics were never looked up on this computer.
+#: src/ui/collection.rs:748
+msgctxt "lyrics filter"
+msgid "Not checked yet"
+msgstr "Inte kontrollerade än"
+
+#. Translators: The button beside a playlist's sort menu that filters its songs by their lyrics, while the filter is off.
+#: src/ui/collection.rs:768
+msgctxt "lyrics filter"
+msgid "Lyrics"
+msgstr "Låttext"
+
+#. Translators: The lyrics filter's button, for screen readers. {choice} is the one chosen, such as No lyrics.
+#: src/ui/collection.rs:801
+msgid "Lyrics filter: {choice}"
+msgstr "Låttextfilter: {choice}"
+
+#. Translators: The lyrics filter's first choice: every song of the playlist shows (the filter is off).
+#: src/ui/collection.rs:826
+msgid "All songs"
+msgstr "Alla låtar"
+
+#. Translators: Under the lyrics filter's choices: what it knows comes from lyrics already on this computer; it looks nothing up.
+#: src/ui/collection.rs:849
+msgid "Known from the lyrics on this computer. Nothing is looked up: a song is checked when it plays with the lyrics showing."
+msgstr "Känt från låttexterna på den här datorn. Inget söks upp: en låt kontrolleras när den spelas medan låttexten visas."
+
+#. Translators: A lyrics editor menu item: replaces the lines in the editor with those of an .lrc lyrics file picked (Undo takes it back).
+#: src/ui/lyrics_edit.rs:137
+msgid "Import .lrc…"
+msgstr "Importera .lrc…"
+
+#. Translators: A lyrics editor menu item: saves the lyrics shown as an .lrc lyrics file.
+#: src/ui/lyrics_edit.rs:139
+msgid "Export .lrc…"
+msgstr "Exportera .lrc…"
+
+#. Translators: A button in the lyrics pane while a playlist's lyrics filter is on: plays the next song in the filter (with no lyrics, or no timing), opening the editor on it if it was open.
+#: src/ui/lyrics_edit.rs:158
+msgctxt "lyrics filter"
+msgid "Next one"
+msgstr "Nästa"
+
+#. Translators: The hover text of Next one in the lyrics pane.
+#: src/ui/lyrics_edit.rs:160
+msgid "Play the next song in the playlist's lyrics filter"
+msgstr "Spela nästa låt i spellistans låttextfilter"

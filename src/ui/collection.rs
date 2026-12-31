@@ -594,8 +594,14 @@ fn filter_and_sort(
     let palette = app.palette;
     let locale = app.locale;
     let playlist = matches!(app.page(), Page::Playlist(_)).then(|| app.page().clone());
+    // The lyrics filter is for the lyrics editor, a computer's.
+    let lyrics = playlist.is_some() && !app.phone;
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        let menu = if playlist.is_some() { 72.0 } else { 0.0 };
+        let menu = match (playlist.is_some(), lyrics) {
+            (true, true) => 116.0,
+            (true, false) => 72.0,
+            _ => 0.0,
+        };
         let width = (ui.available_width() - menu - apart).clamp(60.0, 220.0);
         widgets::search_field(
             ui,
@@ -608,6 +614,9 @@ fn filter_and_sort(
         );
         if let Some(page) = &playlist {
             playlist_sort_menu(app, ui, page, apart);
+            if lyrics {
+                lyrics_gap_menu(app, ui, page, apart);
+            }
         }
         // Laid from the right, so what was placed starts where this ends.
         ui.min_rect().left()
@@ -724,6 +733,162 @@ fn playlist_sort_menu(app: &mut App, ui: &mut egui::Ui, page: &Page, apart: f32)
         });
 }
 
+/// What each choice of the lyrics filter is called (round 186).
+fn gap_label(locale: Locale, gap: crate::lyrics_gaps::Gap) -> Cow<'static, str> {
+    use crate::i18n::pgettext;
+    use crate::lyrics_gaps::Gap;
+    match gap {
+        // Translators: A choice of a playlist's lyrics filter: songs with no lyrics, or lyrics whose lines have no times.
+        Gap::Either => pgettext(locale, "lyrics filter", "No lyrics or no timing"),
+        // Translators: A choice of a playlist's lyrics filter, and a group in its counts: songs found to have no lyrics.
+        Gap::Missing => pgettext(locale, "lyrics filter", "No lyrics"),
+        // Translators: A choice of a playlist's lyrics filter, and a group in its counts: songs with lyrics whose lines have no times.
+        Gap::Untimed => pgettext(locale, "lyrics filter", "No timing"),
+        // Translators: A choice of a playlist's lyrics filter, and a group in its counts: songs whose lyrics were never looked up on this computer.
+        Gap::NotChecked => pgettext(locale, "lyrics filter", "Not checked yet"),
+    }
+}
+
+/// The button beside a playlist's sort menu that shows only its songs
+/// without lyrics, or without timing, as known on this computer (round
+/// 186): the choice's name, or an icon alone where there is no room.
+fn lyrics_gap_menu(app: &mut App, ui: &mut egui::Ui, page: &Page, apart: f32) {
+    use crate::lyrics_gaps::Gap;
+    let Page::Playlist(id) = page else {
+        return;
+    };
+    let palette = app.palette;
+    let locale = app.locale;
+    let current = app.lyrics_gap_on(page);
+    let room = ui.available_width() - apart;
+    if room < 60.0 {
+        return;
+    }
+    // Translators: The button beside a playlist's sort menu that filters its songs by their lyrics, while the filter is off.
+    let off = crate::i18n::pgettext(locale, "lyrics filter", "Lyrics");
+    let label = current.map_or_else(|| off.clone(), |gap| gap_label(locale, gap));
+    let color = if current.is_some() {
+        palette.accent
+    } else {
+        palette.text
+    };
+    let icon = Icon::Mic.image(color, 15.0);
+    let chevron = Icon::ChevronDown.image(color, 15.0);
+    let wide = ui
+        .painter()
+        .layout_no_wrap(label.to_string(), theme::medium(13.0), color)
+        .size()
+        .x
+        + 80.0;
+    let button = if room < wide + 200.0 {
+        egui::Button::new((icon, chevron))
+    } else {
+        egui::Button::new((
+            icon,
+            egui::RichText::new(label.as_ref())
+                .font(theme::medium(13.0))
+                .color(color),
+            chevron,
+        ))
+    };
+    let response = ui.add(
+        button
+            .fill(palette.surface)
+            .corner_radius(12)
+            .min_size(vec2(0.0, 28.0)),
+    );
+    // Translators: The lyrics filter's button, for screen readers. {choice} is the one chosen, such as No lyrics.
+    let spoken = gettext(locale, "Lyrics filter: {choice}").replace(
+        "{choice}",
+        &current.map_or_else(
+            || gettext(locale, "All songs"),
+            |gap| gap_label(locale, gap),
+        ),
+    );
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), &spoken)
+    });
+    let response = response.on_hover_text(spoken.as_str());
+    // The counts, once the filter is on and the songs' lyrics are read.
+    let counts = current.and_then(|_| {
+        ui.data(|d| d.get_temp::<Arc<TableCache>>(egui::Id::new("table-view-cache").with(page)))
+            .filter(|cache| cache.gap.is_some())
+            .map(|cache| cache.gap_counts)
+    });
+    let mut chosen = None;
+    egui::Popup::menu(&response)
+        .frame(widgets::menu_frame(&palette))
+        .show(|ui| {
+            ui.set_width(260.0_f32.min(ui.ctx().content_rect().width() - 24.0));
+            if widgets::menu_item(
+                ui,
+                &palette,
+                current.is_none().then_some(Icon::Check),
+                // Translators: The lyrics filter's first choice: every song of the playlist shows (the filter is off).
+                &gettext(locale, "All songs"),
+            ) {
+                chosen = Some(None);
+            }
+            for gap in Gap::ALL {
+                let mut label = gap_label(locale, gap).into_owned();
+                if let Some(counts) = counts {
+                    label = format!("{label} · {}", counts.of(gap));
+                }
+                if widgets::menu_item(
+                    ui,
+                    &palette,
+                    (current == Some(gap)).then_some(Icon::Check),
+                    &label,
+                ) {
+                    chosen = Some(Some(gap));
+                }
+            }
+            widgets::menu_separator(ui, &palette);
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(gettext(
+                        locale,
+                        // Translators: Under the lyrics filter's choices: what it knows comes from lyrics already on this computer; it looks nothing up.
+                        "Known from the lyrics on this computer. Nothing is looked up: a song is checked when it plays with the lyrics showing.",
+                    ))
+                    .font(theme::regular(12.0))
+                    .color(palette.secondary),
+                )
+                .wrap(),
+            );
+        });
+    if let Some(gap) = chosen
+        && gap != current
+    {
+        app.set_lyrics_gap(id, gap);
+    }
+}
+
+/// Under a playlist's buttons while its lyrics filter is on: how many of
+/// its songs are in each group, e.g. "No lyrics 12 · No timing 40 · Not
+/// checked yet 900".
+fn lyrics_gap_counts(app: &App, ui: &mut egui::Ui, view: &TableCache) {
+    use crate::lyrics_gaps::Gap;
+    if view.gap.is_none() {
+        return;
+    }
+    let counts = view.gap_counts;
+    let text = [Gap::Missing, Gap::Untimed, Gap::NotChecked]
+        .into_iter()
+        .map(|gap| format!("{} {}", gap_label(app.locale, gap), counts.of(gap)))
+        .collect::<Vec<_>>()
+        .join("  ·  ");
+    ui.add_space(4.0);
+    ui.add(
+        egui::Label::new(
+            egui::RichText::new(text)
+                .font(theme::regular(13.0))
+                .color(app.palette.secondary),
+        )
+        .wrap(),
+    );
+}
+
 /// A page's **Refresh** menu item, which reloads it from Spotify. It reads
 /// **Refreshing…** and is disabled while the page is loading.
 pub fn refresh_menu_item(app: &mut App, ui: &mut egui::Ui, page: &Page, loading: bool) {
@@ -819,6 +984,11 @@ pub struct TableCache {
     /// rows are server slots, not view rows. Unplayable and filtered-out
     /// items have no position.
     pub view_positions: Arc<[Option<usize>]>,
+    /// The lyrics filter on, and what was known of lyrics when the rows
+    /// were worked out (round 186).
+    pub gap: Option<(crate::lyrics_gaps::Gap, u64)>,
+    /// With the lyrics filter on, how many of the songs are in each group.
+    pub gap_counts: crate::lyrics_gaps::Counts,
 }
 
 pub fn table_items_hit(
@@ -937,9 +1107,13 @@ pub fn prepare_table_view(
     let sort = sort
         .filter(|sort| !(sort.column == SortColumn::Plays && crate::vacuum::gate::hide_counts()));
     let order = plays_order(app, items, sort);
+    let gap = app
+        .lyrics_gap_on(page)
+        .map(|gap| (gap, app.lyrics_known.revision));
 
     let is_valid = cached.as_ref().is_some_and(|c| {
         c.sort == sort
+            && c.gap == gap
             && c.plays_shown_rows == plays_shown_rows
             && c.needle == needle
             && c.items_revision == items_revision
@@ -952,21 +1126,38 @@ pub fn prepare_table_view(
     if let Some(entry) = cached.filter(|_| is_valid) {
         entry
     } else {
-        let visible = view_indices(items, &app.play_counts, needle, sort);
-        let mut view_positions = Vec::new();
-        let view_uris = (sort.is_some() || !needle.is_empty() || plays_shown_rows).then(|| {
-            let mut uris = Vec::new();
-            view_positions.resize(items.len(), None);
-            for &index in &visible {
-                let item = &items[index].0;
-                view_positions[index] = app.row_playable(item).then(|| {
-                    let position = uris.len();
-                    uris.push(item.uri().to_string());
-                    position
-                });
+        let mut visible = view_indices(items, &app.play_counts, needle, sort);
+        // The lyrics filter: only songs whose lyrics lack what it says, as
+        // known on this computer; counted over the whole playlist.
+        let mut gap_counts = crate::lyrics_gaps::Counts::default();
+        if let Some((gap, _)) = gap {
+            for (item, _, _) in items {
+                if let PlayableItem::Track(track) = item
+                    && !track.uri.is_empty()
+                {
+                    gap_counts.add(app.lyrics_known.have(&track.uri));
+                }
             }
-            Arc::<[String]>::from(uris)
-        });
+            visible.retain(|&index| match &items[index].0 {
+                PlayableItem::Track(track) => gap.admits(app.lyrics_known.have(&track.uri)),
+                PlayableItem::Episode(_) => false,
+            });
+        }
+        let mut view_positions = Vec::new();
+        let view_uris = (sort.is_some() || !needle.is_empty() || plays_shown_rows || gap.is_some())
+            .then(|| {
+                let mut uris = Vec::new();
+                view_positions.resize(items.len(), None);
+                for &index in &visible {
+                    let item = &items[index].0;
+                    view_positions[index] = app.row_playable(item).then(|| {
+                        let position = uris.len();
+                        uris.push(item.uri().to_string());
+                        position
+                    });
+                }
+                Arc::<[String]>::from(uris)
+            });
         let entry = Arc::new(TableCache {
             sort,
             needle: needle.to_string(),
@@ -979,6 +1170,8 @@ pub fn prepare_table_view(
             plays_shown_rows,
             vacuum: crate::vacuum::gate::current().map(|gate| gate.seed_id.clone()),
             view_positions: view_positions.into(),
+            gap,
+            gap_counts,
         });
         ui.data_mut(|d| d.insert_temp(cache_id, Arc::clone(&entry)));
         entry
@@ -1056,9 +1249,12 @@ fn table_contents(app: &mut App, ui: &mut egui::Ui, table: Table<'_>) {
         theme::ROW_HEIGHT
     };
 
+    // The lyrics filter, like a sort or a search, shows rows of its own,
+    // not the playlist's slots.
+    let gap_on = entry.gap.is_some();
     let finite = table
         .pagination
-        .filter(|page| page.total > 0 && sort.is_none() && needle.is_empty());
+        .filter(|page| page.total > 0 && sort.is_none() && needle.is_empty() && !gap_on);
     let rows = finite.map_or(entry.visible.len(), |page| page.total as usize);
     let has_ends = matches!(table.page, Page::Playlist(_) | Page::LikedSongs);
     if rows > 0
@@ -1089,7 +1285,7 @@ fn table_contents(app: &mut App, ui: &mut egui::Ui, table: Table<'_>) {
     };
     let sorted = sort.is_some();
     // Positional playlist edits require the displayed rows to match server order.
-    let move_playlist = (sort.is_none() && needle.is_empty())
+    let move_playlist = (sort.is_none() && needle.is_empty() && !gap_on)
         .then(|| match &table.context {
             RowContext::Context {
                 editable_playlist: Some((id, _)),
@@ -1382,7 +1578,7 @@ fn table_contents(app: &mut App, ui: &mut egui::Ui, table: Table<'_>) {
     let end_room = rows > 0
         && app.settings.playlist_end_room
         && matches!(table.page, Page::Playlist(_));
-    if rows == 0 && needle.is_empty() && !table.loading && table.error.is_none() {
+    if rows == 0 && needle.is_empty() && !gap_on && !table.loading && table.error.is_none() {
         widgets::empty_state(
             ui,
             &palette,
@@ -1391,7 +1587,7 @@ fn table_contents(app: &mut App, ui: &mut egui::Ui, table: Table<'_>) {
             &gettext(locale, "Added songs appear here."),
         );
     } else if entry.visible.is_empty()
-        && !needle.is_empty()
+        && (!needle.is_empty() || gap_on)
         && table.can_load_more
         && !table.loading
     {
@@ -1774,7 +1970,7 @@ fn next_sort(sort: Option<TableSort>, column: SortColumn) -> Option<TableSort> {
 /// The indices of `items` as a view presents them: filtered by `needle`
 /// (already lowercased), then ordered by `sort`. Sorting by plays reads
 /// `play_counts`; a song without a count sorts after every counted one.
-fn view_indices(
+pub(crate) fn view_indices(
     items: &[TableItem],
     play_counts: &HashMap<String, u64>,
     needle: &str,
@@ -2531,6 +2727,8 @@ pub fn playlist(app: &mut App, ui: &mut egui::Ui, id: &str) {
                 .table_sorts
                 .get(&Page::Playlist(id.to_string()))
                 .copied();
+            // The lyrics filter knows the songs it hasn't read yet.
+            app.read_lyrics_known(id, &items, items_revision);
             let table_view = prepare_table_view(
                 ui,
                 app,
@@ -2551,12 +2749,15 @@ pub fn playlist(app: &mut App, ui: &mut egui::Ui, id: &str) {
             };
             let mut actions =
                 playlist_actions(app.locale, playlist, owned, saved, view_play, reload_action);
-            actions.plays_shown_rows = hides;
+            // The lyrics filter's rows play as they are shown, as hidden
+            // songs' do.
+            actions.plays_shown_rows = hides || table_view.gap.is_some();
             let gap = if !app.network_reachable {
                 disabled_actions_row(app, ui, actions, Some(&mut page.filter))
             } else {
                 actions_row(app, ui, actions, Some(&mut page.filter))
             };
+            lyrics_gap_counts(app, ui, &table_view);
             jump_down(app, ui, gap);
             if page.items.base_offset > 0 && !page.filter.trim().is_empty() {
                 app.actions
@@ -4725,6 +4926,8 @@ mod tests {
             plays_shown_rows: false,
             vacuum: None,
             view_positions: Arc::new([Some(0)]),
+            gap: None,
+            gap_counts: Default::default(),
         };
 
         // Cache hit

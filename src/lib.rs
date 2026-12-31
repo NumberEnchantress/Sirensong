@@ -32,8 +32,10 @@ pub mod liked;
 pub mod limiter;
 pub mod link;
 pub mod local_tags;
+pub mod lrc;
 pub mod lyrics;
 pub mod lyrics_edit;
+pub mod lyrics_gaps;
 #[cfg(target_os = "macos")]
 pub mod mac_links;
 #[cfg(target_os = "macos")]

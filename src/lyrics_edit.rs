@@ -381,6 +381,27 @@ pub fn key(uri: &str) -> String {
     }
 }
 
+/// Where `uri`'s edit is kept in the folder of edits `dir`.
+pub fn path_in(dir: &Path, uri: &str) -> PathBuf {
+    let digest = Sha1::digest(key(uri).as_bytes());
+    let name: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+    dir.join(format!("{name}.json"))
+}
+
+/// `uri`'s edit in `dir`, only looked at: a file that can't be read is
+/// left as it is, never put aside (round 186, for what is known of a
+/// song's lyrics).
+pub fn peek(dir: &Path, uri: &str) -> Option<Record> {
+    let file = std::fs::File::open(path_in(dir, uri)).ok()?;
+    let mut bytes = Vec::new();
+    file.take(MAX_FILE + 1).read_to_end(&mut bytes).ok()?;
+    if bytes.len() as u64 > MAX_FILE {
+        return None;
+    }
+    let record = serde_json::from_slice::<Record>(&bytes).ok()?;
+    (record.format <= FORMAT && key(&record.uri) == key(uri)).then_some(record)
+}
+
 /// The edits on this computer, read when a song's lyrics are wanted, and
 /// those saved in this run, which win over a file a write may not have
 /// reached yet.
@@ -404,9 +425,7 @@ impl Store {
 
     /// Where `uri`'s edit is kept.
     pub fn path(&self, uri: &str) -> PathBuf {
-        let digest = Sha1::digest(key(uri).as_bytes());
-        let name: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
-        self.dir.join(format!("{name}.json"))
+        path_in(&self.dir, uri)
     }
 
     /// `uri`'s edit, if there is one. A file that is there but can't be
@@ -1189,6 +1208,49 @@ impl Session {
             tapping.next = index;
         }
     }
+
+    // ---- .lrc (round 186) ---------------------------------------------------
+
+    /// Lines read from a file ([`crate::lrc::parse`]) take the place of the
+    /// lines on show, as one step Undo takes back; the original stays, for
+    /// Show original and Reset. A line with the words of an original line
+    /// (the next such one, in order) counts as coming from it, so a line
+    /// the file left as it was is not marked edited. False when there is
+    /// nothing to read or nothing changes.
+    pub fn import(&mut self, mut lines: Vec<EditLine>) -> bool {
+        if lines.is_empty() {
+            return false;
+        }
+        let original = self.record.original_lines();
+        let mut next = 0;
+        for line in &mut lines {
+            line.from = None;
+            if let Some(found) = original[next.min(original.len())..]
+                .iter()
+                .position(|candidate| candidate.from.is_some() && candidate.text == line.text)
+            {
+                line.from = original[next + found].from;
+                next += found + 1;
+            }
+        }
+        if self.record.shown_lines() == lines {
+            return false;
+        }
+        self.step(None);
+        self.record.lines = Some(lines);
+        self.show_original = false;
+        self.confirm_reset = false;
+        self.tapping = None;
+        self.shift_from = None;
+        self.chosen = None;
+        self.caret = None;
+        self.place = Some(Caret {
+            line: 0,
+            field: Field::Text,
+            char: 0,
+        });
+        true
+    }
 }
 
 /// Where a line's time may be moved ([`Session::time_range`]).
@@ -1927,5 +1989,53 @@ mod tests {
         assert_eq!(lyrics.active_line(25_000), Some(0));
         assert_eq!(lyrics.active_line(199_999), Some(2));
         assert_eq!(lyrics.active_line(200_000), Some(2), "not the last line at the end");
+    }
+
+    #[test]
+    fn an_import_is_one_step_and_reset_still_gives_the_original() {
+        let mut session = Session::new(timed());
+        assert!(session.set_text(0, "Paper boats along the river", 27));
+        let file = "[00:10.00]Paper boats along the gutter\n[00:21.50]Racing to the drain\n\
+                    [00:25.00]A line the file adds\n[00:30.00]Every one a little captain\n";
+        assert!(session.import(crate::lrc::parse(file.as_bytes()).unwrap()));
+        assert_eq!(
+            texts(&session),
+            [
+                "Paper boats along the gutter",
+                "Racing to the drain",
+                "A line the file adds",
+                "Every one a little captain",
+            ]
+        );
+        let shown = session.record.shown_lines();
+        let edited: Vec<bool> = shown
+            .iter()
+            .map(|line| session.record.line_edited(line))
+            .collect();
+        // The first line is as found again; the second has a new time; the
+        // third is new; the fourth is as found.
+        assert_eq!(edited, [false, true, true, false]);
+        assert_eq!(shown[1].time, "0:21.50");
+        assert!(session.record.is_edited());
+
+        // One step: Undo gives back what was typed before.
+        assert!(session.undo());
+        assert_eq!(texts(&session)[0], "Paper boats along the river");
+        assert_eq!(texts(&session).len(), 4);
+        assert!(session.redo());
+        assert_eq!(texts(&session)[2], "A line the file adds");
+
+        // The original stays: Reset gives it, Show original shows it.
+        assert!(session.reset());
+        assert!(!session.record.is_edited());
+        assert_eq!(texts(&session)[3], "Waving at the rain");
+
+        // A file just like the original changes nothing.
+        let same = "[00:10.00]Paper boats along the gutter\n[00:20.00]Racing to the drain\n\
+                    [00:30.00]Every one a little captain\n[00:40.00]Waving at the rain\n";
+        let steps = session.undo.len();
+        assert!(!session.import(crate::lrc::parse(same.as_bytes()).unwrap()));
+        assert_eq!(session.undo.len(), steps);
+        assert!(!session.import(Vec::new()));
     }
 }

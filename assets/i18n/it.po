@@ -7911,3 +7911,129 @@ msgstr "Editor del testo, Tempi a tocco: la riga successiva inizia adesso"
 #: src/ui/keys.rs:548
 msgid "Lyrics editor, Tap timing: step back or stop"
 msgstr "Editor del testo, Tempi a tocco: torna indietro di un passo o termina"
+
+#. Translators: A notice after Export .lrc… saved the lyrics.
+#: src/app.rs:4924
+msgid "Lyrics saved"
+msgstr "Testo salvato"
+
+#. Translators: A notice: Export .lrc… could not save its file.
+#: src/app.rs:4928
+msgid "Could not save the lyrics"
+msgstr "Impossibile salvare il testo"
+
+#. Translators: A notice: Export .lrc… in the lyrics editor found no words to save.
+#: src/app.rs:7282
+msgid "There are no lyrics to export"
+msgstr "Non c'è nessun testo da esportare"
+
+#. Translators: The title of the window that saves the lyrics as an .lrc file.
+#: src/app.rs:7303
+msgid "Export lyrics"
+msgstr "Esporta testo"
+
+#. Translators: The title of the window that picks an .lrc file to import into the lyrics editor.
+#: src/app.rs:7318
+msgid "Import lyrics"
+msgstr "Importa testo"
+
+#. Translators: A notice: the file chosen with Import .lrc… is not text, so it holds no lyrics. Nothing was changed.
+#: src/app.rs:7351
+msgid "That file isn't lyrics: it isn't text"
+msgstr "Quel file non è un testo di canzone: non contiene testo"
+
+#. Translators: A notice: the file chosen with Import .lrc… holds no lines of lyrics. Nothing was changed.
+#: src/app.rs:7353
+msgid "That file has no lyrics in it"
+msgstr "Quel file non contiene alcun testo"
+
+#. Translators: A notice: the file chosen with Import .lrc… is far larger than any song's lyrics. Nothing was changed.
+#: src/app.rs:7355
+msgid "That file is too large to be lyrics"
+msgstr "Quel file è troppo grande per essere un testo"
+
+#. Translators: A notice: an .lrc file was read after the lyrics editor closed or went to another song, so it was not used.
+#: src/app.rs:7367
+msgid "The editor was closed, so nothing was imported"
+msgstr "L'editor è stato chiuso, quindi non è stato importato nulla"
+
+#. Translators: A notice after Import .lrc…; Undo is the lyrics editor's button.
+#: src/app.rs:7373
+msgid "Lyrics imported. Undo takes them back."
+msgstr "Testo importato. Annulla lo ritira."
+
+#. Translators: A notice: the .lrc file imported holds just the lyrics already in the editor.
+#: src/app.rs:7376
+msgid "The file holds these same lyrics"
+msgstr "Il file contiene questo stesso testo"
+
+#. Translators: A notice: Next one (in the lyrics pane) found no more songs in the playlist's lyrics filter after this one.
+#: src/app.rs:7532
+msgid "That was the last one in the filter"
+msgstr "Era l'ultimo del filtro"
+
+#. Translators: A choice of a playlist's lyrics filter: songs with no lyrics, or lyrics whose lines have no times.
+#: src/ui/collection.rs:742
+msgctxt "lyrics filter"
+msgid "No lyrics or no timing"
+msgstr "Senza testo o senza tempi"
+
+#. Translators: A choice of a playlist's lyrics filter, and a group in its counts: songs found to have no lyrics.
+#: src/ui/collection.rs:744
+msgctxt "lyrics filter"
+msgid "No lyrics"
+msgstr "Senza testo"
+
+#. Translators: A choice of a playlist's lyrics filter, and a group in its counts: songs with lyrics whose lines have no times.
+#: src/ui/collection.rs:746
+msgctxt "lyrics filter"
+msgid "No timing"
+msgstr "Senza tempi"
+
+#. Translators: A choice of a playlist's lyrics filter, and a group in its counts: songs whose lyrics were never looked up on this computer.
+#: src/ui/collection.rs:748
+msgctxt "lyrics filter"
+msgid "Not checked yet"
+msgstr "Non ancora controllati"
+
+#. Translators: The button beside a playlist's sort menu that filters its songs by their lyrics, while the filter is off.
+#: src/ui/collection.rs:768
+msgctxt "lyrics filter"
+msgid "Lyrics"
+msgstr "Testo"
+
+#. Translators: The lyrics filter's button, for screen readers. {choice} is the one chosen, such as No lyrics.
+#: src/ui/collection.rs:801
+msgid "Lyrics filter: {choice}"
+msgstr "Filtro testo: {choice}"
+
+#. Translators: The lyrics filter's first choice: every song of the playlist shows (the filter is off).
+#: src/ui/collection.rs:826
+msgid "All songs"
+msgstr "Tutti i brani"
+
+#. Translators: Under the lyrics filter's choices: what it knows comes from lyrics already on this computer; it looks nothing up.
+#: src/ui/collection.rs:849
+msgid "Known from the lyrics on this computer. Nothing is looked up: a song is checked when it plays with the lyrics showing."
+msgstr "Dai testi presenti su questo computer. Non viene cercato nulla: un brano viene controllato quando viene riprodotto con il testo in vista."
+
+#. Translators: A lyrics editor menu item: replaces the lines in the editor with those of an .lrc lyrics file picked (Undo takes it back).
+#: src/ui/lyrics_edit.rs:137
+msgid "Import .lrc…"
+msgstr "Importa .lrc…"
+
+#. Translators: A lyrics editor menu item: saves the lyrics shown as an .lrc lyrics file.
+#: src/ui/lyrics_edit.rs:139
+msgid "Export .lrc…"
+msgstr "Esporta .lrc…"
+
+#. Translators: A button in the lyrics pane while a playlist's lyrics filter is on: plays the next song in the filter (with no lyrics, or no timing), opening the editor on it if it was open.
+#: src/ui/lyrics_edit.rs:158
+msgctxt "lyrics filter"
+msgid "Next one"
+msgstr "Prossimo"
+
+#. Translators: The hover text of Next one in the lyrics pane.
+#: src/ui/lyrics_edit.rs:160
+msgid "Play the next song in the playlist's lyrics filter"
+msgstr "Riproduci il brano successivo nel filtro testo della playlist"

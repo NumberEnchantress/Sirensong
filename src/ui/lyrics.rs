@@ -174,11 +174,14 @@ pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
         );
     let response = panel.show(ui, |ui| {
         if app.lyrics_editing() {
+            dropped_lrc(app, ui.ctx());
             edit_header(app, ui, true);
             ui.add_space(8.0);
             contents(app, ui);
             return;
         }
+        let next_one = super::lyrics_edit::next_one_shown(app);
+        let next_one_beside = ui.available_width() >= TITLE_MIN_WIDTH + NEXT_ONE_WIDTH;
         ui.horizontal(|ui| {
             let room = ui.available_width();
             if room >= TITLE_MIN_WIDTH {
@@ -242,6 +245,9 @@ pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
                     app.actions.push(Action::PopOutLyrics(true));
                 }
                 pencil_button(app, ui);
+                if next_one && next_one_beside {
+                    next_one_button(app, ui);
+                }
                 if room >= TITLE_MIN_WIDTH {
                     follow_button(app, ui);
                 }
@@ -250,6 +256,10 @@ pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
         // Beside the buttons there is no room for it in a thin panel.
         if ui.available_width() < TITLE_MIN_WIDTH {
             follow_button(app, ui);
+        }
+        if next_one && !next_one_beside {
+            ui.add_space(6.0);
+            ui.horizontal(|ui| next_one_button(app, ui));
         }
         ui.add_space(8.0);
         contents(app, ui);
@@ -326,6 +336,7 @@ fn popout_window(app: &mut App, ui: &mut egui::Ui) {
         )
         .show(ui, |ui| {
             if app.lyrics_editing() {
+                dropped_lrc(app, ui.ctx());
                 edit_header(app, ui, false);
                 ui.add_space(8.0);
                 contents(app, ui);
@@ -347,6 +358,9 @@ fn popout_window(app: &mut App, ui: &mut egui::Ui) {
                         app.actions.push(Action::PopOutLyrics(false));
                     }
                     pencil_button(app, ui);
+                    if super::lyrics_edit::next_one_shown(app) {
+                        next_one_button(app, ui);
+                    }
                     follow_button(app, ui);
                 });
             });
@@ -355,16 +369,51 @@ fn popout_window(app: &mut App, ui: &mut egui::Ui) {
         });
 }
 
+/// The room Next one takes in a top bar, about (round 186).
+const NEXT_ONE_WIDTH: f32 = 96.0;
+
+/// Next one, in the top bar while the playlist's lyrics filter is on.
+fn next_one_button(app: &mut App, ui: &mut egui::Ui) {
+    if super::lyrics_edit::next_one_pill(app, ui).clicked() {
+        app.press_next_one();
+    }
+}
+
+/// An `.lrc` file dropped on the window while the lyrics are edited in it
+/// is imported, as Import .lrc… would (round 186).
+fn dropped_lrc(app: &mut App, ctx: &egui::Context) {
+    let dropped = ctx.input(|input| {
+        input
+            .raw
+            .dropped_files
+            .iter()
+            .map(|file| file.path().to_path_buf())
+            .find(|path| {
+                path.extension()
+                    .is_some_and(|extension| extension.eq_ignore_ascii_case("lrc"))
+            })
+    });
+    if let Some(path) = dropped {
+        app.import_dropped_lyrics(path);
+    }
+}
+
 /// The pane's top bar while the lyrics are edited: the title where there
-/// is room for it, then Tap timing, Undo, Show original, Reset and Done,
-/// on a second row in a narrow pane.
+/// is room for it, then Next one (with the lyrics filter on), Tap timing,
+/// Undo, Show original, Reset, Done and More, on a second row in a narrow
+/// pane.
 fn edit_header(app: &mut App, ui: &mut egui::Ui, title: bool) {
     let palette = app.palette;
-    // The five buttons' room, about.
-    const BAR_WIDTH: f32 = 430.0;
+    // The buttons' room, about: the six, and Next one when it shows.
+    let next_one = if super::lyrics_edit::next_one_shown(app) {
+        NEXT_ONE_WIDTH
+    } else {
+        0.0
+    };
+    let bar_width = 466.0 + next_one;
     let room = ui.available_width();
-    let titled = title && room >= BAR_WIDTH + 90.0;
-    if titled || room >= BAR_WIDTH {
+    let titled = title && room >= bar_width + 90.0;
+    if titled || room >= bar_width {
         ui.horizontal(|ui| {
             if titled {
                 ui.add_space(4.0);

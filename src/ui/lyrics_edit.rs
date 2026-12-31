@@ -45,7 +45,8 @@ pub(crate) fn field_id(line: usize, field: Field) -> egui::Id {
 }
 
 /// The edit bar's buttons, right to left as they read left to right:
-/// Tap timing, Undo, Show original (Show edit), Reset, Done.
+/// Next one (with the playlist's lyrics filter on), Tap timing, Undo, Show
+/// original (Show edit), Reset, Done, and More (Import and Export .lrc).
 pub(super) fn bar(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     let locale = app.locale;
@@ -63,6 +64,7 @@ pub(super) fn bar(app: &mut App, ui: &mut egui::Ui) {
     } else {
         pgettext(locale, "lyrics edit", "Show original")
     };
+    more_menu(app, ui);
     if pill(ui, &palette, &gettext(locale, "Done"), true, true).clicked() {
         app.close_lyrics_editor();
         ui.ctx().memory_mut(|memory| memory.stop_text_input());
@@ -83,6 +85,10 @@ pub(super) fn bar(app: &mut App, ui: &mut egui::Ui) {
         "lyrics edit",
         "Time the lines as the song plays: press T as each line starts. Backspace steps back, Esc stops.",
     ));
+    if next_one_shown(app) && next_one_pill(app, ui).clicked() {
+        app.press_next_one();
+        return;
+    }
     let Some(session) = app.lyrics_edit.as_mut() else {
         return;
     };
@@ -107,6 +113,62 @@ pub(super) fn bar(app: &mut App, ui: &mut egui::Ui) {
     if undo.clicked() && session.undo() {
         app.lyrics_edit_changed();
     }
+}
+
+/// The edit bar's More menu: Import .lrc… and Export .lrc… (round 186).
+fn more_menu(app: &mut App, ui: &mut egui::Ui) {
+    let palette = app.palette;
+    let locale = app.locale;
+    let more = theme::icon_button(
+        ui,
+        theme::Icon::Ellipsis,
+        18.0,
+        palette.secondary,
+        palette.text,
+        &gettext(locale, "More"),
+    );
+    let mut import = false;
+    let mut export = false;
+    egui::Popup::menu(&more)
+        .frame(super::widgets::menu_frame(&palette))
+        .show(|ui| {
+            ui.set_min_width(200.0);
+            // Translators: A lyrics editor menu item: replaces the lines in the editor with those of an .lrc lyrics file picked (Undo takes it back).
+            import =
+                super::widgets::menu_item(ui, &palette, None, &gettext(locale, "Import .lrc…"));
+            // Translators: A lyrics editor menu item: saves the lyrics shown as an .lrc lyrics file.
+            export =
+                super::widgets::menu_item(ui, &palette, None, &gettext(locale, "Export .lrc…"));
+        });
+    if import {
+        app.import_lyrics();
+    }
+    if export {
+        app.export_lyrics();
+    }
+}
+
+/// Whether Next one shows: the playlist's lyrics filter is on and the song
+/// playing is one of its songs, on a computer (round 186).
+pub(super) fn next_one_shown(app: &App) -> bool {
+    !super::phone::panes::enabled() && app.next_one_shown()
+}
+
+/// Next one: the next song in the playlist's lyrics filter plays.
+pub(super) fn next_one_pill(app: &App, ui: &mut egui::Ui) -> egui::Response {
+    // Translators: A button in the lyrics pane while a playlist's lyrics filter is on: plays the next song in the filter (with no lyrics, or no timing), opening the editor on it if it was open.
+    pill(
+        ui,
+        &app.palette,
+        &pgettext(app.locale, "lyrics filter", "Next one"),
+        false,
+        true,
+    )
+    // Translators: The hover text of Next one in the lyrics pane.
+    .on_hover_text(gettext(
+        app.locale,
+        "Play the next song in the playlist's lyrics filter",
+    ))
 }
 
 /// A small pill button, the accent's when `primary`.
