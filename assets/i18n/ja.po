@@ -8003,3 +8003,13 @@ msgstr "歌詞を読み込みました。ファイルが UTF-8 ではないた�
 #: src/app.rs:7659
 msgid "The playlist is still loading. Try Next one again in a moment."
 msgstr "プレイリストを読み込み中です。少ししてから「次の曲」をもう一度押してください。"
+
+#. Translators: Songs were picked for removal from a playlist, but its rows changed before the removal was sent, so nothing was removed.
+#: src/app.rs:20304
+msgid "The playlist changed meanwhile, so nothing was removed. Check it and try again."
+msgstr "その間にプレイリストが変わったため、何も削除しませんでした。確認してもう一度お試しください。"
+
+#. Translators: A song was being moved within a playlist, but the playlist's rows changed before it was dropped, so nothing moved.
+#: src/app.rs:22537
+msgid "The playlist changed meanwhile, so the song was not moved. Try again."
+msgstr "その間にプレイリストが変わったため、曲を移動しませんでした。もう一度お試しください。"

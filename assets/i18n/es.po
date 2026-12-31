@@ -8046,3 +8046,13 @@ msgstr "Letra importada. El archivo no es UTF-8, así que se leyó como texto oc
 #: src/app.rs:7659
 msgid "The playlist is still loading. Try Next one again in a moment."
 msgstr "La playlist aún se está cargando. Vuelve a probar Siguiente en un momento."
+
+#. Translators: Songs were picked for removal from a playlist, but its rows changed before the removal was sent, so nothing was removed.
+#: src/app.rs:20304
+msgid "The playlist changed meanwhile, so nothing was removed. Check it and try again."
+msgstr "La playlist ha cambiado mientras tanto, así que no se ha quitado nada. Revísala e inténtalo de nuevo."
+
+#. Translators: A song was being moved within a playlist, but the playlist's rows changed before it was dropped, so nothing moved.
+#: src/app.rs:22537
+msgid "The playlist changed meanwhile, so the song was not moved. Try again."
+msgstr "La playlist ha cambiado mientras tanto, así que la canción no se ha movido. Inténtalo de nuevo."

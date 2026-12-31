@@ -7871,3 +7871,13 @@ msgstr "歌詞已匯入。該檔案不是 UTF-8，因此以西歐文字（Window
 #: src/app.rs:7659
 msgid "The playlist is still loading. Try Next one again in a moment."
 msgstr "播放清單仍在載入。請稍後再按「下一首」。"
+
+#. Translators: Songs were picked for removal from a playlist, but its rows changed before the removal was sent, so nothing was removed.
+#: src/app.rs:20304
+msgid "The playlist changed meanwhile, so nothing was removed. Check it and try again."
+msgstr "播放清單在此期間已變更，因此未移除任何內容。請檢查後再試。"
+
+#. Translators: A song was being moved within a playlist, but the playlist's rows changed before it was dropped, so nothing moved.
+#: src/app.rs:22537
+msgid "The playlist changed meanwhile, so the song was not moved. Try again."
+msgstr "播放清單在此期間已變更，因此未移動這首歌。請再試一次。"

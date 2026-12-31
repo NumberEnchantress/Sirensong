@@ -8071,3 +8071,13 @@ msgstr "Текст импортирован. Файл не в UTF-8, поэто�
 #: src/app.rs:7659
 msgid "The playlist is still loading. Try Next one again in a moment."
 msgstr "Плейлист ещё загружается. Нажмите «Следующий» ещё раз чуть позже."
+
+#. Translators: Songs were picked for removal from a playlist, but its rows changed before the removal was sent, so nothing was removed.
+#: src/app.rs:20304
+msgid "The playlist changed meanwhile, so nothing was removed. Check it and try again."
+msgstr "Плейлист за это время изменился, поэтому ничего не удалено. Проверьте его и попробуйте ещё раз."
+
+#. Translators: A song was being moved within a playlist, but the playlist's rows changed before it was dropped, so nothing moved.
+#: src/app.rs:22537
+msgid "The playlist changed meanwhile, so the song was not moved. Try again."
+msgstr "Плейлист за это время изменился, поэтому трек не перемещён. Попробуйте ещё раз."

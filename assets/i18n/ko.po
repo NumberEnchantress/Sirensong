@@ -7953,3 +7953,13 @@ msgstr "가사를 가져왔습니다. 파일이 UTF-8이 아니어서 서유럽�
 #: src/app.rs:7659
 msgid "The playlist is still loading. Try Next one again in a moment."
 msgstr "플레이리스트를 아직 불러오는 중입니다. 잠시 후 다음 곡을 다시 눌러 주세요."
+
+#. Translators: Songs were picked for removal from a playlist, but its rows changed before the removal was sent, so nothing was removed.
+#: src/app.rs:20304
+msgid "The playlist changed meanwhile, so nothing was removed. Check it and try again."
+msgstr "그사이 플레이리스트가 바뀌어 아무것도 삭제하지 않았습니다. 확인한 뒤 다시 시도하세요."
+
+#. Translators: A song was being moved within a playlist, but the playlist's rows changed before it was dropped, so nothing moved.
+#: src/app.rs:22537
+msgid "The playlist changed meanwhile, so the song was not moved. Try again."
+msgstr "그사이 플레이리스트가 바뀌어 곡을 옮기지 않았습니다. 다시 시도하세요."

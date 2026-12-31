@@ -20295,6 +20295,83 @@ impl App {
         rows.map_or(RemovalRoute::Refuse, RemovalRoute::Rows)
     }
 
+    /// Says a removal was refused because the playlist's rows changed
+    /// since the rows were picked; nothing was sent.
+    fn refuse_changed_removal(&mut self) {
+        self.toast(gettext(
+            self.locale,
+            // Translators: Songs were picked for removal from a playlist, but its rows changed before the removal was sent, so nothing was removed.
+            "The playlist changed meanwhile, so nothing was removed. Check it and try again.",
+        ));
+    }
+
+    /// Each picked row's place among the loaded rows of its song with its
+    /// added date: that date, how many such rows stand before it, and how
+    /// many there are. `None` for a row the loaded rows do not confirm.
+    fn picked_row_anchors(
+        &self,
+        playlist_id: &str,
+        uris: &[String],
+        positions: &[u32],
+    ) -> Vec<Option<RowAnchor>> {
+        let Some(items) = self.playlist_pages.get(playlist_id).map(|page| &page.items) else {
+            return vec![None; positions.len()];
+        };
+        uris.iter()
+            .zip(positions)
+            .map(|(uri, &position)| {
+                let at = position.checked_sub(items.base_offset)? as usize;
+                let row = items.items.get(at)?;
+                row.playable().filter(|item| item.uri() == uri)?;
+                let same = |other: &PlaylistItem| {
+                    other.added_at == row.added_at
+                        && other.playable().is_some_and(|item| item.uri() == uri)
+                };
+                Some(RowAnchor {
+                    added_at: row.added_at.clone(),
+                    before: items.items[..at].iter().filter(|other| same(other)).count(),
+                    all: items.items.iter().filter(|other| same(other)).count(),
+                })
+            })
+            .collect()
+    }
+
+    /// The picked rows' positions now, found again from their anchors once
+    /// rows above them may have gone. A row with no anchor keeps its
+    /// position, for the route to check. `None` when a row can't be told
+    /// apart any more: rows of its song and date went too.
+    fn anchored_positions(
+        &self,
+        playlist_id: &str,
+        picked: &[((String, u32), Option<RowAnchor>)],
+    ) -> Option<Vec<u32>> {
+        let items = self.playlist_pages.get(playlist_id).map(|page| &page.items);
+        picked
+            .iter()
+            .map(|((uri, position), anchor)| {
+                let (Some(anchor), Some(items)) = (anchor, items) else {
+                    return Some(*position);
+                };
+                let same: Vec<usize> = items
+                    .items
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, row)| {
+                        row.added_at == anchor.added_at
+                            && row.playable().is_some_and(|item| item.uri() == uri)
+                    })
+                    .map(|(at, _)| at)
+                    .collect();
+                if same.len() != anchor.all {
+                    return None;
+                }
+                u32::try_from(*same.get(anchor.before)?)
+                    .ok()?
+                    .checked_add(items.base_offset)
+            })
+            .collect()
+    }
+
     /// Removes exactly `rows` from the screen now and from Spotify through
     /// the session; the answer is the usual playlist change.
     fn remove_playlist_rows(
@@ -20958,10 +21035,12 @@ impl App {
         if let Some(sync) = changes
             .clone()
             .filter(|change| {
-                let rows = self
-                    .playlist_pages
-                    .get(playlist_id)
-                    .map(|page| page.items.items.as_slice());
+                let page = self.playlist_pages.get(playlist_id);
+                let rows = page.map(|page| page.items.items.as_slice());
+                // The marks count rows of the page, which may load as a
+                // window further down (round 187).
+                let base = page.map_or(0, |page| page.items.base_offset as usize);
+                let position = position.and_then(|at| at.checked_sub(base));
                 change.marks_row(song, added_at, position, rows)
             })
             .find_map(PlaylistChange::row_sync)
@@ -22338,13 +22417,13 @@ impl App {
                     self.removal_route(&playlist_id, &uris, &positions),
                     RemovalRoute::Refuse
                 ) {
-                    self.toast(gettext(
-                        self.locale,
-                        // Translators: Songs were picked for removal from a playlist, but its rows changed before the removal was sent, so nothing was removed.
-                        "The playlist changed meanwhile, so nothing was removed. Check it and try again.",
-                    ));
+                    self.refuse_changed_removal();
                     return;
                 }
+                // Readying the removal may drop a refused add's rows, above
+                // picked ones too, so each picked row is first placed among
+                // the rows of its song and date, to be found again after.
+                let anchors = self.picked_row_anchors(&playlist_id, &uris, &positions);
                 if let Some(added) = self.added_here.get_mut(&playlist_id) {
                     for uri in &uris {
                         added.remove(uri);
@@ -22356,24 +22435,35 @@ impl App {
                     return;
                 }
                 let (uris, positions): (Vec<String>, Vec<u32>) = if positions.len() == uris.len() {
-                    uris.into_iter()
+                    let kept: Vec<_> = uris
+                        .into_iter()
                         .zip(positions)
-                        .filter(|(uri, _)| send.contains(uri))
-                        .unzip()
+                        .zip(anchors)
+                        .filter(|((uri, _), _)| send.contains(uri))
+                        .collect();
+                    let Some(positions) = self.anchored_positions(&playlist_id, &kept) else {
+                        self.refuse_changed_removal();
+                        return;
+                    };
+                    (
+                        kept.into_iter().map(|((uri, _), _)| uri).collect(),
+                        positions,
+                    )
                 } else {
                     (
                         uris.into_iter().filter(|uri| send.contains(uri)).collect(),
                         Vec::new(),
                     )
                 };
-                // What is left after the songs still being added are kept
-                // back is a part of what was confirmed above.
                 match self.removal_route(&playlist_id, &uris, &positions) {
                     RemovalRoute::Rows(rows) => {
                         self.remove_playlist_rows(playlist_id, rows, &stamps);
                         return;
                     }
-                    RemovalRoute::Refuse => return,
+                    RemovalRoute::Refuse => {
+                        self.refuse_changed_removal();
+                        return;
+                    }
                     RemovalRoute::ByUri => {}
                 }
                 // By URI, Spotify takes every copy, so every row is marked.
@@ -22437,6 +22527,8 @@ impl App {
                         .and_then(|at| page.items.items.get(at as usize))
                         .and_then(|row| row.playable())
                         .is_some_and(|item| item.uri() == uri)
+                        // A list shorter by the drop has no such slot.
+                        && page.items.total.is_none_or(|total| to <= total)
                 });
                 if !holds {
                     self.toast(gettext(
@@ -26590,6 +26682,15 @@ pub(crate) struct RemovalMark {
     /// `added_at` (which alone can't tell them apart), when it was picked.
     /// `None`: whichever copy, the last first.
     pub(crate) place: Option<CopyPlace>,
+}
+
+/// Where a picked row stands among the loaded rows of its song with its
+/// added date (round 187).
+#[derive(Clone, Debug)]
+struct RowAnchor {
+    added_at: Option<String>,
+    before: usize,
+    all: usize,
 }
 
 /// How a removal from a playlist is sent (round 187).
@@ -50198,12 +50299,13 @@ mod tests {
                 )]
             );
             if shown {
-                // Only the picked copy dims.
+                // Only the picked copy dims; the table asks by the row's
+                // position in the playlist.
                 assert_eq!(
-                    app.row_sync("edit", twice, None, Some(2)),
+                    app.row_sync("edit", twice, None, Some(102)),
                     Some(RowSync::Removing)
                 );
-                assert_eq!(app.row_sync("edit", twice, None, Some(0)), None);
+                assert_eq!(app.row_sync("edit", twice, None, Some(100)), None);
             } else {
                 assert_eq!(row_uris(&app), [twice, keep]);
                 assert_eq!(app.playlist_pages["edit"].items.total, Some(299));
@@ -50311,6 +50413,89 @@ mod tests {
             assert_eq!(app.playlist_pages["edit"].pending_writes, 0);
             assert_eq!(row_uris(&app), [once, twice, twice]);
         }
+    }
+
+    /// Rows of a refused add picked with others go first, with nothing
+    /// sent for them; the other picked rows are found again where they
+    /// stand after, so the copy below a picked one stays (round 187).
+    #[test]
+    fn a_refused_add_picked_with_other_rows_leaves_their_neighbours() {
+        let x = "spotify:track:x";
+        let mut app = app_with_a_read_playlist();
+        let page = app.playlist_pages.get_mut("best").unwrap();
+        page.items.items = vec![cached_playlist_row(x), cached_playlist_row(x)];
+        page.items.total = Some(2);
+        let honey = cached_playlist_row("spotify:track:honey")
+            .playable()
+            .unwrap()
+            .clone();
+        app.apply(
+            Action::ConfirmAddToPlaylist {
+                position: Some(0),
+                playlist_id: "best".into(),
+                playlist_name: "The best music ever".into(),
+                items: vec![honey],
+            },
+            &egui::Context::default(),
+        );
+        let sent = app.backend.take_playlist_add_requests();
+        let [ApiRequest::AddToPlaylist { write, .. }] = sent.as_slice() else {
+            panic!("one add is sent, got {sent:?}");
+        };
+        app.handle_api(ApiResponse::PlaylistItemsChanged {
+            write: *write,
+            id: "best".into(),
+            message: "Added to The best music ever".into(),
+            result: Err(crate::api::ApiError::RateLimited),
+        });
+        let rows = |app: &App| -> Vec<String> {
+            app.playlist_pages["best"]
+                .items
+                .items
+                .iter()
+                .map(|row| row.playable().unwrap().uri().to_string())
+                .collect()
+        };
+        assert_eq!(rows(&app), ["spotify:track:honey", x, x]);
+        app.apply(
+            Action::RemoveFromPlaylist {
+                playlist_id: "best".into(),
+                uris: vec!["spotify:track:honey".into(), x.into()],
+                positions: vec![0, 1],
+            },
+            &egui::Context::default(),
+        );
+        assert!(
+            app.backend
+                .take_playlist_add_requests()
+                .iter()
+                .all(|request| !matches!(request, ApiRequest::RemoveFromPlaylist { .. })),
+            "never by URI"
+        );
+        assert_eq!(
+            app.backend.take_playlist_row_removals(),
+            [(
+                "best".to_string(),
+                vec![crate::session_reads::RemovedRow {
+                    uri: x.into(),
+                    position: 0,
+                    copy: Some(0),
+                }]
+            )],
+            "the picked x, now first; not the copy below it"
+        );
+        assert!(
+            !toast_texts(&app)
+                .iter()
+                .any(|text| text.starts_with("The playlist changed meanwhile")),
+            "no refusal"
+        );
+        assert_eq!(rows(&app), [x, x], "the refused add's row went");
+        assert_eq!(
+            app.row_sync("best", x, None, Some(0)),
+            Some(RowSync::Removing)
+        );
+        assert_eq!(app.row_sync("best", x, None, Some(1)), None);
     }
 
     /// A move whose rows changed between its start and its drop (a reload

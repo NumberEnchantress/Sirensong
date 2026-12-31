@@ -8040,3 +8040,13 @@ msgstr "Songtekst geïmporteerd. Het bestand is geen UTF-8 en is daarom gelezen 
 #: src/app.rs:7659
 msgid "The playlist is still loading. Try Next one again in a moment."
 msgstr "De playlist wordt nog geladen. Probeer Volgende zo nog een keer."
+
+#. Translators: Songs were picked for removal from a playlist, but its rows changed before the removal was sent, so nothing was removed.
+#: src/app.rs:20304
+msgid "The playlist changed meanwhile, so nothing was removed. Check it and try again."
+msgstr "De playlist is intussen veranderd, dus er is niets verwijderd. Controleer hem en probeer het opnieuw."
+
+#. Translators: A song was being moved within a playlist, but the playlist's rows changed before it was dropped, so nothing moved.
+#: src/app.rs:22537
+msgid "The playlist changed meanwhile, so the song was not moved. Try again."
+msgstr "De playlist is intussen veranderd, dus het nummer is niet verplaatst. Probeer het opnieuw."

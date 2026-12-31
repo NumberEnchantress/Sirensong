@@ -8007,3 +8007,13 @@ msgstr "Låttexten har importerats. Filen är inte UTF-8, så den lästes som v�
 #: src/app.rs:7659
 msgid "The playlist is still loading. Try Next one again in a moment."
 msgstr "Spellistan läses fortfarande in. Försök med Nästa igen om en stund."
+
+#. Translators: Songs were picked for removal from a playlist, but its rows changed before the removal was sent, so nothing was removed.
+#: src/app.rs:20304
+msgid "The playlist changed meanwhile, so nothing was removed. Check it and try again."
+msgstr "Spellistan har ändrats under tiden, så inget togs bort. Kontrollera den och försök igen."
+
+#. Translators: A song was being moved within a playlist, but the playlist's rows changed before it was dropped, so nothing moved.
+#: src/app.rs:22537
+msgid "The playlist changed meanwhile, so the song was not moved. Try again."
+msgstr "Spellistan har ändrats under tiden, så låten flyttades inte. Försök igen."
