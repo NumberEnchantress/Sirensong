@@ -100,6 +100,13 @@ impl Counts {
 /// What is known of `uri`'s lyrics on this computer: its edit, when it
 /// has one that changes something or that was begun from an answer;
 /// Spotify's answer; LRCLIB's (for `query`). Every file is only read.
+///
+/// An answer of none in the older Spotify file (`spotify-{id}.json`) isn't
+/// one: the app reads that file only for lyrics found and asks again
+/// (`backend::spotify_lyrics`), so a song known only from it is Not
+/// checked yet. An answer of none in the current file or from LRCLIB
+/// counts as No lyrics while it is kept, even once the app would ask
+/// again: until it does, none is what the app shows.
 pub fn known(cache_dir: &Path, edits_dir: &Path, uri: &str, query: &Query) -> Have {
     if let Some(record) = crate::lyrics_edit::peek(edits_dir, uri) {
         if record.is_edited() {
@@ -111,14 +118,14 @@ pub fn known(cache_dir: &Path, edits_dir: &Path, uri: &str, query: &Query) -> Ha
     }
     let mut answered = false;
     if let Some(id) = uri.strip_prefix("spotify:track:") {
-        for name in [
-            format!("spotify-v2-{id}.json"),
-            format!("spotify-{id}.json"),
+        for (name, current) in [
+            (format!("spotify-v2-{id}.json"), true),
+            (format!("spotify-{id}.json"), false),
         ] {
             match crate::lyrics::kept(&cache_dir.join(name)) {
                 Some(Some(found)) => return Have::of(Some(&found)),
-                Some(None) => answered = true,
-                None => {}
+                Some(None) if current => answered = true,
+                Some(None) | None => {}
             }
         }
     }
@@ -158,6 +165,12 @@ impl Known {
             .or_else(|| self.read.get(uri))
             .copied()
             .unwrap_or_default()
+    }
+
+    /// Whether a read asked for hasn't come back yet: what the filter shows
+    /// may still change.
+    pub fn pending(&self) -> bool {
+        self.asked.iter().any(|uri| !self.read.contains_key(uri))
     }
 
     /// Of `songs`, those not read yet nor asked for, which are now asked for.
@@ -257,6 +270,8 @@ mod tests {
         );
         // A local file, known from LRCLIB alone.
         write(&crate::lyrics::cache_path(&cache, &query("local")), None);
+        // An older answer of none: the app asks again, so it isn't one.
+        write(&cache.join(format!("spotify-{:022}.json", 8)), None);
 
         let have = |uri: &str, title: &str| known(&cache, &edits, uri, &query(title));
         assert_eq!(have(&song(1), "one"), Have::Timed);
@@ -266,6 +281,11 @@ mod tests {
         assert_eq!(have(&song(5), "five"), Have::Timed);
         assert_eq!(have("spotify:local:a:b:local:180", "local"), Have::Missing);
         assert_eq!(have(&song(6), "six"), Have::NotChecked, "never looked up");
+        assert_eq!(
+            have(&song(8), "eight"),
+            Have::NotChecked,
+            "an old none is asked again"
+        );
 
         // An edit that gives song 2 timing takes it out of "No timing".
         let mut record = crate::lyrics_edit::Record::new(
@@ -345,13 +365,16 @@ mod tests {
         // What is learnt wins over what was read, and each change is told.
         let mut known = Known::default();
         let song = "spotify:track:0000000000000000000001".to_owned();
+        assert!(!known.pending());
         let asked = known.to_read(vec![(song.clone(), query("one"))]);
         assert_eq!(asked.len(), 1);
+        assert!(known.pending(), "a read is on its way");
         assert!(
             known.to_read(vec![(song.clone(), query("one"))]).is_empty(),
             "asked once"
         );
         known.read(vec![(song.clone(), Have::Untimed)]);
+        assert!(!known.pending());
         let revision = known.revision;
         assert_eq!(known.have(&song), Have::Untimed);
         known.learn(&song, Have::Timed);

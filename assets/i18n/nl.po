@@ -8030,3 +8030,13 @@ msgstr "Volgende"
 #: src/ui/lyrics_edit.rs:160
 msgid "Play the next song in the playlist's lyrics filter"
 msgstr "Het volgende nummer in het songtekstfilter van de playlist afspelen"
+
+#. Translators: A notice after Import .lrc… when the file was not UTF-8 text: it was read as Windows-1252, the Western encoding older Windows programs wrote. Undo is the lyrics editor's button.
+#: src/app.rs:7412
+msgid "Lyrics imported. The file isn't UTF-8, so it was read as Western (Windows-1252) text. Undo takes them back."
+msgstr "Songtekst geïmporteerd. Het bestand is geen UTF-8 en is daarom gelezen als West-Europese tekst (Windows-1252). Ongedaan maken neemt hem terug."
+
+#. Translators: A notice: Next one (in the lyrics pane) found no more songs in the playlist's lyrics filter yet, but the playlist, or what its songs' lyrics are, is still being read.
+#: src/app.rs:7659
+msgid "The playlist is still loading. Try Next one again in a moment."
+msgstr "De playlist wordt nog geladen. Probeer Volgende zo nog een keer."

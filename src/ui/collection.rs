@@ -989,6 +989,9 @@ pub struct TableCache {
     pub gap: Option<(crate::lyrics_gaps::Gap, u64)>,
     /// With the lyrics filter on, how many of the songs are in each group.
     pub gap_counts: crate::lyrics_gaps::Counts,
+    /// Which items `visible` shows, in its order: the selection, kept by
+    /// row, holds only while each row shows the song it showed.
+    pub rows_key: u64,
 }
 
 pub fn table_items_hit(
@@ -1158,6 +1161,12 @@ pub fn prepare_table_view(
                 }
                 Arc::<[String]>::from(uris)
             });
+        let rows_key = {
+            use std::hash::{Hash, Hasher};
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            visible.hash(&mut hasher);
+            hasher.finish()
+        };
         let entry = Arc::new(TableCache {
             sort,
             needle: needle.to_string(),
@@ -1172,6 +1181,7 @@ pub fn prepare_table_view(
             view_positions: view_positions.into(),
             gap,
             gap_counts,
+            rows_key,
         });
         ui.data_mut(|d| d.insert_temp(cache_id, Arc::clone(&entry)));
         entry
@@ -1328,13 +1338,18 @@ fn table_contents(app: &mut App, ui: &mut egui::Ui, table: Table<'_>) {
     });
     // Selection uses display indices. Clear it when the view or items change,
     // including a refresh that replaces songs without changing the row count.
-    // Arriving play counts reorder a plays sort, so they count too.
+    // Arriving play counts reorder a plays sort, so they count too. The
+    // lyrics filter can show other songs in the same rows (another choice,
+    // or a song leaving it as another joins): which items the rows show is
+    // part of the view, so a picked row never stands for another song, and
+    // Delete or Cut never removes one that wasn't picked.
     let view = format!(
-        "{sort:?}|{needle}|{}|{}|{}|{}",
+        "{sort:?}|{needle}|{}|{}|{}|{}|{:x}",
         entry.visible.len(),
         table.row_offset,
         table.items_revision,
-        entry.plays_order
+        entry.plays_order,
+        entry.rows_key
     );
     let item_index = |row: usize| -> Option<usize> {
         if let Some(page) = finite {
@@ -1967,6 +1982,24 @@ fn next_sort(sort: Option<TableSort>, column: SortColumn) -> Option<TableSort> {
     }
 }
 
+/// Whether the search `needle` (trimmed, lowercased) shows `item`: its
+/// title, artists or album hold it.
+pub(crate) fn matches_needle(item: &PlayableItem, needle: &str) -> bool {
+    if needle.is_empty() {
+        return true;
+    }
+    let haystack = match item {
+        PlayableItem::Track(track) => format!(
+            "{} {} {}",
+            track.shown_name(),
+            track.shown_artist_names(),
+            track.shown_album_name()
+        ),
+        PlayableItem::Episode(episode) => episode.shown_name().into_owned(),
+    };
+    haystack.to_lowercase().contains(needle)
+}
+
 /// The indices of `items` as a view presents them: filtered by `needle`
 /// (already lowercased), then ordered by `sort`. Sorting by plays reads
 /// `play_counts`; a song without a count sorts after every counted one.
@@ -1979,24 +2012,7 @@ pub(crate) fn view_indices(
     let mut visible: Vec<usize> = items
         .iter()
         .enumerate()
-        .filter(|(_, (item, _, _))| {
-            if item.uri().is_empty() {
-                return false;
-            }
-            if needle.is_empty() {
-                return true;
-            }
-            let haystack = match item {
-                PlayableItem::Track(track) => format!(
-                    "{} {} {}",
-                    track.shown_name(),
-                    track.shown_artist_names(),
-                    track.shown_album_name()
-                ),
-                PlayableItem::Episode(episode) => episode.shown_name().into_owned(),
-            };
-            haystack.to_lowercase().contains(needle)
-        })
+        .filter(|(_, (item, _, _))| !item.uri().is_empty() && matches_needle(item, needle))
         .map(|(index, _)| index)
         .collect();
     if let Some(sort) = sort {
@@ -4928,6 +4944,7 @@ mod tests {
             view_positions: Arc::new([Some(0)]),
             gap: None,
             gap_counts: Default::default(),
+            rows_key: 0,
         };
 
         // Cache hit
@@ -5570,6 +5587,105 @@ mod tests {
 
         // #then nothing is copied or removed
         assert!(table.app.actions.is_empty());
+    }
+
+    /// Round 186 review: a selection is of songs, not of places on the
+    /// screen. When the lyrics filter shows other songs in the same rows,
+    /// Delete and Cut can't remove a song that was never picked from the
+    /// playlist; while the same songs stay, the selection stays.
+    #[test]
+    fn delete_after_the_lyrics_filter_changes_never_removes_an_unpicked_song() {
+        use crate::lyrics_gaps::{Gap, Have};
+        let command = if cfg!(target_os = "macos") {
+            egui::Modifiers::MAC_CMD | egui::Modifiers::COMMAND
+        } else {
+            egui::Modifiers::CTRL | egui::Modifiers::COMMAND
+        };
+        let select_all = vec![egui::Event::Key {
+            key: egui::Key::A,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: command,
+        }];
+        let page = Page::Playlist("test".into());
+        let removed = |table: &KeyboardTable| -> Vec<String> {
+            table
+                .app
+                .actions
+                .iter()
+                .filter_map(|action| match action {
+                    Action::RemoveFromPlaylist { uris, .. } => Some(uris.clone()),
+                    _ => None,
+                })
+                .flatten()
+                .collect()
+        };
+        let song = |n: usize| format!("spotify:track:t_{n}");
+        let picked_and_kept = |table: &mut KeyboardTable| {
+            table.app.actions.clear();
+            table.frame(select_all.clone());
+            assert!(table.app.picked_rows(&page).is_some());
+        };
+
+        // #given an editable playlist filtered to songs without lyrics, its
+        // only row (song 0) picked
+        let mut table = KeyboardTable::new();
+        table.editable = true;
+        table.app.lyrics_known.learn(&song(0), Have::Missing);
+        table.app.lyrics_known.learn(&song(1), Have::Untimed);
+        table.app.lyrics_known.learn(&song(2), Have::Timed);
+        table.app.lyrics_known.learn(&song(3), Have::Timed);
+        table.app.lyrics_gap = Some(("test".into(), Gap::Missing));
+        table.frame(vec![]);
+        picked_and_kept(&mut table);
+
+        // #when the filter turns to songs without timing (song 1, in the
+        // same row) and Delete, then Cut, is pressed
+        table.app.lyrics_gap = Some(("test".into(), Gap::Untimed));
+        table.frame(vec![]);
+        table.app.actions.clear();
+        table.key(egui::Key::Delete);
+        table.frame(vec![egui::Event::Cut]);
+
+        // #then song 1 was never picked, so nothing is removed
+        assert!(
+            !removed(&table).contains(&song(1)),
+            "{:?}",
+            table.app.actions
+        );
+        assert_eq!(table.app.picked_rows(&page), None);
+
+        // #given song 1 picked
+        picked_and_kept(&mut table);
+
+        // #when it gets timing and song 2 loses its timing, in one change
+        table.app.lyrics_known.learn(&song(1), Have::Timed);
+        table.app.lyrics_known.learn(&song(2), Have::Untimed);
+        table.frame(vec![]);
+        table.app.actions.clear();
+        table.key(egui::Key::Delete);
+        table.frame(vec![egui::Event::Cut]);
+
+        // #then song 2, now in its row, is not removed
+        assert!(
+            !removed(&table).contains(&song(2)),
+            "{:?}",
+            table.app.actions
+        );
+        assert_eq!(table.app.picked_rows(&page), None);
+
+        // #given song 2 picked, when something else is learnt that leaves
+        // the filter's songs as they are
+        picked_and_kept(&mut table);
+        table.app.lyrics_known.learn(&song(3), Have::Missing);
+        table.frame(vec![]);
+
+        // #then the pick stays, and Delete removes song 2, the one picked
+        assert!(table.app.picked_rows(&page).is_some());
+        table.app.actions.clear();
+        table.key(egui::Key::Delete);
+        assert_eq!(removed(&table), vec![song(2)]);
     }
 
     #[test]

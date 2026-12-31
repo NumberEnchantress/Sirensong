@@ -7993,3 +7993,13 @@ msgstr "次の曲"
 #: src/ui/lyrics_edit.rs:160
 msgid "Play the next song in the playlist's lyrics filter"
 msgstr "プレイリストの歌詞フィルターで次の曲を再生"
+
+#. Translators: A notice after Import .lrc… when the file was not UTF-8 text: it was read as Windows-1252, the Western encoding older Windows programs wrote. Undo is the lyrics editor's button.
+#: src/app.rs:7412
+msgid "Lyrics imported. The file isn't UTF-8, so it was read as Western (Windows-1252) text. Undo takes them back."
+msgstr "歌詞を読み込みました。ファイルが UTF-8 ではないため、西欧言語（Windows-1252）のテキストとして読み込みました。「元に戻す」で取り消せます。"
+
+#. Translators: A notice: Next one (in the lyrics pane) found no more songs in the playlist's lyrics filter yet, but the playlist, or what its songs' lyrics are, is still being read.
+#: src/app.rs:7659
+msgid "The playlist is still loading. Try Next one again in a moment."
+msgstr "プレイリストを読み込み中です。少ししてから「次の曲」をもう一度押してください。"

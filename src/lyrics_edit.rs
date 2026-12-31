@@ -465,11 +465,7 @@ impl Store {
             log::warn!("an edit of lyrics wasn't kept: its file couldn't be read");
             return None;
         }
-        let mut record = record.clone();
-        if !record.is_edited() {
-            record.lines = None;
-        }
-        let bytes = serde_json::to_vec_pretty(&record).unwrap_or_default();
+        let bytes = kept_bytes(record);
         if bytes.len() as u64 > MAX_FILE {
             log::warn!(
                 "an edit of lyrics wasn't kept: {} bytes is more than {MAX_FILE}",
@@ -477,9 +473,25 @@ impl Store {
             );
             return None;
         }
+        let mut record = record.clone();
+        if !record.is_edited() {
+            record.lines = None;
+        }
         let path = self.path(&record.uri);
         self.saved.insert(key(&record.uri), record);
         Some((path, bytes))
+    }
+}
+
+/// The bytes [`Store::save`] writes for `record`: no lines when they
+/// change nothing.
+fn kept_bytes(record: &Record) -> Vec<u8> {
+    if record.is_edited() {
+        serde_json::to_vec_pretty(record).unwrap_or_default()
+    } else {
+        let mut record = record.clone();
+        record.lines = None;
+        serde_json::to_vec_pretty(&record).unwrap_or_default()
     }
 }
 
@@ -1211,31 +1223,38 @@ impl Session {
 
     // ---- .lrc (round 186) ---------------------------------------------------
 
+    /// Whether the edit, with `lines` imported, can be kept: the store
+    /// writes no edit file larger than [`MAX_FILE`] ([`Store::save`]), and
+    /// lyrics shown but never kept would be lost without a word.
+    pub fn fits(&self, lines: &[EditLine]) -> bool {
+        let mut record = self.record.clone();
+        record.lines = Some(self.with_origins(lines.to_vec()));
+        kept_bytes(&record).len() as u64 <= MAX_FILE
+    }
+
     /// Lines read from a file ([`crate::lrc::parse`]) take the place of the
     /// lines on show, as one step Undo takes back; the original stays, for
     /// Show original and Reset. A line with the words of an original line
     /// (the next such one, in order) counts as coming from it, so a line
-    /// the file left as it was is not marked edited. False when there is
-    /// nothing to read or nothing changes.
-    pub fn import(&mut self, mut lines: Vec<EditLine>) -> bool {
+    /// the file left as it was is not marked edited. False, changing
+    /// nothing, when there is nothing to read, nothing changes or the edit
+    /// would be too large to keep ([`Session::fits`]).
+    pub fn import(&mut self, lines: Vec<EditLine>) -> bool {
         if lines.is_empty() {
             return false;
         }
-        let original = self.record.original_lines();
-        let mut next = 0;
-        for line in &mut lines {
-            line.from = None;
-            if let Some(found) = original[next.min(original.len())..]
-                .iter()
-                .position(|candidate| candidate.from.is_some() && candidate.text == line.text)
-            {
-                line.from = original[next + found].from;
-                next += found + 1;
-            }
-        }
+        let lines = self.with_origins(lines);
         if self.record.shown_lines() == lines {
             return false;
         }
+        let mut record = self.record.clone();
+        record.lines = Some(lines);
+        if kept_bytes(&record).len() as u64 > MAX_FILE {
+            return false;
+        }
+        let Some(lines) = record.lines else {
+            return false;
+        };
         self.step(None);
         self.record.lines = Some(lines);
         self.show_original = false;
@@ -1250,6 +1269,24 @@ impl Session {
             char: 0,
         });
         true
+    }
+
+    /// `lines`, each line with the words of an original line (the next such
+    /// one, in order) marked as coming from it.
+    fn with_origins(&self, mut lines: Vec<EditLine>) -> Vec<EditLine> {
+        let original = self.record.original_lines();
+        let mut next = 0;
+        for line in &mut lines {
+            line.from = None;
+            if let Some(found) = original[next.min(original.len())..]
+                .iter()
+                .position(|candidate| candidate.from.is_some() && candidate.text == line.text)
+            {
+                line.from = original[next + found].from;
+                next += found + 1;
+            }
+        }
+        lines
     }
 }
 
@@ -2037,5 +2074,33 @@ mod tests {
         assert!(!session.import(crate::lrc::parse(same.as_bytes()).unwrap()));
         assert_eq!(session.undo.len(), steps);
         assert!(!session.import(Vec::new()));
+    }
+
+    /// An import whose edit would be too large to keep is refused before
+    /// anything changes: it is never shown and then lost.
+    #[test]
+    fn an_import_too_large_to_keep_changes_nothing() {
+        let mut session = Session::new(timed());
+        let before = session.record.shown_lines();
+        let huge: Vec<EditLine> = (0..4_000)
+            .map(|n| EditLine {
+                time: format_time(n * 1_000),
+                text: "la ".repeat(400),
+                from: None,
+            })
+            .collect();
+        assert!(!session.import(huge.clone()));
+        assert_eq!(session.record.shown_lines(), before);
+        assert!(!session.can_undo());
+        assert!(!session.record.is_edited());
+        assert!(!session.fits(&huge));
+        // A song's worth fits.
+        let small = vec![EditLine {
+            time: "0:01.00".into(),
+            text: "A line of my own".into(),
+            from: None,
+        }];
+        assert!(session.fits(&small));
+        assert!(session.import(small));
     }
 }

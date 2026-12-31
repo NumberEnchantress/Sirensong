@@ -8036,3 +8036,13 @@ msgstr "Seguinte"
 #: src/ui/lyrics_edit.rs:160
 msgid "Play the next song in the playlist's lyrics filter"
 msgstr "Reproduzir a música seguinte no filtro de letra da playlist"
+
+#. Translators: A notice after Import .lrc… when the file was not UTF-8 text: it was read as Windows-1252, the Western encoding older Windows programs wrote. Undo is the lyrics editor's button.
+#: src/app.rs:7412
+msgid "Lyrics imported. The file isn't UTF-8, so it was read as Western (Windows-1252) text. Undo takes them back."
+msgstr "Letra importada. O ficheiro não é UTF-8, por isso foi lido como texto ocidental (Windows-1252). Anular retira-a."
+
+#. Translators: A notice: Next one (in the lyrics pane) found no more songs in the playlist's lyrics filter yet, but the playlist, or what its songs' lyrics are, is still being read.
+#: src/app.rs:7659
+msgid "The playlist is still loading. Try Next one again in a moment."
+msgstr "A playlist ainda está a carregar. Tente Seguinte de novo daqui a pouco."
