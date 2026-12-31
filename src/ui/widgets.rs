@@ -1607,6 +1607,7 @@ fn item_menu_at(
                     playlist_id: playlist_id.clone(),
                     from: index as u32,
                     to: index as u32 - 1,
+                    uri: item.uri().to_string(),
                 });
             }
             if menu_item(
@@ -1619,6 +1620,7 @@ fn item_menu_at(
                     playlist_id: playlist_id.clone(),
                     from: index as u32,
                     to: index as u32 + 2,
+                    uri: item.uri().to_string(),
                 });
             }
         }

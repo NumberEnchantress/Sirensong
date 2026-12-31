@@ -25799,7 +25799,7 @@ mod tests {
                     None,
                 );
                 assert!(
-                    matches!(app.actions.as_slice(), [Action::MoveInPlaylist { playlist_id, from: actual_from, to }] if playlist_id == "pl1" && *actual_from == from as u32 && *to == if upwards { 0 } else { count as u32 })
+                    matches!(app.actions.as_slice(), [Action::MoveInPlaylist { playlist_id, from: actual_from, to, .. }] if playlist_id == "pl1" && *actual_from == from as u32 && *to == if upwards { 0 } else { count as u32 })
                 );
                 for action in std::mem::take(&mut app.actions) {
                     app.apply(action, &ctx);

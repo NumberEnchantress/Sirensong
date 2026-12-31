@@ -2313,6 +2313,7 @@ impl Backend {
                 | ApiRequest::CheckPlaylistDuplicates { .. }
                 | ApiRequest::UpdatePlaylist { .. }
                 | ApiRequest::RemoveFromPlaylist { .. }
+                | ApiRequest::ReorderPlaylist { .. }
         ) {
             self.playlist_add_requests
                 .lock()

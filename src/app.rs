@@ -20241,43 +20241,58 @@ impl App {
                 .is_some_and(|(_, uris)| uris.contains_key(&local_file_key(item.uri())))
     }
 
-    /// The picked rows to remove one by one, when the removal includes a
-    /// song the loaded rows hold more than once: by URI, Spotify would
-    /// remove every copy (#937). Only rows whose positions are exact count:
-    /// the rows load from the start and each position holds its song.
-    fn repeated_rows_to_remove(
-        &self,
-        playlist_id: &str,
-        uris: &[String],
-        positions: &[u32],
-    ) -> Option<Vec<crate::session_reads::RemovedRow>> {
-        let items = &self.playlist_pages.get(playlist_id)?.items;
-        if positions.is_empty() || positions.len() != uris.len() || items.base_offset != 0 {
-            return None;
+    /// How the removal of `uris` from a playlist goes to Spotify. By URI,
+    /// Spotify removes every copy of a song (#937), so that route is kept
+    /// for a removal of songs as such (no `positions`) and for songs every
+    /// row of the playlist is loaded for and holds exactly once. Picked rows
+    /// whose positions the loaded rows confirm, wherever those rows start,
+    /// go one by one; picked rows they cannot confirm, where another copy
+    /// may sit, are refused rather than taken by URI (round 187).
+    fn removal_route(&self, playlist_id: &str, uris: &[String], positions: &[u32]) -> RemovalRoute {
+        if positions.is_empty() {
+            return RemovalRoute::ByUri;
+        }
+        let Some(page) = self.playlist_pages.get(playlist_id) else {
+            return RemovalRoute::Refuse;
+        };
+        let items = &page.items;
+        if positions.len() != uris.len() {
+            return RemovalRoute::Refuse;
         }
         let holds = |row: &crate::api::models::PlaylistItem, uri: &str| {
             row.playable().is_some_and(|item| item.uri() == uri)
         };
-        let repeated = uris
-            .iter()
-            .any(|uri| items.items.iter().filter(|row| holds(row, uri)).count() > 1);
-        if !repeated {
-            return None;
+        let whole = items.is_complete()
+            && items
+                .total
+                .is_none_or(|total| total as usize == items.items.len());
+        let held_once =
+            |uri: &String| whole && items.items.iter().filter(|row| holds(row, uri)).count() == 1;
+        if uris.iter().all(held_once) {
+            return RemovalRoute::ByUri;
         }
-        uris.iter()
+        let rows: Option<Vec<_>> = uris
+            .iter()
             .zip(positions)
             .map(|(uri, &position)| {
-                let row = items.items.get(position as usize)?;
+                let at = position.checked_sub(items.base_offset)? as usize;
+                let row = items.items.get(at)?;
+                // Rows loaded from the start count the copies before this
+                // one; a window further down cannot.
+                let copy = (items.base_offset == 0).then(|| {
+                    items.items[..at]
+                        .iter()
+                        .filter(|row| holds(row, uri))
+                        .count() as u32
+                });
                 holds(row, uri).then(|| crate::session_reads::RemovedRow {
                     uri: uri.clone(),
                     position,
-                    copy: items.items[..position as usize]
-                        .iter()
-                        .filter(|row| holds(row, uri))
-                        .count() as u32,
+                    copy,
                 })
             })
-            .collect()
+            .collect();
+        rows.map_or(RemovalRoute::Refuse, RemovalRoute::Rows)
     }
 
     /// Removes exactly `rows` from the screen now and from Spotify through
@@ -20290,17 +20305,26 @@ impl App {
     ) {
         rows.sort_by_key(|row| std::cmp::Reverse(row.position));
         rows.dedup_by_key(|row| row.position);
+        // Positions are the playlist's; the loaded rows may start further
+        // down (a window), so each row is found from where they start.
+        let base = self
+            .playlist_pages
+            .get(&playlist_id)
+            .map_or(0, |page| page.items.base_offset);
+        let shown = |row: &crate::session_reads::RemovedRow| {
+            row.position.checked_sub(base).map(|at| at as usize)
+        };
         let marks = self.removal_marks(&playlist_id, stamps, |position, _| {
-            rows.iter().any(|row| row.position as usize == position)
+            rows.iter().any(|row| shown(row) == Some(position))
         });
         self.prepare_playlist_mutation(&playlist_id);
         // Shown changes keep the rows, dimmed, until Spotify answers.
         if !self.settings.show_pending_sync
             && let Some(page) = self.playlist_pages.get_mut(&playlist_id)
         {
-            for row in &rows {
-                if (row.position as usize) < page.items.items.len() {
-                    page.items.items.remove(row.position as usize);
+            for at in rows.iter().filter_map(shown) {
+                if at < page.items.items.len() {
+                    page.items.items.remove(at);
                 }
             }
             page.items.revision = page.items.revision.wrapping_add(1);
@@ -22308,6 +22332,19 @@ impl App {
                 uris,
                 positions,
             } => {
+                // Picked rows the loaded rows no longer confirm (a reload
+                // in between) are not guessed at: nothing is sent.
+                if matches!(
+                    self.removal_route(&playlist_id, &uris, &positions),
+                    RemovalRoute::Refuse
+                ) {
+                    self.toast(gettext(
+                        self.locale,
+                        // Translators: Songs were picked for removal from a playlist, but its rows changed before the removal was sent, so nothing was removed.
+                        "The playlist changed meanwhile, so nothing was removed. Check it and try again.",
+                    ));
+                    return;
+                }
                 if let Some(added) = self.added_here.get_mut(&playlist_id) {
                     for uri in &uris {
                         added.remove(uri);
@@ -22329,9 +22366,15 @@ impl App {
                         Vec::new(),
                     )
                 };
-                if let Some(rows) = self.repeated_rows_to_remove(&playlist_id, &uris, &positions) {
-                    self.remove_playlist_rows(playlist_id, rows, &stamps);
-                    return;
+                // What is left after the songs still being added are kept
+                // back is a part of what was confirmed above.
+                match self.removal_route(&playlist_id, &uris, &positions) {
+                    RemovalRoute::Rows(rows) => {
+                        self.remove_playlist_rows(playlist_id, rows, &stamps);
+                        return;
+                    }
+                    RemovalRoute::Refuse => return,
+                    RemovalRoute::ByUri => {}
                 }
                 // By URI, Spotify takes every copy, so every row is marked.
                 let marks = self.removal_marks(&playlist_id, &stamps, |_, row| {
@@ -22384,7 +22427,25 @@ impl App {
                 playlist_id,
                 from,
                 to,
+                uri,
             } => {
+                // `from` is where the song was when the move began; rows
+                // reloaded since may hold another there. Only a row still
+                // holding the song moves, else nothing is sent (round 187).
+                let holds = self.playlist_pages.get(&playlist_id).is_some_and(|page| {
+                    from.checked_sub(page.items.base_offset)
+                        .and_then(|at| page.items.items.get(at as usize))
+                        .and_then(|row| row.playable())
+                        .is_some_and(|item| item.uri() == uri)
+                });
+                if !holds {
+                    self.toast(gettext(
+                        self.locale,
+                        // Translators: A song was being moved within a playlist, but the playlist's rows changed before it was dropped, so nothing moved.
+                        "The playlist changed meanwhile, so the song was not moved. Try again.",
+                    ));
+                    return;
+                }
                 let snapshot_id = self
                     .playlist_pages
                     .get(&playlist_id)
@@ -26531,6 +26592,18 @@ pub(crate) struct RemovalMark {
     pub(crate) place: Option<CopyPlace>,
 }
 
+/// How a removal from a playlist is sent (round 187).
+#[derive(Debug)]
+enum RemovalRoute {
+    /// Exactly these rows, one by one, through the session.
+    Rows(Vec<crate::session_reads::RemovedRow>),
+    /// By URI through the Web API, which takes every copy of each song.
+    ByUri,
+    /// Picked rows the loaded rows cannot confirm, where another copy of
+    /// the song may sit: nothing is sent.
+    Refuse,
+}
+
 /// Which of several rows a [`RemovalMark`] matches is the one picked: the
 /// `nth` (from 0) of `copies` there were when it was picked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26822,7 +26895,7 @@ pub(crate) fn apply_press_timing(ctx: &egui::Context, phone: bool) {
     }
 }
 
-pub const FORK_VERSION: &str = "v186";
+pub const FORK_VERSION: &str = "v187";
 
 #[cfg(test)]
 #[test]
@@ -49914,7 +49987,7 @@ mod tests {
                 vec![crate::session_reads::RemovedRow {
                     uri: "spotify:track:twice".into(),
                     position: 2,
-                    copy: 1,
+                    copy: Some(1),
                 }]
             )]
         );
@@ -50040,8 +50113,9 @@ mod tests {
         }
     }
 
-    /// A song held once, or a removal whose rows are unknown or do not hold
-    /// the song, keeps the Web API's removal by URI.
+    /// A song held once in a playlist loaded whole, or a removal of songs
+    /// as such (no rows picked), keeps the Web API's removal by URI. A
+    /// picked row that does not hold the song is refused (round 187).
     #[test]
     fn removing_without_a_repeated_known_row_still_removes_by_uri() {
         let once = "spotify:track:once";
@@ -50049,7 +50123,6 @@ mod tests {
         for (uri, positions, left) in [
             (once, vec![0], vec![twice, twice]),
             (twice, vec![], vec![once]),
-            (twice, vec![0], vec![once]),
         ] {
             let mut app = headless_app();
             app.backend.set_offline(true);
@@ -50066,6 +50139,253 @@ mod tests {
             confirm_removals(&mut app, "edit");
             assert_eq!(row_uris(&app), left);
         }
+    }
+
+    /// Rows `uris` loaded from `base`, of a playlist of `total` rows.
+    fn playlist_window(app: &mut App, base: u32, total: u32, uris: &[&str]) {
+        playlist_with_rows(app, uris);
+        let page = app.playlist_pages.get_mut("edit").unwrap();
+        page.items.base_offset = base;
+        page.items.total = Some(total);
+        let end = base + uris.len() as u32;
+        page.items.next_offset = (end < total).then_some(end);
+        if let Loadable::Loaded(playlist) = &mut page.playlist {
+            playlist.items_count = Some(TrackCount { total });
+        }
+    }
+
+    /// The by-URI removals sent to the Web API.
+    fn removals_by_uri(app: &App) -> Vec<ApiRequest> {
+        app.backend
+            .take_playlist_add_requests()
+            .into_iter()
+            .filter(|request| matches!(request, ApiRequest::RemoveFromPlaylist { .. }))
+            .collect()
+    }
+
+    /// Rows loaded as a window further down (a directly opened page): of a
+    /// song the window holds twice, the picked copy alone is removed, by
+    /// its position, never by URI, which would take every copy in the
+    /// playlist, inside the window or not (round 187).
+    #[test]
+    fn a_picked_copy_in_a_window_further_down_is_removed_by_its_row() {
+        let twice = "spotify:track:twice";
+        let keep = "spotify:track:keep";
+        for shown in [true, false] {
+            let mut app = headless_app();
+            app.backend.set_offline(true);
+            app.settings.show_pending_sync = shown;
+            playlist_window(&mut app, 100, 300, &[twice, keep, twice]);
+            app.apply(
+                Action::RemoveFromPlaylist {
+                    playlist_id: "edit".into(),
+                    uris: vec![twice.into()],
+                    positions: vec![102],
+                },
+                &egui::Context::default(),
+            );
+            assert!(removals_by_uri(&app).is_empty(), "never by URI");
+            assert_eq!(
+                app.backend.take_playlist_row_removals(),
+                [(
+                    "edit".to_string(),
+                    vec![crate::session_reads::RemovedRow {
+                        uri: twice.into(),
+                        position: 102,
+                        // The rows before the window are unknown.
+                        copy: None,
+                    }]
+                )]
+            );
+            if shown {
+                // Only the picked copy dims.
+                assert_eq!(
+                    app.row_sync("edit", twice, None, Some(2)),
+                    Some(RowSync::Removing)
+                );
+                assert_eq!(app.row_sync("edit", twice, None, Some(0)), None);
+            } else {
+                assert_eq!(row_uris(&app), [twice, keep]);
+                assert_eq!(app.playlist_pages["edit"].items.total, Some(299));
+            }
+        }
+        // A song the window holds once goes by its row too: another copy
+        // may sit outside the window.
+        let mut app = headless_app();
+        app.backend.set_offline(true);
+        playlist_window(&mut app, 100, 300, &[twice, keep, twice]);
+        app.apply(
+            Action::RemoveFromPlaylist {
+                playlist_id: "edit".into(),
+                uris: vec![keep.into()],
+                positions: vec![101],
+            },
+            &egui::Context::default(),
+        );
+        assert!(removals_by_uri(&app).is_empty(), "never by URI");
+        assert_eq!(
+            app.backend.take_playlist_row_removals(),
+            [(
+                "edit".to_string(),
+                vec![crate::session_reads::RemovedRow {
+                    uri: keep.into(),
+                    position: 101,
+                    copy: None,
+                }]
+            )]
+        );
+    }
+
+    /// Rows loaded from the start but not to the end: a song held once in
+    /// them may have copies further down, so the picked row is removed by
+    /// its position, not by URI (round 187).
+    #[test]
+    fn a_picked_song_of_a_partly_loaded_playlist_is_removed_by_its_row() {
+        let once = "spotify:track:once";
+        let other = "spotify:track:other";
+        let mut app = headless_app();
+        app.backend.set_offline(true);
+        playlist_window(&mut app, 0, 50, &[other, once]);
+        app.apply(
+            Action::RemoveFromPlaylist {
+                playlist_id: "edit".into(),
+                uris: vec![once.into()],
+                positions: vec![1],
+            },
+            &egui::Context::default(),
+        );
+        assert!(removals_by_uri(&app).is_empty(), "never by URI");
+        assert_eq!(
+            app.backend.take_playlist_row_removals(),
+            [(
+                "edit".to_string(),
+                vec![crate::session_reads::RemovedRow {
+                    uri: once.into(),
+                    position: 1,
+                    copy: Some(0),
+                }]
+            )]
+        );
+        // Loaded whole, a song held once still goes by URI.
+        let mut app = headless_app();
+        app.backend.set_offline(true);
+        playlist_with_rows(&mut app, &[other, once]);
+        app.apply(
+            Action::RemoveFromPlaylist {
+                playlist_id: "edit".into(),
+                uris: vec![once.into()],
+                positions: vec![1],
+            },
+            &egui::Context::default(),
+        );
+        assert!(app.backend.take_playlist_row_removals().is_empty());
+        assert!(matches!(
+            removals_by_uri(&app).as_slice(),
+            [ApiRequest::RemoveFromPlaylist { uris, .. }] if uris == &[once.to_string()]
+        ));
+    }
+
+    /// A picked row the loaded rows no longer confirm (reloaded since it
+    /// was picked), of a song another row holds, sends nothing, with a
+    /// notice: by URI would take every copy (round 187).
+    #[test]
+    fn a_picked_row_that_no_longer_holds_its_song_removes_nothing() {
+        let once = "spotify:track:once";
+        let twice = "spotify:track:twice";
+        for (base, total, position) in [(0, 3, 0), (0, 50, 0), (100, 300, 100), (100, 300, 7)] {
+            let mut app = headless_app();
+            app.backend.set_offline(true);
+            playlist_window(&mut app, base, total, &[once, twice, twice]);
+            let toasts = app.toasts.len();
+            app.apply(
+                Action::RemoveFromPlaylist {
+                    playlist_id: "edit".into(),
+                    uris: vec![twice.into()],
+                    positions: vec![position],
+                },
+                &egui::Context::default(),
+            );
+            assert!(removals_by_uri(&app).is_empty(), "never by URI");
+            assert!(app.backend.take_playlist_row_removals().is_empty());
+            assert_eq!(app.toasts.len(), toasts + 1);
+            assert_eq!(app.playlist_pages["edit"].pending_writes, 0);
+            assert_eq!(row_uris(&app), [once, twice, twice]);
+        }
+    }
+
+    /// A move whose rows changed between its start and its drop (a reload
+    /// put another song at the row it began from) moves nothing; one whose
+    /// row still holds the song moves it (round 187).
+    #[test]
+    fn a_move_whose_row_now_holds_another_song_moves_nothing() {
+        let (a, b, c, new) = (
+            "spotify:track:a",
+            "spotify:track:b",
+            "spotify:track:c",
+            "spotify:track:new",
+        );
+        let reorders = |app: &App| -> Vec<(u32, u32)> {
+            app.backend
+                .take_playlist_add_requests()
+                .into_iter()
+                .filter_map(|request| match request {
+                    ApiRequest::ReorderPlaylist {
+                        range_start,
+                        insert_before,
+                        ..
+                    } => Some((range_start, insert_before)),
+                    _ => None,
+                })
+                .collect()
+        };
+        // The drag of b began at row 1; a reload then put a new song on top.
+        let mut app = headless_app();
+        app.backend.set_offline(true);
+        playlist_with_rows(&mut app, &[new, a, b, c]);
+        let toasts = app.toasts.len();
+        app.apply(
+            Action::MoveInPlaylist {
+                playlist_id: "edit".into(),
+                from: 1,
+                to: 4,
+                uri: b.into(),
+            },
+            &egui::Context::default(),
+        );
+        assert!(reorders(&app).is_empty(), "nothing is moved");
+        assert_eq!(app.toasts.len(), toasts + 1);
+        assert_eq!(app.playlist_pages["edit"].pending_writes, 0);
+        assert_eq!(row_uris(&app), [new, a, b, c]);
+        // In a window further down, the same.
+        let mut app = headless_app();
+        app.backend.set_offline(true);
+        playlist_window(&mut app, 100, 300, &[new, a, b, c]);
+        app.apply(
+            Action::MoveInPlaylist {
+                playlist_id: "edit".into(),
+                from: 101,
+                to: 104,
+                uri: b.into(),
+            },
+            &egui::Context::default(),
+        );
+        assert!(reorders(&app).is_empty());
+        assert_eq!(row_uris(&app), [new, a, b, c]);
+        // Rows as they were: the song moves.
+        let mut app = headless_app();
+        app.backend.set_offline(true);
+        playlist_window(&mut app, 100, 300, &[a, b, c]);
+        app.apply(
+            Action::MoveInPlaylist {
+                playlist_id: "edit".into(),
+                from: 101,
+                to: 103,
+                uri: b.into(),
+            },
+            &egui::Context::default(),
+        );
+        assert_eq!(reorders(&app), [(101, 103)]);
+        assert_eq!(row_uris(&app), [a, c, b]);
     }
 
     #[test]

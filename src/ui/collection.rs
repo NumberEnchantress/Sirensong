@@ -1560,11 +1560,18 @@ fn table_contents(app: &mut App, ui: &mut egui::Ui, table: Table<'_>) {
             if let Some((origin, from)) = &track.from
                 && *origin == playlist_id
             {
-                if to != *from && to != from.saturating_add(1) {
+                // The song dragged goes with the move, so a row that holds
+                // another by the drop (a reload while dragging) moves
+                // nothing (round 187).
+                if to != *from
+                    && to != from.saturating_add(1)
+                    && let Some(song) = track.items.first()
+                {
                     app.actions.push(Action::MoveInPlaylist {
                         playlist_id,
                         from: *from,
                         to,
+                        uri: song.uri().to_string(),
                     });
                 }
             } else {

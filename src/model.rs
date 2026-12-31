@@ -1714,6 +1714,10 @@ pub enum Action {
         playlist_id: String,
         from: u32,
         to: u32,
+        /// The song the row at `from` held when the move began. A row that
+        /// holds another by the time the move is made (a reload in
+        /// between) moves nothing (round 187).
+        uri: String,
     },
     ShowDialog(Dialog),
     CloseDialog,

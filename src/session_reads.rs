@@ -694,13 +694,16 @@ async fn write_collection(
     Ok(())
 }
 
-/// One playlist row picked for removal: its song, its position among the
-/// rows the app holds, and how many copies of the song sit before it there.
+/// One playlist row picked for removal: its song, its position in the
+/// playlist, and how many copies of the song sit before it there. The
+/// count is `None` when the rows before it are not all known (rows loaded
+/// as a window further down), so a row that moved is refused rather than
+/// found by a count that may be wrong (round 187).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RemovedRow {
     pub uri: String,
     pub position: u32,
-    pub copy: u32,
+    pub copy: Option<u32>,
 }
 
 /// Removes exactly the picked rows, so the other copies of a song a list
@@ -786,7 +789,7 @@ fn removal_indices(uris: &[String], rows: &[RemovedRow]) -> Option<Vec<(u32, Str
                 uris.iter()
                     .enumerate()
                     .filter(|(_, uri)| **uri == row.uri)
-                    .nth(row.copy as usize)?
+                    .nth(row.copy? as usize)?
                     .0
             };
             Some((u32::try_from(index).ok()?, row.uri.clone()))
@@ -2403,7 +2406,7 @@ mod tests {
         RemovedRow {
             uri: uri.into(),
             position,
-            copy,
+            copy: Some(copy),
         }
     }
 
