@@ -8116,7 +8116,7 @@ mod tests {
     }
 
     /// However narrow the panels leave the page, a playlist's filter, its sort
-    /// menu and the button to its bottom cover none of its buttons and not
+    /// menu, its lyrics filter and the button to its bottom cover none of its buttons and not
     /// each other, and the button to the bottom is in the middle of the gap
     /// between the buttons and the filter.
     #[test]
@@ -8187,6 +8187,20 @@ mod tests {
                     let order = bounds("Order: Custom order", Role::Button);
                     start = start.min(order.left());
                     fields.push(order);
+                    // The lyrics filter (round 186) sits before the order, where
+                    // there is room for it.
+                    let lyrics = tree
+                        .nodes
+                        .iter()
+                        .find(|(_, node)| {
+                            node.role() == Role::Button
+                                && node.label() == Some("Lyrics filter: All songs")
+                        })
+                        .map(|(_, node)| rect(node));
+                    if let Some(lyrics) = lyrics {
+                        start = start.min(lyrics.left());
+                        fields.push(lyrics);
+                    }
                 }
                 for (index, field) in fields.iter().enumerate() {
                     assert!(field.right() <= right, "{name}: inside the page");
